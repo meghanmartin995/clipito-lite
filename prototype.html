@@ -187,7 +187,7 @@ svg{flex:none}
 
 /* signer phone */
 #signer{align-items:center;justify-content:center;padding:20px 16px;flex-direction:column;gap:12px}
-.phone{width:min(360px,100%);height:min(720px,calc(100% - 60px));border-radius:36px;background:var(--canvas);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 8px var(--surface),0 0 0 9px var(--line-strong),0 30px 60px -20px rgba(0,0,0,.6)}
+.phone{width:min(360px,100%);height:min(720px,calc(100% - 90px));border-radius:36px;background:var(--canvas);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 8px var(--surface),0 0 0 9px var(--line-strong),0 30px 60px -20px rgba(0,0,0,.6)}
 .phone header{padding:22px 18px 12px;display:flex;align-items:center;gap:10px}
 .phone header div{display:grid;min-width:0}
 .phone header b{font-size:14px}
@@ -569,12 +569,11 @@ function fill(){
   $('#pages').scrollTo({top:0,behavior:'smooth'});
   document.querySelectorAll('#pages .blank[contenteditable]').forEach((b,n)=>{ b.style.animationDelay=(n*110)+'ms'; b.classList.add('typein'); b.addEventListener('animationend',()=>{b.classList.remove('typein');b.style.animationDelay='';},{once:true}); });
   toast('Filled 5 blanks',true);
-  setTimeout(toSig,1500);
 }
 function signMine(withCert){
   push();
   S.mine=withCert?'cert':'sig'; S.stage='done'; JUST='mine'; render(); toSig();
-  toast(S.theirs==='signed'?'Done. Both signatures are in.':'Signed. Juan still has to sign.',true);
+  toast(S.theirs==='signed'?'Done. Both signatures are in.':'Signed',true);
 }
 $('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu')})[mainMode]();
 $('#dismiss').onclick=()=>{ push(); S.noSuggest=true; if(S.mine==='ghost') S.mine=null; render(); toast('Suggestion hidden. Fill and sign are under Fill & sign.',true); };
@@ -814,7 +813,7 @@ function openCert(onOk,preFile){
 function openSend(){
   const link='clipito.app/s/k7Qm2';
   const s=modal(`<h2>Send for signature</h2>
-    <div class="field"><label for="ph">Juan's WhatsApp</label><input id="ph" value="+34 611 222 333" inputmode="tel"></div>
+    <div class="field"><label for="ph">WhatsApp number</label><input id="ph" value="+34 611 222 333" inputmode="tel"></div>
     <div class="field"><label for="lnk">Signing link</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copy link</button></div></div>
     <div class="actions"><button class="btn g" type="button" id="sx">Cancel</button><button class="btn primary" type="button" id="ss">Open WhatsApp</button></div>`);
   const sent=(msg)=>{ push(); S.theirs='waiting'; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
@@ -822,7 +821,7 @@ function openSend(){
   s.querySelector('#sx').onclick=close;
   s.querySelector('#lnk').onfocus=e=>e.target.select();
   s.querySelector('#cp').onclick=()=>{
-    const done=()=>{ const b=s.querySelector('#cp'); b.textContent='Copied'; b.classList.add('ok'); setTimeout(()=>{ close(); sent('Link copied. Paste it in WhatsApp.'); },650); };
+    const done=()=>{ const b=s.querySelector('#cp'); b.textContent='Copied'; b.classList.add('ok'); setTimeout(()=>{ close(); sent('Link copied'); },650); };
     try{ navigator.clipboard.writeText('https://'+link).then(done,()=>{ s.querySelector('#lnk').select(); done(); }); }catch(e){ s.querySelector('#lnk').select(); done(); }
   };
   s.querySelector('#ss').onclick=()=>{ close(); sent('Sent to Juan'); };
@@ -867,8 +866,9 @@ const juanPad=pad($('#juanPad'),()=>$('#juanPad .hint').hidden=true);
 $('#juanDone').onclick=()=>{
   if(!juanPad.inked){ $('#juanPad').animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
   S.theirSig=juanPad.data(); S.theirs='signed'; S.news=true;
-  $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>Signed</b><span class="muted">Laura gets the signed PDF. You can close this page.</span></div>';
+  $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>Signed</b><span class="muted">Laura gets the signed PDF.</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Download your copy</button></div>';
   $('#signerFoot').hidden=true;
+  $('#juanCopy').onclick=()=>toast('Saved Contrato prestación servicios (firmado).pdf');
 };
 function renderSigner(){
   $('#signerFoot').hidden=S.theirs==='signed';
