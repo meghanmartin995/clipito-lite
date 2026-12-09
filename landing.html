@@ -48,8 +48,8 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 .fine{margin:12px 0 0;font-size:13px;color:var(--faint)}
 
 /* ---------- the film: a large app window running off the bottom, the client's phone in front. Sized in --u (1/960 of the frame) so it stays sharp. ---------- */
-.rec{margin-top:52px}
-.frame{position:relative;width:100%;aspect-ratio:960/560;overflow:hidden;container-type:inline-size;-webkit-mask-image:linear-gradient(180deg,#000 93%,transparent);mask-image:linear-gradient(180deg,#000 93%,transparent)}
+.rec{margin-top:44px}
+.frame{position:relative;width:100%;aspect-ratio:960/560;overflow:hidden;container-type:inline-size;-webkit-mask-image:linear-gradient(180deg,#000 86%,transparent);mask-image:linear-gradient(180deg,#000 86%,transparent)}
 .st{--u:calc(100cqw / 960);position:absolute;inset:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",var(--sans);color:#ecebf0}
 /* window */
 .w{position:absolute;left:calc(44*var(--u));top:calc(44*var(--u));width:calc(700*var(--u));height:calc(600*var(--u));border-radius:calc(14*var(--u));background:#0f0f12;box-shadow:0 0 0 calc(1*var(--u)) rgba(255,255,255,.09),0 calc(40*var(--u)) calc(90*var(--u)) calc(-30*var(--u)) rgba(0,0,0,.9);overflow:hidden}
@@ -152,15 +152,20 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 .pp{position:absolute;left:12%;right:12%;top:18%;bottom:-20%;padding:7% 8%;border-radius:3px;background:#fff;color:#26262b;font:11.5px/1.65 var(--serif);box-shadow:0 1px 1px rgba(0,0,0,.05),0 14px 34px -14px rgba(20,20,40,.28)}
 .pp b{font-weight:700}
 .pp .bl{display:inline-block;min-width:8em;border-bottom:1px solid #cfcdc6;color:var(--pen);font:11px var(--sans);padding:0 .2em}
-.line{height:38px;border-bottom:1px solid #cfcdc6;position:relative}
-.tile figcaption{margin-top:12px;font-size:15px;font-weight:600;letter-spacing:-.012em}
+.line{height:40px;width:62%;margin-top:14px;border-bottom:1px solid #cfcdc6;position:relative}
+.pp .tl{display:block;height:4px;border-radius:2px;background:#ecebe6;margin:0 0 9px}
+.pp .tl.s{width:64%}
+.pp .tl.s2{width:82%}
+.t-fill .tl:last-of-type{margin-bottom:16px}
+.pp p{margin:0 0 4px}
+.tile figcaption{margin-top:14px;font-size:16px;font-weight:500;letter-spacing:-.015em;color:#e6e6ec}
 .t-fill .v{display:inline-block;clip-path:inset(0 100% 0 0);transition:clip-path .6s var(--eo)}
 .tile.in .t-fill .v{clip-path:inset(0 0 0 0)}
 .tile.in .t-fill .v2{transition-delay:.25s}.tile.in .t-fill .v3{transition-delay:.5s}
 .ink{position:absolute;left:8px;bottom:4px;width:120px;height:auto}
 .ink path{fill:none;stroke:var(--pen);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:420;stroke-dashoffset:420;transition:stroke-dashoffset 1.5s cubic-bezier(.55,.1,.35,1) .3s}
 .tile.in .ink path{stroke-dashoffset:0}
-.dsig{position:absolute;right:6%;top:30%;display:flex;align-items:center;gap:7px;padding-left:9px;border-left:1px solid #e6e5e0;font:8px/1.4 var(--sans);color:#6b6b73}
+.dsig{position:absolute;right:7%;top:58%;display:flex;align-items:center;gap:7px;padding-left:9px;border-left:1px solid #e6e5e0;font:8px/1.4 var(--sans);color:#6b6b73}
 .dsig b{display:block;font-weight:600;color:#2b2b31;letter-spacing:.02em}
 .dsig .ok{flex:none;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#2f9e5b;transform:scale(.6);opacity:.3;transition:transform .5s var(--eo) 1.4s,opacity .5s 1.4s}
 .tile.in .dsig .ok{transform:none;opacity:1}
@@ -195,6 +200,21 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 .phone .here .tag{transition:opacity .3s 1s}
 
 .tile.reset *,.tile.reset *::before,.tile.reset *::after{transition:none!important;animation:none!important}
+
+/* tile content scales with the tile */
+.mini{container-type:inline-size}
+.pp{font-size:3.1cqw!important}
+.pp .bl{font-size:.95em!important}
+.pp .tl{height:.36em!important;margin-bottom:.8em!important;border-radius:.2em}
+.t-fill .tl:last-of-type{margin-bottom:1.4em!important}
+.line{height:3.4em!important;margin-top:1.2em!important}
+.tsig{font-size:2.6em!important;left:.7em!important}
+.dsig{font-size:.7em!important}
+.dsig .ok{width:1.5em!important;height:1.5em!important}
+.phone .tsig{font-size:1.65em!important}
+.phone{font-size:3.1cqw}
+.phone .tag{font-size:.6em!important}
+@media (max-width:900px){.tiles{max-width:620px;margin:0 auto}}
 /* close */
 .close{text-align:center;padding:76px 40px 84px}
 .close h2{margin:0;font-size:clamp(28px,3.4vw,40px);letter-spacing:-.035em;font-weight:600}
@@ -211,6 +231,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
   .tiles{grid-template-columns:1fr}
   .close{padding:56px 20px 60px}
 }
+@media (max-width:600px){.desk{padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}.folder{padding:6px}.leaf{padding:30px 16px 34px}.rec{margin-left:-14px;margin-right:-14px;margin-top:30px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .leaf.rv:not(.in){opacity:1;transform:none}.t-fill .v{clip-path:none}.ink path{stroke-dashoffset:0}}
 </style>
 
@@ -281,6 +302,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
       <div class="tiles">
         <figure class="tile">
           <div class="mini"><div class="pp t-fill">
+            <i class="tl"></i><i class="tl s"></i><i class="tl"></i>
             <p>Nombre: <span class="bl"><span class="v">Laura Martín Ruiz</span></span></p>
             <p>DNI/NIE: <span class="bl"><span class="v v2">12345678Z</span></span></p>
             <p>Domicilio: <span class="bl"><span class="v v3">Calle del Pez 14</span></span></p>
@@ -289,12 +311,14 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
         </figure>
         <figure class="tile">
           <div class="mini"><div class="pp t-sign">
+            <i class="tl"></i><i class="tl s"></i><i class="tl"></i><i class="tl s2"></i>
             <div class="line"><span class="tsig">Laura Martín</span></div>
           </div></div>
           <figcaption>Firmar por mí</figcaption>
         </figure>
         <figure class="tile">
           <div class="mini"><div class="pp">
+            <i class="tl"></i><i class="tl s"></i><i class="tl"></i><i class="tl s2"></i>
             <div class="line"><span class="tsig">Laura Martín</span></div>
             <div class="dsig"><span class="ok"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg></span><span>Firmado digitalmente por<b>LAURA MARTÍN RUIZ</b>FNMT</span></div>
           </div></div>
