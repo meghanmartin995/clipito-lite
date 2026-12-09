@@ -1,12 +1,13 @@
 # Clipito Lite
 
-A free web app that fills, signs and sends PDFs in one flow, for anyone in Spain: people doing their own paperwork, and freelancers and small businesses sending documents to clients.
+A free, open-source web app that fills, signs and sends PDFs in one flow, for anyone in Spain: people doing their own paperwork, and freelancers and small businesses sending documents to clients.
 
 You drop in a PDF and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live app (coming): https://lite.clipito.app
+- Landing page: [landing.html](landing.html)
 
 ## Features
 
@@ -34,6 +35,10 @@ Setup commands are added with the first feature. For now, open `prototype.html` 
 ## How we work
 
 The project uses the [delivery workflow](https://github.com/venturars/delivery-workflow) in simple mode: one task at a time on `staging`, and a pull request from `staging` to `main` for each one. See [AGENTS.md](AGENTS.md).
+
+## Open source
+
+Everything in this repository is open source under the [MIT License](LICENSE): the app, the landing page, the prototype and the documents. Contributions are welcome through pull requests to `staging`.
 
 ## Costs
 

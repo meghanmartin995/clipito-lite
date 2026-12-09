@@ -34,7 +34,7 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 | AutoFirma | Gratis | Difícil de instalar, y no rellena ni edita |
 | Marcado del móvil o del Mac (Marcación del iPhone, Vista Previa) | Gratis, ya viene instalado | Sirve para una firma suelta. No rellena, no hay enlace para firmar y el cliente tiene que hacer lo mismo |
 | WhatsApp + impresora | Gratis, más la impresión | El resultado es una foto, no un PDF |
-| **Clipito Lite** | **Gratis al lanzar** | |
+| **Clipito Lite** | **Gratis y de código abierto** | |
 
 **Diferenciadores**
 1. Un botón que cambia con el documento: Rellenar → Firmar → Enviar → Descargar.
@@ -43,6 +43,7 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 4. Funciona con PDF planos.
 5. La caja de peticiones entiende lo que pides con tus palabras.
 6. Los archivos se quedan en el navegador salvo que se envíen.
+7. De código abierto (MIT), así que cualquiera puede ver cómo se tratan los archivos y las firmas.
 
 ## Funciones (en orden de desarrollo)
 

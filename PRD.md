@@ -34,7 +34,7 @@ What people actually use today. Most use the free, built-in options, so those ar
 | AutoFirma | Free | Hard to install, and it can't fill or edit |
 | Phone or Mac markup (iPhone Markup, Mac Preview) | Free, built in | Fine for one signature. No filling, no signing link, and the client has to do the same |
 | WhatsApp + printer | Free, plus printing | The result is a photo, not a PDF |
-| **Clipito Lite** | **Free at launch** | |
+| **Clipito Lite** | **Free and open source** | |
 
 **Differentiators**
 1. One button that changes with the document: Fill → Sign → Send → Download.
@@ -43,6 +43,7 @@ What people actually use today. Most use the free, built-in options, so those ar
 4. Works on flat PDFs.
 5. The ask box takes requests in plain words.
 6. Files stay in the browser unless sent.
+7. Open source (MIT), so anyone can check how files and signatures are handled.
 
 ## Features (in build order)
 
