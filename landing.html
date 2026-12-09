@@ -47,49 +47,65 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 .btn:active{transform:scale(.985)}
 .fine{margin:12px 0 0;font-size:13px;color:var(--faint)}
 
-/* ---------- the concept film: one page, one button, one phone ---------- */
+/* ---------- the concept film: one page, one button, one phone. Sized in --u (1/960 of the frame) so it renders sharp at any width. ---------- */
 .rec{margin-top:52px}
-.frame{position:relative;width:100%;aspect-ratio:960/520;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#1a1a22 0%,#101015 70%);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
-.st{position:absolute;left:0;top:0;width:960px;height:520px;transform-origin:0 0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",var(--sans)}
-.c-page{position:absolute;left:330px;top:84px;width:300px;height:390px;background:#f7f6f3;border-radius:3px;padding:34px 32px;box-shadow:0 30px 60px -24px rgba(0,0,0,.8);transition:transform .9s var(--eo)}
-.st.sent .c-page{transform:translateX(-120px)}
-.c-h{height:9px;width:55%;margin:0 auto 26px;border-radius:2px;background:#2a2930}
-.c-l{height:5px;border-radius:2px;background:#dedcd6;margin:0 0 11px}
-.c-l.s{width:70%}
-.c-field{display:flex;align-items:center;gap:10px;margin:0 0 14px}
-.c-field i{width:46px;height:5px;border-radius:2px;background:#cfccc4;flex:none}
-.c-field b{flex:1;height:16px;border-bottom:1.5px solid #c9c6be;position:relative}
-.c-field b::after{content:"";position:absolute;left:2px;bottom:4px;height:6px;width:var(--w,70%);border-radius:2px;background:#3b49a8;transform-origin:left;transform:scaleX(0);transition:transform .55s var(--eo) var(--d,0s)}
-.st.filled .c-field b::after{transform:scaleX(1)}
-.c-sigs{position:absolute;left:32px;right:32px;bottom:42px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
-.c-sl{height:44px;border-bottom:1.5px solid #c9c6be;position:relative}
-.c-sl svg{position:absolute;left:4px;bottom:3px;width:100px;height:36px}
-.c-sl path,.c-pad path{fill:none;stroke:#1f2a6b;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:320;stroke-dashoffset:320;transition:stroke-dashoffset 1.1s cubic-bezier(.55,.1,.35,1)}
-.st.signed .c-me path,.st.done .c-them path,.st.phone-signed .c-pad path{stroke-dashoffset:0}
-.c-them::before{content:"";position:absolute;left:50%;top:14px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#a8a3ff;opacity:0;transition:opacity .3s}
-.st.waiting .c-them::before{opacity:1;animation:pulse 1.2s ease-in-out infinite}
-@keyframes pulse{50%{opacity:.25}}
-.c-badge{position:absolute;right:-14px;top:-14px;width:40px;height:40px;border-radius:50%;background:#8a83ff;display:grid;place-items:center;color:#0f0f12;transform:scale(0);transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
+.frame{position:relative;width:100%;aspect-ratio:960/520;border-radius:14px;overflow:hidden;container-type:inline-size;background:radial-gradient(70% 80% at 50% 20%,#1c1c24 0%,#121217 60%,#0f0f13 100%);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.st{--u:calc(100cqw / 960);position:absolute;inset:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",var(--sans)}
+.c-page{position:absolute;left:calc(326*var(--u));top:calc(86*var(--u));width:calc(308*var(--u));height:calc(400*var(--u));background:#fbfaf7;border-radius:calc(3*var(--u));padding:calc(34*var(--u)) calc(32*var(--u));color:#26262b;font-family:var(--serif);font-size:calc(9.5*var(--u));line-height:1.75;box-shadow:0 calc(1*var(--u)) calc(2*var(--u)) rgba(0,0,0,.2),0 calc(40*var(--u)) calc(70*var(--u)) calc(-30*var(--u)) rgba(0,0,0,.85);transition:transform 1s var(--eo)}
+.st.sent .c-page{transform:translateX(calc(-130*var(--u)))}
+.c-t{font:600 calc(10*var(--u))/1 var(--sans);letter-spacing:.16em;text-align:center;margin:0 0 calc(4*var(--u))}
+.c-d{text-align:center;color:#8a8a92;font-size:calc(8*var(--u));margin:0 0 calc(18*var(--u))}
+.c-p{margin:0 0 calc(10*var(--u));color:#4a4a52}
+.c-f{display:flex;align-items:baseline;gap:calc(8*var(--u));margin:0 0 calc(7*var(--u))}
+.c-f em{font-style:normal;color:#6b6b73;width:calc(58*var(--u));flex:none}
+.c-f b{flex:1;font:500 calc(9*var(--u))/1.9 var(--sans);color:#2a3a9a;border-bottom:calc(1*var(--u)) solid #d5d2ca;height:calc(18*var(--u));overflow:hidden;white-space:nowrap}
+.c-f b span{display:inline-block;clip-path:inset(0 100% 0 0);transition:clip-path .6s var(--eo) var(--d,0s)}
+.st.filled .c-f b span{clip-path:inset(0 0 0 0)}
+.c-sigs{position:absolute;left:calc(32*var(--u));right:calc(32*var(--u));bottom:calc(34*var(--u));display:grid;grid-template-columns:1fr 1fr;gap:calc(24*var(--u))}
+.c-sl{height:calc(46*var(--u));border-bottom:calc(1*var(--u)) solid #c9c6be;position:relative;display:flex;align-items:flex-end;justify-content:center}
+.c-sl small{position:absolute;left:0;right:0;bottom:calc(-15*var(--u));text-align:center;font:calc(7*var(--u)) var(--sans);color:#8a8a92}
+.c-sig{white-space:nowrap;font-family:var(--hand);font-size:calc(23*var(--u));line-height:1;color:#22307a;margin-bottom:calc(2*var(--u));clip-path:inset(-40% 100% -40% 0);transition:clip-path 1.1s cubic-bezier(.45,.05,.3,1)}
+.st.signed .c-me .c-sig,.st.done .c-them .c-sig{clip-path:inset(-40% 0 -40% 0)}
+.c-wait{position:absolute;bottom:calc(8*var(--u));font:500 calc(7.5*var(--u)) var(--sans);padding:calc(3*var(--u)) calc(8*var(--u));border-radius:999px;background:#efeefc;color:#4b43c9;opacity:0;transition:opacity .3s}
+.st.waiting .c-wait{opacity:1}
+.c-badge{position:absolute;right:calc(-13*var(--u));top:calc(-13*var(--u));width:calc(36*var(--u));height:calc(36*var(--u));border-radius:50%;background:#8a83ff;display:grid;place-items:center;color:#0f0f12;box-shadow:0 calc(6*var(--u)) calc(16*var(--u)) calc(-4*var(--u)) rgba(0,0,0,.5);transform:scale(0);transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+.c-badge svg{width:calc(16*var(--u));height:calc(16*var(--u))}
 .st.done .c-badge{transform:scale(1)}
-.c-btn{position:absolute;left:480px;top:30px;transform:translateX(-50%);height:38px;padding:0 18px;border-radius:999px;background:#8a83ff;color:#0f0f12;font-weight:500;font-size:15px;display:flex;align-items:center;gap:7px;white-space:nowrap;transition:transform .15s,left .9s var(--eo)}
-.st.sent .c-btn{left:360px}
+.c-btn{position:absolute;left:50%;top:calc(30*var(--u));transform:translateX(-50%);height:calc(38*var(--u));padding:0 calc(18*var(--u));border-radius:999px;background:#8a83ff;color:#0f0f12;font-weight:500;font-size:calc(15*var(--u));display:flex;align-items:center;gap:calc(7*var(--u));white-space:nowrap;box-shadow:0 calc(10*var(--u)) calc(24*var(--u)) calc(-10*var(--u)) rgba(138,131,255,.6);transition:transform .15s,left 1s var(--eo)}
+.c-btn svg{width:calc(13*var(--u));height:calc(13*var(--u))}
+.st.sent .c-btn{left:calc(350*var(--u))}
 .c-btn.press{transform:translateX(-50%) scale(.93)}
 .c-btn span{display:inline-block}
 .c-btn.swap span{animation:sw .3s var(--eo)}
-@keyframes sw{from{opacity:0;transform:translateY(6px)}}
-.c-ring{position:absolute;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:2px solid rgba(255,255,255,.55);pointer-events:none;animation:ring .5s ease-out forwards}
+@keyframes sw{from{opacity:0;transform:translateY(calc(6*var(--u)))}}
+.c-ring{position:absolute;width:calc(56*var(--u));height:calc(56*var(--u));translate:-50% -50%;border-radius:50%;border:calc(2*var(--u)) solid rgba(255,255,255,.55);pointer-events:none;animation:ring .5s ease-out forwards}
 @keyframes ring{from{transform:scale(.3);opacity:1}to{transform:scale(1.2);opacity:0}}
-.c-link{position:absolute;left:520px;top:250px;height:30px;padding:0 12px;border-radius:999px;background:#2a2930;color:#d8d6e0;font-size:12px;display:flex;align-items:center;gap:6px;opacity:0;transition:transform .9s var(--eo),opacity .3s}
-.st.flying .c-link{opacity:1;transform:translateX(150px)}
-.c-phone{position:absolute;left:640px;top:70px;width:180px;height:380px;border-radius:30px;background:#0f0f12;box-shadow:0 0 0 6px #1d1c22,0 0 0 7px #36343d,0 30px 60px -20px rgba(0,0,0,.8);padding:30px 14px 14px;opacity:0;transform:translateY(30px);transition:opacity .5s,transform .7s var(--eo)}
+.c-link{position:absolute;left:calc(510*var(--u));top:calc(262*var(--u));height:calc(28*var(--u));padding:0 calc(12*var(--u));border-radius:999px;background:#26252c;box-shadow:inset 0 0 0 calc(.5*var(--u)) rgba(255,255,255,.12);color:#d8d6e0;font-size:calc(11.5*var(--u));display:flex;align-items:center;gap:calc(6*var(--u));opacity:0;transition:transform 1s var(--eo),opacity .3s}
+.c-link svg{width:calc(12*var(--u));height:calc(12*var(--u))}
+.st.flying .c-link{opacity:1;transform:translateX(calc(140*var(--u)))}
+.st.sent .c-link{opacity:0}
+.c-phone{position:absolute;left:calc(628*var(--u));top:calc(62*var(--u));width:calc(196*var(--u));height:calc(404*var(--u));border-radius:calc(34*var(--u));background:#0d0d10;box-shadow:0 0 0 calc(6*var(--u)) #1e1d23,0 0 0 calc(7*var(--u)) #3a3841,0 calc(40*var(--u)) calc(70*var(--u)) calc(-24*var(--u)) rgba(0,0,0,.85);padding:calc(40*var(--u)) calc(14*var(--u)) calc(14*var(--u));opacity:0;transform:translateY(calc(30*var(--u)));transition:opacity .5s,transform .8s var(--eo);overflow:hidden}
+.c-phone::before{content:"";position:absolute;left:50%;top:calc(10*var(--u));width:calc(58*var(--u));height:calc(17*var(--u));margin-left:calc(-29*var(--u));border-radius:999px;background:#000}
 .st.sent .c-phone{opacity:1;transform:none}
-.c-mini{height:120px;border-radius:3px;background:#f7f6f3;padding:14px 12px}
-.c-mini .c-l{height:4px;margin-bottom:9px}
-.c-pad{margin-top:14px;height:120px;border-radius:12px;background:#f7f6f3;position:relative}
-.c-pad svg{position:absolute;inset:10px;width:calc(100% - 20px);height:calc(100% - 20px)}
-.c-ok{position:absolute;inset:0;border-radius:30px;background:#0f0f12;display:grid;place-items:center;opacity:0;transition:opacity .3s}
+.c-ph{font:600 calc(10*var(--u))/1.3 var(--sans);color:#ecebf0;margin:0 0 calc(10*var(--u))}
+.c-ph span{display:block;font-weight:400;color:#8a8794;font-size:calc(8.5*var(--u))}
+.c-mini{border-radius:calc(3*var(--u));background:#fbfaf7;padding:calc(12*var(--u)) calc(12*var(--u)) calc(10*var(--u));position:relative}
+.c-mini i{display:block;height:calc(3*var(--u));border-radius:calc(2*var(--u));background:#e2e0da;margin:0 0 calc(7*var(--u))}
+.c-mini i.s{width:62%}
+.c-here{margin-top:calc(14*var(--u));height:calc(30*var(--u));border-bottom:calc(1*var(--u)) solid #c9c6be;position:relative;display:flex;align-items:flex-end;justify-content:center}
+.c-here .tag{position:absolute;top:calc(-4*var(--u));font:600 calc(6.5*var(--u)) var(--sans);letter-spacing:.06em;padding:calc(2*var(--u)) calc(6*var(--u));border-radius:calc(3*var(--u));background:#efeefc;color:#4b43c9;transition:opacity .3s}
+.st.phone-signed .c-here .tag{opacity:0}
+.c-here .c-sig{font-size:calc(22*var(--u))}
+.st.phone-signed .c-here .c-sig{clip-path:inset(-40% 0 -40% 0)}
+.c-pad{margin-top:calc(16*var(--u));height:calc(112*var(--u));border-radius:calc(14*var(--u));background:#1b1a20;box-shadow:inset 0 0 0 calc(.5*var(--u)) rgba(255,255,255,.08);display:grid;place-items:center;font:calc(8.5*var(--u)) var(--sans);color:#6f6c79;position:relative}
+.c-finger{position:absolute;width:calc(26*var(--u));height:calc(26*var(--u));border-radius:50%;background:rgba(255,255,255,.18);box-shadow:0 0 0 calc(1*var(--u)) rgba(255,255,255,.25);left:calc(30*var(--u));top:calc(60*var(--u));opacity:0}
+.st.phone-signed .c-finger{animation:finger 1.2s cubic-bezier(.45,.05,.3,1) forwards}
+@keyframes finger{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(calc(110*var(--u)),calc(-14*var(--u)))}}
+.c-donebtn{margin-top:calc(12*var(--u));height:calc(34*var(--u));border-radius:999px;background:#8a83ff;color:#0f0f12;display:grid;place-items:center;font:500 calc(11*var(--u)) var(--sans)}
+.c-ok{position:absolute;inset:0;background:#0d0d10;display:grid;place-content:center;justify-items:center;gap:calc(8*var(--u));opacity:0;transition:opacity .35s;font:600 calc(11*var(--u)) var(--sans);color:#ecebf0}
 .st.phone-done .c-ok{opacity:1}
-.c-ok i{width:46px;height:46px;border-radius:50%;background:rgba(138,131,255,.16);display:grid;place-items:center;color:#a8a3ff}
+.c-ok i{width:calc(44*var(--u));height:calc(44*var(--u));border-radius:50%;background:rgba(138,131,255,.16);display:grid;place-items:center;color:#a8a3ff}
+.c-ok svg{width:calc(20*var(--u));height:calc(20*var(--u))}
 .steps{display:flex;justify-content:center;gap:28px;margin:18px 0 0;padding:0;list-style:none;font-size:14px;color:var(--faint)}
 .steps li{transition:color .3s}
 .steps li.on{color:var(--text)}
@@ -157,28 +173,29 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
       </div>
 
       <div class="rec">
-        <div class="frame" id="frame" role="img" aria-label="Un PDF se rellena, se firma, se envía al móvil de otra persona y vuelve firmado">
+        <div class="frame" id="frame" role="img" aria-label="Un contrato se rellena, se firma, se envía al móvil de otra persona y vuelve firmado">
           <div class="st" id="st">
-            <div class="c-btn" id="btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg><span>Rellenar por mí</span></div>
+            <div class="c-btn" id="btn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg><span>Rellenar por mí</span></div>
             <div class="c-page">
-              <div class="c-h"></div>
-              <div class="c-l"></div><div class="c-l s"></div>
-              <div style="height:14px"></div>
-              <div class="c-field"><i></i><b style="--w:72%"></b></div>
-              <div class="c-field"><i></i><b style="--w:44%;--d:.15s"></b></div>
-              <div class="c-field"><i></i><b style="--w:84%;--d:.3s"></b></div>
-              <div class="c-l" style="margin-top:20px"></div><div class="c-l s"></div>
+              <p class="c-t">CONTRATO DE ARRENDAMIENTO</p>
+              <p class="c-d">Madrid, 9 de diciembre de 2026</p>
+              <p class="c-p">Ana García (la arrendadora) y el arrendatario acuerdan lo siguiente.</p>
+              <div class="c-f"><em>Nombre</em><b><span>Laura Martín Ruiz</span></b></div>
+              <div class="c-f"><em>DNI/NIE</em><b><span style="--d:.15s">12345678Z</span></b></div>
+              <div class="c-f"><em>Domicilio</em><b><span style="--d:.3s">Calle del Pez 14, Madrid</span></b></div>
               <div class="c-sigs">
-                <div class="c-sl c-them"><svg viewBox="0 0 100 36"><path d="M4 26c8-12 14-19 19-15s-5 15 2 15 11-15 16-13-4 13 5 13 9-9 15-11 5 7 11 7 9-5 14-7"/></svg></div>
-                <div class="c-sl c-me"><svg viewBox="0 0 100 36"><path d="M4 28c7-14 13-22 17-20s-4 18 2 18 9-19 15-19-2 21 6 21 7-13 13-15 4 11 9 11 9-7 14-11"/></svg></div>
+                <div class="c-sl c-them"><span class="c-wait">Esperando a Ana</span><span class="c-sig">Ana García</span><small>La arrendadora</small></div>
+                <div class="c-sl c-me"><span class="c-sig">Laura Martín</span><small>El arrendatario</small></div>
               </div>
-              <div class="c-badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
+              <div class="c-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
             </div>
-            <div class="c-link"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Enlace</div>
+            <div class="c-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Enlace</div>
             <div class="c-phone">
-              <div class="c-mini"><div class="c-l"></div><div class="c-l s"></div><div class="c-l"></div><div class="c-l s"></div></div>
-              <div class="c-pad"><svg viewBox="0 0 150 100"><path d="M12 66c12-20 22-34 30-28s-8 28 4 28 18-28 28-24-6 24 8 24 14-16 22-18 10 12 18 12"/></svg></div>
-              <div class="c-ok"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></i></div>
+              <p class="c-ph">Laura te pide que firmes<span>Contrato de arrendamiento</span></p>
+              <div class="c-mini"><i></i><i class="s"></i><i></i><i class="s"></i><div class="c-here"><span class="tag">FIRMA AQUÍ</span><span class="c-sig">Ana García</span></div></div>
+              <div class="c-pad">Firma con el dedo<span class="c-finger"></span></div>
+              <div class="c-donebtn">Listo</div>
+              <div class="c-ok"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></i>Firmado</div>
             </div>
           </div>
         </div>
@@ -241,8 +258,6 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 
   /* ---------- the concept film ---------- */
   const frame=$('#frame'), st=$('#st');
-  const fit=()=>{ st.style.transform=`scale(${frame.clientWidth/960})`; };
-  fit(); new ResizeObserver(fit).observe(frame);
   const steps=[...document.querySelectorAll('#steps li')];
   const step=i=>steps.forEach((l,n)=>l.classList.toggle('on',n===i));
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -250,7 +265,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
   const until=async()=>{ while(!visible) await wait(300); };
   const btn=$('#btn');
   function label(t){ btn.querySelector('span').textContent=t; btn.classList.remove('swap'); void btn.offsetWidth; btn.classList.add('swap'); }
-  async function press(){ btn.classList.add('press'); const r=document.createElement('span'); r.className='c-ring'; r.style.left=(parseFloat(getComputedStyle(btn).left))+'px'; r.style.top='49px'; st.appendChild(r); setTimeout(()=>r.remove(),550); await wait(150); btn.classList.remove('press'); await wait(150); }
+  async function press(){ btn.classList.add('press'); const b=btn.getBoundingClientRect(), f=st.getBoundingClientRect(); const r=document.createElement('span'); r.className='c-ring'; r.style.left=(b.left-f.left+b.width/2)+'px'; r.style.top=(b.top-f.top+b.height/2)+'px'; st.appendChild(r); setTimeout(()=>r.remove(),550); await wait(150); btn.classList.remove('press'); await wait(150); }
   const S=c=>st.classList.add(c);
   if(matchMedia('(prefers-reduced-motion: reduce)').matches){ st.className='st filled signed done'; label('Descargar'); step(3); return; }
   (async()=>{ for(;;){
@@ -258,7 +273,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
     await press(); S('filled'); await wait(1300);
     label('Firmar por mí'); step(1); await wait(800); await press(); S('signed'); await wait(1400);
     label('Enviar'); step(2); await wait(700); await press(); S('flying'); await wait(500); S('sent'); await wait(900);
-    S('waiting'); S('phone-signed'); await wait(1400); S('phone-done'); await wait(900);
+    S('waiting'); await wait(800); S('phone-signed'); await wait(1600); S('phone-done'); await wait(1000);
     st.classList.remove('flying','sent'); await wait(700); st.classList.remove('waiting'); S('done'); label('Descargar'); step(3); await wait(3200);
   } })();
 })();
