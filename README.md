@@ -1,8 +1,8 @@
 # Clipito Lite
 
-A free web app that fills, signs and sends PDFs in one flow, made for freelancers and small businesses in Spain.
+A free web app that fills, signs and sends PDFs in one flow, for anyone in Spain: people doing their own paperwork, and freelancers and small businesses sending documents to clients.
 
-You drop in a PDF and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Clients sign from a link on their phone, with no account.
+You drop in a PDF and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)

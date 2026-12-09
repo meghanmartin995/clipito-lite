@@ -7,17 +7,19 @@ Versión en inglés: [PRD.md](PRD.md)
 
 ## Problema
 
-Los autónomos en España repiten tres tareas con PDF cada semana:
+En España la gente repite tres tareas con PDF, para sus propios trámites y para el trabajo:
 
 1. Escribir el mismo nombre, DNI/NIE, dirección e IBAN en PDF planos.
-2. Conseguir la firma del cliente. Los clientes usan WhatsApp, pero las herramientas de firma usan correo y cuentas.
+2. Conseguir la firma de otra persona (el casero, un cliente, alguien de la familia). Usan WhatsApp, pero las herramientas de firma usan correo y cuentas.
 3. Firmar con certificado de la FNMT, que necesita AutoFirma y suele fallar en Mac.
 
 Las herramientas de PDF ofrecen una cuadrícula de 30–40 herramientas en vez de hacer el trabajo.
 
 ## Cliente objetivo
 
-- **Nicho:** autónomos y microempresas (1–5 personas) en España que tratan con sus clientes por WhatsApp, como diseñadores, reformas, caseros y profesores.
+- **Cualquier persona en España que tenga que rellenar y firmar PDF**, en dos grupos:
+  - **Particulares, para sus trámites:** contratos de alquiler, autorizaciones del colegio, formularios del banco y del seguro, trámites de Hacienda y del ayuntamiento.
+  - **Autónomos y microempresas (1–5 personas)** que envían contratos y presupuestos a sus clientes por WhatsApp, como diseñadores, reformas, caseros y profesores.
 - **De momento no:** empresas con equipo legal, ni gente fuera de España.
 
 ## Competencia

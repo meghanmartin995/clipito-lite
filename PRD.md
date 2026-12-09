@@ -7,17 +7,19 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## Problem
 
-Spanish freelancers repeat three PDF jobs every week:
+People in Spain keep repeating three PDF jobs, for their own paperwork and for work:
 
 1. Typing the same name, DNI/NIE, address and IBAN into flat PDFs.
-2. Getting a client's signature. Clients use WhatsApp, but e-sign tools use email and accounts.
+2. Getting someone else's signature (a landlord, a client, a family member). They use WhatsApp, but e-sign tools use email and accounts.
 3. Signing with an FNMT certificate, which needs AutoFirma and often fails on Mac.
 
 PDF tools offer a grid of 30–40 tools instead of doing the job.
 
 ## Target customer
 
-- **Niche:** autónomos and micro-businesses (1–5 people) in Spain who work with clients over WhatsApp, such as designers, renovation businesses, landlords and tutors.
+- **Everyone in Spain who has to fill in and sign PDFs**, in two groups:
+  - **People, for their own paperwork:** rental contracts, school authorisations, bank and insurance forms, forms for Hacienda and the town hall.
+  - **Autónomos and micro-businesses (1–5 people)** who send contracts and quotes to clients over WhatsApp, such as designers, renovation businesses, landlords and tutors.
 - **Not for now:** companies with legal teams, and people outside Spain.
 
 ## Competitors
