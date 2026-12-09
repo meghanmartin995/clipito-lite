@@ -337,6 +337,21 @@ svg{flex:none}
 .thumb:focus-visible .mini{box-shadow:0 0 0 2px var(--accent),var(--page-shadow)}
 .thumb{outline:none}
 .dismiss{left:auto!important;right:-6px}
+.pl{transform:translate(-50%,-50%) scale(var(--s,1))}
+.pl.new{animation:plIn2 .35s var(--spring)}
+@keyframes plIn2{from{opacity:0;transform:translate(-50%,-50%) scale(calc(var(--s,1)*.7))}}
+.plsize{position:absolute;right:-7px;bottom:-7px;width:12px;height:12px;border-radius:3px;background:#fff;box-shadow:0 0 0 1.5px #6c63e6;cursor:nwse-resize;display:none}
+.pl.sel .plsize{display:block}
+.placetag{position:fixed;left:0;top:0;z-index:60;pointer-events:none;font-size:12px;font-weight:500;padding:4px 10px;border-radius:999px;background:var(--accent);color:#0f0f12;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+#fname{cursor:text;border-radius:6px;padding:2px 6px;margin-left:-6px}
+#fname:hover{background:var(--fill)}
+#fname[contenteditable]{outline:none;box-shadow:0 0 0 1px var(--accent);background:var(--surface);text-overflow:clip}
+#signerScroll .chip{animation:pulseChip 1.6s ease-in-out infinite}
+@keyframes pulseChip{50%{box-shadow:0 0 0 6px rgba(108,99,230,.14)}}
+.field input.bad{box-shadow:0 0 0 1px #ff7a6e,0 0 0 4px rgba(255,122,110,.2)}
+.idhint{color:#ff9a90;font-size:12px}
+.fgrid{display:flex;flex-wrap:wrap}
+.fgrid .fcard{width:calc((100% - 22px)/2);max-width:180px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -417,6 +432,9 @@ svg{flex:none}
 </section>
 
 <div id="layer"></div>
+<div class="placetag" id="placeTag" hidden></div>
+<input type="file" id="fileIn" accept="application/pdf,.pdf" hidden>
+<input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
 
 <script>
 (() => {
@@ -430,10 +448,12 @@ const S = {
   fields:{name:'',dni:'',address:'',email:'',date:''},
   stage:'fill', mine:'ghost', theirs:'none', theirSig:null, annex:false
 };
-let past=[];
+let past=[], future=[];
 const snap=()=>JSON.parse(JSON.stringify(S));
-const push=()=>{past.push(snap()); if(past.length>40) past.shift();};
-const undo=()=>{ const h=past.pop(); if(!h) return; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h); render(); toast('Deshecho'); };
+const push=()=>{past.push(snap()); future=[]; if(past.length>40) past.shift();};
+const restoreS=h=>{ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h); render(); };
+const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); future.push(snap()); restoreS(h); toast('Deshecho',false,{label:'Rehacer',fn:redo}); };
+const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); past.push(snap()); restoreS(h); toast('Rehecho',true); };
 
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -463,7 +483,7 @@ function pageHTML(id){
     let theirs='';
     if(S.theirs==='none') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button" title="Enviar a Juan para que firme">Enviar a Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
     if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
-    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-go="signer" type="button" title="Abrir el móvil de Juan">Esperando a Juan</button>`;
+    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-act="remind" type="button" title="Recordar a Juan que firme">Esperando a Juan</button>`;
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Juan's signature"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
     return `<div class="pg">
       <h2>QUINTA. CONFIDENCIALIDAD</h2><p>Las partes guardarán reserva sobre la información que conozcan por razón de este contrato.</p>
@@ -474,7 +494,7 @@ function pageHTML(id){
         <div class="sigbox" ${S.mine==='ghost'&&!SIGNER?'data-act="sign" title="Pulsa para firmar aquí"':''}>${mine}<span class="lbl">Fdo. El profesional</span></div>
       </div></div>`;
   }
-  if(id===4) return `<div class="pg"><h1>ANEXO I</h1><h2>Calendario de entregas</h2>
+  if(id===4||String(id).startsWith('annex')) return `<div class="pg"><h1>ANEXO I</h1><h2>Calendario de entregas</h2>
     <p>Semana 2: propuesta de diseño.</p><p>Semana 6: primera versión.</p><p>Semana 10: entrega final.</p></div>`;
   if(String(id).startsWith('blank')) return '<div class="pg"></div>';
   if(id==='nda') return `<div class="pg"><h1>ACUERDO DE CONFIDENCIALIDAD</h1><p>Entre Estudio Pérez, S.L. y Laura Martín Ruiz.</p><h2>1. Información confidencial</h2><p>Toda información técnica o comercial que una parte comparta con la otra.</p><h2>2. Duración</h2><p>Dos años desde la firma.</p><div class="sigrow"><div class="sigbox"><span class="sig">J. Pérez</span></div><div class="sigbox"><span class="sig">Laura Martín</span></div></div></div>`;
@@ -515,10 +535,10 @@ function render(opts={}){
     rail.appendChild(t);
   });
   const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF'; add.title='Haz clic o suelta aquí un PDF';
-  add.onclick=merge;
+  add.onclick=()=>{ $('#pdfIn').value=''; $('#pdfIn').click(); };
   ['dragover','dragenter'].forEach(ev=>add.addEventListener(ev,e=>{e.preventDefault();add.classList.add('over')}));
   add.addEventListener('dragleave',()=>add.classList.remove('over'));
-  add.addEventListener('drop',e=>{e.preventDefault();add.classList.remove('over');if(e.dataTransfer.files.length) merge();});
+  add.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();add.classList.remove('over');const f=e.dataTransfer.files[0]; if(f) /pdf$/i.test(f.name)?merge(f.name):toast('Solo se pueden añadir PDF');});
   rail.appendChild(add);
   bindDrag();
   const done=S.stage==='done';
@@ -537,7 +557,8 @@ function render(opts={}){
   $('#more').hidden=false; $('#split').classList.remove('solo');
   watchPages();
 }
-function minis(){ document.querySelectorAll('[data-mini]').forEach(el=>{ const key=el.dataset.mini==='nda'?'nda':'contrato', id=key==='nda'?'nda':1; const st=key===curDoc?null:DOCS[key]; let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
+function minis(){ document.querySelectorAll('[data-open]').forEach(c=>{ c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0); });
+  document.querySelectorAll('[data-mini]').forEach(el=>{ const key=el.dataset.mini==='nda'?'nda':'contrato', id=key==='nda'?'nda':1; const st=key===curDoc?null:DOCS[key]; let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
 function bindDrag(){
   let from=null;
   document.querySelectorAll('.thumb').forEach(t=>{
@@ -556,6 +577,7 @@ document.addEventListener('click',e=>{
   if(d) return del(+d.dataset.del);
   const a=e.target.closest?.('[data-act]');
   if(a?.dataset.act==='send') openSend();
+  if(a?.dataset.act==='remind') toast('Recordatorio enviado a Juan',false,{label:'Ver su móvil',fn:()=>go('signer')});
   if(a?.dataset.act==='nochip'){ push(); S.noChip=true; render(); toast('Oculto',true); }
   if(a?.dataset.act==='sign') signMine(false);
   const g=e.target.closest?.('[data-go]'); if(g) go(g.dataset.go);
@@ -573,11 +595,11 @@ function del(i){ if(!S.pages[i]) return toast(`No hay página ${i+1}`); if(S.pag
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||!out.length) return go2();
   out.forEach(el=>el.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.92)'}],{duration:180,easing:'ease-in',fill:'forwards'}));
   setTimeout(go2,170); }
-function merge(){ if(S.annex) return toast('El Anexo I ya está añadido'); push(); S.pages.push({id:4,rot:0}); S.annex=true; render();
+function merge(name='Anexo I.pdf'){ push(); S.pages.push({id:'annex'+Date.now(),rot:0}); S.annex=true; render();
   const sh=[...document.querySelectorAll('#pages .sheet')].pop(), th=[...document.querySelectorAll('#rail .thumb')].pop();
   [sh,th].forEach(el=>el?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
   th?.scrollIntoView({behavior:'smooth',block:'nearest'});
-  toast('Anexo I.pdf añadido',true); }
+  toast(`${name} añadido`,true); }
 
 /* ---------- main flow ---------- */
 function toSig(){ $('#pages .sigrow')?.scrollIntoView({behavior:'smooth',block:'center'}); }
@@ -620,16 +642,17 @@ function openDownload(){
 
 
 /* ---------- documents and details ---------- */
-let curDoc='contrato'; const DOCS={};
+let curDoc='contrato'; const DOCS={}; const NAMES={contrato:'Contrato prestación servicios',nda:'NDA Estudio Pérez'}; const OPENED={}; let openSeq=0;
 function openDoc(key){
   if(key!==curDoc){ DOCS[curDoc]=snap(); 
     const next=DOCS[key]||(key==='nda'?{pages:[{id:'nda',rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'done',mine:null,theirs:'none',theirSig:null,annex:true,noSuggest:true,noChip:true}:null);
     if(next){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(next))); }
     curDoc=key; past=[]; }
-  $('#fname').textContent=key==='nda'?'NDA Estudio Pérez':'Contrato prestación servicios';
+  OPENED[key]=++openSeq; $('#fname').textContent=NAMES[key];
   go('doc');
 }
 let detailsSaved=false, fillOnce=false;
+function validId(v){ v=v.toUpperCase().replace(/[\s-]/g,''); const m=v.match(/^([XYZ]?)(\d{7,8})([A-Z])$/); if(!m) return false; const n=+(({X:'0',Y:'1',Z:'2'}[m[1]]||'')+m[2]); return 'TRWAGMYFPDXBNJZSQVHLCKE'[n%23]===m[3]; }
 // Ask only for what this document needs. Saved on this device only if the person leaves "Recordar" on.
 const NEED=[['name','Nombre'],['dni','DNI / NIE'],['address','Domicilio'],['email','Correo']];
 function openDetails(edit){
@@ -643,17 +666,31 @@ function openDetails(edit){
   s.querySelector('#dx').onclick=close;
   s.querySelector('#dForget')?.addEventListener('click',()=>{ NEED.forEach(([k])=>ME[k]=''); detailsSaved=false; close(); toast('Datos olvidados en este navegador'); });
   s.querySelector('#ds').onclick=()=>{
+    const dn=s.querySelector('#d_dni'); if(dn&&dn.value.trim()&&!validId(dn.value)){ dn.classList.add('bad'); dn.focus(); s.querySelector('.idhint')?.remove(); dn.insertAdjacentHTML('afterend','<small class="idhint">Revisa el DNI/NIE: la letra no coincide.</small>'); return; }
     missing.forEach(([k])=>ME[k]=s.querySelector('#d_'+k).value.trim());
     const rem=s.querySelector('#dRem').checked; detailsSaved=rem; close();
     if(edit) return toast(rem?'Datos guardados en este navegador':'Datos sin guardar');
     fillOnce=!rem; fill();
   };
 }
+document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]')&&$('#doc').classList.contains('on')){ e.preventDefault(); redo(); } });
 document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]')&&$('#doc').classList.contains('on')){ e.preventDefault(); undo(); } });
+
+
+/* ---------- opening files ---------- */
+function openFile(f){ if(!f) return; if(!/\.pdf$/i.test(f.name)) return toast('Eso no es un PDF. Abre un archivo .pdf'); NAMES.contrato=f.name.replace(/\.pdf$/i,''); openDoc('contrato'); }
+$('#fileIn').onchange=e=>openFile(e.target.files[0]);
+$('#pdfIn').onchange=e=>{ const f=e.target.files[0]; if(f) merge(f.name); };
+/* rename by clicking the title */
+$('#fname').title='Cambiar nombre';
+$('#fname').addEventListener('click',()=>{ const t=$('#fname'); if(t.isContentEditable) return; t.contentEditable='plaintext-only'; t.focus(); const r=document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); });
+function saveName(){ const t=$('#fname'); if(!t.isContentEditable) return; t.removeAttribute('contenteditable'); const v=t.textContent.trim(); if(!v){ t.textContent=NAMES[curDoc]; return; } if(v!==NAMES[curDoc]){ NAMES[curDoc]=v; toast('Nombre cambiado'); } }
+$('#fname').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key==='Escape'){ e.preventDefault(); if(e.key==='Escape') $('#fname').textContent=NAMES[curDoc]; saveName(); $('#fname').blur(); } });
+$('#fname').addEventListener('blur',saveName);
 
 /* ---------- drop a certificate on the document ---------- */
 ['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
-$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(f&&/\.(p12|pfx)$/i.test(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(null,f); } },true);
+$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(!f) return; if(/\.(p12|pfx)$/i.test(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(null,f); } else if(/\.pdf$/i.test(f.name)&&!e.target.closest?.('.addpdf,.filebox')){ e.preventDefault(); e.stopPropagation(); merge(f.name); } },true);
 
 /* ---------- add to page ---------- */
 let placing=null, selPl=null;
@@ -670,7 +707,7 @@ function addsHTML(p,i){
     if(a.t==='check') inner=CHECK;
     if(a.t==='stamp') inner=stampHTML(a);
     if(a.t==='img') inner=`<img src="${a.src}" alt="">`;
-    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%">${inner}<button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
+    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%;--s:${a.s||1}">${inner}<span class="plsize" title="Cambiar tamaño"></span><button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
   }).join('');
 }
 let JUSTADD=null;
@@ -702,7 +739,7 @@ document.addEventListener('pointerdown',e=>{
   const pid=S.pages[[...document.querySelectorAll('#pages .sheet')].indexOf(el.closest('.sheet'))].id, n=[...el.closest('.pg').querySelectorAll(EDITSEL)].indexOf(el);
   delete el.dataset.done;
   el._commit=()=>{ if(el.dataset.done) return; el.dataset.done=1; el.removeAttribute('contenteditable');
-    if(el.innerHTML!==el.dataset.before){ push(); ((S.textEdits||={})[pid]||={})[n]=el.innerHTML; render(); toast('Texto cambiado',true); } };
+    if(el.innerHTML!==el.dataset.before){ push(); ((S.textEdits||={})[pid]||={})[n]=el.innerHTML; render(); if(S.mine==='cert') toast('Has cambiado un documento con firma digital. La firma deja de ser válida.',true); else toast('Texto cambiado',true); } };
   el.addEventListener('blur',()=>el._commit(),{once:true});
   setTimeout(()=>el.focus(),0);
 });
@@ -723,23 +760,31 @@ function openStamp(){
 }
 function stampHTML(a){ return `<div class="stamp-box"><b>${esc(a.name)}</b><span>${esc(a.cif)}</span><span>${esc(a.city)}</span></div>`; }
 const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la firma digital',text:'el texto',date:'la fecha',check:'la marca',img:'la imagen'};
-function startPlace(t,data={}){ endEditText(); placing={t,...data}; document.body.classList.add('placing'); toast(`Haz clic donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
-function cancelPlace(silent){ if(!placing) return; placing=null; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
+const placeLabel={stamp:'Sello',sig:'Firma',ini:'Iniciales',cert:'Firma digital',text:'Texto',date:'Fecha',check:'Marca',img:'Imagen'};
+document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){ g.hidden=true; return; } g.hidden=!e.target.closest?.('#pages .sheet'); g.style.transform=`translate(${e.clientX+14}px,${e.clientY+14}px)`; });
+function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); toast(`Haz clic donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
+function cancelPlace(silent){ if(!placing) return; placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
 $('#pages').addEventListener('click',e=>{
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), r=c.getBoundingClientRect();
   const x=Math.max(4,Math.min(96,(e.clientX-r.left)/r.width*100)), y=Math.max(3,Math.min(97,(e.clientY-r.top)/r.height*100));
-  const a={...placing,x:+x.toFixed(2),y:+y.toFixed(2),k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
+  const a={...placing,x:isFinite(x)?+x.toFixed(2):50,y:isFinite(y)?+y.toFixed(2):50,k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
   push(); (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null;
   const el=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(el);
-  if(a.t==='text') setTimeout(()=>el?.querySelector('.pltext')?.focus(),50);
+  if(a.t==='text') setTimeout(()=>el?.querySelector('.pltext')?.focus(),50); else toast('Añadido',true);
 },true);
+function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; const n=p.adds.length; p.adds=p.adds.filter(a=>a.t!=='text'||(a.text||'').trim()); if(p.adds.length!==n) ch=true; }); if(ch) render(); }
 function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); }
 function removePl(el){ const i=+el.dataset.p, j=+el.dataset.j; push(); el.animate([{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ S.pages[i].adds.splice(j,1); selPl=null; render(); toast('Quitado',true); },140); }
 document.addEventListener('pointerdown',e=>{
+  const hz=e.target.closest?.('.plsize');
+  if(hz){ e.preventDefault(); e.stopPropagation(); const el=hz.closest('.pl'), a=S.pages[+el.dataset.p].adds[+el.dataset.j], s0=a.s||1, sx=e.clientX; push();
+    const mv=ev=>{ a.s=Math.max(.5,Math.min(2.5,s0+(ev.clientX-sx)/120)); el.style.setProperty('--s',a.s); };
+    const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); };
+    addEventListener('pointermove',mv); addEventListener('pointerup',up); return; }
   if(e.target.closest?.('.pldel')) return;
   const el=e.target.closest?.('#pages .pl');
-  if(!el){ if(!e.target.closest?.('.toast')) select(null); return; }
+  if(!el){ if(!e.target.closest?.('.toast')){ select(null); if(!e.target.closest?.('.pltext')) pruneEmpty(); } return; }
   if(e.target.closest?.('.pltext')&&document.activeElement===e.target.closest?.('.pltext')) return;
   e.preventDefault(); select(el);
   const c=el.parentElement.getBoundingClientRect(), sx=e.clientX, sy=e.clientY, ox=parseFloat(el.style.left), oy=parseFloat(el.style.top); let moved=false;
@@ -752,16 +797,19 @@ document.addEventListener('pointerdown',e=>{
   addEventListener('pointermove',mv); addEventListener('pointerup',up);
 });
 document.addEventListener('click',e=>{ const d=e.target.closest?.('.pldel'); if(d) removePl(d.closest('.pl')); });
+document.addEventListener('focusout',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t||t.textContent.trim()) return; const el=t.closest('.pl'); setTimeout(()=>{ if(!el.isConnected) return; S.pages[+el.dataset.p].adds.splice(+el.dataset.j,1); selPl=null; render(); },0); });
 document.addEventListener('input',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t) return; const el=t.closest('.pl'); S.pages[+el.dataset.p].adds[+el.dataset.j].text=t.textContent; });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ cancelPlace(); setAddMenu(false); select(null); endEditText(); }
   if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
+  const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(arrows[e.key]&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); const a=S.pages[+selPl.dataset.p].adds[+selPl.dataset.j], st=e.shiftKey?2:.4; push(); a.x=Math.max(2,Math.min(98,a.x+arrows[e.key][0]*st)); a.y=Math.max(2,Math.min(98,a.y+arrows[e.key][1]*st)); selPl.style.left=a.x+'%'; selPl.style.top=a.y+'%'; }
   if(e.key==='Enter'&&e.target.closest?.('.pltext')){ e.preventDefault(); e.target.blur(); }
 });
 
 function curPage(){ const i=[...document.querySelectorAll('.thumb')].findIndex(t=>t.classList.contains('cur')); return i<0?1:i+1; }
 function doDownload(kind){
-  const base='Contrato prestación servicios'+(S.stage==='done'?' (firmado)':'');
+  const base=NAMES[curDoc]+(S.stage==='done'?' (firmado)':'');
   const msg={pdf:`Guardado ${base}.pdf`, small:`Guardado ${base} (pequeño).pdf, 310 KB`, page:`Guardada la página ${curPage()} como ${base} p${curPage()}.pdf`, flat:`Guardado ${base} (bloqueado).pdf`, record:'Guardado Registro de firma.pdf con quién firmó y cuándo'}[kind];
   toast(S.stage==='done'&&S.theirs!=='signed'&&kind!=='record'?msg+'. Juan aún no ha firmado.':msg);
 }
@@ -780,11 +828,14 @@ $('#sendBtn').onclick=()=>openSend();
 const nums={uno:1,una:1,dos:2,tres:3,cuatro:4,one:1,two:2,three:3,four:4,first:1,second:2,third:3,primera:1,segunda:2,tercera:3,last:-1,'última':-1,ultima:-1};
 function pageNum(t){ const m=t.match(/\d+/); if(m) return +m[0]; for(const w in nums) if(new RegExp('(^|\\s)'+w+'(\\s|$)').test(t)) return nums[w]===-1?S.pages.length:nums[w]; return null; }
 let asks=0;
+let lastAsk='';
 function ask(q){
-  const t=q.toLowerCase().trim(); if(!t) return;
+  const t=q.toLowerCase().trim(); if(!t) return; lastAsk=q.trim();
   if(asks>=10){ $('#askIn').value=''; return answer('Has llegado al límite de hoy (10 peticiones). Todo lo demás sigue funcionando.'); }
   asks++; const left=10-asks; $('#askIn').placeholder=left<=3?`Di lo que necesitas · te quedan ${left}`:'Di lo que necesitas';
   $('#askForm .go').disabled=true;
+$('#askIn').addEventListener('keydown',e=>{ if(e.key==='ArrowUp'&&!$('#askIn').value&&lastAsk){ e.preventDefault(); $('#askIn').value=lastAsk; $('#askForm .go').disabled=false; } });
+document.addEventListener('keydown',e=>{ if(e.key==='/'&&$('#doc').classList.contains('on')&&!e.target.closest?.('input,textarea,[contenteditable]')&&!$('.modal')){ e.preventDefault(); $('#askIn').focus(); } });
   const out=$('#askOut'); out.innerHTML='<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
   $('#askIn').value='';
   setTimeout(()=>{
@@ -822,7 +873,7 @@ function toast(msg,canUndo,action){
   el.innerHTML='<span></span>'; el.firstChild.textContent=msg;
   const b=action||(canUndo?{label:'Deshacer',fn:undo}:null);
   if(b){ el.classList.add('has-btn'); const x=document.createElement('button'); x.type='button'; x.textContent=b.label; x.onclick=()=>{el.remove();b.fn();}; el.appendChild(x); }
-  ($('#doc').classList.contains('on')?$('#toastSlot'):document.body).appendChild(el); if(!action?.stay) tt=setTimeout(()=>el.remove(),action?8000:5000);
+  ($('#doc').classList.contains('on')?$('#toastSlot'):document.body).appendChild(el); if(!action?.stay){ tt=setTimeout(()=>el.remove(),action?8000:5000); el.onmouseenter=()=>clearTimeout(tt); el.onmouseleave=()=>{ tt=setTimeout(()=>el.remove(),2500); }; }
 }
 
 /* ---------- modals ---------- */
@@ -916,7 +967,7 @@ $('#juanDone').onclick=()=>{
   S.theirSig=juanPad.data(); S.theirs='signed'; S.news=true;
   $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>Firmado</b><span class="muted">Laura recibe el PDF firmado.</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Descargar tu copia</button></div>';
   $('#signerFoot').hidden=true;
-  $('#juanCopy').onclick=()=>toast('Guardado Contrato prestación servicios (firmado).pdf');
+  $('#juanCopy').onclick=()=>toast(`Guardado ${NAMES[curDoc]} (firmado).pdf`);
 };
 function renderSigner(){
   $('#signerFoot').hidden=S.theirs==='signed';
@@ -927,9 +978,9 @@ function renderSigner(){
 }
 
 /* ---------- routing ---------- */
-$('#drop').onclick=()=>openDoc('contrato');
+$('#drop').onclick=()=>{ $('#fileIn').value=''; $('#fileIn').click(); };
 ['dragover','dragenter'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.add('over')}));
-['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ const f=e.dataTransfer.files[0]; openDoc('contrato'); if(f) $('#fname').textContent=f.name.replace(/\.pdf$/i,''); }}));
+['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ const f=e.dataTransfer.files[0]; openFile(f); }}));
 const views=['start','doc','signer'];
 function go(v){ show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
 function show(v){
