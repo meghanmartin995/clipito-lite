@@ -38,7 +38,7 @@ a{color:inherit;text-decoration:none}
 .hero{display:grid;grid-template-columns:1.05fr 1fr}
 .hero-main{padding:8px 48px 8px 0;display:flex;align-items:center}
 h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.046em;font-weight:600;color:#f4f4f7;text-wrap:balance}
-.hero-side{padding:10px 0 10px 48px;border-left:1px solid var(--line-2);display:flex;flex-direction:column;justify-content:center}
+.hero-side{padding:10px 0 10px 48px;display:flex;flex-direction:column;justify-content:center}
 .lede{margin:0;max-width:400px;font-size:18px;line-height:1.55;color:var(--muted)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;border-radius:10px;background:#f3f3f7;color:#0b0b10;font-weight:500;font-size:15px;letter-spacing:-.01em;white-space:nowrap;transition:background .2s,transform .2s var(--eo);align-self:flex-start;margin-top:22px}
 .btn svg{width:15px;height:15px;transition:transform .3s var(--eo)}
@@ -49,7 +49,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 
 /* ---------- the film: a large app window running off the bottom, the client's phone in front. Sized in --u (1/960 of the frame) so it stays sharp. ---------- */
 .rec{margin-top:52px}
-.frame{position:relative;width:100%;aspect-ratio:960/560;border-radius:14px;overflow:hidden;container-type:inline-size;background:linear-gradient(180deg,#191920 0%,#111116 100%);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.frame{position:relative;width:100%;aspect-ratio:960/560;overflow:hidden;container-type:inline-size;-webkit-mask-image:linear-gradient(180deg,#000 93%,transparent);mask-image:linear-gradient(180deg,#000 93%,transparent)}
 .st{--u:calc(100cqw / 960);position:absolute;inset:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",var(--sans);color:#ecebf0}
 /* window */
 .w{position:absolute;left:calc(44*var(--u));top:calc(44*var(--u));width:calc(700*var(--u));height:calc(600*var(--u));border-radius:calc(14*var(--u));background:#0f0f12;box-shadow:0 0 0 calc(1*var(--u)) rgba(255,255,255,.09),0 calc(40*var(--u)) calc(90*var(--u)) calc(-30*var(--u)) rgba(0,0,0,.9);overflow:hidden}
@@ -206,7 +206,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
   .leaf{padding:36px 18px 40px}
   .hero{grid-template-columns:1fr}
   .hero-main{padding:0 0 20px}
-  .hero-side{padding:20px 0 0;border-left:0;border-top:1px solid var(--line-2)}
+  .hero-side{padding:8px 0 0}
   .rec{margin-top:36px}
   .tiles{grid-template-columns:1fr}
   .close{padding:56px 20px 60px}
@@ -274,7 +274,6 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
             </div>
           </div>
         </div>
-        <ol class="steps" id="steps"><li>Rellenar</li><li>Firmar</li><li>Enviar</li><li>Firmado</li></ol>
       </div>
     </section>
 
@@ -334,8 +333,7 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 
   /* ---------- the film ---------- */
   const frame=$('#frame'), st=$('#st');
-  const steps=[...document.querySelectorAll('#steps li')];
-  const step=i=>steps.forEach((l,n)=>l.classList.toggle('on',n===i));
+  const step=()=>{};
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   let visible=true; new IntersectionObserver(es=>{ visible=es[0].isIntersecting; },{threshold:.1}).observe(frame);
   const until=async()=>{ while(!visible) await wait(300); };
