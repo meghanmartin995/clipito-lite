@@ -409,6 +409,13 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .rec div+div{border-top:1px solid var(--line)}
 .rec time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rec .hash{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--muted)}
+
+/* phone layout fixes */
+.modal{box-sizing:border-box;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.dismiss:before{content:"";position:absolute;inset:-7px}
+@media (max-width:600px){ .scrim .modal{max-height:calc(100dvh - 24px)} }
+@media (max-width:600px){ #signer{padding:0 0 calc(10px + env(safe-area-inset-bottom,0px));gap:8px;justify-content:flex-start} #signer .phone{width:100%;flex:1;height:auto;border-radius:0;box-shadow:none} #signer .phone header{padding-top:calc(14px + env(safe-area-inset-top,0px))} }
+@media (max-width:720px){ .thumb .tools{right:3px;top:3px} .thumb .tools button{width:20px;height:20px} }
 </style>
 
 <!-- START -->
