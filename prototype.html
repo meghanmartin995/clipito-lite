@@ -390,6 +390,25 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .thumb{position:relative}
 .askform input:disabled{opacity:.6}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* batch 4 */
+.thumb.picked .mini{box-shadow:0 0 0 2px var(--accent),var(--page-shadow)}
+.thumb.picked .mini:after{content:"";position:absolute;inset:0;background:rgba(108,99,230,.16)}
+.thumb.picked small{color:var(--accent)}
+.pnum{margin-top:-12px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;user-select:none}
+.pg.imgpg{padding:5%;display:grid;place-items:center}
+.pg.imgpg img{max-width:100%;max-height:100%;object-fit:contain}
+#pages .sheet>.content{transition:opacity .25s}
+#pages.loading .sheet>.content{opacity:0}
+#pages.loading .sheet{background:linear-gradient(100deg,var(--paper) 40%,#e9e8ee 50%,var(--paper) 60%) 0 0/200% 100%;animation:shimmer 1s linear infinite}
+@keyframes shimmer{to{background-position:-200% 0}}
+.field textarea{border:0;border-radius:10px;padding:8px 12px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);outline:0;resize:none;font:inherit;color:inherit;line-height:1.45}
+.field textarea:focus{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
+.rec{display:grid;gap:0;margin:0}
+.rec div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:13px}
+.rec div+div{border-top:1px solid var(--line)}
+.rec time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rec .hash{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--muted)}
 </style>
 
 <!-- START -->
@@ -474,7 +493,7 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 <div id="layer"></div>
 <div class="placetag" id="placeTag" hidden></div>
 <input type="file" id="fileIn" accept="application/pdf,.pdf" hidden>
-<input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
+<input type="file" id="pdfIn" accept="application/pdf,.pdf,image/*" hidden>
 
 <script>
 (() => {
@@ -486,7 +505,7 @@ let today = new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',ye
 const S = {
   pages:[{id:1,rot:0},{id:2,rot:0},{id:3,rot:0}],
   fields:{name:'',dni:'',address:'',email:'',date:''},
-  stage:'fill', mine:'ghost', theirs:'none', theirSig:null, annex:false
+  stage:'fill', mine:'ghost', theirs:'none', theirSig:null, annex:false, openedAt:Date.now()
 };
 let past=[], future=[];
 const snap=()=>JSON.parse(JSON.stringify(S));
@@ -498,8 +517,12 @@ const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); 
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let EDIT=false, SIGNER=false, JUST=null;
+function ago(){ if(!S.sentAt) return ''; const m=Math.floor((Date.now()-S.sentAt)/60000); return m<1?' · ahora':` · hace ${m} min`; }
+setInterval(()=>{ if(S.theirs==='waiting') document.querySelectorAll('#pages .chip.wait').forEach(c=>{ const t=`Esperando a ${WHO}${ago()}`; if(c.dataset.t!==t){ c.dataset.t=t; c.textContent=t; } }); },30000);
 const blank=k=>EDIT&&!S.fields[k]&&S.filledOnce&&k!=='date'?`<span class="blank missing" data-k="${k}" contenteditable="plaintext-only" spellcheck="false" title="Falta este dato"></span>`:EDIT?`<span class="blank" data-k="${k}" contenteditable="plaintext-only" spellcheck="false">${S.fields[k]?esc(S.fields[k]):''}</span>`:`<span class="blank" data-k="${k}">${S.fields[k]?esc(S.fields[k]):'&nbsp;'}</span>`;
+const IMGP={};
 function pageHTML(id){
+  if(String(id).startsWith('imgp')) return `<div class="pg imgpg"><img src="${IMGP[id]}" alt=""></div>`;
   if(id===1) return `<div class="pg">
     <h1>CONTRATO DE PRESTACIÓN DE SERVICIOS</h1>
     <h2>REUNIDOS</h2>
@@ -523,7 +546,7 @@ function pageHTML(id){
     let theirs='';
     if(S.theirs==='none') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button" title="Enviar a ${WHO} para que firme">Enviar a ${WHO}</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
     if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
-    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-act="remind" type="button" title="Recordar a ${WHO} que firme">Esperando a ${WHO}</button>`;
+    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-act="remind" type="button" title="Recordar a ${WHO} que firme">Esperando a ${WHO}${ago()}</button>`;
     else if(S.theirs==='declined') theirs=`<button class="chip no" data-act="send" type="button" title="Enviar de nuevo">No firmado · Enviar de nuevo</button>`;
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Juan's signature"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
     return `<div class="pg">
@@ -560,29 +583,43 @@ const ico={
   del:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'
 };
 let lastLabel='';
+const SELP=new Set(); let lastPick=null;
+function paintPicks(){ document.querySelectorAll('#rail .thumb').forEach(t=>{ t.classList.toggle('picked',SELP.has(t.dataset.id)); t.setAttribute('aria-selected',SELP.has(t.dataset.id)); }); }
+function clearPicks(){ if(!SELP.size) return; SELP.clear(); lastPick=null; paintPicks(); }
+function pickPage(i,range){ const id=String(S.pages[i].id); if(range&&lastPick!==null){ const a=Math.min(lastPick,i), b=Math.max(lastPick,i); for(let k=a;k<=b;k++) SELP.add(String(S.pages[k].id)); } else { SELP.has(id)?SELP.delete(id):SELP.add(id); } lastPick=i; paintPicks(); }
+function pickedIdx(){ return S.pages.map((p,i)=>SELP.has(String(p.id))?i:-1).filter(i=>i>=0); }
+function listPages(idx){ const n=idx.map(i=>i+1); return n.length>1?n.slice(0,-1).join(', ')+' y '+n.at(-1):String(n[0]); }
+function rotIdx(idx){ if(idx.length<2) return rotate(idx[0]??0); push(); idx.forEach(i=>S.pages[i].rot=(S.pages[i].rot+90)%360); render();
+  idx.forEach(i=>document.querySelectorAll('#pages .sheet')[i]?.firstElementChild.animate([{rotate:'-90deg',scale:.85,opacity:.5},{rotate:'0deg',scale:1,opacity:1}],{duration:380,easing:EO,composite:'add'}));
+  toast(`${idx.length} páginas giradas`,true); }
+function delIdx(idx){ idx=idx.filter(i=>S.pages[i]); if(!idx.length) return; if(idx.length===1) return del(idx[0]); if(idx.length>=S.pages.length) return toast('Un PDF necesita al menos una página');
+  push(); const n=idx.length; S.pages=S.pages.filter((p,i)=>!idx.includes(i)); SELP.clear(); lastPick=null; render(); toast(`${n} páginas borradas`,true); }
 function render(opts={}){
   const before={}; document.querySelectorAll('#rail .thumb').forEach(t=>before[t.dataset.id]=t.getBoundingClientRect().top);
   $('#doc').classList.toggle('quiet',!opts.enter);
   const pg=$('#pages'), rail=$('#rail'); pg.innerHTML=''; rail.innerHTML='';
   S.pages.forEach((p,i)=>{
-    const sh=document.createElement('div'); sh.className='sheet'+(p.rot?' r'+p.rot:''); EDIT=true; sh.innerHTML=`<div class="content">${pageHTML(p.id)}</div>`; EDIT=false; applyEdits(sh,p.id); sh.firstElementChild.insertAdjacentHTML('beforeend',addsHTML(p,i)); pg.appendChild(sh);
+    const sh=document.createElement('div'); sh.className='sheet'+(p.rot?' r'+p.rot:''); EDIT=true; sh.innerHTML=`<div class="content">${pageHTML(p.id)}</div>`; EDIT=false; applyEdits(sh,p.id); sh.firstElementChild.insertAdjacentHTML('beforeend',addsHTML(p,i)); pg.appendChild(sh); if(S.pages.length>1) pg.insertAdjacentHTML('beforeend',`<div class="pnum" aria-hidden="true">${i+1} / ${S.pages.length}</div>`);
     const t=document.createElement('div'); t.className='thumb'; t.draggable=true; t.dataset.i=i; t.dataset.id=p.id; sh.dataset.id=p.id;
     const needsSig=p.id===3&&S.mine!=='sig'&&S.mine!=='cert';
     t.innerHTML=`${needsSig?'<i class="tdot" title="Falta tu firma"></i>':''}<div class="mini" style="${p.rot?`transform:rotate(${p.rot}deg)${p.rot%180?' scale(.77)':''}`:''}"><div>${pageHTML(p.id)}</div></div><small>${i+1}</small>
       <div class="tools"><button type="button" data-rot="${i}" aria-label="Girar página ${i+1}" title="Girar">${ico.rot}</button><button type="button" data-del="${i}" aria-label="Borrar página ${i+1}" title="Borrar">${ico.del}</button></div>`;
     applyEdits(t,p.id);
     t.tabIndex=0; t.setAttribute('aria-label',`Página ${i+1}`);
-    t.addEventListener('keydown',e=>{ if(e.target!==t) return; if(e.key==='Enter') sh.scrollIntoView({behavior:'smooth',block:'start'}); if(e.key==='r'||e.key==='R') rotate(i); if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); del(i); } });
-    t.addEventListener('click',e=>{ if(!e.target.closest?.('.tools')) sh.scrollIntoView({behavior:'smooth',block:'start'}); });
+    t.addEventListener('keydown',e=>{ if(e.target!==t) return; const many=SELP.size>1&&SELP.has(String(p.id));
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){ e.preventDefault(); S.pages.forEach(q=>SELP.add(String(q.id))); paintPicks(); return toast(`${S.pages.length} páginas elegidas`); }
+      if(e.key==='Enter') sh.scrollIntoView({behavior:'smooth',block:'start'}); if(e.key==='r'||e.key==='R') many?rotIdx(pickedIdx()):rotate(i); if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); many?delIdx(pickedIdx()):del(i); } });
+    t.addEventListener('click',e=>{ if(e.target.closest?.('.tools')) return; if(e.shiftKey||e.metaKey||e.ctrlKey){ e.preventDefault(); return pickPage(i,e.shiftKey); } clearPicks(); lastPick=i; sh.scrollIntoView({behavior:'smooth',block:'start'}); });
     rail.appendChild(t);
   });
-  const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF'; add.title='Haz clic o suelta aquí un PDF';
+  const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF'; add.title='Haz clic o suelta aquí un PDF o una imagen';
   add.onclick=()=>{ $('#pdfIn').value=''; $('#pdfIn').click(); };
   ['dragover','dragenter'].forEach(ev=>add.addEventListener(ev,e=>{e.preventDefault();add.classList.add('over')}));
   add.addEventListener('dragleave',()=>add.classList.remove('over'));
-  add.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();add.classList.remove('over');const f=e.dataTransfer.files[0]; if(f) /pdf$/i.test(f.name)?merge(f.name):toast('Solo se pueden añadir PDF');});
+  add.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();add.classList.remove('over');const f=e.dataTransfer.files[0]; if(!f) return; if(/pdf$/i.test(f.name)) merge(f.name); else if(/^image\//.test(f.type)) readImg(f,src=>addImagePage(f.name,src)); else toast('Solo se pueden añadir PDF o imágenes');});
   rail.appendChild(add);
   bindDrag();
+  [...SELP].forEach(id=>{ if(!S.pages.some(p=>String(p.id)===id)) SELP.delete(id); }); paintPicks();
   const done=S.stage==='done';
   const allSigned=done&&(S.theirs==='signed'||curDoc==='nda');
   mainMode=allSigned?'download':(done||S.noSuggest)?'menu':S.stage;
@@ -617,8 +654,9 @@ function bindDrag(){
 }
 document.addEventListener('click',e=>{
   const r=e.target.closest?.('[data-rot]'), d=e.target.closest?.('[data-del]');
-  if(r) return rotate(+r.dataset.rot);
-  if(d) return del(+d.dataset.del);
+  const manyOf=i=>SELP.size>1&&S.pages[i]&&SELP.has(String(S.pages[i].id));
+  if(r) return manyOf(+r.dataset.rot)?rotIdx(pickedIdx()):rotate(+r.dataset.rot);
+  if(d) return manyOf(+d.dataset.del)?delIdx(pickedIdx()):del(+d.dataset.del);
   const a=e.target.closest?.('[data-act]');
   if(a?.dataset.act==='send') openSend();
   if(a?.dataset.act==='remind') toast(`Recordatorio enviado a ${WHO}`,false,{label:'Ver su móvil',fn:()=>go('signer')});
@@ -650,8 +688,8 @@ function merge(name='Anexo I.pdf'){ push(); S.pages.push({id:'annex'+Date.now(),
 function toSig(){ $('#pages .sigrow')?.scrollIntoView({behavior:'smooth',block:'center'}); }
 function fill(){
   if(!detailsSaved&&!fillOnce) return openDetails();
-  fillOnce=false; S.filledOnce=true;
-  push();
+  fillOnce=false;
+  push(); S.filledOnce=true; S.filledAt=Date.now();
   NEED.forEach(([k])=>S.fields[k]=ME[k]||''); if(!S.fields.date) S.fields.date=today;
   S.stage='sign'; S.mine='ghost'; render();
   $('#pages').scrollTo({top:0,behavior:'smooth'});
@@ -661,7 +699,7 @@ function fill(){
 function signMine(withCert){
   if(!withCert&&!sigSaved) return openSigPad({then:()=>signMine(false)});
   push();
-  S.mine=withCert?'cert':'sig'; S.stage='done'; JUST='mine'; render(); toSig();
+  S.mine=withCert?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); JUST='mine'; render(); toSig();
   toast(S.theirs==='signed'?'Listo. Ya están las dos firmas.':'Firmado',true);
 }
 $('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu'),download:()=>openDownload()})[mainMode]();
@@ -677,7 +715,8 @@ function openDownload(){
   const signed=S.stage==='done';
   const opts=[['pdf','PDF','2,4 MB'],['small','PDF más pequeño','310 KB, para enviar por correo'],['page','Solo esta página','Página '+curPage()],['flat',"PDF bloqueado","No se puede editar"]];
   if(signed) opts.push(['record','Registro de firma','Quién firmó y cuándo']);
-  const startDl=opts.some(o=>o[0]===lastDl)?lastDl:'pdf';
+  const pk=pickedIdx(); if(pk.length>1) opts.splice(3,0,['sel','Estas páginas','Páginas '+listPages(pk)]);
+  const startDl=pk.length>1?'sel':opts.some(o=>o[0]===lastDl)?lastDl:'pdf';
   const s2=modal(`<h2>Descargar</h2>
     <div class="dlopts" role="radiogroup" aria-label="Opciones de descarga">${opts.map((o,i)=>`<button type="button" role="radio" aria-checked="${o[0]===startDl}" data-dl="${o[0]}" class="dlopt${o[0]===startDl?' on':''}"><span class="rd"></span><span><b>${o[1]}</b><small>${o[2]}</small></span></button>`).join('')}</div>
     <div class="actions"><button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="dd">${IDL}Descargar</button></div>`);
@@ -696,7 +735,7 @@ function openDoc(key){
     const next=DOCS[key]||(key==='nda'?{pages:[{id:'nda',rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'done',mine:null,theirs:'none',theirSig:null,annex:true,noSuggest:true,noChip:true}:null);
     if(next){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(next))); }
     curDoc=key; past=[]; }
-  OPENED[key]=++openSeq; $('#fname').textContent=NAMES[key];
+  OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc');
 }
 let detailsSaved=false, fillOnce=false;
@@ -733,22 +772,22 @@ document.addEventListener('keydown',e=>{ if(!(e.metaKey||e.ctrlKey)||!$('#doc').
 $('#pages').addEventListener('wheel',e=>{ if(!e.ctrlKey) return; e.preventDefault(); setZoom(ZOOM-(e.deltaY>0?.1:-.1)); },{passive:false});
 /* "?" shows the shortcuts */
 document.addEventListener('keydown',e=>{ if(e.key==='?'&&!e.target.closest?.('input,textarea,[contenteditable]')&&!$('.modal')){ e.preventDefault();
-  const K=[['⌘/Ctrl Z','Deshacer'],['⌘/Ctrl ⇧ Z','Rehacer'],['⌘/Ctrl S','Descargar'],['⌘/Ctrl + / −','Zoom'],['/','Escribir en la caja'],['R','Girar la página elegida'],['Supr','Borrar lo elegido'],['Flechas','Mover lo elegido'],['Esc','Cancelar']];
+  const K=[['⌘/Ctrl Z','Deshacer'],['⌘/Ctrl ⇧ Z','Rehacer'],['⌘/Ctrl S','Descargar'],['⌘/Ctrl + / −','Zoom'],['/','Escribir en la caja'],['R','Girar la página elegida'],['Supr','Borrar lo elegido'],['Flechas','Mover lo elegido'],['⌘/Ctrl D','Duplicar lo elegido'],['⌘/Ctrl V','Pegar una imagen'],['⇧ / ⌘ clic','Elegir varias páginas'],['↑ ↓','Peticiones anteriores'],['Esc','Cancelar']];
   const s=modal(`<h2>Atajos de teclado</h2><div class="keys">${K.map(k=>`<span>${k[1]}</span><kbd>${k[0]}</kbd>`).join('')}</div><div class="actions"><button class="btn primary" type="button" id="kx">Cerrar</button></div>`); s.querySelector('#kx').onclick=close; } });
 
 /* ---------- language: Spanish by default, English on request ---------- */
 let LANG='es'; try{ LANG=localStorage.getItem('clipito.lang')||'es'; }catch(e){}
-const D={"Abre un documento":"Open a document","o suéltalo aquí":"or drop it here","Tus archivos":"Your files","Aquí aparecerán los PDF que abras.":"PDFs you open will show up here.","Archivos":"Files","Enviar":"Send","Descargar":"Download","Rellenar por mí":"Fill for me","Firmar por mí":"Sign for me","Rellenar y firmar":"Fill & sign","Mostrar sugerencia":"Show suggestion","Tus datos":"Your details","Firmar con el móvil":"Sign with your phone","Firmar con certificado":"Sign with certificate","Dibujar una firma nueva":"Draw a new signature","Añadir PDF":"Add PDF","Di lo que necesitas":"Say what you need","Firma":"Signature","Iniciales":"Initials","Firma digital":"Digital signature","Sello de empresa":"Company stamp","Texto":"Text","Fecha":"Date","Marca":"Checkmark","Imagen":"Image","Cancelar":"Cancel","Guardar":"Save","Listo":"Done","Firmar":"Sign","Rellenar":"Fill","Cerrar":"Close","Volver":"Back","Olvidar":"Forget","Nombre":"Name","Domicilio":"Address","Correo":"Email","DNI / NIE":"DNI / NIE","Recordar en este navegador":"Remember in this browser","Tu firma":"Your signature","Escribir":"Type","Dibujar":"Draw","Con el móvil":"With your phone","Tu nombre":"Your name","Tinta":"Ink","Azul":"Blue","Negro":"Black","Dibuja aquí":"Draw here","Borrar":"Clear","Escanéalo con la cámara del móvil":"Scan it with your phone camera","Esperando a tu móvil":"Waiting for your phone","En tu móvil":"On your phone","Firma con el dedo":"Sign with your finger","Firmar con certificado":"Sign with certificate","Suelta aquí tu .p12 o .pfx":"Drop your .p12 or .pfx here","o haz clic para elegirlo":"or click to choose it","Contraseña":"Password","El certificado y la contraseña no salen de tu navegador.":"The certificate and password never leave your browser.","Enviar a firmar":"Send for signature","Quién firma":"Who signs","Número de WhatsApp":"WhatsApp number","Enlace para firmar":"Signing link","Copiar enlace":"Copy link","Copiado":"Copied","Abrir WhatsApp":"Open WhatsApp","PDF más pequeño":"Smaller PDF","310 KB, para enviar por correo":"310 KB, for email","Solo esta página":"This page only","PDF bloqueado":"Locked PDF","No se puede editar":"Can't be edited","Registro de firma":"Signing record","Quién firmó y cuándo":"Who signed and when","Sello de empresa":"Company stamp","Nombre de la empresa":"Company name","Ciudad":"City","Subir imagen":"Upload image","Colocar sello":"Place stamp","Atajos de teclado":"Keyboard shortcuts","Deshacer":"Undo","Rehacer":"Redo","Escribir en la caja":"Type in the box","Girar la página elegida":"Rotate the chosen page","Borrar lo elegido":"Delete the selection","Mover lo elegido":"Move the selection","Cancelar":"Cancel","Zoom":"Zoom","Flechas":"Arrows","Supr":"Del","Firma aquí":"Sign here","Firma aquí con el dedo":"Sign here with your finger","No firmar":"Don't sign","¿Por qué no lo firmas?":"Why aren't you signing?","Opcional. Laura lo verá.":"Optional. Laura will see it.","Enviar respuesta":"Send reply","Respuesta enviada":"Reply sent","Laura sabrá que no lo has firmado.":"Laura will know you didn't sign.","Firmado":"Signed","Laura recibe el PDF firmado.":"Laura gets the signed PDF.","Descargar tu copia":"Download your copy","Laura Martín te pide que firmes":"Laura Martín asks you to sign","Volver a la pantalla de Laura":"Back to Laura's screen","No firmado · Enviar de nuevo":"Not signed · Send again","Enviar de nuevo":"Send again","Rellenado con tus datos":"Filled with your details","Deshecho":"Undone","Rehecho":"Redone","Nada que deshacer":"Nothing to undo","Nada que rehacer":"Nothing to redo","Añadido":"Added","Quitado":"Removed","Oculto":"Hidden","Texto cambiado":"Text changed","Nombre cambiado":"Name changed","Enlace copiado":"Link copied","Firma guardada":"Signature saved","Firma del móvil guardada":"Signature from your phone saved","Comprimido de 2,4 MB a 310 KB":"Compressed from 2.4 MB to 310 KB","Un PDF necesita al menos una página":"A PDF needs at least one page","Solo se pueden añadir PDF":"Only PDFs can be added","Eso no es un PDF. Abre un archivo .pdf":"That isn't a PDF. Open a .pdf file","Quitado de tus archivos":"Removed from your files","Quitar de tus archivos":"Remove from your files","Datos olvidados en este navegador":"Details forgotten in this browser","Datos guardados en este navegador":"Details saved in this browser","Datos sin guardar":"Details not saved","Revisa el DNI/NIE: la letra no coincide.":"Check the DNI/NIE: the letter doesn't match.","Sugerencia oculta. Rellenar y firmar siguen en Rellenar y firmar.":"Suggestion hidden. Fill and sign are under Fill & sign.","Has cambiado un documento con firma digital. La firma deja de ser válida.":"You changed a digitally signed document. The signature is no longer valid.","Has llegado al límite de hoy (10 peticiones). Todo lo demás sigue funcionando.":"You've reached today's limit (10 requests). Everything else still works.","Eso aún no sé hacerlo. Prueba con \"quita la página 2\", \"añade la fecha de hoy\" o una pregunta sobre el documento.":"I can't do that yet. Try \"delete page 2\", \"add today's date\" or a question about the document.","Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.":"A 3-month contract to design Estudio Pérez's website for €1,800 + VAT. You sign as the professional on page 3 and Juan Pérez as the client.","1.800 € + IVA: 50 % al firmar y 50 % a la entrega (página 2).":"€1,800 + VAT: 50% on signing and 50% on delivery (page 2).","Añadido. Arrástralo a su sitio.":"Added. Drag it into place.","Ocultar sugerencia":"Hide suggestion","Más formas de firmar":"More ways to sign","Añadir a la página":"Add to page","Girar":"Rotate","Quitar":"Remove","Cambiar tamaño":"Resize","Pulsa para firmar aquí":"Click to sign here","Ocultar":"Hide","Opciones de descarga":"Download options","Enviar petición":"Send request","Rellena los huecos con tus datos":"Fills the blanks with your details","Pon tu firma donde toca":"Puts your signature where it goes","Rellenar, firmar y más":"Fill, sign and more","Elige cómo descargarlo":"Choose how to download it","Código QR":"QR code","En el prototipo, haz clic para firmar como si fuera tu móvil":"In the prototype, click to sign as if on your phone","Recordar a Juan que firme":"Remind Juan to sign","Ya está firmado":"Already signed","Vuelve mañana para pedir más":"Come back tomorrow for more","Preparando…":"Preparing…","No aparece en el documento":"Not found in the document","Opcional":"Optional","Guardados en este navegador":"Saved in this browser","Aún no hay nada guardado":"Nothing saved yet","El documento ya está firmado por los dos. Este cambio no lo ha visto la otra persona.":"Both of you have signed. The other person hasn't seen this change.","Falta este dato":"This detail is missing","Falta tu firma":"Your signature is missing"};
+const D={"Abre un documento":"Open a document","o suéltalo aquí":"or drop it here","Tus archivos":"Your files","Aquí aparecerán los PDF que abras.":"PDFs you open will show up here.","Archivos":"Files","Enviar":"Send","Descargar":"Download","Rellenar por mí":"Fill for me","Firmar por mí":"Sign for me","Rellenar y firmar":"Fill & sign","Mostrar sugerencia":"Show suggestion","Tus datos":"Your details","Firmar con el móvil":"Sign with your phone","Firmar con certificado":"Sign with certificate","Dibujar una firma nueva":"Draw a new signature","Añadir PDF":"Add PDF","Di lo que necesitas":"Say what you need","Firma":"Signature","Iniciales":"Initials","Firma digital":"Digital signature","Sello de empresa":"Company stamp","Texto":"Text","Fecha":"Date","Marca":"Checkmark","Imagen":"Image","Cancelar":"Cancel","Guardar":"Save","Listo":"Done","Firmar":"Sign","Rellenar":"Fill","Cerrar":"Close","Volver":"Back","Olvidar":"Forget","Nombre":"Name","Domicilio":"Address","Correo":"Email","DNI / NIE":"DNI / NIE","Recordar en este navegador":"Remember in this browser","Tu firma":"Your signature","Escribir":"Type","Dibujar":"Draw","Con el móvil":"With your phone","Tu nombre":"Your name","Tinta":"Ink","Azul":"Blue","Negro":"Black","Dibuja aquí":"Draw here","Borrar":"Clear","Escanéalo con la cámara del móvil":"Scan it with your phone camera","Esperando a tu móvil":"Waiting for your phone","En tu móvil":"On your phone","Firma con el dedo":"Sign with your finger","Firmar con certificado":"Sign with certificate","Suelta aquí tu .p12 o .pfx":"Drop your .p12 or .pfx here","o haz clic para elegirlo":"or click to choose it","Contraseña":"Password","El certificado y la contraseña no salen de tu navegador.":"The certificate and password never leave your browser.","Enviar a firmar":"Send for signature","Quién firma":"Who signs","Número de WhatsApp":"WhatsApp number","Enlace para firmar":"Signing link","Copiar enlace":"Copy link","Copiado":"Copied","Abrir WhatsApp":"Open WhatsApp","PDF más pequeño":"Smaller PDF","310 KB, para enviar por correo":"310 KB, for email","Solo esta página":"This page only","PDF bloqueado":"Locked PDF","No se puede editar":"Can't be edited","Registro de firma":"Signing record","Quién firmó y cuándo":"Who signed and when","Sello de empresa":"Company stamp","Nombre de la empresa":"Company name","Ciudad":"City","Subir imagen":"Upload image","Colocar sello":"Place stamp","Atajos de teclado":"Keyboard shortcuts","Deshacer":"Undo","Rehacer":"Redo","Escribir en la caja":"Type in the box","Girar la página elegida":"Rotate the chosen page","Borrar lo elegido":"Delete the selection","Mover lo elegido":"Move the selection","Cancelar":"Cancel","Zoom":"Zoom","Flechas":"Arrows","Supr":"Del","Firma aquí":"Sign here","Firma aquí con el dedo":"Sign here with your finger","No firmar":"Don't sign","¿Por qué no lo firmas?":"Why aren't you signing?","Opcional. Laura lo verá.":"Optional. Laura will see it.","Enviar respuesta":"Send reply","Respuesta enviada":"Reply sent","Laura sabrá que no lo has firmado.":"Laura will know you didn't sign.","Firmado":"Signed","Laura recibe el PDF firmado.":"Laura gets the signed PDF.","Descargar tu copia":"Download your copy","Laura Martín te pide que firmes":"Laura Martín asks you to sign","Volver a la pantalla de Laura":"Back to Laura's screen","No firmado · Enviar de nuevo":"Not signed · Send again","Enviar de nuevo":"Send again","Rellenado con tus datos":"Filled with your details","Deshecho":"Undone","Rehecho":"Redone","Nada que deshacer":"Nothing to undo","Nada que rehacer":"Nothing to redo","Añadido":"Added","Quitado":"Removed","Oculto":"Hidden","Texto cambiado":"Text changed","Nombre cambiado":"Name changed","Enlace copiado":"Link copied","Firma guardada":"Signature saved","Firma del móvil guardada":"Signature from your phone saved","Comprimido de 2,4 MB a 310 KB":"Compressed from 2.4 MB to 310 KB","Un PDF necesita al menos una página":"A PDF needs at least one page","Solo se pueden añadir PDF":"Only PDFs can be added","Eso no es un PDF. Abre un archivo .pdf":"That isn't a PDF. Open a .pdf file","Quitado de tus archivos":"Removed from your files","Quitar de tus archivos":"Remove from your files","Datos olvidados en este navegador":"Details forgotten in this browser","Datos guardados en este navegador":"Details saved in this browser","Datos sin guardar":"Details not saved","Revisa el DNI/NIE: la letra no coincide.":"Check the DNI/NIE: the letter doesn't match.","Sugerencia oculta. Rellenar y firmar siguen en Rellenar y firmar.":"Suggestion hidden. Fill and sign are under Fill & sign.","Has cambiado un documento con firma digital. La firma deja de ser válida.":"You changed a digitally signed document. The signature is no longer valid.","Has llegado al límite de hoy (10 peticiones). Todo lo demás sigue funcionando.":"You've reached today's limit (10 requests). Everything else still works.","Eso aún no sé hacerlo. Prueba con \"quita la página 2\", \"añade la fecha de hoy\" o una pregunta sobre el documento.":"I can't do that yet. Try \"delete page 2\", \"add today's date\" or a question about the document.","Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.":"A 3-month contract to design Estudio Pérez's website for €1,800 + VAT. You sign as the professional on page 3 and Juan Pérez as the client.","1.800 € + IVA: 50 % al firmar y 50 % a la entrega (página 2).":"€1,800 + VAT: 50% on signing and 50% on delivery (page 2).","Añadido. Arrástralo a su sitio.":"Added. Drag it into place.","Ocultar sugerencia":"Hide suggestion","Más formas de firmar":"More ways to sign","Añadir a la página":"Add to page","Girar":"Rotate","Quitar":"Remove","Cambiar tamaño":"Resize","Pulsa para firmar aquí":"Click to sign here","Ocultar":"Hide","Opciones de descarga":"Download options","Enviar petición":"Send request","Rellena los huecos con tus datos":"Fills the blanks with your details","Pon tu firma donde toca":"Puts your signature where it goes","Rellenar, firmar y más":"Fill, sign and more","Elige cómo descargarlo":"Choose how to download it","Código QR":"QR code","En el prototipo, haz clic para firmar como si fuera tu móvil":"In the prototype, click to sign as if on your phone","Recordar a Juan que firme":"Remind Juan to sign","Ya está firmado":"Already signed","Vuelve mañana para pedir más":"Come back tomorrow for more","Preparando…":"Preparing…","No aparece en el documento":"Not found in the document","Opcional":"Optional","Guardados en este navegador":"Saved in this browser","Aún no hay nada guardado":"Nothing saved yet","El documento ya está firmado por los dos. Este cambio no lo ha visto la otra persona.":"Both of you have signed. The other person hasn't seen this change.","Falta este dato":"This detail is missing","Falta tu firma":"Your signature is missing","Estas páginas":"These pages","Mensaje":"Message","Duplicado":"Duplicated","Sello cambiado":"Stamp changed","Imagen añadida":"Image added","Huella del documento":"Document fingerprint","Abierto":"Opened","Guardado Registro de firma.pdf":"Saved Signing record.pdf","Ya está firmado.":"It's already signed.","Ya está firmado. Si quieres otra firma, usa +.":"It's already signed. For another signature, use +.","Solo se pueden añadir PDF o imágenes":"Only PDFs or images can be added","Haz clic o suelta aquí un PDF o una imagen":"Click or drop a PDF or an image here","Duplicar lo elegido":"Duplicate the selection","Pegar una imagen":"Paste an image","Elegir varias páginas":"Select several pages","Peticiones anteriores":"Previous requests","⇧ / ⌘ clic":"⇧ / ⌘ click","1 cambio":"1 change","Colocar sello":"Place stamp"};
 const PLACE_EN={'el sello':'the stamp','tu firma':'your signature','tus iniciales':'your initials','la firma digital':'the digital signature','el texto':'the text','la fecha':'the date','la marca':'the checkmark','la imagen':'the image'};
-const P=[[/^Guardado (.+)\. (.+) aún no ha firmado\.$/,"Saved $1. $2 hasn't signed yet."],[/^Esperando a (.+)$/,'Waiting for $1'],[/^Enviar a (.+) para que firme$/,'Send to $1 to sign'],[/^Enviar a (.+)$/,'Send to $1'],[/^Recordatorio enviado a (.+)$/,'Reminder sent to $1'],[/^Recordar a (.+) que firme$/,'Remind $1 to sign'],[/^Ver el móvil de (.+)$/,"See $1's phone"],[/^Ver su móvil$/,'See their phone'],[/^Enviado a (.+)$/,'Sent to $1'],[/^(.+) ha firmado\. Ya están las dos firmas\.$/,'$1 has signed. Both signatures are in.'],[/^(.+) ha firmado\. Te toca a ti\.$/,'$1 has signed. Your turn.'],[/^Listo\. Ya están las dos firmas\.$/,'Done. Both signatures are in.'],[/^(.+) no va a firmar: «(.+)»$/,"$1 won't sign: “$2”"],[/^(.+) no va a firmar$/,"$1 won't sign"],[/^Página (\d+) girada$/,'Page $1 rotated'],[/^Página (\d+) borrada$/,'Page $1 deleted'],[/^Página (\d+) movida a (\d+)$/,'Moved page $1 to $2'],[/^Página (\d+) movida$/,'Page $1 moved'],[/^No hay página (\d+)$/,"There's no page $1"],[/^Girar página (\d+)$/,'Rotate page $1'],[/^Borrar página (\d+)$/,'Delete page $1'],[/^Página (\d+)$/,'Page $1'],[/^(.+\.pdf) añadido$/,'$1 added'],[/^Añadido (.+)$/,'Added $1'],[/^Zoom (\d+) %$/,'Zoom $1%'],[/^Guardado (.+)$/,'Saved $1'],[/^(Haz clic|Toca) donde va (.+)$/,(m,a,b)=>`${a==='Toca'?'Tap':'Click'} where ${PLACE_EN[b]||b} goes`],[/^Este documento pide (\d+) datos$/,'This document needs $1 details'],[/^Di lo que necesitas · te quedan (\d+)$/,'Say what you need · $1 left'],[/^(.+) · el enlace caduca en 30 días$/,'$1 · the link expires in 30 days'],[/^(\d+) resultados?$/,'$1 found'],[/^Firmáis tú \(Laura Martín\) y (.+)\.$/,'You (Laura Martín) and $1 sign.'],[/^Cambiar nombre: (.+)$/,'Rename: $1']];
+const P=[[/^Guardado (.+)\. (.+) aún no ha firmado\.$/,"Saved $1. $2 hasn't signed yet."],[/^Esperando a (.+) · ahora$/,'Waiting for $1 · just now'],[/^Esperando a (.+) · hace (\d+) min$/,'Waiting for $1 · $2 min ago'],[/^Esperando a (.+)$/,'Waiting for $1'],[/^Enviar a (.+) para que firme$/,'Send to $1 to sign'],[/^Enviar a (.+)$/,'Send to $1'],[/^Recordatorio enviado a (.+)$/,'Reminder sent to $1'],[/^Recordar a (.+) que firme$/,'Remind $1 to sign'],[/^Ver el móvil de (.+)$/,"See $1's phone"],[/^Ver su móvil$/,'See their phone'],[/^Enviado a (.+)$/,'Sent to $1'],[/^(.+) ha firmado\. Ya están las dos firmas\.$/,'$1 has signed. Both signatures are in.'],[/^(.+) ha firmado\. Te toca a ti\.$/,'$1 has signed. Your turn.'],[/^Listo\. Ya están las dos firmas\.$/,'Done. Both signatures are in.'],[/^(.+) no va a firmar: «(.+)»$/,"$1 won't sign: “$2”"],[/^(.+) no va a firmar$/,"$1 won't sign"],[/^Página (\d+) girada$/,'Page $1 rotated'],[/^Página (\d+) borrada$/,'Page $1 deleted'],[/^Página (\d+) movida a (\d+)$/,'Moved page $1 to $2'],[/^Página (\d+) movida$/,'Page $1 moved'],[/^No hay página (\d+)$/,"There's no page $1"],[/^Girar página (\d+)$/,'Rotate page $1'],[/^Borrar página (\d+)$/,'Delete page $1'],[/^Página (\d+)$/,'Page $1'],[/^(\d+) páginas giradas$/,'$1 pages rotated'],[/^(\d+) páginas borradas$/,'$1 pages deleted'],[/^(\d+) páginas elegidas$/,'$1 pages selected'],[/^(\d+) cambios$/,'$1 changes'],[/^Páginas (.+)$/,(m,a)=>'Pages '+a.replace(' y ',' and ')],[/^Guardadas las páginas (.+) en (.+) \(extracto\)\.pdf$/,(m,a,b)=>`Saved pages ${a.replace(' y ',' and ')} to ${b} (extract).pdf`],[/^Firmado por (.+) con certificado$/,'Signed by $1 with certificate'],[/^Firmado por (.+)$/,'Signed by $1'],[/^(.+\.pdf) añadido$/,'$1 added'],[/^Añadido (.+)$/,'Added $1'],[/^Zoom (\d+) %$/,'Zoom $1%'],[/^Guardado (.+)$/,'Saved $1'],[/^(Haz clic|Toca) donde va (.+)$/,(m,a,b)=>`${a==='Toca'?'Tap':'Click'} where ${PLACE_EN[b]||b} goes`],[/^Este documento pide (\d+) datos$/,'This document needs $1 details'],[/^Di lo que necesitas · te quedan (\d+)$/,'Say what you need · $1 left'],[/^(.+) · el enlace caduca en 30 días$/,'$1 · the link expires in 30 days'],[/^(\d+) resultados?$/,'$1 found'],[/^Firmáis tú \(Laura Martín\) y (.+)\.$/,'You (Laura Martín) and $1 sign.'],[/^Cambiar nombre: (.+)$/,'Rename: $1'],[/^(.+\.(?:png|jpe?g|gif|webp|heic)) añadido$/i,'$1 added']];
 const SKIP='.pg,.sig,.stamp-box,.cert,.pltext,.tsig,#fname,.fcard > b,script,style,kbd,.a-noi18n';
 function tr(t){ if(D[t]) return D[t]; for(const [re,rp] of P){ if(re.test(t)) return t.replace(re,rp); } return null; }
 function i18n(root=document.body){
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT); let n;
-  while((n=w.nextNode())){ const el=n.parentElement; if(!el||el.closest(SKIP)) continue; const v=n.nodeValue, core=v.trim(); if(!core) continue;
+  while((n=w.nextNode())){ const el=n.parentElement; if(!el||(el.closest(SKIP)&&!el.closest('.chip,.chipx'))) continue; const v=n.nodeValue, core=v.trim(); if(!core) continue;
     if(LANG==='en'){ const base=n._es??core; const t=tr(base); if(t&&core!==t){ n._es=base; n.nodeValue=v.replace(core,t); } }
     else if(n._es&&core!==n._es){ n.nodeValue=v.replace(core,n._es); delete n._es; } }
-  (root.querySelectorAll?root.querySelectorAll('[title],[aria-label],[placeholder]'):[]).forEach(el=>{ if(el.closest(SKIP)&&!el.matches('#fname')) return; ['title','aria-label','placeholder'].forEach(a=>{ const v=el.getAttribute(a); if(!v) return; el._esA=el._esA||{};
+  (root.querySelectorAll?root.querySelectorAll('[title],[aria-label],[placeholder]'):[]).forEach(el=>{ if(el.closest(SKIP)&&!el.matches('#fname')&&!el.closest('.chip,.chipx')) return; ['title','aria-label','placeholder'].forEach(a=>{ const v=el.getAttribute(a); if(!v) return; el._esA=el._esA||{};
     if(LANG==='en'){ const base=el._esA[a]??v; const t=tr(base); if(t&&v!==t){ el._esA[a]=base; el.setAttribute(a,t); } }
     else if(el._esA[a]&&v!==el._esA[a]){ el.setAttribute(a,el._esA[a]); delete el._esA[a]; } }); });
 }
@@ -760,9 +799,16 @@ $('#langBtn').onclick=()=>setLang(LANG==='es'?'en':'es');
 /* arrow keys move through open menus */
 document.addEventListener('keydown',e=>{ const m=[$('#menu'),$('#addMenu')].find(x=>!x.hidden); if(!m||!['ArrowDown','ArrowUp'].includes(e.key)) return; const it=[...m.querySelectorAll('button')].filter(b=>!b.hidden&&!b.disabled); if(!it.length) return; e.preventDefault(); const i=it.indexOf(document.activeElement); const n=e.key==='ArrowDown'?(i+1)%it.length:(i-1+it.length)%it.length; it[n<0?0:n].focus(); });
 /* ---------- opening files ---------- */
-function openFile(f){ if(!f) return; if(!/\.pdf$/i.test(f.name)) return toast('Eso no es un PDF. Abre un archivo .pdf'); NAMES.contrato=f.name.replace(/\.pdf$/i,''); openDoc('contrato'); }
+function openFile(f){ if(!f) return; if(!/\.pdf$/i.test(f.name)) return toast('Eso no es un PDF. Abre un archivo .pdf'); NAMES.contrato=f.name.replace(/\.pdf$/i,''); openDoc('contrato'); const pg=$('#pages'); pg.classList.add('loading'); setTimeout(()=>pg.classList.remove('loading'),650); }
 $('#fileIn').onchange=e=>openFile(e.target.files[0]);
-$('#pdfIn').onchange=e=>{ const f=e.target.files[0]; if(f) merge(f.name); };
+$('#pdfIn').onchange=e=>{ const f=e.target.files[0]; if(!f) return; if(/^image\//.test(f.type)) readImg(f,src=>addImagePage(f.name,src)); else merge(f.name); };
+function readImg(f,cb){ const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsDataURL(f); }
+function addImagePage(name,src){ push(); const id='imgp'+Date.now(); IMGP[id]=src; S.pages.push({id,rot:0}); render();
+  const sh=[...document.querySelectorAll('#pages .sheet')].pop(), th=[...document.querySelectorAll('#rail .thumb')].pop();
+  [sh,th].forEach(el=>el?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
+  th?.scrollIntoView({behavior:'smooth',block:'nearest'}); toast(`${name} añadido`,true); }
+function placeImg(src,i,x,y){ i=Math.max(0,Math.min(S.pages.length-1,i)); push(); const a={t:'img',src,x,y,k:Date.now()}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null;
+  select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); toast('Imagen añadida',true); }
 /* rename by clicking the title */
 $('#fname').title='Cambiar nombre';
 $('#fname').addEventListener('click',()=>{ const t=$('#fname'); if(t.isContentEditable) return; t.contentEditable='plaintext-only'; t.focus(); const r=document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); });
@@ -772,7 +818,11 @@ $('#fname').addEventListener('blur',saveName);
 
 /* ---------- drop a certificate on the document ---------- */
 ['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
-$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(!f) return; if(/\.(p12|pfx)$/i.test(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(null,f); } else if(/\.pdf$/i.test(f.name)&&!e.target.closest?.('.addpdf,.filebox')){ e.preventDefault(); e.stopPropagation(); merge(f.name); } },true);
+$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(!f) return; if(/\.(p12|pfx)$/i.test(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(null,f); } else if(/\.pdf$/i.test(f.name)&&!e.target.closest?.('.addpdf,.filebox')){ e.preventDefault(); e.stopPropagation(); merge(f.name); }
+  else if(/^image\//.test(f.type)&&!e.target.closest?.('.addpdf,.filebox,#rail')){ e.preventDefault(); e.stopPropagation(); const c=e.target.closest?.('#pages .sheet .content');
+    if(c){ const r=c.getBoundingClientRect(), i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement); readImg(f,src=>placeImg(src,i,+Math.max(4,Math.min(96,(e.clientX-r.left)/r.width*100)).toFixed(2),+Math.max(3,Math.min(97,(e.clientY-r.top)/r.height*100)).toFixed(2))); }
+    else readImg(f,src=>placeImg(src,curPage()-1,50,50)); } },true);
+document.addEventListener('paste',e=>{ if(!$('#doc').classList.contains('on')||$('.modal')||e.target.closest?.('input,textarea,[contenteditable]')) return; const f=[...(e.clipboardData?.files||[])].find(f=>/^image\//.test(f.type)); if(!f) return; e.preventDefault(); readImg(f,src=>placeImg(src,curPage()-1,50,50)); });
 
 /* ---------- add to page ---------- */
 let placing=null, selPl=null;
@@ -828,18 +878,19 @@ document.addEventListener('pointerdown',e=>{
 });
 document.addEventListener('keydown',e=>{ if(e.target.closest?.('#pages [contenteditable="true"]')&&(e.key==='Escape'||(e.key==='Enter'&&!e.shiftKey))){ e.preventDefault(); const t=e.target.closest?.('[contenteditable="true"]'); if(e.key==='Escape') t.innerHTML=t.dataset.before; t._commit?.(); t.blur(); e.stopPropagation(); } },true);
 let STAMP={name:'Laura Martín Diseño',cif:'NIF 12345678Z',city:'Madrid'};
-function openStamp(){
+function openStamp(edit){
+  const cur=edit?S.pages[edit.i].adds[edit.j]:STAMP;
   const s=modal(`<h2>Sello de empresa</h2>
-    <div class="field"><label for="stN">Nombre de la empresa</label><input id="stN" value="${esc(STAMP.name)}"></div>
-    <div class="field"><label for="stC">CIF / NIF</label><input id="stC" value="${esc(STAMP.cif)}"></div>
-    <div class="field"><label for="stA">Ciudad</label><input id="stA" value="${esc(STAMP.city)}"></div>
+    <div class="field"><label for="stN">Nombre de la empresa</label><input id="stN" value="${esc(cur.name)}"></div>
+    <div class="field"><label for="stC">CIF / NIF</label><input id="stC" value="${esc(cur.cif)}"></div>
+    <div class="field"><label for="stA">Ciudad</label><input id="stA" value="${esc(cur.city)}"></div>
     <div class="stprev" id="stP"></div>
-    <div class="actions"><button class="btn g" type="button" id="stU" style="margin-right:auto">Subir imagen</button><button class="btn g" type="button" id="stX">Cancelar</button><button class="btn primary" type="button" id="stO">Colocar sello</button></div>`);
+    <div class="actions"><button class="btn g" type="button" id="stU" style="margin-right:auto">Subir imagen</button><button class="btn g" type="button" id="stX">Cancelar</button><button class="btn primary" type="button" id="stO">${edit?'Guardar':'Colocar sello'}</button></div>`);
   const prev=()=>{ s.querySelector('#stP').innerHTML=stampHTML({name:s.querySelector('#stN').value,cif:s.querySelector('#stC').value,city:s.querySelector('#stA').value}); };
   prev(); s.querySelectorAll('input').forEach(i=>i.oninput=prev);
   s.querySelector('#stX').onclick=close;
   s.querySelector('#stU').onclick=()=>{ close(); $('#imgIn').value=''; $('#imgIn').click(); };
-  s.querySelector('#stO').onclick=()=>{ STAMP={name:s.querySelector('#stN').value,cif:s.querySelector('#stC').value,city:s.querySelector('#stA').value}; close(); startPlace('stamp',{...STAMP}); };
+  s.querySelector('#stO').onclick=()=>{ STAMP={name:s.querySelector('#stN').value,cif:s.querySelector('#stC').value,city:s.querySelector('#stA').value}; close(); if(edit){ push(); Object.assign(S.pages[edit.i].adds[edit.j],STAMP); render(); return toast('Sello cambiado',true); } startPlace('stamp',{...STAMP}); };
 }
 function stampHTML(a){ return `<div class="stamp-box"><b>${esc(a.name)}</b><span>${esc(a.cif)}</span><span>${esc(a.city)}</span></div>`; }
 const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la firma digital',text:'el texto',date:'la fecha',check:'la marca',img:'la imagen'};
@@ -885,19 +936,34 @@ document.addEventListener('click',e=>{ const d=e.target.closest?.('.pldel'); if(
 document.addEventListener('focusout',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t||t.textContent.trim()) return; const el=t.closest('.pl'); setTimeout(()=>{ if(!el.isConnected) return; S.pages[+el.dataset.p].adds.splice(+el.dataset.j,1); selPl=null; render(); },0); });
 document.addEventListener('input',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t) return; const el=t.closest('.pl'); S.pages[+el.dataset.p].adds[+el.dataset.j].text=t.textContent; });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){ cancelPlace(); setAddMenu(false); select(null); endEditText(); }
+  if(e.key==='Escape'){ cancelPlace(); setAddMenu(false); select(null); endEditText(); clearPicks(); }
   if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
   const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
   if(arrows[e.key]&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); const a=S.pages[+selPl.dataset.p].adds[+selPl.dataset.j], st=e.shiftKey?2:.4; push(); a.x=Math.max(2,Math.min(98,a.x+arrows[e.key][0]*st)); a.y=Math.max(2,Math.min(98,a.y+arrows[e.key][1]*st)); selPl.style.left=a.x+'%'; selPl.style.top=a.y+'%'; }
   if(e.key==='Enter'&&e.target.closest?.('.pltext')){ e.preventDefault(); e.target.blur(); }
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'&&selPl&&!e.target.closest?.('[contenteditable],input,textarea')){ e.preventDefault(); const i=+selPl.dataset.p, a=S.pages[i].adds[+selPl.dataset.j]; push();
+    const b={...JSON.parse(JSON.stringify(a)),x:Math.min(96,a.x+3),y:Math.min(97,a.y+3),k:Date.now()}; S.pages[i].adds.push(b); JUSTADD=b.k; render(); JUSTADD=null;
+    select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); toast('Duplicado',true); }
 });
+document.addEventListener('dblclick',e=>{ const el=e.target.closest?.('#pages .pl'); if(!el) return; const i=+el.dataset.p, j=+el.dataset.j, a=S.pages[i].adds[j];
+  if(a.t==='date'){ push(); S.pages[i].adds[j]={t:'text',text:today,x:a.x,y:a.y,s:a.s,k:Date.now()}; render(); const t=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${j}"] .pltext`); t?.focus(); if(t) getSelection().selectAllChildren(t); }
+  if(a.t==='stamp') openStamp({i,j}); });
 
 function curPage(){ const i=[...document.querySelectorAll('.thumb')].findIndex(t=>t.classList.contains('cur')); return i<0?1:i+1; }
 function doDownload(kind){
-  lastDl=kind;
+  if(kind==='record') return openRecord();
+  lastDl=kind==='sel'?'pdf':kind;
   const base=NAMES[curDoc]+(S.stage==='done'?' (firmado)':'');
-  const msg={pdf:`Guardado ${base}.pdf`, small:`Guardado ${base} (pequeño).pdf, 310 KB`, page:`Guardada la página ${curPage()} como ${base} p${curPage()}.pdf`, flat:`Guardado ${base} (bloqueado).pdf`, record:'Guardado Registro de firma.pdf con quién firmó y cuándo'}[kind];
+  const msg={pdf:`Guardado ${base}.pdf`, small:`Guardado ${base} (pequeño).pdf, 310 KB`, page:`Guardada la página ${curPage()} como ${base} p${curPage()}.pdf`, flat:`Guardado ${base} (bloqueado).pdf`, sel:`Guardadas las páginas ${listPages(pickedIdx())} en ${base} (extracto).pdf`, record:'Guardado Registro de firma.pdf con quién firmó y cuándo'}[kind];
   toast(S.stage==='done'&&S.theirs!=='signed'&&kind!=='record'?msg+`. ${WHO} aún no ha firmado.`:msg);
+}
+function hhmm(t){ return t?new Date(t).toLocaleTimeString(LANG==='en'?'en-GB':'es-ES',{hour:'2-digit',minute:'2-digit'}):'—'; }
+function openRecord(){
+  const ev=[['Abierto',S.openedAt],S.filledAt&&['Rellenado con tus datos',S.filledAt],(S.mine==='sig'||S.mine==='cert')&&[S.mine==='cert'?'Firmado por Laura Martín con certificado':'Firmado por Laura Martín',S.signedAt],S.sentAt&&[`Enviado a ${WHO}`,S.sentAt],S.theirs==='signed'&&[`Firmado por ${WHO}`,S.theirAt]].filter(Boolean).sort((a,b)=>(a[1]||0)-(b[1]||0));
+  const s=modal(`<h2>Registro de firma</h2><p class="muted" style="margin:-8px 0 0;font-size:12px">${esc(NAMES[curDoc])}</p>
+    <div class="rec">${ev.map(x=>`<div><span>${esc(x[0])}</span><time>${hhmm(x[1])}</time></div>`).join('')}<div><span>Huella del documento</span><span class="hash a-noi18n">3f9a…c21e</span></div></div>
+    <div class="actions"><button class="btn g" type="button" id="rx">Cerrar</button><button class="btn primary" type="button" id="rd">${IDL}Descargar</button></div>`);
+  s.querySelector('#rx').onclick=close; s.querySelector('#rd').onclick=()=>{ close(); lastDl='record'; toast('Guardado Registro de firma.pdf'); };
 }
 const toggleMenu=(id)=>{ $(id).hidden=!$(id).hidden; };
 $('#more').onclick=()=>toggleMenu('#menu');
@@ -914,9 +980,9 @@ $('#sendBtn').onclick=()=>openSend();
 const nums={uno:1,una:1,dos:2,tres:3,cuatro:4,one:1,two:2,three:3,four:4,first:1,second:2,third:3,primera:1,segunda:2,tercera:3,last:-1,'última':-1,ultima:-1};
 function pageNum(t){ const m=t.match(/\d+/); if(m) return +m[0]; for(const w in nums) if(new RegExp('(^|\\s)'+w+'(\\s|$)').test(t)) return nums[w]===-1?S.pages.length:nums[w]; return null; }
 let asks=0;
-let lastAsk='';
+let lastAsk='', HIST=[], hIdx=0;
 function ask(q){
-  const t=q.toLowerCase().trim(); if(!t) return; lastAsk=q.trim();
+  const t=q.toLowerCase().trim(); if(!t) return; lastAsk=q.trim(); if(HIST.at(-1)!==lastAsk) HIST.push(lastAsk); hIdx=HIST.length;
   if(asks>=10){ $('#askIn').value=''; $('#askIn').disabled=true; $('#askIn').placeholder='Vuelve mañana para pedir más'; return answer('Has llegado al límite de hoy (10 peticiones). Todo lo demás sigue funcionando.'); }
   asks++; const left=10-asks; $('#askIn').placeholder=left<=3?`Di lo que necesitas · te quedan ${left}`:'Di lo que necesitas';
   $('#askForm .go').disabled=true;
@@ -931,6 +997,11 @@ function ask(q){
     if(/(móvil|movil|phone)/.test(t)&&/(firma|sign)/.test(t)){ openSigPad(); return setTimeout(()=>$('#phoneBtn')?.click(),0); }
     if(/^(descarga|descárgalo|descargar|download|guárdalo|guardar)/.test(t)) return openDownload();
     if(/(quién|quien|who).*(firm|sign)/.test(t)) return answer(`Firmáis tú (Laura Martín) y ${WHO}.`);
+    const cb=q.trim().match(/^(?:cambia|reemplaza|sustituye|replace|change)\s+["«“]?(.+?)["»”]?\s+(?:por|with|to|con)\s+["«“]?(.+?)["»”]?$/i); if(cb) return replaceText(cb[1],cb[2]);
+    const all=/(todas|all|every)/.test(t), ns=(t.match(/\d+/g)||[]).map(Number);
+    if(/(rotate|gira|rota|turn)/.test(t)&&all) return rotIdx(S.pages.map((p,i)=>i));
+    if(/(delete|remove|quita|borra|elimina|saca)/.test(t)&&ns.length>1){ const bad=ns.find(x=>!S.pages[x-1]); if(bad) return toast(`No hay página ${bad}`); return delIdx(ns.map(x=>x-1)); }
+    if(/(rotate|gira|rota|turn)/.test(t)&&ns.length>1){ const bad=ns.find(x=>!S.pages[x-1]); if(bad) return toast(`No hay página ${bad}`); return rotIdx(ns.map(x=>x-1)); }
     if(/(delete|remove|quita|borra|elimina|saca)/.test(t)&&n) return del(n-1);
     if(/(rotate|gira|rota|turn)/.test(t)&&n) return rotate(n-1);
     const mv=t.match(/(?:mueve|move|pasa)\D*(\d+)\D*(principio|inicio|start|first|final|end|last)/);
@@ -942,13 +1013,18 @@ function ask(q){
     if(/(compress|comprim|small|pequeñ|email|correo)/.test(t)) return toast('Comprimido de 2,4 MB a 310 KB');
     if(/(merge|une|junta|anexo|annex)/.test(t)) return merge();
     if(/(certific)/.test(t)&&S.stage!=='done') return openCert();
-    if(/(sign|firma)/.test(t)&&S.stage!=='done') return S.stage==='fill'?(fill(),setTimeout(()=>signMine(false),1700)):signMine(false);
+    if(/(sign|f[ií]rm)/.test(t)&&S.stage!=='done') return S.stage==='fill'&&detailsSaved?(fill(),setTimeout(()=>signMine(false),1700)):signMine(false);
+    if(/(sign|f[ií]rm)/.test(t)&&S.stage==='done'&&!/(send|envía|envia|whatsapp|juan|móvil|movil)/.test(t)) return answer(S.mine==='sig'||S.mine==='cert'?'Ya está firmado.':'Ya está firmado. Si quieres otra firma, usa +.');
     if(/(send|envía|envia|whatsapp|juan)/.test(t)) return openSend();
     if(/(price|precio|cuánto|cuanto|how much)/.test(t)) return answer('1.800 € + IVA: 50 % al firmar y 50 % a la entrega (página 2).');
     if(/\?|^(qué|que|what|cuál|cual|cuándo|cuando|quién|quien|cómo|como|de qué|resume|resumen|summary|explica)/.test(t)) return answer("Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.");
     answer('Eso aún no sé hacerlo. Prueba con "quita la página 2", "añade la fecha de hoy" o una pregunta sobre el documento.');
   },650);
 }
+function replaceText(a,b){ const re=new RegExp(esc(a).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); const sheets=[...document.querySelectorAll('#pages .sheet')]; let n=0; const ch=[];
+  S.pages.forEach((p,i)=>sheets[i]?.querySelectorAll(EDITSEL).forEach((el,k)=>{ if(el.querySelector('.blank')) return; const m=el.innerHTML.match(re); if(!m) return; n+=m.length; ch.push([p.id,k,el.innerHTML.replace(re,esc(b))]); }));
+  if(!n) return toast('No aparece en el documento');
+  push(); ch.forEach(([pid,k,h])=>((S.textEdits||={})[pid]||={})[k]=h); render(); toast(n===1?'1 cambio':`${n} cambios`,true); }
 function findText(term){ document.querySelectorAll('#pages mark.hit').forEach(m=>m.replaceWith(m.textContent)); const re=new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); let n=0, first=null;
   document.querySelectorAll('#pages .pg').forEach(pg=>{ const w=document.createTreeWalker(pg,NodeFilter.SHOW_TEXT); const nodes=[]; let x; while((x=w.nextNode())) if(re.test(x.nodeValue)) nodes.push(x); re.lastIndex=0;
     nodes.forEach(nd=>{ const span=document.createElement('span'); span.innerHTML=esc(nd.nodeValue).replace(new RegExp(re.source,'gi'),m=>{ n++; return `<mark class="hit">${m}</mark>`; }); nd.replaceWith(...span.childNodes); }); });
@@ -956,7 +1032,10 @@ function findText(term){ document.querySelectorAll('#pages mark.hit').forEach(m=
 function answer(txt){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><span></span><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('span').textContent=txt; o.querySelector('.ansx').onclick=()=>o.innerHTML=''; }
 function flash(k){ document.querySelectorAll(`#pages .blank[data-k="${k}"]`).forEach(b=>{b.classList.add('hl');b.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>b.classList.remove('hl'),1500)}); }
 $('#askIn').addEventListener('input',()=>{ if($('#askOut').innerHTML) $('#askOut').innerHTML=''; $('#askForm .go').disabled=!$('#askIn').value.trim(); });
-$('#askIn').addEventListener('keydown',e=>{ if(e.key==='ArrowUp'&&!$('#askIn').value&&lastAsk){ e.preventDefault(); $('#askIn').value=lastAsk; $('#askForm .go').disabled=false; } });
+$('#askIn').addEventListener('keydown',e=>{ const i=$('#askIn'); if(!HIST.length) return; const free=!i.value||i.value===HIST[hIdx];
+  if(e.key==='ArrowUp'&&free&&hIdx>0){ e.preventDefault(); i.value=HIST[--hIdx]; }
+  else if(e.key==='ArrowDown'&&free&&hIdx<HIST.length){ e.preventDefault(); hIdx++; i.value=HIST[hIdx]??''; }
+  else return; $('#askForm .go').disabled=!i.value.trim(); });
 document.addEventListener('keydown',e=>{ if(e.key==='/'&&$('#doc').classList.contains('on')&&!e.target.closest?.('input,textarea,[contenteditable]')&&!$('.modal')){ e.preventDefault(); $('#askIn').focus(); } });
 $('#askForm .go').disabled=true;
 $('#askForm').onsubmit=e=>{e.preventDefault();ask($('#askIn').value)};
@@ -1001,16 +1080,19 @@ function openCert(onOk,preFile){
   s.querySelector('#cx').onclick=close;
   s.querySelector('#cs').onclick=()=>{ close(); onOk?onOk():signMine(true); };
 }
+function waMsg(){ return LANG==='en'?`Hi ${WHO}, here's ${NAMES[curDoc]} to sign. It takes a minute on your phone, no account needed.`:`Hola ${WHO}, te envío ${NAMES[curDoc]} para firmar. Es un minuto desde el móvil, sin cuenta.`; }
 function openSend(){
   const link='clipito.app/s/k7Qm2';
   const s=modal(`<h2>Enviar a firmar</h2>
     <div class="field"><label for="who">Quién firma</label><input id="who" value="${esc(WHO)}"></div>
     <div class="field"><label for="ph">Número de WhatsApp</label><input id="ph" value="+34 611 222 333" inputmode="tel"></div>
+    <div class="field"><label for="wmsg">Mensaje</label><textarea id="wmsg" rows="2">${esc(waMsg())}</textarea></div>
     <div class="field"><label for="lnk">Enlace para firmar</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copiar enlace</button></div></div>
     <div class="actions"><button class="btn g" type="button" id="sx">Cancelar</button><button class="btn primary" type="button" id="ss">Abrir WhatsApp</button></div>`);
-  const sent=(msg)=>{ push(); S.theirs='waiting'; S.declineReason=''; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
+  const sent=(msg)=>{ push(); S.theirs='waiting'; S.sentAt=Date.now(); S.declineReason=''; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
     toast(msg,false,{label:`Ver el móvil de ${WHO}`,fn:()=>go('signer')}); };
-  s.querySelector('#who').addEventListener('input',e=>{ WHO=e.target.value.trim()||'la otra persona'; });
+  const wm=s.querySelector('#wmsg'); let wmEdited=false; wm.addEventListener('input',()=>wmEdited=true);
+  s.querySelector('#who').addEventListener('input',e=>{ WHO=e.target.value.trim()||'la otra persona'; if(!wmEdited) wm.value=waMsg(); });
   s.querySelector('#sx').onclick=close;
   const ph=s.querySelector('#ph'), ss=s.querySelector('#ss'); const okPh=()=>ss.disabled=ph.value.replace(/\D/g,'').length<9; okPh(); ph.addEventListener('input',okPh);
   s.querySelector('#lnk').onfocus=e=>e.target.select();
@@ -1067,7 +1149,7 @@ function pad(root,onInk,onClear,color){
 const juanPad=pad($('#juanPad'),()=>{ $('#juanPad .hint').hidden=true; $('#juanDone').disabled=false; },()=>$('#juanDone').disabled=true);
 $('#juanDone').onclick=()=>{
   if(!juanPad.inked){ $('#juanPad').animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
-  S.theirSig=juanPad.data(); S.theirs='signed'; S.news='signed';
+  S.theirSig=juanPad.data(); S.theirs='signed'; S.theirAt=Date.now(); S.news='signed';
   $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>Firmado</b><span class="muted">Laura recibe el PDF firmado.</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Descargar tu copia</button></div>';
   $('#signerFoot').hidden=true;
   $('#juanCopy').onclick=()=>toast(`Guardado ${NAMES[curDoc]} (firmado).pdf`);
