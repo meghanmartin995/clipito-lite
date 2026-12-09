@@ -1,4 +1,4 @@
-<title>Clipito Lite Prototype</title>
+<title>Clipito prototipo</title>
 <meta name="language" content="es">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -327,6 +327,16 @@ svg{flex:none}
 .remember input{accent-color:var(--accent);width:15px;height:15px;margin:0}
 .blank[contenteditable]:empty{min-width:11em}
 .blank[contenteditable]:empty:focus::before{content:"";}
+.btn:disabled,.btn.primary:disabled{opacity:.42;cursor:default;pointer-events:none}
+.askform .go:disabled{opacity:.35;cursor:default}
+.answer{position:relative;padding-right:34px}
+.ansx{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.ansx:hover{color:var(--text);background:var(--fill)}
+.padclear{position:absolute;top:6px;right:8px;font-size:11px;font-weight:500;color:#6b6878;padding:3px 8px;border-radius:999px;background:rgba(120,120,128,.12);z-index:2}
+.padclear:hover{color:#1c1b22}
+.thumb:focus-visible .mini{box-shadow:0 0 0 2px var(--accent),var(--page-shadow)}
+.thumb{outline:none}
+.dismiss{left:auto!important;right:-6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -378,7 +388,7 @@ svg{flex:none}
     <div class="rail glass" id="rail"></div>
     <div class="center">
       <div class="pages" id="pages"></div>
-      <button class="fab" id="fab" type="button" aria-label="Añadir a la página" aria-expanded="false" aria-haspopup="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="fab" id="fab" type="button" title="Añadir a la página" aria-label="Añadir a la página" aria-expanded="false" aria-haspopup="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
       <div class="addmenu glass" id="addMenu" role="menu" hidden><button type="button" role="menuitem" data-add="sig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/><path d="M3 21h18"/></svg>Firma</button><button type="button" role="menuitem" data-add="ini"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l5 8 5-8v12"/><path d="M19 6v12"/></svg>Iniciales</button><button type="button" role="menuitem" data-add="cert"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Firma digital</button><button type="button" role="menuitem" data-add="stamp"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v5l3 3v3H6v-3l3-3z"/><path d="M5 19h14"/></svg>Sello de empresa</button><hr><button type="button" role="menuitem" data-add="text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M12 6v13"/></svg>Texto</button><button type="button" role="menuitem" data-add="date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Fecha</button><button type="button" role="menuitem" data-add="check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Marca</button><button type="button" role="menuitem" data-add="img"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg>Imagen</button></div>
       <div class="ask">
         <div id="toastSlot"></div>
@@ -451,7 +461,7 @@ function pageHTML(id){
     if(S.mine==='sig') mine=sigInner(JUST==='mine'?'write':'');
     if(S.mine==='cert') mine=`<div class="cert ${JUST==='mine'?'stamp':''}"><b>Firmado digitalmente por</b>MARTÍN RUIZ LAURA - 12345678Z<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')} 10:42:07 +01'00'</div>`;
     let theirs='';
-    if(S.theirs==='none') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button">Enviar a Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
+    if(S.theirs==='none') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button" title="Enviar a Juan para que firme">Enviar a Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
     if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
     else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-go="signer" type="button" title="Abrir el móvil de Juan">Esperando a Juan</button>`;
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Juan's signature"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
@@ -461,7 +471,7 @@ function pageHTML(id){
       <p style="margin-top:2em">En Madrid, a ${blank('date')}</p>
       <div class="sigrow">
         <div class="sigbox">${theirs}<span class="lbl">Fdo. El cliente</span></div>
-        <div class="sigbox" ${S.mine==='ghost'?'data-act="sign"':''}>${mine}<span class="lbl">Fdo. El profesional</span></div>
+        <div class="sigbox" ${S.mine==='ghost'&&!SIGNER?'data-act="sign" title="Pulsa para firmar aquí"':''}>${mine}<span class="lbl">Fdo. El profesional</span></div>
       </div></div>`;
   }
   if(id===4) return `<div class="pg"><h1>ANEXO I</h1><h2>Calendario de entregas</h2>
@@ -497,8 +507,10 @@ function render(opts={}){
     const sh=document.createElement('div'); sh.className='sheet'+(p.rot?' r'+p.rot:''); EDIT=true; sh.innerHTML=`<div class="content">${pageHTML(p.id)}</div>`; EDIT=false; applyEdits(sh,p.id); sh.firstElementChild.insertAdjacentHTML('beforeend',addsHTML(p,i)); pg.appendChild(sh);
     const t=document.createElement('div'); t.className='thumb'; t.draggable=true; t.dataset.i=i; t.dataset.id=p.id; sh.dataset.id=p.id;
     t.innerHTML=`<div class="mini" style="${p.rot?`transform:rotate(${p.rot}deg)${p.rot%180?' scale(.77)':''}`:''}"><div>${pageHTML(p.id)}</div></div><small>${i+1}</small>
-      <div class="tools"><button type="button" data-rot="${i}" aria-label="Girar página ${i+1}">${ico.rot}</button><button type="button" data-del="${i}" aria-label="Borrar página ${i+1}">${ico.del}</button></div>`;
+      <div class="tools"><button type="button" data-rot="${i}" aria-label="Girar página ${i+1}" title="Girar">${ico.rot}</button><button type="button" data-del="${i}" aria-label="Borrar página ${i+1}" title="Borrar">${ico.del}</button></div>`;
     applyEdits(t,p.id);
+    t.tabIndex=0; t.setAttribute('aria-label',`Página ${i+1}`);
+    t.addEventListener('keydown',e=>{ if(e.target!==t) return; if(e.key==='Enter') sh.scrollIntoView({behavior:'smooth',block:'start'}); if(e.key==='r'||e.key==='R') rotate(i); if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); del(i); } });
     t.addEventListener('click',e=>{ if(!e.target.closest?.('.tools')) sh.scrollIntoView({behavior:'smooth',block:'start'}); });
     rail.appendChild(t);
   });
@@ -510,21 +522,22 @@ function render(opts={}){
   rail.appendChild(add);
   bindDrag();
   const done=S.stage==='done';
-  mainMode=(done||S.noSuggest)?'menu':S.stage;
-  const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],menu:['Rellenar y firmar',IC.spark]}[mainMode];
+  const allSigned=done&&(S.theirs==='signed'||curDoc==='nda');
+  mainMode=allSigned?'download':(done||S.noSuggest)?'menu':S.stage;
+  const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],menu:['Rellenar y firmar',IC.spark],download:['Descargar',IC.dl]}[mainMode];
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>';
   const sug=mainMode!=='menu';
-  $('#split').classList.toggle('quietsplit',!sug); $('#dismiss').hidden=!sug;
+  $('#split').classList.toggle('quietsplit',!sug); $('#dismiss').hidden=!sug||mainMode==='download';
   if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) t.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   JUST=null;
   $('#sendBtn').hidden=S.theirs==='signed';
-  $('#dlSplit').hidden=false;
+  $('#dlSplit').hidden=mainMode==='download';
   $('#more').hidden=false; $('#split').classList.remove('solo');
   watchPages();
 }
-function minis(){ document.querySelectorAll('[data-mini]').forEach(el=>{ const id=el.dataset.mini==='nda'?'nda':1; el.innerHTML=`<div>${pageHTML(id)}</div>`; const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
+function minis(){ document.querySelectorAll('[data-mini]').forEach(el=>{ const key=el.dataset.mini==='nda'?'nda':'contrato', id=key==='nda'?'nda':1; const st=key===curDoc?null:DOCS[key]; let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
 function bindDrag(){
   let from=null;
   document.querySelectorAll('.thumb').forEach(t=>{
@@ -583,7 +596,7 @@ function signMine(withCert){
   S.mine=withCert?'cert':'sig'; S.stage='done'; JUST='mine'; render(); toSig();
   toast(S.theirs==='signed'?'Listo. Ya están las dos firmas.':'Firmado',true);
 }
-$('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu')})[mainMode]();
+$('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu'),download:()=>openDownload()})[mainMode]();
 $('#dismiss').onclick=()=>{ push(); S.noSuggest=true; if(S.mine==='ghost') S.mine=null; render(); toast('Sugerencia oculta. Rellenar y firmar siguen en Rellenar y firmar.',true); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(b) S.fields[b.dataset.k]=b.textContent.trim(); });
@@ -599,6 +612,7 @@ function openDownload(){
     <div class="dlopts" role="radiogroup" aria-label="Opciones de descarga">${opts.map((o,i)=>`<button type="button" role="radio" aria-checked="${i===0}" data-dl="${o[0]}" class="dlopt${i===0?' on':''}"><span class="rd"></span><span><b>${o[1]}</b><small>${o[2]}</small></span></button>`).join('')}</div>
     <div class="actions"><button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="dd">${IDL}Descargar</button></div>`);
   let pick='pdf';
+  s2.querySelectorAll('.dlopt').forEach(b=>b.ondblclick=()=>{ pick=b.dataset.dl; close(); doDownload(pick); });
   s2.querySelectorAll('.dlopt').forEach(b=>b.onclick=()=>{ pick=b.dataset.dl; s2.querySelectorAll('.dlopt').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-checked',x===b);}); });
   s2.querySelector('#dx').onclick=close;
   s2.querySelector('#dd').onclick=()=>{ close(); doDownload(pick); };
@@ -712,7 +726,7 @@ const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la fi
 function startPlace(t,data={}){ endEditText(); placing={t,...data}; document.body.classList.add('placing'); toast(`Haz clic donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
 function cancelPlace(silent){ if(!placing) return; placing=null; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
 $('#pages').addEventListener('click',e=>{
-  if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
+  if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), r=c.getBoundingClientRect();
   const x=Math.max(4,Math.min(96,(e.clientX-r.left)/r.width*100)), y=Math.max(3,Math.min(97,(e.clientY-r.top)/r.height*100));
   const a={...placing,x:+x.toFixed(2),y:+y.toFixed(2),k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
@@ -769,11 +783,12 @@ let asks=0;
 function ask(q){
   const t=q.toLowerCase().trim(); if(!t) return;
   if(asks>=10){ $('#askIn').value=''; return answer('Has llegado al límite de hoy (10 peticiones). Todo lo demás sigue funcionando.'); }
-  asks++;
+  asks++; const left=10-asks; $('#askIn').placeholder=left<=3?`Di lo que necesitas · te quedan ${left}`:'Di lo que necesitas';
+  $('#askForm .go').disabled=true;
   const out=$('#askOut'); out.innerHTML='<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
   $('#askIn').value='';
   setTimeout(()=>{
-    out.innerHTML='';
+    out.innerHTML=''; $('#askForm .go').disabled=!$('#askIn').value.trim();
     const n=pageNum(t);
     if(/(delete|remove|quita|borra|elimina|saca)/.test(t)&&n) return del(n-1);
     if(/(rotate|gira|rota|turn)/.test(t)&&n) return rotate(n-1);
@@ -789,12 +804,14 @@ function ask(q){
     if(/(sign|firma)/.test(t)&&S.stage!=='done') return S.stage==='fill'?(fill(),setTimeout(()=>signMine(false),1700)):signMine(false);
     if(/(send|envía|envia|whatsapp|juan)/.test(t)) return openSend();
     if(/(price|precio|cuánto|cuanto|how much)/.test(t)) return answer('1.800 € + IVA: 50 % al firmar y 50 % a la entrega (página 2).');
-    answer("Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.");
+    if(/\?|^(qué|que|what|cuál|cual|cuándo|cuando|quién|quien|cómo|como|de qué|resume|resumen|summary|explica)/.test(t)) return answer("Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.");
+    answer('Eso aún no sé hacerlo. Prueba con "quita la página 2", "añade la fecha de hoy" o una pregunta sobre el documento.');
   },650);
 }
-function answer(txt){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"></div>'; o.firstChild.textContent=txt; }
+function answer(txt){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><span></span><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('span').textContent=txt; o.querySelector('.ansx').onclick=()=>o.innerHTML=''; }
 function flash(k){ document.querySelectorAll(`#pages .blank[data-k="${k}"]`).forEach(b=>{b.classList.add('hl');b.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>b.classList.remove('hl'),1500)}); }
-$('#askIn').addEventListener('input',()=>{ if($('#askOut').innerHTML) $('#askOut').innerHTML=''; });
+$('#askIn').addEventListener('input',()=>{ if($('#askOut').innerHTML) $('#askOut').innerHTML=''; $('#askForm .go').disabled=!$('#askIn').value.trim(); });
+$('#askForm .go').disabled=true;
 $('#askForm').onsubmit=e=>{e.preventDefault();ask($('#askIn').value)};
 
 /* ---------- toast ---------- */
@@ -811,10 +828,13 @@ function toast(msg,canUndo,action){
 /* ---------- modals ---------- */
 function modal(html){
   const l=$('#layer'); l.innerHTML=`<div class="scrim"><div class="modal glass" role="dialog" aria-modal="true">${html}</div></div>`;
-  const s=l.firstChild; s.onclick=e=>{if(e.target===s) close()}; return s;
+  const s=l.firstChild; s.onclick=e=>{if(e.target===s) close()};
+  requestAnimationFrame(()=>{ const f=s.querySelector('input:not([type=checkbox]):not([type=file]):not([readonly])')||s.querySelector('.btn.primary'); f?.focus(); });
+  s.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.target.closest('button,textarea')){ const b=[...s.querySelectorAll('.btn.primary')].find(b=>!b.hidden&&!b.disabled); if(b){ e.preventDefault(); b.click(); } } });
+  return s;
 }
 const close=()=>$('#layer').innerHTML='';
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#menu').hidden=true;}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#menu').hidden=true;$('#askOut').innerHTML='';}});
 
 function openCert(onOk,preFile){
   const s=modal(`<h2>Firmar con certificado</h2>
@@ -828,6 +848,8 @@ function openCert(onOk,preFile){
   ['dragenter','dragover'].forEach(ev=>fb.addEventListener(ev,e=>{e.preventDefault();fb.classList.add('over');}));
   ['dragleave','drop'].forEach(ev=>fb.addEventListener(ev,e=>{e.preventDefault();fb.classList.remove('over'); if(ev==='drop') setF(e.dataTransfer.files[0]);}));
   if(preFile) setF(preFile);
+  const cs=s.querySelector('#cs'), pw=s.querySelector('#p12pw'); const chk=()=>cs.disabled=!(s.querySelector('.filebox').classList.contains('has')&&pw.value);
+  chk(); pw.addEventListener('input',chk); new MutationObserver(chk).observe(s.querySelector('.filebox'),{attributes:true});
   s.querySelector('#cx').onclick=close;
   s.querySelector('#cs').onclick=()=>{ close(); onOk?onOk():signMine(true); };
 }
@@ -840,6 +862,7 @@ function openSend(){
   const sent=(msg)=>{ push(); S.theirs='waiting'; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
     toast(msg,false,{label:"Ver el móvil de Juan",fn:()=>go('signer')}); };
   s.querySelector('#sx').onclick=close;
+  const ph=s.querySelector('#ph'), ss=s.querySelector('#ss'); const okPh=()=>ss.disabled=ph.value.replace(/\D/g,'').length<9; okPh(); ph.addEventListener('input',okPh);
   s.querySelector('#lnk').onfocus=e=>e.target.select();
   s.querySelector('#cp').onclick=()=>{
     const done=()=>{ const b=s.querySelector('#cp'); b.textContent='Copiado'; b.classList.add('ok'); setTimeout(()=>{ close(); sent('Enlace copiado'); },650); };
@@ -858,7 +881,7 @@ function openSigPad(){
   const s=modal(`<h2>Tu firma</h2>
     <div id="sigBody"><div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div></div>
     <div class="actions"><button class="btn g" type="button" id="phoneBtn" style="margin-right:auto">Usar el móvil</button><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">Guardar</button></div>`);
-  let p=pad(s.querySelector('#mp'),()=>s.querySelector('#mp .hint').hidden=true); requestAnimationFrame(p.size);
+  let p=pad(s.querySelector('#mp'),()=>{ s.querySelector('#mp .hint').hidden=true; s.querySelector('#ps').disabled=false; },()=>s.querySelector('#ps').disabled=true); requestAnimationFrame(p.size); s.querySelector('#ps').disabled=true;
   s.querySelector('#px').onclick=close;
   s.querySelector('#ps').onclick=()=>{ if(p.inked) mySig=p.data(); close(); render(); toast('Firma guardada'); };
   s.querySelector('#phoneBtn').onclick=()=>{
@@ -866,24 +889,28 @@ function openSigPad(){
     s.querySelector('#sigBody').innerHTML=`<div class="qrbox"><button type="button" class="qr" id="qr" title="En el prototipo, haz clic para firmar como si fuera tu móvil">${qrSVG()}</button><b>Escanéalo con la cámara del móvil</b><span class="muted"><i class="live"></i>Esperando a tu móvil</span></div>`;
     s.querySelector('#qr').onclick=()=>{
       s.querySelector('#sigBody').innerHTML=`<div class="minphone"><small class="muted">En tu móvil</small><div class="pad" id="pp" style="height:150px"><canvas></canvas><div class="hint">Firma con el dedo</div></div></div>`;
-      const pp=pad(s.querySelector('#pp'),()=>s.querySelector('#pp .hint').hidden=true); requestAnimationFrame(pp.size);
-      const ps=s.querySelector('#ps'); ps.hidden=false; ps.textContent='Listo';
+      const ps=s.querySelector('#ps'); ps.hidden=false; ps.textContent='Listo'; ps.disabled=true;
+      const pp=pad(s.querySelector('#pp'),()=>{ s.querySelector('#pp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true); requestAnimationFrame(pp.size);
       ps.onclick=()=>{ if(!pp.inked) return; mySig=pp.data(); close(); render(); toast('Firma del móvil guardada'); };
     };
   };
 }
 
 /* ---------- signature pads ---------- */
-function pad(root,onInk){
+function pad(root,onInk,onClear){
   const c=root.querySelector('canvas'), x=c.getContext('2d'); let down=false, inked=false;
+  let clr=root.querySelector('.padclear'); if(!clr){ clr=document.createElement('button'); clr.type='button'; clr.className='padclear'; clr.textContent='Borrar'; root.appendChild(clr); }
+  clr.hidden=true;
   const size=()=>{const r=c.getBoundingClientRect(); if(!r.width) return; const d=devicePixelRatio||1; c.width=r.width*d; c.height=r.height*d; x.setTransform(d,0,0,d,0,0); x.lineWidth=2.2; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle='#1f2a6b';};
   const pt=e=>{const r=c.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]};
-  c.addEventListener('pointerdown',e=>{if(c.width<10)size(); down=true; c.setPointerCapture(e.pointerId); const [a,b]=pt(e); x.beginPath(); x.moveTo(a,b); if(!inked){inked=true;onInk&&onInk();}});
+  c.addEventListener('pointerdown',e=>{if(c.width<10)size(); down=true; c.setPointerCapture(e.pointerId); const [a,b]=pt(e); x.beginPath(); x.moveTo(a,b); if(!inked){inked=true;clr.hidden=false;onInk&&onInk();}});
   c.addEventListener('pointermove',e=>{if(!down)return; const [a,b]=pt(e); x.lineTo(a,b); x.stroke();});
   c.addEventListener('pointerup',()=>down=false);
-  return {size, clear(){x.clearRect(0,0,c.width,c.height); inked=false;}, data(){return inked?c.toDataURL():null}, get inked(){return inked}};
+  const api={size, clear(){x.clearRect(0,0,c.width,c.height); inked=false; clr.hidden=true; const h=root.querySelector('.hint'); if(h) h.hidden=false;}, data(){return inked?c.toDataURL():null}, get inked(){return inked}};
+  clr.onclick=e=>{ e.stopPropagation(); api.clear(); onClear&&onClear(); };
+  return api;
 }
-const juanPad=pad($('#juanPad'),()=>$('#juanPad .hint').hidden=true);
+const juanPad=pad($('#juanPad'),()=>{ $('#juanPad .hint').hidden=true; $('#juanDone').disabled=false; },()=>$('#juanDone').disabled=true);
 $('#juanDone').onclick=()=>{
   if(!juanPad.inked){ $('#juanPad').animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
   S.theirSig=juanPad.data(); S.theirs='signed'; S.news=true;
@@ -894,7 +921,7 @@ $('#juanDone').onclick=()=>{
 function renderSigner(){
   $('#signerFoot').hidden=S.theirs==='signed';
   if(S.theirs==='signed') return;
-  juanPad.clear(); $('#juanPad .hint').hidden=false;
+  juanPad.clear(); $('#juanDone').disabled=true;
   SIGNER=true; $('#signerScroll').innerHTML=S.pages.map(p=>`<div class="sheet${p.rot?' r'+p.rot:''}" data-pid="${p.id}"><div class="content">${pageHTML(p.id)}</div></div>`).join(''); SIGNER=false; document.querySelectorAll('#signerScroll .sheet').forEach(sh=>applyEdits(sh,isNaN(sh.dataset.pid)?sh.dataset.pid:+sh.dataset.pid));
   requestAnimationFrame(()=>{juanPad.size(); const l=$('#signerScroll').lastElementChild; if(l) $('#signerScroll').scrollTop=l.offsetTop;});
 }
