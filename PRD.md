@@ -49,7 +49,13 @@ What people actually use today. Most use the free, built-in options, so those ar
 
 1. **Open, edit pages, download.** Thumbnails can be reordered, rotated or deleted, and you can add a PDF. Download offers PDF, smaller PDF, this page, locked PDF or signing record. The original is never overwritten.
 2. **Sign and add.** *Sign for me* finds signature spots, shows a preview and signs on press. **Sign with your phone:** scan a QR code, draw your signature with a finger, and it appears on the computer. The **+** button adds a signature, initials, a digital signature, a company stamp (name, CIF and address, or an uploaded image), text, a date, a checkmark or an image anywhere. Added items can be moved and removed.
-3. **Fill and edit.** *Fill for me* uses details saved once, and works on form fields and flat PDFs. Click any text to edit it.
+3. **Fill and edit.** *Fill for me* works on form fields and flat PDFs.
+   - **First time:** it asks only for the details this PDF needs, for example "This document needs 4 details". *Remember in this browser* is on by default.
+   - **Where details live:** only on the device, in the browser's storage. Nothing goes to a server and there's no account.
+   - **Next time:** it fills at once and asks only for details it doesn't have yet (an IBAN on a bank form, for example).
+   - **Not remembering:** with *Remember* off, it fills this once and keeps nothing.
+   - **Changing or forgetting:** under the arrow menu, *Your details*.
+   - **Typing directly:** you can click any blank and type, or click any text to edit it, without saving anything.
 4. **Ask box.** "Say what you need", handled by Claude Haiku 5.5. It runs page edits, adds text or dates, fills fields, compresses, signs and sends, and answers questions. Every action can be undone. Limited to 10 requests per person per day.
 5. **Firma digital.** A .p12/.pfx certificate signs in the browser (PAdES) with a visible stamp. Nothing is uploaded.
 6. **Send for signature by link.** Open WhatsApp or copy the link to send it anywhere. The signer signs with a finger, with no account. Your copy shows "Waiting" until they sign.

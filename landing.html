@@ -145,6 +145,18 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
 .steps li{transition:color .3s}
 .steps li.on{color:var(--text)}
 
+
+/* pause on click */
+.frame{cursor:pointer}
+.frame .pp{position:absolute;right:14px;top:14px;z-index:10;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#ecebf0;background:rgba(30,30,36,.8);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;transition:opacity .2s}
+.frame .pp svg{width:13px;height:13px}
+.frame .i-play{display:none}
+.frame:hover .pp,.frame .pp:focus-visible,.frame.paused .pp{opacity:1}
+.frame.paused .i-play{display:block}
+.frame.paused .i-pause{display:none}
+.frame.paused *{animation-play-state:paused!important}
+@media (hover:none){.frame .pp{opacity:.85}}
+
 /* tiles */
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:32px 22px}
 .tile{margin:0}
@@ -252,7 +264,8 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
       </div>
 
       <div class="rec">
-        <div class="frame" id="frame" role="img" aria-label="Un contrato se rellena, se firma, se envía al móvil de otra persona y vuelve firmado">
+        <div class="frame" id="frame" aria-label="Un contrato se rellena, se firma, se envía al móvil de otra persona y vuelve firmado">
+          <span class="pp" id="pp" role="button" tabindex="0" aria-label="Pausar"><svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span>
           <div class="st" id="st">
             <div class="w">
               <div class="w-bar">
@@ -358,7 +371,12 @@ h1{margin:0;font-size:clamp(40px,5.3vw,68px);line-height:1.02;letter-spacing:-.0
   /* ---------- the film ---------- */
   const frame=$('#frame'), st=$('#st');
   const step=()=>{};
-  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  let paused=false;
+  const wait=async ms=>{ let left=ms; while(left>0){ await new Promise(r=>setTimeout(r,50)); if(!paused) left-=50; } };
+  const pp=$('#pp');
+  const toggle=()=>{ paused=!paused; frame.classList.toggle('paused',paused); pp.setAttribute('aria-label',paused?'Reproducir':'Pausar'); };
+  frame.addEventListener('click',toggle);
+  pp.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } });
   let visible=true; new IntersectionObserver(es=>{ visible=es[0].isIntersecting; },{threshold:.1}).observe(frame);
   const until=async()=>{ while(!visible) await wait(300); };
   const btn=$('#btn');

@@ -323,6 +323,10 @@ svg{flex:none}
 .filebox small{color:var(--muted);font-size:12px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:480px){.grid2{grid-template-columns:1fr}}
+.remember{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);cursor:pointer}
+.remember input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+.blank[contenteditable]:empty{min-width:11em}
+.blank[contenteditable]:empty:focus::before{content:"";}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -363,6 +367,7 @@ svg{flex:none}
           <button type="button" role="menuitem" id="mSign"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Firmar por mí</button>
           <hr>
           <button type="button" role="menuitem" id="mCert"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Firmar con certificado</button>
+          <button type="button" role="menuitem" id="mData"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Tus datos</button>
           <button type="button" role="menuitem" id="mDraw"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/></svg>Dibujar una firma nueva</button>
         </div>
       </div>
@@ -422,7 +427,7 @@ const undo=()=>{ const h=past.pop(); if(!h) return; Object.keys(S).forEach(k=>de
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let EDIT=false, SIGNER=false, JUST=null;
-const blank=k=>S.fields[k]&&EDIT?`<span class="blank" data-k="${k}" contenteditable="plaintext-only" spellcheck="false">${esc(S.fields[k])}</span>`:`<span class="blank" data-k="${k}">${S.fields[k]?esc(S.fields[k]):'&nbsp;'}</span>`;
+const blank=k=>EDIT?`<span class="blank" data-k="${k}" contenteditable="plaintext-only" spellcheck="false">${S.fields[k]?esc(S.fields[k]):''}</span>`:`<span class="blank" data-k="${k}">${S.fields[k]?esc(S.fields[k]):'&nbsp;'}</span>`;
 function pageHTML(id){
   if(id===1) return `<div class="pg">
     <h1>CONTRATO DE PRESTACIÓN DE SERVICIOS</h1>
@@ -563,7 +568,8 @@ function merge(){ if(S.annex) return toast('El Anexo I ya está añadido'); push
 /* ---------- main flow ---------- */
 function toSig(){ $('#pages .sigrow')?.scrollIntoView({behavior:'smooth',block:'center'}); }
 function fill(){
-  if(!detailsSaved) return openDetails();
+  if(!detailsSaved&&!fillOnce) return openDetails();
+  fillOnce=false;
   push();
   Object.assign(S.fields,ME); if(!S.fields.date) S.fields.date=today;
   S.stage='sign'; S.mine='ghost'; render();
@@ -608,17 +614,25 @@ function openDoc(key){
   $('#fname').textContent=key==='nda'?'NDA Estudio Pérez':'Contrato prestación servicios';
   go('doc');
 }
-let detailsSaved=false;
-function openDetails(){
-  const f=(id,l,v,ph='')=>`<div class="field"><label for="${id}">${l}</label><input id="${id}" value="${esc(v)}" placeholder="${ph}"></div>`;
-  const s=modal(`<h2>Tus datos</h2><p class="muted" style="margin:-6px 0 0">Se guardan en este navegador y se usan cada vez que pulsas Rellenar por mí.</p>
-    <div class="grid2">${f('dN','Nombre',ME.name)}${f('dD','DNI / NIE',ME.dni)}</div>
-    ${f('dA','Dirección',ME.address)}
-    <div class="grid2">${f('dE','Correo',ME.email)}${f('dP','Teléfono',ME.phone||'','Opcional')}</div>
-    ${f('dC','Empresa',ME.company||'','Opcional')}
-    <div class="actions"><button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">Guardar y rellenar</button></div>`);
+let detailsSaved=false, fillOnce=false;
+// Ask only for what this document needs. Saved on this device only if the person leaves "Recordar" on.
+const NEED=[['name','Nombre'],['dni','DNI / NIE'],['address','Domicilio'],['email','Correo']];
+function openDetails(edit){
+  const missing=NEED.filter(([k])=>edit||!ME[k]||!detailsSaved);
+  const f=([k,l])=>`<div class="field"><label for="d_${k}">${l}</label><input id="d_${k}" value="${esc(ME[k]||'')}" autocomplete="off"></div>`;
+  const s=modal(`<h2>${edit?'Tus datos':'Este documento pide '+missing.length+' datos'}</h2>
+    ${missing.map(f).join('')}
+    <label class="remember"><input type="checkbox" id="dRem" ${detailsSaved||!edit?'checked':''}><span>Recordar en este navegador</span></label>
+    <div class="actions">${edit&&detailsSaved?'<button class="btn g" type="button" id="dForget" style="margin-right:auto">Olvidar</button>':''}<button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">${edit?'Guardar':'Rellenar'}</button></div>`);
+  s.querySelector('input')?.focus();
   s.querySelector('#dx').onclick=close;
-  s.querySelector('#ds').onclick=()=>{ Object.assign(ME,{name:s.querySelector('#dN').value,dni:s.querySelector('#dD').value,address:s.querySelector('#dA').value,email:s.querySelector('#dE').value,phone:s.querySelector('#dP').value,company:s.querySelector('#dC').value}); detailsSaved=true; close(); fill(); };
+  s.querySelector('#dForget')?.addEventListener('click',()=>{ NEED.forEach(([k])=>ME[k]=''); detailsSaved=false; close(); toast('Datos olvidados en este navegador'); });
+  s.querySelector('#ds').onclick=()=>{
+    missing.forEach(([k])=>ME[k]=s.querySelector('#d_'+k).value.trim());
+    const rem=s.querySelector('#dRem').checked; detailsSaved=rem; close();
+    if(edit) return toast(rem?'Datos guardados en este navegador':'Datos sin guardar');
+    fillOnce=!rem; fill();
+  };
 }
 document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]')&&$('#doc').classList.contains('on')){ e.preventDefault(); undo(); } });
 
@@ -739,10 +753,10 @@ function doDownload(kind){
 const toggleMenu=(id)=>{ $(id).hidden=!$(id).hidden; };
 $('#more').onclick=()=>toggleMenu('#menu');
 document.addEventListener('click',e=>{
-  const m=e.target.closest?.('#mCert,#mDraw,#mFill,#mSign,[data-dl]'); if(!m) return;
+  const m=e.target.closest?.('#mCert,#mDraw,#mFill,#mSign,#mData,[data-dl]'); if(!m) return;
   if(m.closest('.dlopts')) return;
   $('#menu').hidden=true;
-  if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad(); else if(m.id==='mFill') fill(); else if(m.id==='mSign') signMine(false);
+  if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad(); else if(m.id==='mFill') fill(); else if(m.id==='mData') openDetails(true); else if(m.id==='mSign') signMine(false);
 });
 $('#dlBtn').onclick=openDownload;
 $('#sendBtn').onclick=()=>openSend();
