@@ -1,0 +1,16 @@
+.env
+.DS_Store
+node_modules/
+dist/
+.netlify/
+
+# APM dependencies
+apm_modules/
+.agents/
+.cursor/
+.opencode/
+opencode.json
+.claude/
+.codex/
+.langfuse/
+.cycle-guard/

@@ -1,0 +1,40 @@
+# Clipito Lite
+
+A free web app that fills, signs and sends PDFs in one flow, made for freelancers and small businesses in Spain.
+
+You drop in a PDF and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Clients sign from a link on their phone, with no account.
+
+- Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
+- Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
+- Live app (coming): https://lite.clipito.app
+
+## Features
+
+1. **Open, edit pages, download.** Reorder, rotate, delete and merge pages. Download as PDF, smaller PDF, one page, locked PDF or signing record.
+2. **Sign and add.** *Sign for me* finds the signature spots. Sign with your phone using a QR code. The **+** button adds a signature, initials, a digital signature, a company stamp, text, a date, a checkmark or an image.
+3. **Fill and edit.** *Fill for me* fills your saved details. Click any text to edit it.
+4. **Ask box.** "Say what you need" in plain words, handled by Claude Haiku 5.5, with undo on every action.
+5. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
+6. **Send for signature by link.** Send it on WhatsApp or copy the link. The signer signs with a finger on their phone.
+
+## Tech
+
+- Vite and plain JavaScript, with pdf.js and pdf-lib.
+- node-forge and @signpdf for certificate signing in the browser.
+- Netlify Functions:
+  - `/api/ask` calls Claude Haiku 5.5;
+  - `/api/sign-requests` stores files with Netlify Blobs.
+
+Files are edited in the browser. They're only uploaded when sent for signature, and deleted 30 days after signing.
+
+## Run locally
+
+Setup commands are added with the first feature. For now, open `prototype.html` in a browser to click through the design.
+
+## How we work
+
+The project uses the [delivery workflow](https://github.com/venturars/delivery-workflow) in simple mode: one task at a time on `staging`, and a pull request from `staging` to `main` for each one. See [AGENTS.md](AGENTS.md).
+
+## Costs
+
+Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. Hosting runs on Netlify's free plan, on a subdomain of clipito.app.
