@@ -69,8 +69,8 @@ svg{flex:none}
 .tag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--muted);white-space:nowrap}
 .right{display:flex;align-items:center;gap:8px;margin-left:auto}
 .split{display:flex;position:relative}
-.split .btn.primary:first-child{border-radius:999px 0 0 999px;padding-right:12px}
-.split.solo .btn.primary:first-child{border-radius:999px;padding-right:14px}
+#main{border-radius:999px 0 0 999px;padding-right:12px}
+.split.solo #main{border-radius:999px;padding-right:14px}
 .gsplit .btn.g:first-child{border-radius:999px 0 0 999px;padding-right:12px}
 .gsplit .btn.g.more{border-radius:0 999px 999px 0;padding:0 9px;border-left:1px solid var(--line-strong)}
 .dlopts{display:grid;gap:6px}
@@ -233,7 +233,7 @@ svg{flex:none}
 @keyframes pageIn{from{opacity:0;transform:translateY(10px)}}
 .btn,.icon,.back,.tools button,.addpdf,.fcard,.drop,.askform .go,.chip{transition:background .15s,color .15s,transform .15s var(--ease-out),box-shadow .15s,border-color .15s}
 .btn:active,.tools button:active,.askform .go:active,.chip:active{transform:scale(.96)}
-.split .btn.primary:first-child:active{transform:none}
+#main:active{transform:none}
 .fcard:active .mini{transform:scale(.98)}
 .drop .paper{transition:transform .3s var(--spring)}
 .drop:hover .paper,.drop.over .paper{transform:rotate(2deg) translateY(-4px)}
