@@ -1,4 +1,5 @@
 <title>Clipito Lite Prototype</title>
+<meta name="language" content="es">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Allura&display=swap">
@@ -331,11 +332,11 @@ svg{flex:none}
   <div class="home"><div class="home-in">
     <button class="drop" id="drop" type="button">
       <span class="paper"></span>
-      <b>Open a document</b>
-      <span>or drop one here</span>
+      <b>Abre un documento</b>
+      <span>o suéltalo aquí</span>
     </button>
     <div class="files">
-      <h3>Your files</h3>
+      <h3>Tus archivos</h3>
       <div class="fgrid">
         <button class="fcard" data-open="contrato" type="button"><span class="mini" data-mini="1"></span><b>Contrato prestación servicios</b></button>
         <button class="fcard" data-open="nda" type="button"><span class="mini" data-mini="nda"></span><b>NDA Estudio Pérez</b></button>
@@ -347,22 +348,22 @@ svg{flex:none}
 <!-- DOCUMENT -->
 <section class="view" id="doc">
   <header class="topbar">
-    <button class="back" data-go="start" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Files</button>
+    <button class="back" data-go="start" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Archivos</button>
     <span class="dtitle" id="fname">Contrato prestación servicios</span>    <div class="right">
-      <button class="btn g" id="sendBtn" type="button" aria-label="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span class="hide-sm">Send</span></button>
+      <button class="btn g" id="sendBtn" type="button" aria-label="Enviar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span class="hide-sm">Enviar</span></button>
       <div class="split" id="dlSplit">
-        <button class="btn g" id="dlBtn" type="button" aria-label="Download"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg><span class="hide-sm">Download</span></button>
+        <button class="btn g" id="dlBtn" type="button" aria-label="Descargar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg><span class="hide-sm">Descargar</span></button>
       </div>
       <div class="split" id="split">
-        <button class="dismiss" id="dismiss" type="button" aria-label="Hide suggestion" title="Hide suggestion"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button>
-        <button class="btn primary" id="main" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg><span>Fill for me</span></button>
-        <button class="btn primary more" id="more" type="button" aria-label="More ways to sign" aria-haspopup="menu"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button class="dismiss" id="dismiss" type="button" aria-label="Ocultar sugerencia" title="Ocultar sugerencia"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button>
+        <button class="btn primary" id="main" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg><span>Rellenar por mí</span></button>
+        <button class="btn primary more" id="more" type="button" aria-label="Más formas de firmar" aria-haspopup="menu"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="menu glass" id="menu" role="menu" hidden>
-          <button type="button" role="menuitem" id="mFill"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Fill for me</button>
-          <button type="button" role="menuitem" id="mSign"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Sign for me</button>
+          <button type="button" role="menuitem" id="mFill"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Rellenar por mí</button>
+          <button type="button" role="menuitem" id="mSign"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Firmar por mí</button>
           <hr>
-          <button type="button" role="menuitem" id="mCert"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Sign with certificate</button>
-          <button type="button" role="menuitem" id="mDraw"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/></svg>Draw a new signature</button>
+          <button type="button" role="menuitem" id="mCert"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Firmar con certificado</button>
+          <button type="button" role="menuitem" id="mDraw"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/></svg>Dibujar una firma nueva</button>
         </div>
       </div>
     </div>
@@ -371,14 +372,14 @@ svg{flex:none}
     <div class="rail glass" id="rail"></div>
     <div class="center">
       <div class="pages" id="pages"></div>
-      <button class="fab" id="fab" type="button" aria-label="Add to page" aria-expanded="false" aria-haspopup="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-      <div class="addmenu glass" id="addMenu" role="menu" hidden><button type="button" role="menuitem" data-add="sig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/><path d="M3 21h18"/></svg>Signature</button><button type="button" role="menuitem" data-add="ini"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l5 8 5-8v12"/><path d="M19 6v12"/></svg>Initials</button><button type="button" role="menuitem" data-add="cert"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Digital signature</button><button type="button" role="menuitem" data-add="stamp"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v5l3 3v3H6v-3l3-3z"/><path d="M5 19h14"/></svg>Company stamp</button><hr><button type="button" role="menuitem" data-add="text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M12 6v13"/></svg>Text</button><button type="button" role="menuitem" data-add="date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Date</button><button type="button" role="menuitem" data-add="check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Checkmark</button><button type="button" role="menuitem" data-add="img"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg>Image</button></div>
+      <button class="fab" id="fab" type="button" aria-label="Añadir a la página" aria-expanded="false" aria-haspopup="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div class="addmenu glass" id="addMenu" role="menu" hidden><button type="button" role="menuitem" data-add="sig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/><path d="M3 21h18"/></svg>Firma</button><button type="button" role="menuitem" data-add="ini"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l5 8 5-8v12"/><path d="M19 6v12"/></svg>Iniciales</button><button type="button" role="menuitem" data-add="cert"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Firma digital</button><button type="button" role="menuitem" data-add="stamp"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v5l3 3v3H6v-3l3-3z"/><path d="M5 19h14"/></svg>Sello de empresa</button><hr><button type="button" role="menuitem" data-add="text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M12 6v13"/></svg>Texto</button><button type="button" role="menuitem" data-add="date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Fecha</button><button type="button" role="menuitem" data-add="check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Marca</button><button type="button" role="menuitem" data-add="img"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg>Imagen</button></div>
       <div class="ask">
         <div id="toastSlot"></div>
         <div id="askOut"></div>
         <form class="askform" id="askForm" autocomplete="off">
-          <input id="askIn" placeholder="Say what you need" aria-label="Say what you need">
-          <button class="go" type="submit" aria-label="Go"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          <input id="askIn" placeholder="Di lo que necesitas" aria-label="Di lo que necesitas">
+          <button class="go" type="submit" aria-label="Enviar petición"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         </form>
       </div>
     </div>
@@ -389,14 +390,14 @@ svg{flex:none}
 <!-- SIGNER (PHONE) -->
 <section class="view" id="signer">
   <div class="phone">
-    <header><img src="data:image/png;base64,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" alt="" width="22" height="17"><div><b>Laura Martín asks you to sign</b><small>Contrato prestación servicios</small></div></header>
+    <header><img src="data:image/png;base64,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" alt="" width="22" height="17"><div><b>Laura Martín te pide que firmes</b><small>Contrato prestación servicios</small></div></header>
     <div class="scroll" id="signerScroll"></div>
     <footer class="glass" id="signerFoot">
-      <div class="pad" id="juanPad" style="height:110px"><canvas></canvas><div class="hint">Sign here with your finger</div></div>
-      <button class="btn primary" id="juanDone" type="button">Done</button>
+      <div class="pad" id="juanPad" style="height:110px"><canvas></canvas><div class="hint">Firma aquí con el dedo</div></div>
+      <button class="btn primary" id="juanDone" type="button">Listo</button>
     </footer>
   </div>
-  <button class="btn g" data-go="doc" type="button">Back to Laura's screen</button>
+  <button class="btn g" data-go="doc" type="button">Volver a la pantalla de Laura</button>
 </section>
 
 <div id="layer"></div>
@@ -416,7 +417,7 @@ const S = {
 let past=[];
 const snap=()=>JSON.parse(JSON.stringify(S));
 const push=()=>{past.push(snap()); if(past.length>40) past.shift();};
-const undo=()=>{ const h=past.pop(); if(!h) return; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h); render(); toast('Undone'); };
+const undo=()=>{ const h=past.pop(); if(!h) return; Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h); render(); toast('Deshecho'); };
 
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -444,9 +445,9 @@ function pageHTML(id){
     if(S.mine==='sig') mine=sigInner(JUST==='mine'?'write':'');
     if(S.mine==='cert') mine=`<div class="cert ${JUST==='mine'?'stamp':''}"><b>Firmado digitalmente por</b>MARTÍN RUIZ LAURA - 12345678Z<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')} 10:42:07 +01'00'</div>`;
     let theirs='';
-    if(S.theirs==='none' && S.stage!=='fill') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button">Send to Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Hide"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
-    if(SIGNER) theirs=`<span class="chip">Sign here</span>`;
-    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-go="signer" type="button" title="Open Juan's phone">Waiting for Juan</button>`;
+    if(S.theirs==='none' && S.stage!=='fill') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button">Enviar a Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
+    if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
+    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-go="signer" type="button" title="Abrir el móvil de Juan">Esperando a Juan</button>`;
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Juan's signature"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
     return `<div class="pg">
       <h2>QUINTA. CONFIDENCIALIDAD</h2><p>Las partes guardarán reserva sobre la información que conozcan por razón de este contrato.</p>
@@ -462,7 +463,7 @@ function pageHTML(id){
   if(String(id).startsWith('blank')) return '<div class="pg"></div>';
   if(id==='nda') return `<div class="pg"><h1>ACUERDO DE CONFIDENCIALIDAD</h1><p>Entre Estudio Pérez, S.L. y Laura Martín Ruiz.</p><h2>1. Información confidencial</h2><p>Toda información técnica o comercial que una parte comparta con la otra.</p><h2>2. Duración</h2><p>Dos años desde la firma.</p><div class="sigrow"><div class="sigbox"><span class="sig">J. Pérez</span></div><div class="sigbox"><span class="sig">Laura Martín</span></div></div></div>`;
 }
-function sigInner(cls){ return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Your signature"></span>`:`<span class="sig ${cls}">Laura Martín</span>`; }
+function sigInner(cls){ return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}">Laura Martín</span>`; }
 
 /* ---------- render ---------- */
 let mainMode='fill';
@@ -490,12 +491,12 @@ function render(opts={}){
     const sh=document.createElement('div'); sh.className='sheet'+(p.rot?' r'+p.rot:''); EDIT=true; sh.innerHTML=`<div class="content">${pageHTML(p.id)}</div>`; EDIT=false; applyEdits(sh,p.id); sh.firstElementChild.insertAdjacentHTML('beforeend',addsHTML(p,i)); pg.appendChild(sh);
     const t=document.createElement('div'); t.className='thumb'; t.draggable=true; t.dataset.i=i; t.dataset.id=p.id; sh.dataset.id=p.id;
     t.innerHTML=`<div class="mini" style="${p.rot?`transform:rotate(${p.rot}deg)${p.rot%180?' scale(.77)':''}`:''}"><div>${pageHTML(p.id)}</div></div><small>${i+1}</small>
-      <div class="tools"><button type="button" data-rot="${i}" aria-label="Rotate page ${i+1}">${ico.rot}</button><button type="button" data-del="${i}" aria-label="Delete page ${i+1}">${ico.del}</button></div>`;
+      <div class="tools"><button type="button" data-rot="${i}" aria-label="Girar página ${i+1}">${ico.rot}</button><button type="button" data-del="${i}" aria-label="Borrar página ${i+1}">${ico.del}</button></div>`;
     applyEdits(t,p.id);
     t.addEventListener('click',e=>{ if(!e.target.closest?.('.tools')) sh.scrollIntoView({behavior:'smooth',block:'start'}); });
     rail.appendChild(t);
   });
-  const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add PDF'; add.title='Click or drop a PDF here';
+  const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF'; add.title='Haz clic o suelta aquí un PDF';
   add.onclick=merge;
   ['dragover','dragenter'].forEach(ev=>add.addEventListener(ev,e=>{e.preventDefault();add.classList.add('over')}));
   add.addEventListener('dragleave',()=>add.classList.remove('over'));
@@ -504,7 +505,7 @@ function render(opts={}){
   bindDrag();
   const done=S.stage==='done';
   mainMode=(done||S.noSuggest)?'menu':S.stage;
-  const L={fill:['Fill for me',IC.spark],sign:['Sign for me',IC.spark],menu:['Fill & sign',IC.spark]}[mainMode];
+  const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],menu:['Rellenar y firmar',IC.spark]}[mainMode];
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>';
   const sug=mainMode!=='menu';
   $('#split').classList.toggle('quietsplit',!sug); $('#dismiss').hidden=!sug;
@@ -527,7 +528,7 @@ function bindDrag(){
     t.addEventListener('dragleave',()=>t.classList.remove('over'));
     t.addEventListener('drop',e=>{e.preventDefault();t.classList.remove('over');
       if(from===null){ if(e.dataTransfer.files.length) merge(); return; }
-      const to=+t.dataset.i; if(from===to) return; push(); const [p]=S.pages.splice(from,1); S.pages.splice(to,0,p); render(); toast(`Moved page ${from+1} to ${to+1}`,true);});
+      const to=+t.dataset.i; if(from===to) return; push(); const [p]=S.pages.splice(from,1); S.pages.splice(to,0,p); render(); toast(`Página ${from+1} movida a ${to+1}`,true);});
   });
 }
 document.addEventListener('click',e=>{
@@ -536,28 +537,28 @@ document.addEventListener('click',e=>{
   if(d) return del(+d.dataset.del);
   const a=e.target.closest?.('[data-act]');
   if(a?.dataset.act==='send') openSend();
-  if(a?.dataset.act==='nochip'){ push(); S.noChip=true; render(); toast('Hidden',true); }
+  if(a?.dataset.act==='nochip'){ push(); S.noChip=true; render(); toast('Oculto',true); }
   if(a?.dataset.act==='sign') signMine(false);
   const g=e.target.closest?.('[data-go]'); if(g) go(g.dataset.go);
   const od=e.target.closest?.('[data-open]'); if(od) openDoc(od.dataset.open);
   if(!e.target.closest?.('#split')) $('#menu').hidden=true;
 });
 const EO='cubic-bezier(.16,1,.3,1)';
-function rotate(i){ if(!S.pages[i]) return toast(`There's no page ${i+1}`); push(); S.pages[i].rot=(S.pages[i].rot+90)%360; render();
+function rotate(i){ if(!S.pages[i]) return toast(`No hay página ${i+1}`); push(); S.pages[i].rot=(S.pages[i].rot+90)%360; render();
   document.querySelectorAll('#pages .sheet')[i]?.firstElementChild.animate([{rotate:'-90deg',scale:.85,opacity:.5},{rotate:'0deg',scale:1,opacity:1}],{duration:380,easing:EO,composite:'add'});
   document.querySelectorAll('#rail .thumb .mini')[i]?.animate([{rotate:'-90deg'},{rotate:'0deg'}],{duration:380,easing:EO,composite:'add'});
-  toast(`Rotated page ${i+1}`,true); }
-function del(i){ if(!S.pages[i]) return toast(`There's no page ${i+1}`); if(S.pages.length===1) return toast('A PDF needs at least one page');
+  toast(`Página ${i+1} girada`,true); }
+function del(i){ if(!S.pages[i]) return toast(`No hay página ${i+1}`); if(S.pages.length===1) return toast('Un PDF necesita al menos una página');
   const out=[document.querySelectorAll('#pages .sheet')[i],document.querySelectorAll('#rail .thumb')[i]].filter(Boolean);
-  const go2=()=>{ push(); S.pages.splice(i,1); render(); toast(`Deleted page ${i+1}`,true); };
+  const go2=()=>{ push(); S.pages.splice(i,1); render(); toast(`Página ${i+1} borrada`,true); };
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||!out.length) return go2();
   out.forEach(el=>el.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.92)'}],{duration:180,easing:'ease-in',fill:'forwards'}));
   setTimeout(go2,170); }
-function merge(){ if(S.annex) return toast('Anexo I is already in'); push(); S.pages.push({id:4,rot:0}); S.annex=true; render();
+function merge(){ if(S.annex) return toast('El Anexo I ya está añadido'); push(); S.pages.push({id:4,rot:0}); S.annex=true; render();
   const sh=[...document.querySelectorAll('#pages .sheet')].pop(), th=[...document.querySelectorAll('#rail .thumb')].pop();
   [sh,th].forEach(el=>el?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
   th?.scrollIntoView({behavior:'smooth',block:'nearest'});
-  toast('Added Anexo I.pdf',true); }
+  toast('Anexo I.pdf añadido',true); }
 
 /* ---------- main flow ---------- */
 function toSig(){ $('#pages .sigrow')?.scrollIntoView({behavior:'smooth',block:'center'}); }
@@ -568,15 +569,15 @@ function fill(){
   S.stage='sign'; S.mine='ghost'; render();
   $('#pages').scrollTo({top:0,behavior:'smooth'});
   document.querySelectorAll('#pages .blank[contenteditable]').forEach((b,n)=>{ b.style.animationDelay=(n*110)+'ms'; b.classList.add('typein'); b.addEventListener('animationend',()=>{b.classList.remove('typein');b.style.animationDelay='';},{once:true}); });
-  toast('Filled 5 blanks',true);
+  toast('5 huecos rellenados',true);
 }
 function signMine(withCert){
   push();
   S.mine=withCert?'cert':'sig'; S.stage='done'; JUST='mine'; render(); toSig();
-  toast(S.theirs==='signed'?'Done. Both signatures are in.':'Signed',true);
+  toast(S.theirs==='signed'?'Listo. Ya están las dos firmas.':'Firmado',true);
 }
 $('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu')})[mainMode]();
-$('#dismiss').onclick=()=>{ push(); S.noSuggest=true; if(S.mine==='ghost') S.mine=null; render(); toast('Suggestion hidden. Fill and sign are under Fill & sign.',true); };
+$('#dismiss').onclick=()=>{ push(); S.noSuggest=true; if(S.mine==='ghost') S.mine=null; render(); toast('Sugerencia oculta. Rellenar y firmar siguen en Rellenar y firmar.',true); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(b) S.fields[b.dataset.k]=b.textContent.trim(); });
 document.addEventListener('focusin',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(b) push(); });
@@ -585,11 +586,11 @@ const signItems=document.querySelector('#menu').innerHTML;
 const IDL='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>';
 function openDownload(){
   const signed=S.stage==='done';
-  const opts=[['pdf','PDF','2.4 MB'],['small','Smaller PDF','310 KB, good for email'],['page','This page only','Page '+curPage()],['flat',"Locked PDF","Can't be edited"]];
-  if(signed) opts.push(['record','Signing record','Who signed and when']);
-  const s2=modal(`<h2>Download</h2>
-    <div class="dlopts" role="radiogroup" aria-label="Download options">${opts.map((o,i)=>`<button type="button" role="radio" aria-checked="${i===0}" data-dl="${o[0]}" class="dlopt${i===0?' on':''}"><span class="rd"></span><span><b>${o[1]}</b><small>${o[2]}</small></span></button>`).join('')}</div>
-    <div class="actions"><button class="btn g" type="button" id="dx">Cancel</button><button class="btn primary" type="button" id="dd">${IDL}Download</button></div>`);
+  const opts=[['pdf','PDF','2,4 MB'],['small','PDF más pequeño','310 KB, para enviar por correo'],['page','Solo esta página','Página '+curPage()],['flat',"PDF bloqueado","No se puede editar"]];
+  if(signed) opts.push(['record','Registro de firma','Quién firmó y cuándo']);
+  const s2=modal(`<h2>Descargar</h2>
+    <div class="dlopts" role="radiogroup" aria-label="Opciones de descarga">${opts.map((o,i)=>`<button type="button" role="radio" aria-checked="${i===0}" data-dl="${o[0]}" class="dlopt${i===0?' on':''}"><span class="rd"></span><span><b>${o[1]}</b><small>${o[2]}</small></span></button>`).join('')}</div>
+    <div class="actions"><button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="dd">${IDL}Descargar</button></div>`);
   let pick='pdf';
   s2.querySelectorAll('.dlopt').forEach(b=>b.onclick=()=>{ pick=b.dataset.dl; s2.querySelectorAll('.dlopt').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-checked',x===b);}); });
   s2.querySelector('#dx').onclick=close;
@@ -610,12 +611,12 @@ function openDoc(key){
 let detailsSaved=false;
 function openDetails(){
   const f=(id,l,v,ph='')=>`<div class="field"><label for="${id}">${l}</label><input id="${id}" value="${esc(v)}" placeholder="${ph}"></div>`;
-  const s=modal(`<h2>Your details</h2><p class="muted" style="margin:-6px 0 0">Saved in this browser. Used every time you press Fill for me.</p>
-    <div class="grid2">${f('dN','Name',ME.name)}${f('dD','DNI / NIE',ME.dni)}</div>
-    ${f('dA','Address',ME.address)}
-    <div class="grid2">${f('dE','Email',ME.email)}${f('dP','Phone',ME.phone||'','Optional')}</div>
-    ${f('dC','Company',ME.company||'','Optional')}
-    <div class="actions"><button class="btn g" type="button" id="dx">Cancel</button><button class="btn primary" type="button" id="ds">Save and fill</button></div>`);
+  const s=modal(`<h2>Tus datos</h2><p class="muted" style="margin:-6px 0 0">Se guardan en este navegador y se usan cada vez que pulsas Rellenar por mí.</p>
+    <div class="grid2">${f('dN','Nombre',ME.name)}${f('dD','DNI / NIE',ME.dni)}</div>
+    ${f('dA','Dirección',ME.address)}
+    <div class="grid2">${f('dE','Correo',ME.email)}${f('dP','Teléfono',ME.phone||'','Opcional')}</div>
+    ${f('dC','Empresa',ME.company||'','Opcional')}
+    <div class="actions"><button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">Guardar y rellenar</button></div>`);
   s.querySelector('#dx').onclick=close;
   s.querySelector('#ds').onclick=()=>{ Object.assign(ME,{name:s.querySelector('#dN').value,dni:s.querySelector('#dD').value,address:s.querySelector('#dA').value,email:s.querySelector('#dE').value,phone:s.querySelector('#dP').value,company:s.querySelector('#dC').value}); detailsSaved=true; close(); fill(); };
 }
@@ -640,7 +641,7 @@ function addsHTML(p,i){
     if(a.t==='check') inner=CHECK;
     if(a.t==='stamp') inner=stampHTML(a);
     if(a.t==='img') inner=`<img src="${a.src}" alt="">`;
-    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%">${inner}<button class="pldel" type="button" aria-label="Remove"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
+    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%">${inner}<button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
   }).join('');
 }
 let JUSTADD=null;
@@ -654,7 +655,7 @@ addMenu.onclick=e=>{
   if(t==='edit') return startEditText();
   if(t==='page'){ const at=curPage(); push(); S.pages.splice(at,0,{id:'blank'+Date.now(),rot:0}); render();
     const sh=document.querySelectorAll('#pages .sheet')[at]; sh?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}); sh?.scrollIntoView({behavior:'smooth',block:'center'});
-    return toast(`Added a blank page after page ${at}`,true); }
+    return toast(`Página en blanco añadida tras la página ${at}`,true); }
   if(t==='cert') return openCert(()=>startPlace('cert'));
   if(t==='stamp') return openStamp();
   if(t==='img'){ $('#imgIn').value=''; return $('#imgIn').click(); }
@@ -664,7 +665,7 @@ $('#imgIn').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new 
 const EDITSEL='.pg > h1, .pg > h2, .pg > p';
 function applyEdits(root,pid){ const ed=S.textEdits?.[pid]; if(!ed) return; root.querySelectorAll(EDITSEL).forEach((el,n)=>{ if(ed[n]!==undefined) el.innerHTML=ed[n]; }); }
 let editingText=false;
-function startEditText(){ cancelPlace(true); editingText=true; document.body.classList.add('textedit'); toast('Click any text to change it',false,{label:'Done',fn:endEditText,stay:true}); }
+function startEditText(){ cancelPlace(true); editingText=true; document.body.classList.add('textedit'); toast('Haz clic en cualquier texto para cambiarlo',false,{label:'Hecho',fn:endEditText,stay:true}); }
 function endEditText(){ if(!editingText) return; document.activeElement?.blur?.(); editingText=false; document.body.classList.remove('textedit'); $('.toast')?.remove(); }
 document.addEventListener('pointerdown',e=>{
   if(placing) return; const el=e.target.closest?.('#pages '+EDITSEL.split(', ').join(', #pages ')); if(!el||el.querySelector('.blank')||el.isContentEditable) return;
@@ -672,19 +673,19 @@ document.addEventListener('pointerdown',e=>{
   const pid=S.pages[[...document.querySelectorAll('#pages .sheet')].indexOf(el.closest('.sheet'))].id, n=[...el.closest('.pg').querySelectorAll(EDITSEL)].indexOf(el);
   delete el.dataset.done;
   el._commit=()=>{ if(el.dataset.done) return; el.dataset.done=1; el.removeAttribute('contenteditable');
-    if(el.innerHTML!==el.dataset.before){ push(); ((S.textEdits||={})[pid]||={})[n]=el.innerHTML; render(); toast('Text changed',true); } };
+    if(el.innerHTML!==el.dataset.before){ push(); ((S.textEdits||={})[pid]||={})[n]=el.innerHTML; render(); toast('Texto cambiado',true); } };
   el.addEventListener('blur',()=>el._commit(),{once:true});
   setTimeout(()=>el.focus(),0);
 });
 document.addEventListener('keydown',e=>{ if(e.target.closest?.('#pages [contenteditable="true"]')&&(e.key==='Escape'||(e.key==='Enter'&&!e.shiftKey))){ e.preventDefault(); const t=e.target.closest?.('[contenteditable="true"]'); if(e.key==='Escape') t.innerHTML=t.dataset.before; t._commit?.(); t.blur(); e.stopPropagation(); } },true);
 let STAMP={name:'Laura Martín Diseño',cif:'NIF 12345678Z',city:'Madrid'};
 function openStamp(){
-  const s=modal(`<h2>Company stamp</h2>
-    <div class="field"><label for="stN">Company name</label><input id="stN" value="${esc(STAMP.name)}"></div>
+  const s=modal(`<h2>Sello de empresa</h2>
+    <div class="field"><label for="stN">Nombre de la empresa</label><input id="stN" value="${esc(STAMP.name)}"></div>
     <div class="field"><label for="stC">CIF / NIF</label><input id="stC" value="${esc(STAMP.cif)}"></div>
-    <div class="field"><label for="stA">City</label><input id="stA" value="${esc(STAMP.city)}"></div>
+    <div class="field"><label for="stA">Ciudad</label><input id="stA" value="${esc(STAMP.city)}"></div>
     <div class="stprev" id="stP"></div>
-    <div class="actions"><button class="btn g" type="button" id="stU" style="margin-right:auto">Upload image</button><button class="btn g" type="button" id="stX">Cancel</button><button class="btn primary" type="button" id="stO">Place stamp</button></div>`);
+    <div class="actions"><button class="btn g" type="button" id="stU" style="margin-right:auto">Subir imagen</button><button class="btn g" type="button" id="stX">Cancelar</button><button class="btn primary" type="button" id="stO">Colocar sello</button></div>`);
   const prev=()=>{ s.querySelector('#stP').innerHTML=stampHTML({name:s.querySelector('#stN').value,cif:s.querySelector('#stC').value,city:s.querySelector('#stA').value}); };
   prev(); s.querySelectorAll('input').forEach(i=>i.oninput=prev);
   s.querySelector('#stX').onclick=close;
@@ -692,8 +693,8 @@ function openStamp(){
   s.querySelector('#stO').onclick=()=>{ STAMP={name:s.querySelector('#stN').value,cif:s.querySelector('#stC').value,city:s.querySelector('#stA').value}; close(); startPlace('stamp',{...STAMP}); };
 }
 function stampHTML(a){ return `<div class="stamp-box"><b>${esc(a.name)}</b><span>${esc(a.cif)}</span><span>${esc(a.city)}</span></div>`; }
-const placeName={stamp:'the stamp',sig:'your signature',ini:'your initials',cert:'the digital signature',text:'the text',date:'the date',check:'the checkmark',img:'the image'};
-function startPlace(t,data={}){ endEditText(); placing={t,...data}; document.body.classList.add('placing'); toast(`Click where ${placeName[t]} goes`,false,{label:'Cancel',fn:()=>cancelPlace()}); }
+const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la firma digital',text:'el texto',date:'la fecha',check:'la marca',img:'la imagen'};
+function startPlace(t,data={}){ endEditText(); placing={t,...data}; document.body.classList.add('placing'); toast(`Haz clic donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
 function cancelPlace(silent){ if(!placing) return; placing=null; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
 $('#pages').addEventListener('click',e=>{
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
@@ -705,7 +706,7 @@ $('#pages').addEventListener('click',e=>{
   if(a.t==='text') setTimeout(()=>el?.querySelector('.pltext')?.focus(),50);
 },true);
 function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); }
-function removePl(el){ const i=+el.dataset.p, j=+el.dataset.j; push(); el.animate([{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ S.pages[i].adds.splice(j,1); selPl=null; render(); toast('Removed',true); },140); }
+function removePl(el){ const i=+el.dataset.p, j=+el.dataset.j; push(); el.animate([{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ S.pages[i].adds.splice(j,1); selPl=null; render(); toast('Quitado',true); },140); }
 document.addEventListener('pointerdown',e=>{
   if(e.target.closest?.('.pldel')) return;
   const el=e.target.closest?.('#pages .pl');
@@ -732,8 +733,8 @@ document.addEventListener('keydown',e=>{
 function curPage(){ const i=[...document.querySelectorAll('.thumb')].findIndex(t=>t.classList.contains('cur')); return i<0?1:i+1; }
 function doDownload(kind){
   const base='Contrato prestación servicios'+(S.stage==='done'?' (firmado)':'');
-  const msg={pdf:`Saved ${base}.pdf`, small:`Saved ${base} (small).pdf, 310 KB`, page:`Saved page ${curPage()} as ${base} p${curPage()}.pdf`, flat:`Saved ${base} (locked).pdf`, record:'Saved Signing record.pdf with who signed and when'}[kind];
-  toast(S.stage==='done'&&S.theirs!=='signed'&&kind!=='record'?msg+'. Juan hasn\'t signed yet.':msg);
+  const msg={pdf:`Guardado ${base}.pdf`, small:`Guardado ${base} (pequeño).pdf, 310 KB`, page:`Guardada la página ${curPage()} como ${base} p${curPage()}.pdf`, flat:`Guardado ${base} (bloqueado).pdf`, record:'Guardado Registro de firma.pdf con quién firmó y cuándo'}[kind];
+  toast(S.stage==='done'&&S.theirs!=='signed'&&kind!=='record'?msg+'. Juan aún no ha firmado.':msg);
 }
 const toggleMenu=(id)=>{ $(id).hidden=!$(id).hidden; };
 $('#more').onclick=()=>toggleMenu('#menu');
@@ -752,7 +753,7 @@ function pageNum(t){ const m=t.match(/\d+/); if(m) return +m[0]; for(const w in 
 let asks=0;
 function ask(q){
   const t=q.toLowerCase().trim(); if(!t) return;
-  if(asks>=10){ $('#askIn').value=''; return answer('Limit reached for today (10 requests). Everything else still works.'); }
+  if(asks>=10){ $('#askIn').value=''; return answer('Has llegado al límite de hoy (10 peticiones). Todo lo demás sigue funcionando.'); }
   asks++;
   const out=$('#askOut'); out.innerHTML='<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
   $('#askIn').value='';
@@ -761,15 +762,15 @@ function ask(q){
     const n=pageNum(t);
     if(/(delete|remove|quita|borra|elimina|saca)/.test(t)&&n) return del(n-1);
     if(/(rotate|gira|rota|turn)/.test(t)&&n) return rotate(n-1);
-    if(/(date|fecha|hoy|today)/.test(t)){ push(); S.fields.date=today; render(); flash('date'); return toast(`Added ${today}`,true); }
+    if(/(date|fecha|hoy|today)/.test(t)){ push(); S.fields.date=today; render(); flash('date'); return toast(`Añadido ${today}`,true); }
     if(/(fill|rellena)/.test(t)) return fill();
-    if(/(compress|comprim|small|pequeñ|email|correo)/.test(t)) return toast('Compressed from 2.4 MB to 310 KB');
+    if(/(compress|comprim|small|pequeñ|email|correo)/.test(t)) return toast('Comprimido de 2,4 MB a 310 KB');
     if(/(merge|une|junta|anexo|annex)/.test(t)) return merge();
     if(/(certific)/.test(t)&&S.stage!=='done') return openCert();
     if(/(sign|firma)/.test(t)&&S.stage!=='done') return S.stage==='fill'?(fill(),setTimeout(()=>signMine(false),1700)):signMine(false);
     if(/(send|envía|envia|whatsapp|juan)/.test(t)) return openSend();
-    if(/(price|precio|cuánto|cuanto|how much)/.test(t)) return answer('1.800 € + IVA, paid 50 % when you sign and 50 % on delivery (page 2).');
-    answer("A 3-month contract to design Estudio Pérez's website for 1.800 € + IVA. You sign as the professional on page 3 and Juan Pérez signs as the client.");
+    if(/(price|precio|cuánto|cuanto|how much)/.test(t)) return answer('1.800 € + IVA: 50 % al firmar y 50 % a la entrega (página 2).');
+    answer("Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.");
   },650);
 }
 function answer(txt){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"></div>'; o.firstChild.textContent=txt; }
@@ -783,7 +784,7 @@ function toast(msg,canUndo,action){
   clearTimeout(tt); $('.toast')?.remove();
   const el=document.createElement('div'); el.className='toast'; el.setAttribute('role','status');
   el.innerHTML='<span></span>'; el.firstChild.textContent=msg;
-  const b=action||(canUndo?{label:'Undo',fn:undo}:null);
+  const b=action||(canUndo?{label:'Deshacer',fn:undo}:null);
   if(b){ el.classList.add('has-btn'); const x=document.createElement('button'); x.type='button'; x.textContent=b.label; x.onclick=()=>{el.remove();b.fn();}; el.appendChild(x); }
   ($('#doc').classList.contains('on')?$('#toastSlot'):document.body).appendChild(el); if(!action?.stay) tt=setTimeout(()=>el.remove(),action?8000:5000);
 }
@@ -797,11 +798,11 @@ const close=()=>$('#layer').innerHTML='';
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#menu').hidden=true;}});
 
 function openCert(onOk,preFile){
-  const s=modal(`<h2>Sign with certificate</h2>
-    <label class="filebox" for="p12"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="p12name"><b>Drop your .p12 or .pfx here</b><br><small>or click to choose it</small></span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
-    <div class="field"><label for="p12pw">Password</label><input id="p12pw" type="password"></div>
-    <div class="actions"><button class="btn g" type="button" id="cx">Cancel</button><button class="btn primary" type="button" id="cs">Sign</button></div>`);
-  const setF=f=>{ if(!f) return; if(!/\.(p12|pfx)$/i.test(f.name)){ s.querySelector('#p12name b').textContent='Use a .p12 or .pfx file'; return; } s.querySelector('#p12name b').textContent=f.name; s.querySelector('.filebox').classList.add('has'); s.querySelector('#p12pw').focus(); };
+  const s=modal(`<h2>Firmar con certificado</h2>
+    <label class="filebox" for="p12"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="p12name"><b>Suelta aquí tu .p12 o .pfx</b><br><small>o haz clic para elegirlo</small></span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
+    <div class="field"><label for="p12pw">Contraseña</label><input id="p12pw" type="password"></div>
+    <div class="actions"><button class="btn g" type="button" id="cx">Cancelar</button><button class="btn primary" type="button" id="cs">Firmar</button></div>`);
+  const setF=f=>{ if(!f) return; if(!/\.(p12|pfx)$/i.test(f.name)){ s.querySelector('#p12name b').textContent='Usa un archivo .p12 o .pfx'; return; } s.querySelector('#p12name b').textContent=f.name; s.querySelector('.filebox').classList.add('has'); s.querySelector('#p12pw').focus(); };
   s.querySelector('#p12').onchange=e=>setF(e.target.files[0]);
   const fb=s.querySelector('.filebox');
   ['dragenter','dragover'].forEach(ev=>fb.addEventListener(ev,e=>{e.preventDefault();fb.classList.add('over');}));
@@ -812,42 +813,42 @@ function openCert(onOk,preFile){
 }
 function openSend(){
   const link='clipito.app/s/k7Qm2';
-  const s=modal(`<h2>Send for signature</h2>
-    <div class="field"><label for="ph">WhatsApp number</label><input id="ph" value="+34 611 222 333" inputmode="tel"></div>
-    <div class="field"><label for="lnk">Signing link</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copy link</button></div></div>
-    <div class="actions"><button class="btn g" type="button" id="sx">Cancel</button><button class="btn primary" type="button" id="ss">Open WhatsApp</button></div>`);
+  const s=modal(`<h2>Enviar a firmar</h2>
+    <div class="field"><label for="ph">Número de WhatsApp</label><input id="ph" value="+34 611 222 333" inputmode="tel"></div>
+    <div class="field"><label for="lnk">Enlace para firmar</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copiar enlace</button></div></div>
+    <div class="actions"><button class="btn g" type="button" id="sx">Cancelar</button><button class="btn primary" type="button" id="ss">Abrir WhatsApp</button></div>`);
   const sent=(msg)=>{ push(); S.theirs='waiting'; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
-    toast(msg,false,{label:"See Juan's phone",fn:()=>go('signer')}); };
+    toast(msg,false,{label:"Ver el móvil de Juan",fn:()=>go('signer')}); };
   s.querySelector('#sx').onclick=close;
   s.querySelector('#lnk').onfocus=e=>e.target.select();
   s.querySelector('#cp').onclick=()=>{
-    const done=()=>{ const b=s.querySelector('#cp'); b.textContent='Copied'; b.classList.add('ok'); setTimeout(()=>{ close(); sent('Link copied'); },650); };
+    const done=()=>{ const b=s.querySelector('#cp'); b.textContent='Copiado'; b.classList.add('ok'); setTimeout(()=>{ close(); sent('Enlace copiado'); },650); };
     try{ navigator.clipboard.writeText('https://'+link).then(done,()=>{ s.querySelector('#lnk').select(); done(); }); }catch(e){ s.querySelector('#lnk').select(); done(); }
   };
-  s.querySelector('#ss').onclick=()=>{ close(); sent('Sent to Juan'); };
+  s.querySelector('#ss').onclick=()=>{ close(); sent('Enviado a Juan'); };
 }
 function qrSVG(){
   let seed=7; const rnd=()=>(seed=(seed*9301+49297)%233280)/233280; const n=25, c=[];
   const finder=(x,y)=>c.push(`<rect x="${x}" y="${y}" width="7" height="7" fill="#1c1b22"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#1c1b22"/>`);
   for(let y=0;y<n;y++) for(let x=0;x<n;x++){ const inF=(x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16); if(!inF&&rnd()>.52) c.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="#1c1b22"/>`); }
   finder(0,0); finder(18,0); finder(0,18);
-  return `<svg viewBox="-2 -2 29 29" width="168" height="168" shape-rendering="crispEdges" aria-label="QR code"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/>${c.join('')}</svg>`;
+  return `<svg viewBox="-2 -2 29 29" width="168" height="168" shape-rendering="crispEdges" aria-label="Código QR"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/>${c.join('')}</svg>`;
 }
 function openSigPad(){
-  const s=modal(`<h2>Your signature</h2>
-    <div id="sigBody"><div class="pad" id="mp"><canvas></canvas><div class="hint">Draw here</div></div></div>
-    <div class="actions"><button class="btn g" type="button" id="phoneBtn" style="margin-right:auto">Use your phone</button><button class="btn g" type="button" id="px">Cancel</button><button class="btn primary" type="button" id="ps">Save</button></div>`);
+  const s=modal(`<h2>Tu firma</h2>
+    <div id="sigBody"><div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div></div>
+    <div class="actions"><button class="btn g" type="button" id="phoneBtn" style="margin-right:auto">Usar el móvil</button><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">Guardar</button></div>`);
   let p=pad(s.querySelector('#mp'),()=>s.querySelector('#mp .hint').hidden=true); requestAnimationFrame(p.size);
   s.querySelector('#px').onclick=close;
-  s.querySelector('#ps').onclick=()=>{ if(p.inked) mySig=p.data(); close(); render(); toast('Signature saved'); };
+  s.querySelector('#ps').onclick=()=>{ if(p.inked) mySig=p.data(); close(); render(); toast('Firma guardada'); };
   s.querySelector('#phoneBtn').onclick=()=>{
     s.querySelector('#phoneBtn').hidden=true; s.querySelector('#ps').hidden=true;
-    s.querySelector('#sigBody').innerHTML=`<div class="qrbox"><button type="button" class="qr" id="qr" title="In the prototype, click to sign as if on your phone">${qrSVG()}</button><b>Scan with your phone camera</b><span class="muted"><i class="live"></i>Waiting for your phone</span></div>`;
+    s.querySelector('#sigBody').innerHTML=`<div class="qrbox"><button type="button" class="qr" id="qr" title="En el prototipo, haz clic para firmar como si fuera tu móvil">${qrSVG()}</button><b>Escanéalo con la cámara del móvil</b><span class="muted"><i class="live"></i>Esperando a tu móvil</span></div>`;
     s.querySelector('#qr').onclick=()=>{
-      s.querySelector('#sigBody').innerHTML=`<div class="minphone"><small class="muted">On your phone</small><div class="pad" id="pp" style="height:150px"><canvas></canvas><div class="hint">Sign with your finger</div></div></div>`;
+      s.querySelector('#sigBody').innerHTML=`<div class="minphone"><small class="muted">En tu móvil</small><div class="pad" id="pp" style="height:150px"><canvas></canvas><div class="hint">Firma con el dedo</div></div></div>`;
       const pp=pad(s.querySelector('#pp'),()=>s.querySelector('#pp .hint').hidden=true); requestAnimationFrame(pp.size);
-      const ps=s.querySelector('#ps'); ps.hidden=false; ps.textContent='Done';
-      ps.onclick=()=>{ if(!pp.inked) return; mySig=pp.data(); close(); render(); toast('Signature from your phone saved'); };
+      const ps=s.querySelector('#ps'); ps.hidden=false; ps.textContent='Listo';
+      ps.onclick=()=>{ if(!pp.inked) return; mySig=pp.data(); close(); render(); toast('Firma del móvil guardada'); };
     };
   };
 }
@@ -866,9 +867,9 @@ const juanPad=pad($('#juanPad'),()=>$('#juanPad .hint').hidden=true);
 $('#juanDone').onclick=()=>{
   if(!juanPad.inked){ $('#juanPad').animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
   S.theirSig=juanPad.data(); S.theirs='signed'; S.news=true;
-  $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>Signed</b><span class="muted">Laura gets the signed PDF.</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Download your copy</button></div>';
+  $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>Firmado</b><span class="muted">Laura recibe el PDF firmado.</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Descargar tu copia</button></div>';
   $('#signerFoot').hidden=true;
-  $('#juanCopy').onclick=()=>toast('Saved Contrato prestación servicios (firmado).pdf');
+  $('#juanCopy').onclick=()=>toast('Guardado Contrato prestación servicios (firmado).pdf');
 };
 function renderSigner(){
   $('#signerFoot').hidden=S.theirs==='signed';
@@ -889,7 +890,7 @@ function show(v){
   close(); $('#menu').hidden=true; cancelPlace(true); setAddMenu(false); endEditText();
   views.forEach(x=>$('#'+x).classList.toggle('on',x===v));
   if(v==='start') minis();
-  if(v==='doc'){ if(S.news) JUST='theirs'; render({enter:true}); if(S.news){ S.news=false; setTimeout(()=>{toSig(); toast(S.stage==='done'?'Juan signed. Both signatures are in.':'Juan signed. Your turn.');},250);} }
+  if(v==='doc'){ if(S.news) JUST='theirs'; render({enter:true}); if(S.news){ S.news=false; setTimeout(()=>{toSig(); toast(S.stage==='done'?'Juan ha firmado. Ya están las dos firmas.':'Juan ha firmado. Te toca a ti.');},250);} }
   if(v==='signer') renderSigner();
 }
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
