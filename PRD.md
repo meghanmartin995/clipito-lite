@@ -5,6 +5,15 @@ A web app that fills, signs and sends PDFs in one flow. Final class project, bui
 Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 Spanish version: [PRD.es.md](PRD.es.md)
 
+## TL;DR
+
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF and one button does the next step: Fill → Sign → Send → Download.
+- **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
+- **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
+- **Features:** edit pages and download, sign and add things, fill and edit text, ask in plain words, firma digital, and send for signature by link.
+- **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and it runs on Netlify's free plan at lite.clipito.app.
+- **Main risks:** a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), flat PDFs are hard to fill, and 7 days is tight.
+
 ## Problem
 
 People in Spain keep repeating three PDF jobs, for their own paperwork and for work:

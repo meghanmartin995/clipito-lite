@@ -5,6 +5,15 @@ Una app web que rellena, firma y envía PDF en un solo flujo. Proyecto final de 
 Prototipo: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 Versión en inglés: [PRD.md](PRD.md)
 
+## Resumen
+
+- **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
+- **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
+- **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
+- **Funciones:** editar páginas y descargar, firmar y añadir cosas, rellenar y editar texto, pedir con tus palabras, firma digital y enviar a firmar con un enlace.
+- **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, y funciona en el plan gratuito de Netlify en lite.clipito.app.
+- **Riesgos principales:** una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer), los PDF planos son difíciles de rellenar y 7 días es muy justo.
+
 ## Problema
 
 En España la gente repite tres tareas con PDF, para sus propios trámites y para el trabajo:
