@@ -368,6 +368,7 @@ svg{flex:none}
           <hr>
           <button type="button" role="menuitem" id="mCert"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Firmar con certificado</button>
           <button type="button" role="menuitem" id="mData"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Tus datos</button>
+          <button type="button" role="menuitem" id="mPhone"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Firmar con el móvil</button>
           <button type="button" role="menuitem" id="mDraw"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/></svg>Dibujar una firma nueva</button>
         </div>
       </div>
@@ -417,7 +418,7 @@ const today = new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',
 const S = {
   pages:[{id:1,rot:0},{id:2,rot:0},{id:3,rot:0}],
   fields:{name:'',dni:'',address:'',email:'',date:''},
-  stage:'fill', mine:null, theirs:'none', theirSig:null, annex:false
+  stage:'fill', mine:'ghost', theirs:'none', theirSig:null, annex:false
 };
 let past=[];
 const snap=()=>JSON.parse(JSON.stringify(S));
@@ -450,7 +451,7 @@ function pageHTML(id){
     if(S.mine==='sig') mine=sigInner(JUST==='mine'?'write':'');
     if(S.mine==='cert') mine=`<div class="cert ${JUST==='mine'?'stamp':''}"><b>Firmado digitalmente por</b>MARTÍN RUIZ LAURA - 12345678Z<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')} 10:42:07 +01'00'</div>`;
     let theirs='';
-    if(S.theirs==='none' && S.stage!=='fill') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button">Enviar a Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
+    if(S.theirs==='none') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button">Enviar a Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
     if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
     else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-go="signer" type="button" title="Abrir el móvil de Juan">Esperando a Juan</button>`;
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Juan's signature"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
@@ -753,10 +754,10 @@ function doDownload(kind){
 const toggleMenu=(id)=>{ $(id).hidden=!$(id).hidden; };
 $('#more').onclick=()=>toggleMenu('#menu');
 document.addEventListener('click',e=>{
-  const m=e.target.closest?.('#mCert,#mDraw,#mFill,#mSign,#mData,[data-dl]'); if(!m) return;
+  const m=e.target.closest?.('#mCert,#mDraw,#mFill,#mSign,#mData,#mPhone,[data-dl]'); if(!m) return;
   if(m.closest('.dlopts')) return;
   $('#menu').hidden=true;
-  if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad(); else if(m.id==='mFill') fill(); else if(m.id==='mData') openDetails(true); else if(m.id==='mSign') signMine(false);
+  if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad(); else if(m.id==='mFill') fill(); else if(m.id==='mData') openDetails(true); else if(m.id==='mPhone'){ openSigPad(); $('#phoneBtn')?.click(); } else if(m.id==='mSign') signMine(false);
 });
 $('#dlBtn').onclick=openDownload;
 $('#sendBtn').onclick=()=>openSend();
@@ -776,7 +777,11 @@ function ask(q){
     const n=pageNum(t);
     if(/(delete|remove|quita|borra|elimina|saca)/.test(t)&&n) return del(n-1);
     if(/(rotate|gira|rota|turn)/.test(t)&&n) return rotate(n-1);
+    const mv=t.match(/(?:mueve|move|pasa)\D*(\d+)\D*(principio|inicio|start|first|final|end|last)/);
+    if(mv){ const i=+mv[1]-1; if(!S.pages[i]) return toast(`No hay página ${i+1}`); push(); const [pg]=S.pages.splice(i,1); if(/principio|inicio|start|first/.test(mv[2])) S.pages.unshift(pg); else S.pages.push(pg); render(); return toast(`Página ${i+1} movida`,true); }
     if(/(date|fecha|hoy|today)/.test(t)){ push(); S.fields.date=today; render(); flash('date'); return toast(`Añadido ${today}`,true); }
+    const ad=q.trim().match(/^(?:añade|anade|pon|escribe|add|write)\s+(?:el\s+|la\s+|the\s+)?(.+)$/i);
+    if(ad && !/(fecha|date|hoy|today|anexo|annex|página|page)/i.test(ad[1])){ const i=Math.max(0,curPage()-1); push(); (S.pages[i].adds||=[]).push({t:'text',text:ad[1],x:50,y:62,k:Date.now()}); JUSTADD=S.pages[i].adds.at(-1).k; render(); JUSTADD=null; return toast('Añadido. Arrástralo a su sitio.',true); }
     if(/(fill|rellena)/.test(t)) return fill();
     if(/(compress|comprim|small|pequeñ|email|correo)/.test(t)) return toast('Comprimido de 2,4 MB a 310 KB');
     if(/(merge|une|junta|anexo|annex)/.test(t)) return merge();
@@ -815,6 +820,7 @@ function openCert(onOk,preFile){
   const s=modal(`<h2>Firmar con certificado</h2>
     <label class="filebox" for="p12"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="p12name"><b>Suelta aquí tu .p12 o .pfx</b><br><small>o haz clic para elegirlo</small></span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
     <div class="field"><label for="p12pw">Contraseña</label><input id="p12pw" type="password"></div>
+    <p class="muted" style="margin:-4px 0 0;font-size:12px">El certificado y la contraseña no salen de tu navegador.</p>
     <div class="actions"><button class="btn g" type="button" id="cx">Cancelar</button><button class="btn primary" type="button" id="cs">Firmar</button></div>`);
   const setF=f=>{ if(!f) return; if(!/\.(p12|pfx)$/i.test(f.name)){ s.querySelector('#p12name b').textContent='Usa un archivo .p12 o .pfx'; return; } s.querySelector('#p12name b').textContent=f.name; s.querySelector('.filebox').classList.add('has'); s.querySelector('#p12pw').focus(); };
   s.querySelector('#p12').onchange=e=>setF(e.target.files[0]);
