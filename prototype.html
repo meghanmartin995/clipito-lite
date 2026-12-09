@@ -320,6 +320,8 @@ svg{flex:none}
 @media (hover:none){.chipx{opacity:1}}
 .filebox.over,.filebox.has{box-shadow:0 0 0 1.5px var(--accent);background:var(--accent-soft)}
 .filebox small{color:var(--muted);font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:480px){.grid2{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -335,8 +337,8 @@ svg{flex:none}
     <div class="files">
       <h3>Your files</h3>
       <div class="fgrid">
-        <button class="fcard" data-open type="button"><span class="mini" data-mini="1"></span><b>Contrato prestación servicios</b></button>
-        <button class="fcard" data-open type="button"><span class="mini" data-mini="nda"></span><b>NDA Estudio Pérez</b></button>
+        <button class="fcard" data-open="contrato" type="button"><span class="mini" data-mini="1"></span><b>Contrato prestación servicios</b></button>
+        <button class="fcard" data-open="nda" type="button"><span class="mini" data-mini="nda"></span><b>NDA Estudio Pérez</b></button>
       </div>
     </div>
   </div></div>
@@ -347,7 +349,7 @@ svg{flex:none}
   <header class="topbar">
     <button class="back" data-go="start" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>Files</button>
     <span class="dtitle" id="fname">Contrato prestación servicios</span>    <div class="right">
-      <button class="btn g hide-sm" id="sendBtn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>Send</button>
+      <button class="btn g" id="sendBtn" type="button" aria-label="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg><span class="hide-sm">Send</span></button>
       <div class="split" id="dlSplit">
         <button class="btn g" id="dlBtn" type="button" aria-label="Download"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg><span class="hide-sm">Download</span></button>
       </div>
@@ -490,7 +492,7 @@ function render(opts={}){
     t.innerHTML=`<div class="mini" style="${p.rot?`transform:rotate(${p.rot}deg)${p.rot%180?' scale(.77)':''}`:''}"><div>${pageHTML(p.id)}</div></div><small>${i+1}</small>
       <div class="tools"><button type="button" data-rot="${i}" aria-label="Rotate page ${i+1}">${ico.rot}</button><button type="button" data-del="${i}" aria-label="Delete page ${i+1}">${ico.del}</button></div>`;
     applyEdits(t,p.id);
-    t.addEventListener('click',e=>{ if(!e.target.closest('.tools')) sh.scrollIntoView({behavior:'smooth',block:'start'}); });
+    t.addEventListener('click',e=>{ if(!e.target.closest?.('.tools')) sh.scrollIntoView({behavior:'smooth',block:'start'}); });
     rail.appendChild(t);
   });
   const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Add PDF'; add.title='Click or drop a PDF here';
@@ -529,16 +531,16 @@ function bindDrag(){
   });
 }
 document.addEventListener('click',e=>{
-  const r=e.target.closest('[data-rot]'), d=e.target.closest('[data-del]');
+  const r=e.target.closest?.('[data-rot]'), d=e.target.closest?.('[data-del]');
   if(r) return rotate(+r.dataset.rot);
   if(d) return del(+d.dataset.del);
-  const a=e.target.closest('[data-act]');
+  const a=e.target.closest?.('[data-act]');
   if(a?.dataset.act==='send') openSend();
   if(a?.dataset.act==='nochip'){ push(); S.noChip=true; render(); toast('Hidden',true); }
   if(a?.dataset.act==='sign') signMine(false);
-  const g=e.target.closest('[data-go]'); if(g) go(g.dataset.go);
-  if(e.target.closest('[data-open]')) go('doc');
-  if(!e.target.closest('#split')) $('#menu').hidden=true;
+  const g=e.target.closest?.('[data-go]'); if(g) go(g.dataset.go);
+  const od=e.target.closest?.('[data-open]'); if(od) openDoc(od.dataset.open);
+  if(!e.target.closest?.('#split')) $('#menu').hidden=true;
 });
 const EO='cubic-bezier(.16,1,.3,1)';
 function rotate(i){ if(!S.pages[i]) return toast(`There's no page ${i+1}`); push(); S.pages[i].rot=(S.pages[i].rot+90)%360; render();
@@ -560,6 +562,7 @@ function merge(){ if(S.annex) return toast('Anexo I is already in'); push(); S.p
 /* ---------- main flow ---------- */
 function toSig(){ $('#pages .sigrow')?.scrollIntoView({behavior:'smooth',block:'center'}); }
 function fill(){
+  if(!detailsSaved) return openDetails();
   push();
   Object.assign(S.fields,ME); if(!S.fields.date) S.fields.date=today;
   S.stage='sign'; S.mine='ghost'; render();
@@ -569,16 +572,16 @@ function fill(){
   setTimeout(toSig,1500);
 }
 function signMine(withCert){
-  push(); if(S.stage==='fill') Object.assign(S.fields,ME,{date:S.fields.date||today});
+  push();
   S.mine=withCert?'cert':'sig'; S.stage='done'; JUST='mine'; render(); toSig();
   toast(S.theirs==='signed'?'Done. Both signatures are in.':'Signed. Juan still has to sign.',true);
 }
 $('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu')})[mainMode]();
 $('#dismiss').onclick=()=>{ push(); S.noSuggest=true; if(S.mine==='ghost') S.mine=null; render(); toast('Suggestion hidden. Fill and sign are under Fill & sign.',true); };
 function download(){ openDownload(); }
-document.addEventListener('input',e=>{ const b=e.target.closest('#pages .blank[contenteditable]'); if(b) S.fields[b.dataset.k]=b.textContent.trim(); });
-document.addEventListener('focusin',e=>{ const b=e.target.closest('#pages .blank[contenteditable]'); if(b) push(); });
-document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.closest('.blank[contenteditable]')){e.preventDefault();e.target.blur();} });
+document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(b) S.fields[b.dataset.k]=b.textContent.trim(); });
+document.addEventListener('focusin',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(b) push(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.closest?.('.blank[contenteditable]')){e.preventDefault();e.target.blur();} });
 const signItems=document.querySelector('#menu').innerHTML;
 const IDL='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>';
 function openDownload(){
@@ -593,6 +596,31 @@ function openDownload(){
   s2.querySelector('#dx').onclick=close;
   s2.querySelector('#dd').onclick=()=>{ close(); doDownload(pick); };
 }
+
+
+/* ---------- documents and details ---------- */
+let curDoc='contrato'; const DOCS={};
+function openDoc(key){
+  if(key!==curDoc){ DOCS[curDoc]=snap(); 
+    const next=DOCS[key]||(key==='nda'?{pages:[{id:'nda',rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'done',mine:null,theirs:'none',theirSig:null,annex:true,noSuggest:true,noChip:true}:null);
+    if(next){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(next))); }
+    curDoc=key; past=[]; }
+  $('#fname').textContent=key==='nda'?'NDA Estudio Pérez':'Contrato prestación servicios';
+  go('doc');
+}
+let detailsSaved=false;
+function openDetails(){
+  const f=(id,l,v,ph='')=>`<div class="field"><label for="${id}">${l}</label><input id="${id}" value="${esc(v)}" placeholder="${ph}"></div>`;
+  const s=modal(`<h2>Your details</h2><p class="muted" style="margin:-6px 0 0">Saved in this browser. Used every time you press Fill for me.</p>
+    <div class="grid2">${f('dN','Name',ME.name)}${f('dD','DNI / NIE',ME.dni)}</div>
+    ${f('dA','Address',ME.address)}
+    <div class="grid2">${f('dE','Email',ME.email)}${f('dP','Phone',ME.phone||'','Optional')}</div>
+    ${f('dC','Company',ME.company||'','Optional')}
+    <div class="actions"><button class="btn g" type="button" id="dx">Cancel</button><button class="btn primary" type="button" id="ds">Save and fill</button></div>`);
+  s.querySelector('#dx').onclick=close;
+  s.querySelector('#ds').onclick=()=>{ Object.assign(ME,{name:s.querySelector('#dN').value,dni:s.querySelector('#dD').value,address:s.querySelector('#dA').value,email:s.querySelector('#dE').value,phone:s.querySelector('#dP').value,company:s.querySelector('#dC').value}); detailsSaved=true; close(); fill(); };
+}
+document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]')&&$('#doc').classList.contains('on')){ e.preventDefault(); undo(); } });
 
 /* ---------- drop a certificate on the document ---------- */
 ['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
@@ -620,9 +648,9 @@ let JUSTADD=null;
 const fab=$('#fab'), addMenu=$('#addMenu');
 function setAddMenu(open){ addMenu.hidden=!open; fab.setAttribute('aria-expanded',open); }
 fab.onclick=()=>{ cancelPlace(true); endEditText(); setAddMenu(addMenu.hidden); };
-document.addEventListener('click',e=>{ if(!e.target.closest('#fab,#addMenu')) setAddMenu(false); });
+document.addEventListener('click',e=>{ if(!e.target.closest?.('#fab,#addMenu')) setAddMenu(false); });
 addMenu.onclick=e=>{
-  const b=e.target.closest('[data-add]'); if(!b) return; setAddMenu(false);
+  const b=e.target.closest?.('[data-add]'); if(!b) return; setAddMenu(false);
   const t=b.dataset.add;
   if(t==='edit') return startEditText();
   if(t==='page'){ const at=curPage(); push(); S.pages.splice(at,0,{id:'blank'+Date.now(),rot:0}); render();
@@ -640,7 +668,7 @@ let editingText=false;
 function startEditText(){ cancelPlace(true); editingText=true; document.body.classList.add('textedit'); toast('Click any text to change it',false,{label:'Done',fn:endEditText,stay:true}); }
 function endEditText(){ if(!editingText) return; document.activeElement?.blur?.(); editingText=false; document.body.classList.remove('textedit'); $('.toast')?.remove(); }
 document.addEventListener('pointerdown',e=>{
-  if(placing) return; const el=e.target.closest('#pages '+EDITSEL.split(', ').join(', #pages ')); if(!el||el.querySelector('.blank')||el.isContentEditable) return;
+  if(placing) return; const el=e.target.closest?.('#pages '+EDITSEL.split(', ').join(', #pages ')); if(!el||el.querySelector('.blank')||el.isContentEditable) return;
   el.contentEditable='true'; el.spellcheck=false; el.dataset.before=el.innerHTML;
   const pid=S.pages[[...document.querySelectorAll('#pages .sheet')].indexOf(el.closest('.sheet'))].id, n=[...el.closest('.pg').querySelectorAll(EDITSEL)].indexOf(el);
   delete el.dataset.done;
@@ -649,7 +677,7 @@ document.addEventListener('pointerdown',e=>{
   el.addEventListener('blur',()=>el._commit(),{once:true});
   setTimeout(()=>el.focus(),0);
 });
-document.addEventListener('keydown',e=>{ if(e.target.closest?.('#pages [contenteditable="true"]')&&(e.key==='Escape'||(e.key==='Enter'&&!e.shiftKey))){ e.preventDefault(); const t=e.target.closest('[contenteditable="true"]'); if(e.key==='Escape') t.innerHTML=t.dataset.before; t._commit?.(); t.blur(); e.stopPropagation(); } },true);
+document.addEventListener('keydown',e=>{ if(e.target.closest?.('#pages [contenteditable="true"]')&&(e.key==='Escape'||(e.key==='Enter'&&!e.shiftKey))){ e.preventDefault(); const t=e.target.closest?.('[contenteditable="true"]'); if(e.key==='Escape') t.innerHTML=t.dataset.before; t._commit?.(); t.blur(); e.stopPropagation(); } },true);
 let STAMP={name:'Laura Martín Diseño',cif:'NIF 12345678Z',city:'Madrid'};
 function openStamp(){
   const s=modal(`<h2>Company stamp</h2>
@@ -669,7 +697,7 @@ const placeName={stamp:'the stamp',sig:'your signature',ini:'your initials',cert
 function startPlace(t,data={}){ endEditText(); placing={t,...data}; document.body.classList.add('placing'); toast(`Click where ${placeName[t]} goes`,false,{label:'Cancel',fn:()=>cancelPlace()}); }
 function cancelPlace(silent){ if(!placing) return; placing=null; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
 $('#pages').addEventListener('click',e=>{
-  if(!placing) return; const c=e.target.closest('.sheet .content'); if(!c) return;
+  if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), r=c.getBoundingClientRect();
   const x=Math.max(4,Math.min(96,(e.clientX-r.left)/r.width*100)), y=Math.max(3,Math.min(97,(e.clientY-r.top)/r.height*100));
   const a={...placing,x:+x.toFixed(2),y:+y.toFixed(2),k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
@@ -680,10 +708,10 @@ $('#pages').addEventListener('click',e=>{
 function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); }
 function removePl(el){ const i=+el.dataset.p, j=+el.dataset.j; push(); el.animate([{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ S.pages[i].adds.splice(j,1); selPl=null; render(); toast('Removed',true); },140); }
 document.addEventListener('pointerdown',e=>{
-  if(e.target.closest('.pldel')) return;
-  const el=e.target.closest('#pages .pl');
-  if(!el){ if(!e.target.closest('.toast')) select(null); return; }
-  if(e.target.closest('.pltext')&&document.activeElement===e.target.closest('.pltext')) return;
+  if(e.target.closest?.('.pldel')) return;
+  const el=e.target.closest?.('#pages .pl');
+  if(!el){ if(!e.target.closest?.('.toast')) select(null); return; }
+  if(e.target.closest?.('.pltext')&&document.activeElement===e.target.closest?.('.pltext')) return;
   e.preventDefault(); select(el);
   const c=el.parentElement.getBoundingClientRect(), sx=e.clientX, sy=e.clientY, ox=parseFloat(el.style.left), oy=parseFloat(el.style.top); let moved=false;
   const mv=ev=>{ const dx=ev.clientX-sx, dy=ev.clientY-sy; if(!moved&&Math.hypot(dx,dy)<3) return; if(!moved){moved=true; push(); el.classList.add('dragging');}
@@ -694,12 +722,12 @@ document.addEventListener('pointerdown',e=>{
     else if(a.t==='text') el.querySelector('.pltext').focus(); };
   addEventListener('pointermove',mv); addEventListener('pointerup',up);
 });
-document.addEventListener('click',e=>{ const d=e.target.closest('.pldel'); if(d) removePl(d.closest('.pl')); });
-document.addEventListener('input',e=>{ const t=e.target.closest('#pages .pltext'); if(!t) return; const el=t.closest('.pl'); S.pages[+el.dataset.p].adds[+el.dataset.j].text=t.textContent; });
+document.addEventListener('click',e=>{ const d=e.target.closest?.('.pldel'); if(d) removePl(d.closest('.pl')); });
+document.addEventListener('input',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t) return; const el=t.closest('.pl'); S.pages[+el.dataset.p].adds[+el.dataset.j].text=t.textContent; });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ cancelPlace(); setAddMenu(false); select(null); endEditText(); }
-  if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
-  if(e.key==='Enter'&&e.target.closest('.pltext')){ e.preventDefault(); e.target.blur(); }
+  if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
+  if(e.key==='Enter'&&e.target.closest?.('.pltext')){ e.preventDefault(); e.target.blur(); }
 });
 
 function curPage(){ const i=[...document.querySelectorAll('.thumb')].findIndex(t=>t.classList.contains('cur')); return i<0?1:i+1; }
@@ -711,7 +739,7 @@ function doDownload(kind){
 const toggleMenu=(id)=>{ $(id).hidden=!$(id).hidden; };
 $('#more').onclick=()=>toggleMenu('#menu');
 document.addEventListener('click',e=>{
-  const m=e.target.closest('#mCert,#mDraw,#mFill,#mSign,[data-dl]'); if(!m) return;
+  const m=e.target.closest?.('#mCert,#mDraw,#mFill,#mSign,[data-dl]'); if(!m) return;
   if(m.closest('.dlopts')) return;
   $('#menu').hidden=true;
   if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad(); else if(m.id==='mFill') fill(); else if(m.id==='mSign') signMine(false);
@@ -722,8 +750,11 @@ $('#sendBtn').onclick=()=>openSend();
 /* ---------- ask box ---------- */
 const nums={uno:1,una:1,dos:2,tres:3,cuatro:4,one:1,two:2,three:3,four:4,first:1,second:2,third:3,primera:1,segunda:2,tercera:3,last:-1,'última':-1,ultima:-1};
 function pageNum(t){ const m=t.match(/\d+/); if(m) return +m[0]; for(const w in nums) if(new RegExp('(^|\\s)'+w+'(\\s|$)').test(t)) return nums[w]===-1?S.pages.length:nums[w]; return null; }
+let asks=0;
 function ask(q){
   const t=q.toLowerCase().trim(); if(!t) return;
+  if(asks>=10){ $('#askIn').value=''; return answer('Limit reached for today (10 requests). Everything else still works.'); }
+  asks++;
   const out=$('#askOut'); out.innerHTML='<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
   $('#askIn').value='';
   setTimeout(()=>{
@@ -786,7 +817,7 @@ function openSend(){
     <div class="field"><label for="ph">Juan's WhatsApp</label><input id="ph" value="+34 611 222 333" inputmode="tel"></div>
     <div class="field"><label for="lnk">Signing link</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copy link</button></div></div>
     <div class="actions"><button class="btn g" type="button" id="sx">Cancel</button><button class="btn primary" type="button" id="ss">Open WhatsApp</button></div>`);
-  const sent=(msg)=>{ push(); S.theirs='waiting'; if(S.stage==='fill'){Object.assign(S.fields,ME,{date:S.fields.date||today}); S.stage='sign'; S.mine='ghost';} render();
+  const sent=(msg)=>{ push(); S.theirs='waiting'; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
     toast(msg,false,{label:"See Juan's phone",fn:()=>go('signer')}); };
   s.querySelector('#sx').onclick=close;
   s.querySelector('#lnk').onfocus=e=>e.target.select();
@@ -848,9 +879,9 @@ function renderSigner(){
 }
 
 /* ---------- routing ---------- */
-$('#drop').onclick=()=>go('doc');
+$('#drop').onclick=()=>openDoc('contrato');
 ['dragover','dragenter'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.add('over')}));
-['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ const f=e.dataTransfer.files[0]; if(f) $('#fname').textContent=f.name.replace(/\.pdf$/i,''); go('doc'); }}));
+['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ const f=e.dataTransfer.files[0]; openDoc('contrato'); if(f) $('#fname').textContent=f.name.replace(/\.pdf$/i,''); }}));
 const views=['start','doc','signer'];
 function go(v){ show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
 function show(v){

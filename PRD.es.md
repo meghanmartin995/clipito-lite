@@ -102,7 +102,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 |---|---|
 | La firma dibujada desde un enlace tiene menos peso legal | Decirlo en la app, añadir un registro de firma y ofrecer firma digital |
 | Seguridad del certificado | Nunca se sube ni se guarda |
-| La IA se equivoca | Deshacer en cada acción, el original se conserva y borrar pide confirmación |
+| La IA se equivoca | Deshacer en cada acción (también Cmd/Ctrl+Z) y el archivo original nunca se sobrescribe |
 | Rellenar PDF planos es difícil | Vista previa editable y pruebas con formularios reales |
 | RGPD | Guardar solo los PDF enviados, en la UE, y borrarlos a los 30 días |
 | Abuso de la API | 10 peticiones por persona y 500 para toda la app al día, y 10 $ de saldo prepago sin recarga automática |

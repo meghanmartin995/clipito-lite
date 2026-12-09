@@ -102,7 +102,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 |---|---|
 | Signatures drawn from a link carry less legal weight | Say so in the app, add a signing record, and offer firma digital |
 | Certificate safety | Never uploaded or stored |
-| The AI makes mistakes | Undo on every action, the original is kept, and deletes ask first |
+| The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
 | Flat PDFs are hard to fill | Editable preview, and test on real forms |
 | GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
