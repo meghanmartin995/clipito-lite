@@ -305,6 +305,21 @@ svg{flex:none}
 .stamp-box span{font-size:.8em}
 .pl-stamp .stamp-box{font-size:1.9cqw}
 .stprev{display:grid;place-items:center;padding:18px;border-radius:12px;background:var(--paper);font-size:13px}
+.split{position:relative}
+.dismiss{position:absolute;top:-6px;left:-6px;width:16px;height:16px;border-radius:50%;background:var(--surface);color:var(--muted);box-shadow:0 0 0 1px var(--line-strong);display:grid;place-items:center;z-index:2;opacity:0;transition:opacity .15s}
+.split:hover .dismiss,.dismiss:focus-visible{opacity:1}
+.dismiss:hover{color:var(--text)}
+@media (hover:none){.dismiss{opacity:1}}
+.quietsplit .btn.primary{background:var(--glass);color:var(--text);box-shadow:var(--glass-edge),var(--glass-shadow)}
+.quietsplit .btn.primary:hover{background:var(--glass-strong)}
+.quietsplit .more{border-left-color:var(--line-strong)!important}
+.chipwrap{position:absolute;bottom:1.2em;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px}
+.chipwrap .chip{position:static;transform:none}
+.chipx{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#6b6878;background:rgba(120,120,128,.12);opacity:0;transition:opacity .15s}
+.chipwrap:hover .chipx{opacity:1}
+@media (hover:none){.chipx{opacity:1}}
+.filebox.over,.filebox.has{box-shadow:0 0 0 1.5px var(--accent);background:var(--accent-soft)}
+.filebox small{color:var(--muted);font-size:12px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 
@@ -337,9 +352,13 @@ svg{flex:none}
         <button class="btn g" id="dlBtn" type="button" aria-label="Download"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg><span class="hide-sm">Download</span></button>
       </div>
       <div class="split" id="split">
+        <button class="dismiss" id="dismiss" type="button" aria-label="Hide suggestion" title="Hide suggestion"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button>
         <button class="btn primary" id="main" type="button"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg><span>Fill for me</span></button>
         <button class="btn primary more" id="more" type="button" aria-label="More ways to sign" aria-haspopup="menu"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="menu glass" id="menu" role="menu" hidden>
+          <button type="button" role="menuitem" id="mFill"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Fill for me</button>
+          <button type="button" role="menuitem" id="mSign"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Sign for me</button>
+          <hr>
           <button type="button" role="menuitem" id="mCert"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Sign with certificate</button>
           <button type="button" role="menuitem" id="mDraw"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/></svg>Draw a new signature</button>
         </div>
@@ -423,7 +442,7 @@ function pageHTML(id){
     if(S.mine==='sig') mine=sigInner(JUST==='mine'?'write':'');
     if(S.mine==='cert') mine=`<div class="cert ${JUST==='mine'?'stamp':''}"><b>Firmado digitalmente por</b>MARTÍN RUIZ LAURA - 12345678Z<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')} 10:42:07 +01'00'</div>`;
     let theirs='';
-    if(S.theirs==='none' && S.stage!=='fill') theirs=`<button class="chip" data-act="send" type="button">Send to Juan</button>`;
+    if(S.theirs==='none' && S.stage!=='fill') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button">Send to Juan</button><button class="chipx" data-act="nochip" type="button" aria-label="Hide"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
     if(SIGNER) theirs=`<span class="chip">Sign here</span>`;
     else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-go="signer" type="button" title="Open Juan's phone">Waiting for Juan</button>`;
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Juan's signature"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
@@ -482,16 +501,18 @@ function render(opts={}){
   rail.appendChild(add);
   bindDrag();
   const done=S.stage==='done';
-  mainMode=!done?S.stage:(S.theirs==='none'?'send':'download');
-  const L={fill:['Fill for me',IC.spark],sign:['Sign for me',IC.spark],send:['Send to Juan',IC.send],download:['Download',IC.dl]}[mainMode];
+  mainMode=(done||S.noSuggest)?'menu':S.stage;
+  const L={fill:['Fill for me',IC.spark],sign:['Sign for me',IC.spark],menu:['Fill & sign',IC.spark]}[mainMode];
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>';
+  const sug=mainMode!=='menu';
+  $('#split').classList.toggle('quietsplit',!sug); $('#dismiss').hidden=!sug;
   if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) t.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   JUST=null;
-  $('#sendBtn').hidden=done||S.theirs!=='none';
-  $('#dlSplit').hidden=mainMode==='download';
-  $('#more').hidden=done; $('#split').classList.toggle('solo',done);
+  $('#sendBtn').hidden=S.theirs==='signed';
+  $('#dlSplit').hidden=false;
+  $('#more').hidden=false; $('#split').classList.remove('solo');
   watchPages();
 }
 function minis(){ document.querySelectorAll('[data-mini]').forEach(el=>{ const id=el.dataset.mini==='nda'?'nda':1; el.innerHTML=`<div>${pageHTML(id)}</div>`; const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
@@ -513,6 +534,7 @@ document.addEventListener('click',e=>{
   if(d) return del(+d.dataset.del);
   const a=e.target.closest('[data-act]');
   if(a?.dataset.act==='send') openSend();
+  if(a?.dataset.act==='nochip'){ push(); S.noChip=true; render(); toast('Hidden',true); }
   if(a?.dataset.act==='sign') signMine(false);
   const g=e.target.closest('[data-go]'); if(g) go(g.dataset.go);
   if(e.target.closest('[data-open]')) go('doc');
@@ -551,7 +573,8 @@ function signMine(withCert){
   S.mine=withCert?'cert':'sig'; S.stage='done'; JUST='mine'; render(); toSig();
   toast(S.theirs==='signed'?'Done. Both signatures are in.':'Signed. Juan still has to sign.',true);
 }
-$('#main').onclick=()=>({fill,sign:()=>signMine(false),send:openSend,download:download})[mainMode]();
+$('#main').onclick=()=>({fill,sign:()=>signMine(false),menu:()=>toggleMenu('#menu')})[mainMode]();
+$('#dismiss').onclick=()=>{ push(); S.noSuggest=true; if(S.mine==='ghost') S.mine=null; render(); toast('Suggestion hidden. Fill and sign are under Fill & sign.',true); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest('#pages .blank[contenteditable]'); if(b) S.fields[b.dataset.k]=b.textContent.trim(); });
 document.addEventListener('focusin',e=>{ const b=e.target.closest('#pages .blank[contenteditable]'); if(b) push(); });
@@ -570,6 +593,10 @@ function openDownload(){
   s2.querySelector('#dx').onclick=close;
   s2.querySelector('#dd').onclick=()=>{ close(); doDownload(pick); };
 }
+
+/* ---------- drop a certificate on the document ---------- */
+['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
+$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(f&&/\.(p12|pfx)$/i.test(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(null,f); } },true);
 
 /* ---------- add to page ---------- */
 let placing=null, selPl=null;
@@ -684,10 +711,10 @@ function doDownload(kind){
 const toggleMenu=(id)=>{ $(id).hidden=!$(id).hidden; };
 $('#more').onclick=()=>toggleMenu('#menu');
 document.addEventListener('click',e=>{
-  const m=e.target.closest('#mCert,#mDraw,[data-dl]'); if(!m) return;
+  const m=e.target.closest('#mCert,#mDraw,#mFill,#mSign,[data-dl]'); if(!m) return;
   if(m.closest('.dlopts')) return;
   $('#menu').hidden=true;
-  if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad();
+  if(m.id==='mCert') openCert(); else if(m.id==='mDraw') openSigPad(); else if(m.id==='mFill') fill(); else if(m.id==='mSign') signMine(false);
 });
 $('#dlBtn').onclick=openDownload;
 $('#sendBtn').onclick=()=>openSend();
@@ -739,12 +766,17 @@ function modal(html){
 const close=()=>$('#layer').innerHTML='';
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#menu').hidden=true;}});
 
-function openCert(onOk){
+function openCert(onOk,preFile){
   const s=modal(`<h2>Sign with certificate</h2>
-    <label class="filebox" for="p12"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="p12name"><b>Choose .p12 or .pfx</b></span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
+    <label class="filebox" for="p12"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span id="p12name"><b>Drop your .p12 or .pfx here</b><br><small>or click to choose it</small></span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
     <div class="field"><label for="p12pw">Password</label><input id="p12pw" type="password"></div>
     <div class="actions"><button class="btn g" type="button" id="cx">Cancel</button><button class="btn primary" type="button" id="cs">Sign</button></div>`);
-  s.querySelector('#p12').onchange=e=>{const f=e.target.files[0]; if(f) s.querySelector('#p12name b').textContent=f.name;};
+  const setF=f=>{ if(!f) return; if(!/\.(p12|pfx)$/i.test(f.name)){ s.querySelector('#p12name b').textContent='Use a .p12 or .pfx file'; return; } s.querySelector('#p12name b').textContent=f.name; s.querySelector('.filebox').classList.add('has'); s.querySelector('#p12pw').focus(); };
+  s.querySelector('#p12').onchange=e=>setF(e.target.files[0]);
+  const fb=s.querySelector('.filebox');
+  ['dragenter','dragover'].forEach(ev=>fb.addEventListener(ev,e=>{e.preventDefault();fb.classList.add('over');}));
+  ['dragleave','drop'].forEach(ev=>fb.addEventListener(ev,e=>{e.preventDefault();fb.classList.remove('over'); if(ev==='drop') setF(e.dataTransfer.files[0]);}));
+  if(preFile) setF(preFile);
   s.querySelector('#cx').onclick=close;
   s.querySelector('#cs').onclick=()=>{ close(); onOk?onOk():signMine(true); };
 }
