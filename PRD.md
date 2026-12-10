@@ -10,9 +10,9 @@ Spanish version: [PRD.es.md](PRD.es.md)
 - **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF and one button does the next step: Fill → Sign → Send → Download.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
-- **Features:** edit pages and download, sign and add things, fill and edit text, ask in plain words, firma digital, and send for signature by link.
+- **Features, in build order:** open and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital as a stretch goal.
 - **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and it runs on Netlify's free plan at lite.clipito.app.
-- **Main risks:** a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), flat PDFs are hard to fill, and 7 days is tight.
+- **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
 ## Problem
 
@@ -51,24 +51,50 @@ What people actually use today. Most use the free, built-in options, so those ar
 3. Made for Spain: DNI/NIE, and FNMT signing without AutoFirma.
 4. Works on flat PDFs.
 5. The ask box takes requests in plain words.
-6. Files stay in the browser unless sent.
+6. Files stay in the browser. Only a file you send for signature goes to a server.
 7. Open source (MIT), so anyone can check how files and signatures are handled.
 
 ## Features (in build order)
 
-1. **Open, edit pages, download.** Thumbnails can be reordered, rotated or deleted, and you can add a PDF. Download offers PDF, smaller PDF, this page, locked PDF or signing record. The original is never overwritten.
-2. **Sign and add.** *Sign for me* finds signature spots, shows a preview and signs on press. **Sign with your phone:** scan a QR code, draw your signature with a finger, and it appears on the computer. The **+** button adds a signature, initials, a digital signature, a company stamp (name, CIF and address, or an uploaded image), text, a date, a checkmark or an image anywhere. Added items can be moved and removed.
-3. **Fill and edit.** *Fill for me* works on form fields and flat PDFs.
-   - **First time:** it asks only for the details this PDF needs, for example "This document needs 4 details". What you enter is saved in this browser for next time.
-   - **Where details live:** only on the device, in the browser's storage. Nothing goes to a server and there's no account.
-   - **Next time:** it fills at once and asks only for details it doesn't have yet (an IBAN on a bank form, for example).
-   - **Changing or forgetting:** under the arrow menu, *Your details*.
-   - **Typing directly:** you can click any blank and type, or click any text to edit it. That changes only this document.
-4. **Ask box.** "Say what you need", handled by Claude Haiku 5.5. It runs page edits, adds text or dates, fills fields, compresses, signs and sends, and answers questions. Every action can be undone. Limited to 10 requests per person per day.
-5. **Firma digital.** A .p12/.pfx certificate signs in the browser (PAdES) with a visible stamp. Nothing is uploaded.
-6. **Send for signature by link.** Open WhatsApp or copy the link to send it anywhere. The signer signs with a finger, with no account. Your copy shows "Waiting" until they sign.
+Build in this order so there's a working demo after each one. **Build** is what this version must do. **Later** is in the prototype but waits until the build list is done.
+
+1. **Open, edit pages, download.**
+   - **Build:** open a PDF, reorder, rotate and delete pages, add a PDF, and download as PDF or this page. The original is never overwritten.
+   - **Later:** select several pages at once, smaller PDF, locked PDF, zoom and keyboard shortcuts.
+2. **Sign and add.**
+   - **Build:** *Sign for me* looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If it finds none, you place the signature with **+**. The **+** button adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+   - **Later:** an uploaded image or stamp image, duplicating an item.
+3. **Fill and edit.**
+   - **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE" or "Domicilio".
+     - **First time:** it asks only for what this PDF needs, for example "This document needs 4 details", and saves it in this browser.
+     - **Next time:** it fills at once and asks only for details it doesn't have yet.
+     - **If a detail is missing,** the main button says "2 details missing" and takes you to the blank.
+     - **If it can't find a blank,** you click it and type. You can also click any text to edit it. Typing in the document changes only that document.
+     - **Your details** (arrow menu) changes or forgets them.
+   - **Later:** details beyond name, DNI/NIE, address and email (IBAN, phone).
+4. **Send for signature by link.**
+   - **Build:** Send opens WhatsApp or copies a link. The signer opens it on their phone, signs with a finger with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). Files shows the status of each document. If you change the document after they sign, it says they haven't seen the change.
+   - **Also built here:** *Sign with your phone*. You scan a QR code, draw with a finger, and the signature appears on the computer. It uses the same link service.
+   - **Later:** reminders, an editable WhatsApp message.
+5. **Ask box.**
+   - **Build:** "Say what you need", handled by Claude Haiku 5.5. It edits pages, adds text or a date, fills, signs, sends, and answers short questions about the document. Every action can be undone. Limited to 10 requests per person per day.
+   - **Later:** find and replace text, initials on every page.
+6. **Firma digital (stretch goal).**
+   - **Build if there's time:** a .p12/.pfx certificate signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
 
 Each feature is done when it works end to end on real Spanish PDFs.
+
+## Where things are stored
+
+- **Your details, signature and stamp:** only in this browser.
+- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back.
+- **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
+- **Certificates and passwords:** never leave the browser.
+- **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
+
+## Open decision
+
+The cofounder version leaves out DNI/IBAN autofill and certificate signing. This PRD keeps DNI/NIE (saved only in the browser), leaves IBAN for later, and makes firma digital a stretch goal. Confirm this before building feature 3.
 
 ## Screens
 
@@ -84,7 +110,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku) and `/api/sign-requests` (Netlify Blobs). Details are saved in the browser.
+Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku) and `/api/sign-requests` (Netlify Blobs). Details go in localStorage and files in IndexedDB.
 
 ## Costs
 
@@ -117,15 +143,15 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 | Risk | Mitigation |
 |---|---|
-| Signatures drawn from a link carry less legal weight | Say so in the app, add a signing record, and offer firma digital |
+| Signatures drawn from a link carry less legal weight | Call it a simple electronic signature, add a signing record, and offer firma digital |
 | Certificate safety | Never uploaded or stored |
 | The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
-| Flat PDFs are hard to fill | Editable preview, and test on real forms |
+| Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
 | GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
-| 7 days is tight | Build in the order above so there's always a working demo. If we fall behind, firma digital and signing by link are shown with the prototype |
+| 7 days is tight | Build in the order above and only the Build lists. Firma digital is a stretch goal; if we fall behind, it's shown with the prototype |
 
 ## Success measures
 

@@ -10,9 +10,9 @@ Versión en inglés: [PRD.md](PRD.md)
 - **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
 - **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
-- **Funciones:** editar páginas y descargar, firmar y añadir cosas, rellenar y editar texto, pedir con tus palabras, firma digital y enviar a firmar con un enlace.
+- **Funciones, en orden de desarrollo:** abrir y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y, si da tiempo, firma digital.
 - **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, y funciona en el plan gratuito de Netlify en lite.clipito.app.
-- **Riesgos principales:** una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer), los PDF planos son difíciles de rellenar y 7 días es muy justo.
+- **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
 ## Problema
 
@@ -51,24 +51,50 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 3. Hecho para España: DNI/NIE y firma con la FNMT sin AutoFirma.
 4. Funciona con PDF planos.
 5. La caja de peticiones entiende lo que pides con tus palabras.
-6. Los archivos se quedan en el navegador salvo que se envíen.
+6. Los archivos se quedan en el navegador. Solo va a un servidor el archivo que envías a firmar.
 7. De código abierto (MIT), así que cualquiera puede ver cómo se tratan los archivos y las firmas.
 
 ## Funciones (en orden de desarrollo)
 
-1. **Abrir, editar páginas, descargar.** Las miniaturas se pueden reordenar, girar o borrar, y se puede añadir un PDF. Descargar ofrece PDF, PDF más pequeño, esta página, PDF bloqueado o registro de firma. El original nunca se sobrescribe.
-2. **Firmar y añadir.** *Firmar por mí* encuentra los sitios de firma, muestra una vista previa y firma al pulsar. **Firmar con el móvil:** escaneas un código QR, dibujas la firma con el dedo y aparece en el ordenador. El botón **+** añade una firma, iniciales, una firma digital, un sello de empresa (nombre, CIF y dirección, o una imagen subida), texto, una fecha, una marca o una imagen en cualquier sitio. Lo añadido se puede mover y quitar.
-3. **Rellenar y editar.** *Rellenar por mí* funciona con campos y con PDF planos.
-   - **La primera vez:** pide solo los datos que necesita ese PDF, por ejemplo "Este documento pide 4 datos". Lo que escribes se guarda en este navegador para la próxima vez.
-   - **Dónde se guardan:** solo en el dispositivo, en el almacenamiento del navegador. No va nada a un servidor y no hay cuenta.
-   - **Las siguientes veces:** rellena al momento y solo pregunta lo que aún no tiene (un IBAN en un formulario del banco, por ejemplo).
-   - **Cambiar u olvidar:** en la flecha del botón principal, *Tus datos*.
-   - **Escribir a mano:** se puede hacer clic en cualquier hueco y escribir, o en cualquier texto para editarlo. Eso solo cambia este documento.
-4. **Caja de peticiones.** "Di lo que necesitas", resuelto con Claude Haiku 5.5. Edita páginas, añade texto o fechas, rellena campos, comprime, firma y envía, y responde preguntas. Todo se puede deshacer. Limitada a 10 peticiones por persona al día.
-5. **Firma digital.** Un certificado .p12/.pfx firma en el navegador (PAdES) con un sello visible. No se sube nada.
-6. **Enviar a firmar con un enlace.** Abre WhatsApp o copia el enlace para enviarlo por donde quieras. El firmante firma con el dedo, sin cuenta. Tu copia muestra "Esperando" hasta que firma.
+Se desarrollan en este orden para tener una demo que funcione después de cada una. **Hacer** es lo que esta versión tiene que hacer. **Después** está en el prototipo, pero espera a que esté hecha la lista de Hacer.
+
+1. **Abrir, editar páginas, descargar.**
+   - **Hacer:** abrir un PDF, reordenar, girar y borrar páginas, añadir un PDF, y descargar como PDF o solo esta página. El original nunca se sobrescribe.
+   - **Después:** elegir varias páginas a la vez, PDF más pequeño, PDF bloqueado, zoom y atajos de teclado.
+2. **Firmar y añadir.**
+   - **Hacer:** *Firmar por mí* busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si no encuentra ninguno, colocas la firma con **+**. El botón **+** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
+   - **Después:** subir una imagen o la imagen del sello, duplicar lo añadido.
+3. **Rellenar y editar.**
+   - **Hacer:** *Rellenar por mí* rellena los campos de formulario y, en PDF planos, los huecos junto a etiquetas como "Nombre", "DNI/NIE" o "Domicilio".
+     - **La primera vez:** pide solo lo que necesita ese PDF, por ejemplo "Este documento pide 4 datos", y lo guarda en este navegador.
+     - **Las siguientes veces:** rellena al momento y solo pregunta lo que aún no tiene.
+     - **Si falta un dato,** el botón principal dice "Faltan 2 datos" y te lleva al hueco.
+     - **Si no encuentra un hueco,** haces clic y escribes. También se puede hacer clic en cualquier texto para editarlo. Escribir en el documento solo cambia ese documento.
+     - **Tus datos** (en la flecha) sirve para cambiarlos u olvidarlos.
+   - **Después:** datos además de nombre, DNI/NIE, domicilio y correo (IBAN, teléfono).
+4. **Enviar a firmar con un enlace.**
+   - **Hacer:** Enviar abre WhatsApp o copia un enlace. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Archivos muestra el estado de cada documento. Si cambias el documento después de que firme, avisa de que no ha visto el cambio.
+   - **También aquí:** *Firmar con el móvil*. Escaneas un código QR, dibujas con el dedo y la firma aparece en el ordenador. Usa el mismo servicio de enlaces.
+   - **Después:** recordatorios y mensaje de WhatsApp editable.
+5. **Caja de peticiones.**
+   - **Hacer:** "Di lo que necesitas", resuelto con Claude Haiku 5.5. Edita páginas, añade texto o una fecha, rellena, firma, envía y responde preguntas cortas sobre el documento. Todo se puede deshacer. Limitada a 10 peticiones por persona al día.
+   - **Después:** buscar y cambiar texto, iniciales en todas las páginas.
+6. **Firma digital (si da tiempo).**
+   - **Hacer si da tiempo:** un certificado .p12/.pfx firma en el navegador (PAdES) con un sello visible. No se sube nada. Cualquier cambio posterior avisa de que la firma deja de ser válida.
 
 Cada función está terminada cuando funciona de principio a fin con PDF españoles reales.
+
+## Dónde se guarda cada cosa
+
+- **Tus datos, tu firma y tu sello:** solo en este navegador.
+- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves.
+- **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
+- **Certificados y contraseñas:** nunca salen del navegador.
+- **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
+
+## Decisión pendiente
+
+La versión para el cofundador deja fuera el autorrelleno de DNI e IBAN y la firma con certificado. Este PRD mantiene el DNI/NIE (guardado solo en el navegador), deja el IBAN para después y hace la firma digital opcional si da tiempo. Hay que confirmarlo antes de desarrollar la función 3.
 
 ## Pantallas
 
@@ -84,7 +110,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 ## Tecnología
 
-Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku) y `/api/sign-requests` (Netlify Blobs). Los datos se guardan en el navegador.
+Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku) y `/api/sign-requests` (Netlify Blobs). Los datos van en localStorage y los archivos en IndexedDB.
 
 ## Costes
 
@@ -117,15 +143,15 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 | Riesgo | Cómo se reduce |
 |---|---|
-| La firma dibujada desde un enlace tiene menos peso legal | Decirlo en la app, añadir un registro de firma y ofrecer firma digital |
+| La firma dibujada desde un enlace tiene menos peso legal | Llamarla firma electrónica simple, añadir un registro de firma y ofrecer firma digital |
 | Seguridad del certificado | Nunca se sube ni se guarda |
 | La IA se equivoca | Deshacer en cada acción (también Cmd/Ctrl+Z) y el archivo original nunca se sobrescribe |
-| Rellenar PDF planos es difícil | Vista previa editable y pruebas con formularios reales |
+| Encontrar huecos y sitios de firma en PDF planos | Primero los campos de formulario, después las etiquetas del texto. Si no encuentra nada, clic y escribir o colocar con +. Probar con formularios reales |
 | RGPD | Guardar solo los PDF enviados, en la UE, y borrarlos a los 30 días |
 | Abuso de la API | 10 peticiones por persona y 500 para toda la app al día, y 10 $ de saldo prepago sin recarga automática |
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
-| 7 días es muy justo | Desarrollar en el orden de arriba para tener siempre una demo que funcione. Si vamos tarde, la firma digital y la firma por enlace se enseñan con el prototipo |
+| 7 días es muy justo | Desarrollar en el orden de arriba y solo las listas de Hacer. La firma digital es opcional; si vamos tarde, se enseña con el prototipo |
 
 ## Medidas de éxito
 

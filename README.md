@@ -11,12 +11,14 @@ You drop in a PDF and the main button does the next step: **Fill for me → Sign
 
 ## Features
 
-1. **Open, edit pages, download.** Reorder, rotate, delete and merge pages. Download as PDF, smaller PDF, one page, locked PDF or signing record.
-2. **Sign and add.** *Sign for me* finds the signature spots. Sign with your phone using a QR code. The **+** button adds a signature, initials, a digital signature, a company stamp, text, a date, a checkmark or an image.
-3. **Fill and edit.** *Fill for me* fills your saved details. Click any text to edit it.
-4. **Ask box.** "Say what you need" in plain words, handled by Claude Haiku 5.5, with undo on every action.
-5. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
-6. **Send for signature by link.** Send it on WhatsApp or copy the link. The signer signs with a finger on their phone.
+In build order. The [PRD](PRD.md) lists what each one must do now and what waits.
+
+1. **Open, edit pages, download.** Reorder, rotate and delete pages, add a PDF, and download the PDF or one page.
+2. **Sign and add.** *Sign for me* finds the signature spots. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark.
+3. **Fill and edit.** *Fill for me* asks once for your details, keeps them in this browser and fills the blanks. Click any text to edit it.
+4. **Send for signature by link.** Send it on WhatsApp or copy the link. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
+5. **Ask box.** "Say what you need" in plain words, handled by Claude Haiku 5.5, with undo on every action.
+6. **Firma digital (stretch goal).** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
 
 ## Tech
 
@@ -26,7 +28,7 @@ You drop in a PDF and the main button does the next step: **Fill for me → Sign
   - `/api/ask` calls Claude Haiku 5.5;
   - `/api/sign-requests` stores files with Netlify Blobs.
 
-Files are edited in the browser. They're only uploaded when sent for signature, and deleted 30 days after signing.
+Your details and files stay in the browser. A file is only uploaded when you send it for signature, and it's deleted 30 days after signing.
 
 ## Run locally
 
