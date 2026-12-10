@@ -2,7 +2,7 @@
 
 A free, open-source web app that fills, signs and sends PDFs in one flow, for anyone in Spain: people doing their own paperwork, and freelancers and small businesses sending documents to clients.
 
-You drop in a PDF and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.
+You drop in a PDF, a Word file or a photo, and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
@@ -13,7 +13,7 @@ You drop in a PDF and the main button does the next step: **Fill for me → Sign
 
 In build order. The [PRD](PRD.md) lists what each one must do now and what waits.
 
-1. **Open, edit pages, download.** Reorder, rotate and delete pages, add a PDF, and download the PDF or one page.
+1. **Open, edit pages, download.** Open a PDF, a Word file or a photo. Reorder, rotate and delete pages, add more files, and download as PDF, Word or images.
 2. **Sign and add.** *Sign for me* finds the signature spots. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills the blanks. Click any text to edit it.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.

@@ -61,11 +61,11 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 ### 1. Abrir, editar páginas, descargar
 - **Añade:** la pantalla Archivos, la pantalla Documento y *Descargar* como botón principal.
 - **Hacer:**
-  - **Abrir:** soltar o elegir un PDF (en el móvil, solo elegir). Si tiene contraseña, la pide una vez. Si está dañado, dice que no se puede abrir.
+  - **Abrir:** soltar o elegir un PDF, un Word o texto (.doc, .docx, .odt, .rtf, .txt) o una foto (.jpg, .png, .heic, .webp); en el móvil, solo elegir. Las fotos pasan a páginas de PDF en el navegador. El Word y el texto los convierte a PDF `/api/convert`, que no guarda nada. También se pueden añadir como páginas. Si tiene contraseña, la pide una vez. Si está dañado, dice que no se puede abrir.
   - **Ya firmado:** si el PDF tiene una firma digital (de Hacienda o de un notario, por ejemplo), avisa de que cambiarlo rompe esa firma.
   - **Archivos:** tus archivos se guardan en este navegador. Se pueden renombrar o quitar, con Deshacer.
   - **Páginas:** miniaturas para reordenar, girar y borrar páginas, y añadir un PDF. Deshacer y rehacer cualquier cambio de esta visita (Cmd/Ctrl+Z).
-  - **Descargar:** como PDF o solo esta página. En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
+  - **Descargar:** como PDF, solo esta página, Word (.docx) o imágenes (un PNG por página). Las imágenes se hacen en el navegador; el Word pasa por `/api/convert`. En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
 - **Después:** varias páginas a la vez, PDF más pequeño, PDF bloqueado, zoom, atajos de teclado.
 - **Terminada cuando:** un PDF real, uno con contraseña y uno con campos de formulario se abren, se pueden reordenar y descargar con sus campos intactos, y cada paso se puede deshacer.
 
@@ -116,6 +116,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 - **Tus datos, tu firma y tu sello:** solo en este navegador.
 - **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
+- **Archivos Word:** se suben solo para convertirlos y se borran en cuanto vuelve el PDF o el .docx.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
@@ -140,7 +141,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 ## Tecnología
 
-Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku) y `/api/sign-requests` (Netlify Blobs). Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
+Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) y `/api/convert`, que pasa los Word a un conversor LibreOffice (Gotenberg) y los devuelve sin guardarlos. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
 
 ## Costes
 
