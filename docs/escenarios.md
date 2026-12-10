@@ -10,7 +10,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | H2 | Marta firma el contrato de alquiler que le mandó el casero | Suelta el PDF, rellena, firma, descarga | Nunca le obliga a enviar; la sugerencia de enviar se puede ocultar |
 | H3 | Un padre firma la autorización de una excursión | + → Firma, Fecha y Marca donde tocan, descarga | Cada cosa queda donde hizo clic; se puede mover y quitar |
 | H4 | Una pequeña empresa sella y firma un presupuesto | + → Sello de empresa (primera vez), firma, envía | El sello pide los datos una vez y la siguiente vez ya los recuerda |
-| H5 | Alguien pone la foto de su DNI en una solicitud | + Imagen → clic donde va | La foto queda en la página; se puede mover, cambiar de tamaño y quitar |
+| H5 | Alguien tiene que adjuntar la copia de su DNI a una solicitud | Añadir PDF con la copia del DNI | La copia queda como una página más, en el mismo PDF |
 | H6 | Firma con certificado para un trámite | Suelta el .p12 en el documento, contraseña, Firmar | Aparece "Firmado digitalmente por…"; si después cambia el texto, avisa de que la firma deja de valer |
 | H7 | La misma persona vuelve con otro documento | Abre otro PDF con los datos recordados | Rellenar y firmar en dos toques, sin volver a escribir nada |
 | H8 | Lo hace todo desde el móvil | Abre, rellena, firma con el dedo | Todo cabe en pantalla; las ventanas salen desde abajo |
@@ -67,6 +67,6 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | L27 | Cambia el nombre del archivo y descarga | El archivo descargado usa el nombre nuevo |
 | L28 | Vuelve a enviar mientras espera | La espera vuelve a contar desde ahora |
 | L29 | Pide "deshaz" en la caja | Deshace lo último |
-| L30 | Pega una imagen con una ventana abierta | No se añade nada detrás de la ventana |
+| L30 | Pega una imagen en el documento | No se añade nada; las imágenes llegan más adelante |
 | L31 | Pulsa dos veces Descargar en la ventana | Una sola descarga |
 | L32 | Quita de Archivos el documento que tenía abierto y lo vuelve a abrir | Lo recupera tal como estaba si deshace; si no, ya no aparece |
