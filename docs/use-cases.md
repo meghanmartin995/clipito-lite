@@ -7,7 +7,7 @@ Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). Situ
 | 1 | Abrir un documento | Pulsa el contrato en "Tus archivos" o suelta un PDF | Se abre con miniaturas a la izquierda y una sola acción sugerida |
 | 2 | Rellenar mis datos | Rellenar por mí → escribe solo lo que pide el documento → Rellenar | Los huecos se rellenan. Si falta algo, el botón dice "Faltan N datos" y lleva al hueco. Lo escrito en el documento se respeta |
 | 3 | Firmar yo | Firmar por mí → escribe, dibuja o firma con el móvil | La firma va a tu línea; el resto del documento no cambia |
-| 4 | Enviar a firmar y recibir firmado | Enviar → Copiar enlace o Abrir WhatsApp → el cliente firma con el dedo → vuelves | Tu copia muestra "Esperando a Juan · hace N min" y después su firma; puedes descargar el PDF firmado y el registro de firma |
+| 4 | Enviar a firmar y recibir firmado | Enviar → Copiar enlace → lo pegas en WhatsApp o correo → el cliente firma con el dedo → vuelves | Tu copia muestra "Esperando a Juan · hace N min" y después su firma; puedes descargar el PDF firmado y el registro de firma |
 | 5 | Firmar con certificado | Firmar por mí → Certificado (o suelta tu .p12 en el documento) → contraseña → Firmar | Aparece "Firmado digitalmente por…" en tu línea |
 | 6 | Arreglar páginas | Borra, gira o elige varias páginas (⇧/⌘ clic), añade un PDF, descarga más pequeño | Las miniaturas y el documento cambian a la vez; Descargar ofrece las opciones |
 | 7 | Añadir cosas | + → Fecha, Texto, Marca, Sello de empresa → clic donde van → mueve, duplica (⌘D) o quita; edita una frase | Cada cosa queda donde haces clic, se mueve, se quita y se deshace |

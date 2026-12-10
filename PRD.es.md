@@ -91,12 +91,12 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 ### 4. Enviar a firmar con un enlace
 - **Añade:** *Enviar* en la barra superior, la pantalla del firmante y el estado de cada archivo.
-- **Hacer:** *Enviar* abre WhatsApp o copia un enlace. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. *Firmar con el móvil* (escaneas un QR, dibujas con el dedo y la firma aparece en el ordenador) usa el mismo servicio de enlaces: es la pestaña *Con el móvil* de la ventana de firma y solo aparece en el ordenador.
+- **Hacer:** *Enviar* pregunta quién firma y copia un enlace; lo pegas en WhatsApp, correo o donde quieras. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. *Firmar con el móvil* (escaneas un QR, dibujas con el dedo y la firma aparece en el ordenador) usa el mismo servicio de enlaces: es la pestaña *Con el móvil* de la ventana de firma y solo aparece en el ordenador.
   - **Dónde firma:** en el sitio de firma que no es el tuyo. Si no hay ninguno, toca dónde firmar.
   - **Sus huecos:** los huecos que dejas vacíos en su parte (su DNI, por ejemplo) los rellena en su móvil. Su pantalla se abre en el primero, y *Listo* le lleva a cualquiera que siga vacío. Lo demás lo rellenas tú antes de enviar.
   - **Dónde vuelve:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas.
   - **Deshacer:** nunca quita la firma ni la respuesta de la otra persona.
-- **Después:** recordatorios y mensaje de WhatsApp editable.
+- **Después:** recordatorios y abrir WhatsApp con el mensaje listo.
 - **Terminada cuando:** otra persona firma en su móvil y tu copia muestra las dos firmas y el registro de firma.
 
 ### 5. Caja de peticiones
@@ -149,7 +149,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Herramienta | Plan gratis | Lo que pagamos |
 |---|---|---|
 | pdf.js, pdf-lib, node-forge, @signpdf | Código abierto | 0 $ |
-| Enlace de WhatsApp (`wa.me`) | Gratis, sin API | 0 $ |
+| Enlace para firmar (copiado) | Gratis, sin API | 0 $ |
 | Netlify (alojamiento, funciones, Blobs) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
 | Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que unos 0,0005 $ por petición. 5 $ de saldo dan para unas 10.000 peticiones |
 | Dominio | Ya tenemos clipito.app. La app va en `lite.clipito.app` | 0 $ |

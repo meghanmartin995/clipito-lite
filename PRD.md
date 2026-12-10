@@ -91,12 +91,12 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 ### 4. Send for signature by link
 - **Adds:** *Send* in the top bar, the Signer screen, and a status on each file.
-- **Build:** *Send* opens WhatsApp or copies a link. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service: it is the *With your phone* tab in the signature window, and only shows on a computer.
+- **Build:** *Send* asks who signs and copies a link; you paste it into WhatsApp, email or anywhere. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service: it is the *With your phone* tab in the signature window, and only shows on a computer.
   - **Where they sign:** on the signature spot that isn't yours. If there's none, they tap where to sign.
   - **Their blanks:** blanks you leave empty in their section (their DNI, for example) they fill on their phone. Their screen opens at the first one, and *Done* takes them back to any that's still empty. Everything else you fill before sending.
   - **Where it comes back:** status and the signed copy come back to the browser you sent it from, since there are no accounts.
   - **Undo:** it never removes the other person's signature or reply.
-- **Later:** reminders, an editable WhatsApp message.
+- **Later:** reminders, opening WhatsApp with a ready message.
 - **Done when:** someone else signs on their phone and your copy shows both signatures and the signing record.
 
 ### 5. Ask box
@@ -149,7 +149,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Tool | Free plan | What we pay |
 |---|---|---|
 | pdf.js, pdf-lib, node-forge, @signpdf | Open source | $0 |
-| WhatsApp link (`wa.me`) | Free, no API needed | $0 |
+| Signing link (copied) | Free, no API needed | $0 |
 | Netlify (hosting, functions, Blobs) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
 | Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so about $0.0005 per request. $5 of credit covers about 10,000 requests |
 | Domain | We already own clipito.app. The app runs at `lite.clipito.app` | $0 |

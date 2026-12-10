@@ -6,7 +6,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 
 | # | Situación | Qué hace | Qué tiene que pasar |
 |---|---|---|---|
-| H1 | Laura, autónoma, firma un contrato con un cliente | Abre el contrato, rellena, firma, lo envía por WhatsApp; Juan firma en el móvil | Ve "Esperando a Juan", luego "Juan ha firmado"; descarga el PDF y el registro |
+| H1 | Laura, autónoma, firma un contrato con un cliente | Abre el contrato, rellena, firma, copia el enlace y se lo manda por WhatsApp; Juan firma en el móvil | Ve "Esperando a Juan", luego "Juan ha firmado"; descarga el PDF y el registro |
 | H2 | Marta firma el contrato de alquiler que le mandó el casero | Suelta el PDF, rellena, firma, descarga | Nunca le obliga a enviar; la sugerencia de enviar se puede ocultar con la × de "Enviar a…" |
 | H3 | Un padre firma la autorización de una excursión | + → Firma, Fecha y Marca donde tocan, descarga | Cada cosa queda donde hizo clic; se puede mover y quitar |
 | H4 | Una pequeña empresa sella y firma un presupuesto | + → Sello de empresa (primera vez), firma, envía | El sello pide los datos una vez y la siguiente vez ya los recuerda |
@@ -31,7 +31,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | L10 | Cambia una frase cuando ya firmaron los dos | Avisa de que la otra persona no ha visto el cambio |
 | L11 | Borra el nombre del archivo y pulsa Enter | Vuelve el nombre anterior |
 | L12 | Quita todos sus archivos | Solo queda "Abre un documento"; Deshacer los recupera |
-| L13 | Escribe un teléfono incompleto | Abrir WhatsApp desactivado; Copiar enlace sigue funcionando |
+| L13 | Deja vacío "Quién firma" | Se envía igual; dice "Esperando a la otra persona" |
 | L14 | Borra el nombre de quien firma | Usa "la otra persona" en vez de dejarlo vacío |
 | L15 | Pulsa Deshacer sin haber hecho nada | "Nada que deshacer" |
 | L16 | Juan firma antes que ella | "Juan ha firmado. Te toca a ti." y el botón sigue con su paso |

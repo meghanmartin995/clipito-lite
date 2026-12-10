@@ -23,11 +23,11 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 
 | # | Quién y qué necesita | Flujo | Resultado |
 |---|---|---|---|
-| 13 | Diseñadora: el cliente acepta un presupuesto | Firmar → Enviar por WhatsApp → espera → Descargar con registro | Ve "Esperando a…" y luego "ha firmado" |
+| 13 | Diseñadora: el cliente acepta un presupuesto | Firmar → Enviar → Copiar enlace → lo pega en WhatsApp → espera → Descargar con registro | Ve "Esperando a…" y luego "ha firmado" |
 | 14 | Autónomo que reutiliza su contrato con un cliente nuevo | "cambia Estudio Pérez por Café Luna" → revisa → Enviar | El nombre cambia en todo el documento, también en frases con huecos, con Deshacer |
 | 15 | Fontanero: factura con sello y firma | + Sello de empresa (la primera vez pide los datos) → Firmar → PDF más pequeño | El sello queda guardado para la próxima |
 | 16 | Agencia: NDA antes de una reunión | Abre el NDA → Enviar → días después pulsa "Esperando a…" para recordar | Recordatorio enviado |
-| 17 | Técnico: el cliente tiene que firmar el parte de trabajo | Firmar → Enviar → Abrir WhatsApp con el número del cliente → firma con el dedo | Ve "Juan ha firmado" al volver |
+| 17 | Técnico: el cliente tiene que firmar el parte de trabajo | Firmar → Enviar → Copiar enlace → se lo manda al cliente → firma con el dedo | Ve "Juan ha firmado" al volver |
 | 18 | Alguien que firma desde el ordenador con la firma del móvil | Firmar por mí → Con el móvil → escanea el QR → firma con el dedo | La firma aparece en el ordenador |
 | 19 | Empresa que firma en nombre de su sociedad | Clic en el texto para poner razón social y CIF → Sello → Firmar | Datos de la empresa escritos en el documento |
 | 20 | Freelance: el cliente no ha firmado tras dos días | Ve "Esperando a Juan · hace N min" → pulsa → recordatorio | Sabe cuánto lleva esperando |
