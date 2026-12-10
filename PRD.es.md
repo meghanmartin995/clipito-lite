@@ -66,7 +66,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 ### 2. Firmar y añadir
 - **Añade:** *Firmar por mí* como botón principal, y el botón **+**.
-- **Hacer:** escribes o dibujas tu firma una vez y se guarda en este navegador. *Firmar por mí* busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si hay varios ("Fdo. El cliente" y "Fdo. El profesional"), la vista previa pregunta cuál es el tuyo, una vez por documento. Si no encuentra ninguno, colocas la firma con **+**. **+** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
+- **Hacer:** escribes o dibujas tu firma una vez y se guarda en este navegador. *Firmar por mí* busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si hay varios ("Fdo. El cliente" y "Fdo. El profesional"), elige el de la parte donde están tus datos, y solo pregunta si no lo sabe. Si no encuentra ninguno, colocas la firma con **+**. **+** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
 - **Después:** imágenes, imagen del sello, duplicar lo añadido.
 - **Terminada cuando:** puedes firmar un PDF real con un solo toque, o colocar una firma en cualquier sitio con **+**.
 
@@ -88,7 +88,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 - **Añade:** *Enviar* en la barra superior, la pantalla del firmante y el estado de cada archivo.
 - **Hacer:** *Enviar* abre WhatsApp o copia un enlace. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. *Firmar con el móvil* (escaneas un QR, dibujas con el dedo y la firma aparece en el ordenador) usa el mismo servicio de enlaces.
   - **Dónde firma:** en el sitio de firma que no es el tuyo. Si no hay ninguno, toca dónde firmar.
-  - **Sus huecos:** los huecos que dejas vacíos (su DNI, por ejemplo) los puede rellenar en su móvil antes de firmar. Lo demás lo rellenas tú antes de enviar.
+  - **Sus huecos:** los huecos que dejas vacíos en su parte (su DNI, por ejemplo) los rellena en su móvil. Su pantalla se abre en el primero, y *Listo* le lleva a cualquiera que siga vacío. Lo demás lo rellenas tú antes de enviar.
   - **Dónde vuelve:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas.
   - **Deshacer:** nunca quita la firma ni la respuesta de la otra persona.
 - **Después:** recordatorios y mensaje de WhatsApp editable.
@@ -103,7 +103,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 ### 6. Firma digital
 - **Añade:** *Firmar con certificado* en la flecha, y *Firma digital* en **+**.
 - **Hacer:** sueltas o eliges un .p12/.pfx, escribes la contraseña y firma en el navegador (PAdES) con un sello visible. No se sube nada. Cualquier cambio posterior avisa de que la firma deja de ser válida.
-  - **Va la última:** si alguien aún tiene que firmar por enlace, la app te pide firmar con el certificado después, porque su firma rompería la tuya.
+  - **Va la última:** si alguien aún tiene que firmar por enlace, la app te pide firmar con el certificado después, porque su firma rompería la tuya. Por lo mismo, si ya has firmado con certificado, *Enviar* explica por qué no puede enviarlo.
 - **Terminada cuando:** el PDF firmado se valida en Adobe Acrobat y en VALIDe.
 
 ## Dónde se guarda cada cosa

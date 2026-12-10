@@ -66,7 +66,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 ### 2. Sign and add
 - **Adds:** *Sign for me* as the main button, and the **+** button.
-- **Build:** you type or draw your signature once; it's saved in this browser. *Sign for me* looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), the preview asks which one is yours, once per document. If it finds none, you place the signature with **+**. **+** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+- **Build:** you type or draw your signature once; it's saved in this browser. *Sign for me* looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, you place the signature with **+**. **+** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
 - **Later:** images, a stamp image, duplicating an item.
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 
@@ -88,7 +88,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 - **Adds:** *Send* in the top bar, the Signer screen, and a status on each file.
 - **Build:** *Send* opens WhatsApp or copies a link. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service.
   - **Where they sign:** on the signature spot that isn't yours. If there's none, they tap where to sign.
-  - **Their blanks:** blanks you leave empty (their DNI, for example) they can fill on their phone before signing. You fill everything else before sending.
+  - **Their blanks:** blanks you leave empty in their section (their DNI, for example) they fill on their phone. Their screen opens at the first one, and *Done* takes them back to any that's still empty. Everything else you fill before sending.
   - **Where it comes back:** status and the signed copy come back to the browser you sent it from, since there are no accounts.
   - **Undo:** it never removes the other person's signature or reply.
 - **Later:** reminders, an editable WhatsApp message.
@@ -103,7 +103,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 ### 6. Firma digital
 - **Adds:** *Sign with certificate* in the arrow menu, and *Digital signature* in **+**.
 - **Build:** drop or choose a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
-  - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours.
+  - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours. For the same reason, once you've signed with a certificate, *Send* explains why it can't send.
 - **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.
 
 ## Where things are stored
