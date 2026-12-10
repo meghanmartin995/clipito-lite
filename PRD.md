@@ -92,9 +92,12 @@ Each feature is done when it works end to end on real Spanish PDFs.
 - **Certificates and passwords:** never leave the browser.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
 
-## Open decision
+## Decisions
 
-The cofounder version leaves out DNI/IBAN autofill and certificate signing. This PRD keeps DNI/NIE (saved only in the browser), leaves IBAN for later, and makes firma digital a stretch goal. Confirm this before building feature 3.
+- **DNI/NIE autofill: kept.** It's the first problem this app solves, and the details stay only in this browser.
+- **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your name, DNI/NIE, address and email are swapped for placeholders, and put back in the answer.
+- **IBAN: later.** It's the most sensitive detail and few forms need it. Until then you click the blank and type it, and it isn't saved.
+- **Firma digital: stretch goal.** It's built last and only if features 1–5 work. The certificate never leaves the browser.
 
 ## Screens
 

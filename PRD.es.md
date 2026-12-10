@@ -92,9 +92,12 @@ Cada función está terminada cuando funciona de principio a fin con PDF españo
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
 
-## Decisión pendiente
+## Decisiones
 
-La versión para el cofundador deja fuera el autorrelleno de DNI e IBAN y la firma con certificado. Este PRD mantiene el DNI/NIE (guardado solo en el navegador), deja el IBAN para después y hace la firma digital opcional si da tiempo. Hay que confirmarlo antes de desarrollar la función 3.
+- **Autorrelleno de DNI/NIE: se mantiene.** Es el primer problema que resuelve la app, y los datos se quedan solo en este navegador.
+- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto de la página a `/api/ask`, tu nombre, DNI/NIE, domicilio y correo se cambian por marcadores, y se vuelven a poner en la respuesta.
+- **IBAN: después.** Es el dato más sensible y pocos formularios lo piden. Mientras tanto, haces clic en el hueco y lo escribes, y no se guarda.
+- **Firma digital: si da tiempo.** Se hace la última y solo si las funciones 1–5 funcionan. El certificado nunca sale del navegador.
 
 ## Pantallas
 
