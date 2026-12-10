@@ -651,9 +651,9 @@ function render(opts={}){
   $('#split').classList.add('solo');
   watchPages();
 }
-function fileStatus(key,st){ if(key==='nda') return 'Firmado por los dos'; if(!st) return ''; const mine=st.mine==='sig'||st.mine==='cert';
+function fileStatus(key,st){ if(key==='nda') return ''; if(!st) return ''; const mine=st.mine==='sig'||st.mine==='cert';
   const who=st.who||'Juan';
-  if(st.theirs==='signed') return mine?'Firmado por los dos':`${who} ha firmado · falta tu firma`; if(st.theirs==='waiting') return `Esperando a ${who}`; if(st.theirs==='declined') return `${who} no firma`; return mine?'Firmado':''; }
+  if(st.theirs==='signed') return mine?'':`${who} ha firmado · falta tu firma`; if(st.theirs==='waiting') return `Esperando a ${who}`; if(st.theirs==='declined') return `${who} no firma`; return mine?'Firmado':''; }
 function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('#noFiles').hidden=vis.length>0; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0);
     const st=c.dataset.open===curDoc?S:DOCS[c.dataset.open]; let f=c.querySelector('.fst'); if(!f){ f=document.createElement('small'); f.className='fst'; c.querySelector(':scope > b').after(f); }
     f.textContent=fileStatus(c.dataset.open,st); f.hidden=!f.textContent; });

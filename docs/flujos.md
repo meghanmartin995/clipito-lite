@@ -40,4 +40,4 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 | 27 | Mandar un documento que nadie pueda tocar | Descargar → PDF bloqueado | No se puede editar |
 | 28 | Licitación con la administración | Firma con certificado; si cambia algo después, se avisa | La firma digital no se rompe sin aviso |
 | 29 | Alguien que quiere entender el contrato antes de firmar | "¿de qué va?", "¿cuánto cuesta?", "¿cuánto dura?", "¿dónde firmo?" | Respuestas cortas; "dónde firmo" lleva a su línea |
-| 30 | Persona que vuelve otro día a ver si ya firmaron | Abre Clipito → Archivos | Cada archivo dice "Esperando a…", "Firmado" o "Firmado por los dos" |
+| 30 | Persona que vuelve otro día a ver si ya firmaron | Abre Clipito → Archivos | Lo que espera dice "Esperando a…"; lo terminado no lleva nada |
