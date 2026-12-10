@@ -62,9 +62,9 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 |---|---|---|---|---|
 | 1 | Open, edit pages, download | open any document or photo, rearrange pages and download | Files screen, Document screen, *Download* | — |
 | 2 | Sign and add | sign with one press, or add a signature, initials, stamp, text, date or checkmark | *Sign for me*, **+**, signature window (Type, Draw) | 1 |
-| 3 | Fill and edit | fill your details with one press and edit any text | *Fill for me*, *Your details* | 1, 2 |
+| 3 | Fill and edit | fill your details with one press, even on a scan or photo, and edit any text | *Fill for me*, *Your details* | 1, 2 |
 | 4 | Send for signature by link | get someone else's signature from their phone | *Send*, Signer screen, file status, *Phone* tab | 1–3 |
-| 5 | Ask box | do all of the above in plain words | "Say what you need" | 1–4 |
+| 5 | Ask box | do all of the above in plain words, ask about the document, translate it | "Say what you need" | 1–4 |
 | 6 | Firma digital | sign with an FNMT certificate | *Certificate* tab, *Digital signature* in **+** | 2 |
 
 ### 1. Open, edit pages, download
@@ -98,9 +98,9 @@ Six features, built one at a time. Each one works on top of the ones before, so 
   - **Your details:** change or forget them.
   - **Only your blanks:** it fills only blanks it's sure are about you (not "Nombre del alumno", for example). Anything it fills can be clicked and changed, and Undo reverts it all.
   - **Nothing to fill:** if the document has no blanks it knows, the main button goes straight to *Sign for me*.
-  - **Scanned PDFs and photos:** a picture of paper has no text to read, so nothing is filled automatically. You type in the blanks.
+  - **Scanned PDFs and photos:** their text is read in the browser with Tesseract.js (Spanish and English, open source; the language data loads the first time it's needed). Then *Fill for me* works as on any PDF. What it reads is never sent anywhere. If a photo is too blurry to read, it says so and you type in the blanks.
 - **Later:** details beyond those six.
-- **Done when:** a real Spanish form fills with one press the second time you use it.
+- **Done when:** a real Spanish form fills with one press the second time you use it, and so does a phone photo of a paper form.
 
 ### 4. Send for signature by link
 - **Adds:** *Send* in the top bar (and as the main button once you've signed), the Signer screen, a status on each file, and the *Phone* tab in the signature window.
@@ -115,8 +115,10 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 ### 5. Ask box
 - **Adds:** "Say what you need" at the bottom of the Document screen.
 - **Build:** handled by Claude Haiku 5.5. It runs what features 1–4 already do: page edits, adding text or a date, filling, signing and sending. It also answers short questions about the document ("what's this about?", "where do I sign?"). Every action can be undone. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day.
+  - **On this device first:** in Chrome on a computer, questions about the document and summaries use Chrome's built-in AI (Summarizer and Prompt APIs, running on the device). They're free, nothing leaves the browser, and they don't count toward the 10. Elsewhere, Haiku answers. After the 10 requests, questions still work.
+  - **Translate:** "translate it into English" (or another language) shows a reading copy next to the original, made with Chrome's Translator and Language Detector APIs on the device. The document itself isn't changed. Where those APIs aren't available, Haiku translates and it counts as a request.
 - **Later:** find and replace text, initials on every page.
-- **Done when:** 8 of 10 test requests work.
+- **Done when:** 8 of 10 test requests work, and in Chrome a question and a translation run on the device without using a request.
 
 ### 6. Firma digital
 - **Adds:** the *Certificate* tab in the signature window, and *Digital signature* in **+**.
@@ -154,7 +156,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) and `/api/convert`, which sends documents to Gotenberg (LibreOffice in a container) on Google Cloud Run and returns the PDF without storing anything. Cloud Run scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast.
+Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Netlify Functions run `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) and `/api/convert`, which sends documents to Gotenberg (LibreOffice in a container) on Google Cloud Run and returns the PDF without storing anything. Cloud Run scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast.
 
 ## Costs
 
@@ -163,6 +165,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Tool | Free plan | What we pay |
 |---|---|---|
 | pdf.js, pdf-lib, node-forge, @signpdf | Open source | $0 |
+| Tesseract.js (OCR) | Open source, runs in the browser | $0 |
+| Chrome built-in AI (Summarizer, Prompt, Translator, Language Detector) | Free, on the device, Chrome on a computer | $0, and it saves Haiku requests |
 | Signing link (copied) | Free, no API needed | $0 |
 | Netlify (hosting, functions, Blobs) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
 | Google Cloud Run (Gotenberg converter) | Free tier, scales to zero | About $0 at class traffic; a few cents per thousand conversions after the free tier |
@@ -194,6 +198,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Certificate safety | Never uploaded or stored |
 | The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
 | Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
+| OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |
+| Chrome's built-in AI isn't available on every browser or device | Use it only when it's there; Haiku answers everywhere else |
 | GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |

@@ -15,15 +15,17 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo, and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
 2. **Sign and add.** *Sign for me* finds the signature spots. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark.
-3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills the blanks. Click any text to edit it.
+3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills the blanks, even on a scan or a phone photo. Click any text to edit it.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
-5. **Ask box.** "Say what you need" in plain words, handled by Claude Haiku 5.5, with undo on every action.
+5. **Ask box.** "Say what you need" in plain words, handled by Claude Haiku 5.5, with undo on every action. Questions and translations run on the device in Chrome, for free.
 6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
 
 ## Tech
 
 - Vite and plain JavaScript, with pdf.js and pdf-lib.
 - node-forge and @signpdf for certificate signing in the browser.
+- Tesseract.js reads scans and photos in the browser, so they can be filled.
+- Chrome's built-in AI (Summarizer, Prompt, Translator) answers questions and translates on the device when available; Haiku covers the rest.
 - Netlify Functions:
   - `/api/ask` calls Claude Haiku 5.5;
   - `/api/sign-requests` stores files with Netlify Blobs.

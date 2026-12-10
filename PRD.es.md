@@ -62,9 +62,9 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 |---|---|---|---|---|
 | 1 | Abrir, editar páginas, descargar | abrir cualquier documento o foto, ordenar páginas y descargar | Archivos, Documento, *Descargar* | — |
 | 2 | Firmar y añadir | firmar con un toque, o añadir firma, iniciales, sello, texto, fecha o marca | *Firmar por mí*, **+**, ventana de firma (Escribir, Dibujar) | 1 |
-| 3 | Rellenar y editar | rellenar tus datos con un toque y editar cualquier texto | *Rellenar por mí*, *Tus datos* | 1, 2 |
+| 3 | Rellenar y editar | rellenar tus datos con un toque, también en un escaneo o una foto, y editar cualquier texto | *Rellenar por mí*, *Tus datos* | 1, 2 |
 | 4 | Enviar a firmar con un enlace | conseguir la firma de otra persona desde su móvil | *Enviar*, pantalla del firmante, estado de cada archivo, pestaña *Móvil* | 1–3 |
-| 5 | Caja de peticiones | hacer todo lo anterior con palabras | "Di lo que necesitas" | 1–4 |
+| 5 | Caja de peticiones | hacer todo lo anterior con palabras, preguntar por el documento y traducirlo | "Di lo que necesitas" | 1–4 |
 | 6 | Firma digital | firmar con certificado de la FNMT | pestaña *Certificado*, *Firma digital* en **+** | 2 |
 
 ### 1. Abrir, editar páginas, descargar
@@ -98,9 +98,9 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
   - **Tus datos:** cambiarlos u olvidarlos.
   - **Solo tus huecos:** rellena solo los huecos que seguro son tuyos (no "Nombre del alumno", por ejemplo). Todo lo que rellena se puede cambiar con un clic, y Deshacer lo quita todo.
   - **Nada que rellenar:** si el documento no tiene huecos que conozca, el botón principal pasa directamente a *Firmar por mí*.
-  - **PDF escaneados y fotos:** una imagen de un papel no tiene texto que leer, así que no se rellena solo. Escribes en los huecos.
+  - **PDF escaneados y fotos:** su texto se lee en el navegador con Tesseract.js (español e inglés, código abierto; los datos del idioma se cargan la primera vez que hacen falta). Después *Rellenar por mí* funciona como en cualquier PDF. Lo que lee no se envía a ningún sitio. Si una foto está demasiado borrosa, lo dice y escribes en los huecos.
 - **Después:** otros datos además de esos seis.
-- **Terminada cuando:** un formulario español real se rellena con un solo toque la segunda vez.
+- **Terminada cuando:** un formulario español real se rellena con un solo toque la segunda vez, y también una foto del móvil de un formulario en papel.
 
 ### 4. Enviar a firmar con un enlace
 - **Añade:** *Enviar* en la barra superior (y como botón principal cuando ya has firmado), la pantalla del firmante, el estado de cada archivo y la pestaña *Móvil* en la ventana de firma.
@@ -115,8 +115,10 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 ### 5. Caja de peticiones
 - **Añade:** "Di lo que necesitas" abajo en la pantalla Documento.
 - **Hacer:** la resuelve Claude Haiku 5.5. Hace lo que ya hacen las funciones 1–4: editar páginas, añadir texto o una fecha, rellenar, firmar y enviar. También responde preguntas cortas sobre el documento ("¿de qué va?", "¿dónde firmo?"). Todo se puede deshacer. Tus datos guardados nunca se envían (ver Decisiones). Limitada a 10 peticiones por persona al día.
+  - **Primero en este dispositivo:** en Chrome en el ordenador, las preguntas sobre el documento y los resúmenes usan la IA que trae Chrome (APIs Summarizer y Prompt, en el propio dispositivo). Son gratis, nada sale del navegador y no cuentan para las 10. En otros sitios responde Haiku. Después de las 10 peticiones, las preguntas siguen funcionando.
+  - **Traducir:** "tradúcelo al inglés" (o a otro idioma) muestra una copia para leer junto al original, hecha con las APIs Translator y Language Detector de Chrome en el dispositivo. El documento no cambia. Donde no existen esas APIs, traduce Haiku y cuenta como petición.
 - **Después:** buscar y cambiar texto, iniciales en todas las páginas.
-- **Terminada cuando:** funcionan 8 de 10 peticiones de prueba.
+- **Terminada cuando:** funcionan 8 de 10 peticiones de prueba, y en Chrome una pregunta y una traducción funcionan en el dispositivo sin gastar petición.
 
 ### 6. Firma digital
 - **Añade:** la pestaña *Certificado* en la ventana de firma, y *Firma digital* en **+**.
@@ -154,7 +156,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 ## Tecnología
 
-Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) y `/api/convert`, que manda los documentos a Gotenberg (LibreOffice en un contenedor) en Google Cloud Run y devuelve el PDF sin guardar nada. Cloud Run se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
+Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Netlify Functions ejecuta `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) y `/api/convert`, que manda los documentos a Gotenberg (LibreOffice en un contenedor) en Google Cloud Run y devuelve el PDF sin guardar nada. Cloud Run se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
 
 ## Costes
 
@@ -163,6 +165,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Herramienta | Plan gratis | Lo que pagamos |
 |---|---|---|
 | pdf.js, pdf-lib, node-forge, @signpdf | Código abierto | 0 $ |
+| Tesseract.js (OCR) | Código abierto, en el navegador | 0 $ |
+| IA de Chrome (Summarizer, Prompt, Translator, Language Detector) | Gratis, en el dispositivo, Chrome en ordenador | 0 $, y ahorra peticiones a Haiku |
 | Enlace para firmar (copiado) | Gratis, sin API | 0 $ |
 | Netlify (alojamiento, funciones, Blobs) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
 | Google Cloud Run (conversor Gotenberg) | Capa gratuita, se apaga sin uso | Unos 0 $ con el tráfico de clase; céntimos por cada mil conversiones después |
@@ -194,6 +198,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Seguridad del certificado | Nunca se sube ni se guarda |
 | La IA se equivoca | Deshacer en cada acción (también Cmd/Ctrl+Z) y el archivo original nunca se sobrescribe |
 | Encontrar huecos y sitios de firma en PDF planos | Primero los campos de formulario, después las etiquetas del texto. Si no encuentra nada, clic y escribir o colocar con +. Probar con formularios reales |
+| El OCR lee mal una foto borrosa | Lo leído se ve en los huecos para revisarlo y cambiarlo; avisa cuando una foto está demasiado borrosa |
+| La IA de Chrome no está en todos los navegadores ni dispositivos | Se usa solo cuando está; en los demás responde Haiku |
 | RGPD | Guardar solo los PDF enviados, en la UE, y borrarlos a los 30 días |
 | Abuso de la API | 10 peticiones por persona y 500 para toda la app al día, y 10 $ de saldo prepago sin recarga automática |
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
