@@ -51,7 +51,7 @@ What people actually use today. Most use the free, built-in options, so those ar
 3. Made for Spain: DNI/NIE, and FNMT signing without AutoFirma.
 4. Works on flat PDFs.
 5. The ask box takes requests in plain words.
-6. Files stay in the browser. Only a file you send for signature goes to a server.
+6. Files stay in the browser. A file goes to a server only when you send it for signature, or once to turn a non-PDF document into a PDF, without storing it.
 7. Open source (MIT), so anyone can check how files and signatures are handled.
 
 ## Features (in build order)
@@ -61,12 +61,12 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 ### 1. Open, edit pages, download
 - **Adds:** the Files screen, the Document screen, and *Download* as the main button.
 - **Build:**
-  - **Open:** drop or choose a PDF, a Word or text file (.doc, .docx, .odt, .rtf, .txt) or a photo (.jpg, .png, .heic, .webp); on a phone, just choose. Photos become PDF pages in the browser. Word and text files are turned into a PDF by `/api/convert`, which keeps nothing. You can also add any of these as pages. If it has a password, it asks once. If it's broken, it says it can't be opened.
+  - **Open:** drop or choose any common document: PDF; Word, Pages, OpenDocument, RTF or text; Excel, Numbers or CSV; PowerPoint or Keynote; or a photo (.jpg, .png, .heic, .webp). On a phone, just choose. Photos become PDF pages in the browser. Everything else is turned into a PDF by `/api/convert` and then works like any PDF: fill, sign, send. The same types can be added as pages.
   - **Already signed:** if the PDF has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
   - **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
   - **Pages:** thumbnails to reorder, rotate and delete pages, and add a PDF. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
-  - **Download:** as PDF, as this page, as Word (.docx) or as images (one PNG per page). Images are made in the browser; Word goes through `/api/convert`. On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
-- **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts.
+  - **Download:** as PDF, as this page, or as images (one PNG per page, made in the browser). On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
+- **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts, download as Word (a PDF can't go back to Word with its layout, and a signed document should stay a PDF).
 - **Done when:** a real PDF, one with a password and one with form fields, opens, can be rearranged and downloaded with its form fields intact, and every step can be undone.
 
 ### 2. Sign and add
@@ -116,7 +116,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 - **Your details, signature and stamp:** only in this browser.
 - **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back. The app asks the browser to keep this storage, because Safari can otherwise clear it after a week without visits.
-- **Word files:** uploaded only to convert them, and deleted as soon as the PDF or .docx comes back.
+- **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
 - **Certificates and passwords:** never leave the browser.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
@@ -141,7 +141,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) and `/api/convert`, which passes Word files to a LibreOffice converter (Gotenberg) and back without storing them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast.
+Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) and `/api/convert`, which sends documents to Gotenberg (LibreOffice in a container) on Google Cloud Run and returns the PDF without storing anything. Cloud Run scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast.
 
 ## Costs
 
@@ -152,6 +152,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | pdf.js, pdf-lib, node-forge, @signpdf | Open source | $0 |
 | Signing link (copied) | Free, no API needed | $0 |
 | Netlify (hosting, functions, Blobs) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
+| Google Cloud Run (Gotenberg converter) | Free tier, scales to zero | About $0 at class traffic; a few cents per thousand conversions after the free tier |
 | Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so about $0.0005 per request. $5 of credit covers about 10,000 requests |
 | Domain | We already own clipito.app. The app runs at `lite.clipito.app` | $0 |
 
@@ -175,6 +176,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Risk | Mitigation |
 |---|---|
 | Signatures drawn from a link carry less legal weight | Call it a simple electronic signature, add a signing record, and offer firma digital |
+| A converted document looks slightly different from the original (fonts, spacing) | Show the converted PDF before signing, so what you sign is what you see; embed common fonts in the converter |
+| Converting means uploading a file | Only non-PDF documents, never stored, deleted right away, and said in *Where things are stored* |
 | Certificate safety | Never uploaded or stored |
 | The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
 | Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |

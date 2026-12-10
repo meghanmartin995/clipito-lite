@@ -51,7 +51,7 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 3. Hecho para España: DNI/NIE y firma con la FNMT sin AutoFirma.
 4. Funciona con PDF planos.
 5. La caja de peticiones entiende lo que pides con tus palabras.
-6. Los archivos se quedan en el navegador. Solo va a un servidor el archivo que envías a firmar.
+6. Los archivos se quedan en el navegador. Un archivo solo va a un servidor cuando lo envías a firmar, o una vez para pasar a PDF un documento que no lo es, sin guardarlo.
 7. De código abierto (MIT), así que cualquiera puede ver cómo se tratan los archivos y las firmas.
 
 ## Funciones (en orden de desarrollo)
@@ -61,12 +61,12 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 ### 1. Abrir, editar páginas, descargar
 - **Añade:** la pantalla Archivos, la pantalla Documento y *Descargar* como botón principal.
 - **Hacer:**
-  - **Abrir:** soltar o elegir un PDF, un Word o texto (.doc, .docx, .odt, .rtf, .txt) o una foto (.jpg, .png, .heic, .webp); en el móvil, solo elegir. Las fotos pasan a páginas de PDF en el navegador. El Word y el texto los convierte a PDF `/api/convert`, que no guarda nada. También se pueden añadir como páginas. Si tiene contraseña, la pide una vez. Si está dañado, dice que no se puede abrir.
+  - **Abrir:** soltar o elegir cualquier documento habitual: PDF; Word, Pages, OpenDocument, RTF o texto; Excel, Numbers o CSV; PowerPoint o Keynote; o una foto (.jpg, .png, .heic, .webp). En el móvil, solo elegir. Las fotos pasan a páginas de PDF en el navegador. Lo demás lo convierte a PDF `/api/convert` y luego funciona como cualquier PDF: rellenar, firmar, enviar. Los mismos tipos se pueden añadir como páginas.
   - **Ya firmado:** si el PDF tiene una firma digital (de Hacienda o de un notario, por ejemplo), avisa de que cambiarlo rompe esa firma.
   - **Archivos:** tus archivos se guardan en este navegador. Se pueden renombrar o quitar, con Deshacer.
   - **Páginas:** miniaturas para reordenar, girar y borrar páginas, y añadir un PDF. Deshacer y rehacer cualquier cambio de esta visita (Cmd/Ctrl+Z).
-  - **Descargar:** como PDF, solo esta página, Word (.docx) o imágenes (un PNG por página). Las imágenes se hacen en el navegador; el Word pasa por `/api/convert`. En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
-- **Después:** varias páginas a la vez, PDF más pequeño, PDF bloqueado, zoom, atajos de teclado.
+  - **Descargar:** como PDF, solo esta página o imágenes (un PNG por página, hecho en el navegador). En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
+- **Después:** varias páginas a la vez, PDF más pequeño, PDF bloqueado, zoom, atajos de teclado, descargar como Word (un PDF no vuelve a Word con su diseño, y un documento firmado debe seguir siendo PDF).
 - **Terminada cuando:** un PDF real, uno con contraseña y uno con campos de formulario se abren, se pueden reordenar y descargar con sus campos intactos, y cada paso se puede deshacer.
 
 ### 2. Firmar y añadir
@@ -116,7 +116,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 - **Tus datos, tu firma y tu sello:** solo en este navegador.
 - **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
-- **Archivos Word:** se suben solo para convertirlos y se borran en cuanto vuelve el PDF o el .docx.
+- **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
@@ -141,7 +141,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 ## Tecnología
 
-Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) y `/api/convert`, que pasa los Word a un conversor LibreOffice (Gotenberg) y los devuelve sin guardarlos. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
+Vite y JS sin framework, pdf.js, pdf-lib, y node-forge con @signpdf. Netlify Functions ejecuta `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) y `/api/convert`, que manda los documentos a Gotenberg (LibreOffice en un contenedor) en Google Cloud Run y devuelve el PDF sin guardar nada. Cloud Run se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
 
 ## Costes
 
@@ -152,6 +152,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | pdf.js, pdf-lib, node-forge, @signpdf | Código abierto | 0 $ |
 | Enlace para firmar (copiado) | Gratis, sin API | 0 $ |
 | Netlify (alojamiento, funciones, Blobs) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
+| Google Cloud Run (conversor Gotenberg) | Capa gratuita, se apaga sin uso | Unos 0 $ con el tráfico de clase; céntimos por cada mil conversiones después |
 | Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que unos 0,0005 $ por petición. 5 $ de saldo dan para unas 10.000 peticiones |
 | Dominio | Ya tenemos clipito.app. La app va en `lite.clipito.app` | 0 $ |
 
@@ -175,6 +176,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Riesgo | Cómo se reduce |
 |---|---|
 | La firma dibujada desde un enlace tiene menos peso legal | Llamarla firma electrónica simple, añadir un registro de firma y ofrecer firma digital |
+| Un documento convertido se ve un poco distinto del original (fuentes, espacios) | Se ve el PDF convertido antes de firmar, así que firmas lo que ves; el conversor lleva las fuentes habituales |
+| Convertir obliga a subir el archivo | Solo documentos que no son PDF, nunca se guardan, se borran al momento, y se dice en *Dónde se guarda cada cosa* |
 | Seguridad del certificado | Nunca se sube ni se guarda |
 | La IA se equivoca | Deshacer en cada acción (también Cmd/Ctrl+Z) y el archivo original nunca se sobrescribe |
 | Encontrar huecos y sitios de firma en PDF planos | Primero los campos de formulario, después las etiquetas del texto. Si no encuentra nada, clic y escribir o colocar con +. Probar con formularios reales |

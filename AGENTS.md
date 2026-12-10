@@ -20,7 +20,7 @@ Simple mode. Rama base `staging`. Una tarea cada vez en `staging`. PR `staging` 
 
 - Una acción principal cada vez; sin cuadrícula de herramientas.
 - La interfaz sigue el prototipo: oscura, sencilla, con poco texto.
-- Los archivos se editan en el navegador; solo se suben al enviarlos a firmar.
+- Los archivos se editan en el navegador; solo se suben al enviarlos a firmar o, una vez y sin guardarlos, para convertir a PDF los que no lo son.
 - La caja de peticiones no puede gastar más de 10 $ en total: 10 peticiones por persona y 500 por app al día.
 
 ## Idioma

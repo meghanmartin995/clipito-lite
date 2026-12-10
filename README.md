@@ -13,7 +13,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 In build order. The [PRD](PRD.md) lists what each one must do now and what waits.
 
-1. **Open, edit pages, download.** Open a PDF, a Word file or a photo. Reorder, rotate and delete pages, add more files, and download as PDF, Word or images.
+1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo, and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
 2. **Sign and add.** *Sign for me* finds the signature spots. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills the blanks. Click any text to edit it.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
@@ -27,8 +27,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 - Netlify Functions:
   - `/api/ask` calls Claude Haiku 5.5;
   - `/api/sign-requests` stores files with Netlify Blobs.
+  - `/api/convert` turns Word and other documents into PDF through Gotenberg on Google Cloud Run, storing nothing.
 
-Your details and files stay in the browser. A file is only uploaded when you send it for signature, and it's deleted 30 days after signing.
+Your details and files stay in the browser. A file is uploaded only when you send it for signature (deleted 30 days after signing), or once to turn a Word or other document into a PDF (never stored).
 
 ## Run locally
 
