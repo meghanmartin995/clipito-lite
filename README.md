@@ -4,7 +4,7 @@ A free, open-source web app that fills, signs and sends PDFs in one flow, for an
 
 You drop in a PDF and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.
 
-- Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
+- Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live app (coming): https://lite.clipito.app
 - Landing page: [landing.html](landing.html)

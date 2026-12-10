@@ -983,7 +983,7 @@ function doDownload(kind){
 }
 function hhmm(t){ return t?new Date(t).toLocaleTimeString(LANG==='en'?'en-GB':'es-ES',{hour:'2-digit',minute:'2-digit'}):'—'; }
 function openRecord(){
-  const ev=[['Abierto',S.openedAt],S.filledAt&&['Rellenado con tus datos',S.filledAt],(S.mine==='sig'||S.mine==='cert')&&[S.mine==='cert'?'Firmado por Laura Martín con certificado':'Firmado por Laura Martín',S.signedAt],S.sentAt&&[`Enviado a ${WHO}`,S.sentAt],S.theirs==='signed'&&[`Firmado por ${WHO}`,S.theirAt]].filter(Boolean).sort((a,b)=>(a[1]||0)-(b[1]||0));
+  const ev=[['Abierto',S.openedAt],S.filledAt&&['Rellenado con tus datos',S.filledAt],(S.mine==='sig'||S.mine==='cert')&&[`Firmado por ${S.fields.name||ME.name||'ti'}${S.mine==='cert'?' con certificado':''}`,S.signedAt],S.sentAt&&[`Enviado a ${WHO}`,S.sentAt],S.theirs==='signed'&&[`Firmado por ${WHO}`,S.theirAt]].filter(Boolean).sort((a,b)=>(a[1]||0)-(b[1]||0));
   const s=modal(`<h2>Registro de firma</h2><p class="muted" style="margin:-8px 0 0;font-size:12px">${esc(NAMES[curDoc])}</p>
     <div class="rec">${ev.map(x=>`<div><span>${esc(x[0])}</span><time>${hhmm(x[1])}</time></div>`).join('')}<div><span>Huella del documento</span><span class="hash a-noi18n">3f9a…c21e</span></div></div>
     <div class="actions"><button class="btn g" type="button" id="rx">Cerrar</button><button class="btn primary" type="button" id="rd">${IDL}Descargar</button></div>`);
@@ -1113,7 +1113,7 @@ function openSend(){
     <div class="field"><label for="wmsg">Mensaje</label><textarea id="wmsg" rows="2">${esc(waMsg())}</textarea></div>
     <div class="field"><label for="lnk">Enlace para firmar</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copiar enlace</button></div></div>
     <div class="actions"><button class="btn g" type="button" id="sx">Cancelar</button><button class="btn primary" type="button" id="ss">Abrir WhatsApp</button></div>`);
-  const sent=(msg)=>{ push(); S.theirs='waiting'; S.sentAt=Date.now(); S.declineReason=''; if(S.stage==='fill'){ S.stage='sign'; S.mine='ghost'; } render();
+  const sent=(msg)=>{ push(); S.theirs='waiting'; S.sentAt=Date.now(); S.declineReason=''; render();
     toast(msg,false,{label:`Ver el móvil de ${WHO}`,fn:()=>go('signer')}); };
   const wm=s.querySelector('#wmsg'); let wmEdited=false; wm.addEventListener('input',()=>wmEdited=true);
   s.querySelector('#who').addEventListener('input',e=>{ WHO=e.target.value.trim()||'la otra persona'; if(!wmEdited) wm.value=waMsg(); });

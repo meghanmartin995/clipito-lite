@@ -1,16 +1,18 @@
 # Casos de uso principales
 
-Cada caso parte de la pantalla Archivos. "Resultado" es lo que la persona tiene que ver para dar el caso por bueno.
+Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). "Resultado" es lo que la persona tiene que ver para dar el caso por bueno. La interfaz está en español; con `?lang=en` en el enlace se ve en inglés.
 
 | # | Caso | Pasos | Resultado |
 |---|---|---|---|
-| 1 | Abrir un documento | Pulsa el contrato en "Your files" | Se abre el contrato correcto, con miniaturas a la izquierda y una sola acción sugerida |
-| 2 | Rellenar mis datos | Fill for me → escribe tus datos la primera vez → Save and fill | Los huecos se rellenan uno a uno, se pueden corregir con un clic y se pueden deshacer |
-| 3 | Firmar yo | Sign for me (o la flecha → Sign for me) | La firma se escribe en tu línea; el resto del documento no cambia |
-| 4 | Enviar a firmar y recibir firmado | Send → Copy link u Open WhatsApp → el cliente firma en el móvil → vuelves | Tu copia muestra "Waiting for Juan" y después su firma; puedes descargar el PDF firmado y el registro de firma |
-| 5 | Firmar con certificado | Arrastra tu .p12 al documento → contraseña → Sign | Aparece el sello "Firmado digitalmente por…" en tu línea |
-| 6 | Arreglar páginas | Borra una página, gira otra, añade un PDF, descarga más pequeño | Las miniaturas y el documento cambian a la vez; Download ofrece las opciones |
-| 7 | Añadir cosas | + → Date, Text, Checkmark, Company stamp → clic donde van → mueve uno, quita otro; edita una frase | Cada cosa queda donde haces clic, se mueve, se quita y se deshace |
-| 8 | Pedir con palabras | "quita la página 2", "add today's date", "what is this?" | Las acciones se hacen con Deshacer; la pregunta tiene respuesta; tras 10 peticiones avisa del límite |
-| 9 | Cambiar de idea | Oculta la sugerencia, deshaz con Undo o Cmd/Ctrl+Z | Nada se pierde; Fill y Sign siguen en la flecha |
-| 10 | En el móvil | Casos 2 y 4 en un móvil | Todo cabe, se puede enviar y firmar con el dedo |
+| 1 | Abrir un documento | Pulsa el contrato en "Tus archivos" o suelta un PDF | Se abre con miniaturas a la izquierda y una sola acción sugerida |
+| 2 | Rellenar mis datos | Rellenar por mí → escribe solo lo que pide el documento → Rellenar | Los huecos se rellenan. Si falta algo, el botón dice "Faltan N datos" y lleva al hueco. Lo escrito en el documento se respeta |
+| 3 | Firmar yo | Firmar por mí → escribe, dibuja o firma con el móvil | La firma va a tu línea; el resto del documento no cambia |
+| 4 | Enviar a firmar y recibir firmado | Enviar → Copiar enlace o Abrir WhatsApp → el cliente firma con el dedo → vuelves | Tu copia muestra "Esperando a Juan · hace N min" y después su firma; puedes descargar el PDF firmado y el registro de firma |
+| 5 | Firmar con certificado | Suelta tu .p12 en el documento → contraseña → Firmar | Aparece "Firmado digitalmente por…" en tu línea |
+| 6 | Arreglar páginas | Borra, gira o elige varias páginas (⇧/⌘ clic), añade un PDF o una imagen, descarga más pequeño | Las miniaturas y el documento cambian a la vez; Descargar ofrece las opciones |
+| 7 | Añadir cosas | + → Fecha, Texto, Marca, Sello de empresa → clic donde van → mueve, duplica (⌘D) o quita; edita una frase | Cada cosa queda donde haces clic, se mueve, se quita y se deshace |
+| 8 | Pedir con palabras | "quita las páginas 2 y 3", "añade la fecha de hoy", "cambia X por Y", "¿de qué va esto?" | Las acciones se hacen con Deshacer; la pregunta tiene respuesta; tras 10 peticiones avisa del límite |
+| 9 | Cambiar de idea | Oculta la sugerencia, deshaz con Deshacer o Cmd/Ctrl+Z | Nada se pierde; Rellenar y firmar siguen en el menú |
+| 10 | En el móvil | Casos 2 y 4 en un móvil | Todo cabe; las ventanas salen desde abajo; se envía y se firma con el dedo |
+| 11 | El cliente no firma | Juan pulsa No firmar y escribe el motivo | Ves "Juan no va a firmar: «motivo»" y puedes enviarlo de nuevo |
+| 12 | Primera vez, sin datos | Abre un PDF sin nada guardado | Los campos están vacíos con ejemplos en gris; nada se inventa (ni datos, ni firma, ni sello, ni teléfono) |
