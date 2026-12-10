@@ -426,6 +426,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 
 .signerfill{min-width:7em;border-bottom:1.5px dashed #6c63e6;background:rgba(108,99,230,.10);border-radius:2px;outline:none;cursor:text}
 .signerfill:empty::before{content:"Tu DNI";color:#8f8a99}
+
+@media (pointer:coarse){ .dropsub{display:none} }
 </style>
 
 <!-- START -->
@@ -435,7 +437,7 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
     <button class="drop" id="drop" type="button">
       <span class="paper"></span>
       <b>Abre un documento</b>
-      <span>o suéltalo aquí</span>
+      <span class="dropsub">o suéltalo aquí</span>
     </button>
     <div class="files">
       <h3>Tus archivos</h3>

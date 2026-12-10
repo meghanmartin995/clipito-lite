@@ -60,9 +60,14 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 ### 1. Open, edit pages, download
 - **Adds:** the Files screen, the Document screen, and *Download* as the main button.
-- **Build:** drop or choose a PDF; your files are kept in this browser. Thumbnails to reorder, rotate and delete pages. Add a PDF. Download as PDF or this page. Undo and redo for every change (Cmd/Ctrl+Z). The original is never overwritten.
+- **Build:**
+  - **Open:** drop or choose a PDF (on a phone, just choose). If it has a password, it asks once. If it's broken, it says it can't be opened.
+  - **Already signed:** if the PDF has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
+  - **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
+  - **Pages:** thumbnails to reorder, rotate and delete pages, and add a PDF. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
+  - **Download:** as PDF or this page. On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
 - **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts.
-- **Done when:** a real PDF opens, can be rearranged and downloaded, and every step can be undone.
+- **Done when:** a real PDF, one with a password and one with form fields, opens, can be rearranged and downloaded with its form fields intact, and every step can be undone.
 
 ### 2. Sign and add
 - **Adds:** *Sign for me* as the main button, and the **+** button.
@@ -109,7 +114,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 ## Where things are stored
 
 - **Your details, signature and stamp:** only in this browser.
-- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back.
+- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back. The app asks the browser to keep this storage, because Safari can otherwise clear it after a week without visits.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
 - **Certificates and passwords:** never leave the browser.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
@@ -134,7 +139,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku) and `/api/sign-requests` (Netlify Blobs). Details go in localStorage and files in IndexedDB.
+Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku) and `/api/sign-requests` (Netlify Blobs). Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast.
 
 ## Costs
 
