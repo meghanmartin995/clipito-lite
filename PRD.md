@@ -10,7 +10,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 - **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF and one button does the next step: Fill → Sign → Send → Download.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
-- **Features, in build order:** open and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital as a stretch goal.
+- **Features, in build order:** open and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
 - **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and it runs on Netlify's free plan at lite.clipito.app.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
@@ -56,33 +56,47 @@ What people actually use today. Most use the free, built-in options, so those ar
 
 ## Features (in build order)
 
-Build in this order so there's a working demo after each one. **Build** is what this version must do. **Later** is in the prototype but waits until the build list is done.
+Six features, built one at a time. Each one works on top of the ones before, so there's a working demo after every feature. For each: what it adds to the screen, what to **build**, what waits until **later**, and when it's **done**. Everything is tested on real Spanish PDFs.
 
-1. **Open, edit pages, download.**
-   - **Build:** open a PDF, reorder, rotate and delete pages, add a PDF, and download as PDF or this page. The original is never overwritten.
-   - **Later:** select several pages at once, smaller PDF, locked PDF, zoom and keyboard shortcuts.
-2. **Sign and add.**
-   - **Build:** *Sign for me* looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If it finds none, you place the signature with **+**. The **+** button adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
-   - **Later:** an uploaded image or stamp image, duplicating an item.
-3. **Fill and edit.**
-   - **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE" or "Domicilio".
-     - **First time:** it asks only for what this PDF needs, for example "This document needs 4 details", and saves it in this browser.
-     - **Next time:** it fills at once and asks only for details it doesn't have yet.
-     - **If a detail is missing,** the main button says "2 details missing" and takes you to the blank.
-     - **If it can't find a blank,** you click it and type. You can also click any text to edit it. Typing in the document changes only that document.
-     - **Your details** (arrow menu) changes or forgets them.
-   - **Later:** details beyond name, DNI/NIE, address and email (IBAN, phone).
-4. **Send for signature by link.**
-   - **Build:** Send opens WhatsApp or copies a link. The signer opens it on their phone, signs with a finger with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). Files shows the status of each document. If you change the document after they sign, it says they haven't seen the change.
-   - **Also built here:** *Sign with your phone*. You scan a QR code, draw with a finger, and the signature appears on the computer. It uses the same link service.
-   - **Later:** reminders, an editable WhatsApp message.
-5. **Ask box.**
-   - **Build:** "Say what you need", handled by Claude Haiku 5.5. It edits pages, adds text or a date, fills, signs, sends, and answers short questions about the document. Every action can be undone. Limited to 10 requests per person per day.
-   - **Later:** find and replace text, initials on every page.
-6. **Firma digital (stretch goal).**
-   - **Build if there's time:** a .p12/.pfx certificate signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
+### 1. Open, edit pages, download
+- **Adds:** the Files screen, the Document screen, and *Download* as the main button.
+- **Build:** drop or choose a PDF; your files are kept in this browser. Thumbnails to reorder, rotate and delete pages. Add a PDF. Download as PDF or this page. Undo and redo for every change (Cmd/Ctrl+Z). The original is never overwritten.
+- **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts.
+- **Done when:** a real PDF opens, can be rearranged and downloaded, and every step can be undone.
 
-Each feature is done when it works end to end on real Spanish PDFs.
+### 2. Sign and add
+- **Adds:** *Sign for me* as the main button, and the **+** button.
+- **Build:** you type or draw your signature once; it's saved in this browser. *Sign for me* looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If it finds none, you place the signature with **+**. **+** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+- **Later:** images, a stamp image, duplicating an item.
+- **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
+
+### 3. Fill and edit
+- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* in the arrow menu.
+- **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE", "Domicilio", "Teléfono" or "IBAN". It knows six details: name, DNI/NIE, address, email, phone and IBAN.
+  - **First time:** it asks only for what this PDF needs, for example "This document needs 4 details", and saves them in this browser.
+  - **Next time:** it fills at once and asks only for what it doesn't have yet.
+  - **If a detail is missing:** the main button says "2 details missing" and takes you to the blank.
+  - **If it can't find a blank:** you click it and type. You can also click any text to edit it. Typing in the document changes only that document.
+  - **Your details:** change or forget them.
+- **Later:** details beyond those six.
+- **Done when:** a real Spanish form fills with one press the second time you use it.
+
+### 4. Send for signature by link
+- **Adds:** *Send* in the top bar, the Signer screen, and a status on each file.
+- **Build:** *Send* opens WhatsApp or copies a link. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service.
+- **Later:** reminders, an editable WhatsApp message.
+- **Done when:** someone else signs on their phone and your copy shows both signatures and the signing record.
+
+### 5. Ask box
+- **Adds:** "Say what you need" at the bottom of the Document screen.
+- **Build:** handled by Claude Haiku 5.5. It runs what features 1–4 already do: page edits, adding text or a date, filling, signing and sending. It also answers short questions about the document. Every action can be undone. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day.
+- **Later:** find and replace text, initials on every page.
+- **Done when:** 8 of 10 test requests work.
+
+### 6. Firma digital
+- **Adds:** *Sign with certificate* in the arrow menu, and *Digital signature* in **+**.
+- **Build:** drop or choose a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
+- **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.
 
 ## Where things are stored
 
@@ -94,10 +108,9 @@ Each feature is done when it works end to end on real Spanish PDFs.
 
 ## Decisions
 
-- **DNI/NIE autofill: kept.** It's the first problem this app solves, and the details stay only in this browser.
-- **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your name, DNI/NIE, address and email are swapped for placeholders, and put back in the answer.
-- **IBAN: later.** It's the most sensitive detail and few forms need it. Until then you click the blank and type it, and it isn't saved.
-- **Firma digital: stretch goal.** It's built last and only if features 1–5 work. The certificate never leaves the browser.
+- **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
+- **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
+- **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser.
 
 ## Screens
 
@@ -154,7 +167,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
-| 7 days is tight | Build in the order above and only the Build lists. Firma digital is a stretch goal; if we fall behind, it's shown with the prototype |
+| 7 days is tight | Build in the order above and only the Build lists, so there's a working demo after every feature |
 
 ## Success measures
 
