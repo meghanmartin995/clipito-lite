@@ -59,12 +59,11 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 1. **Abrir, editar páginas, descargar.** Las miniaturas se pueden reordenar, girar o borrar, y se puede añadir un PDF. Descargar ofrece PDF, PDF más pequeño, esta página, PDF bloqueado o registro de firma. El original nunca se sobrescribe.
 2. **Firmar y añadir.** *Firmar por mí* encuentra los sitios de firma, muestra una vista previa y firma al pulsar. **Firmar con el móvil:** escaneas un código QR, dibujas la firma con el dedo y aparece en el ordenador. El botón **+** añade una firma, iniciales, una firma digital, un sello de empresa (nombre, CIF y dirección, o una imagen subida), texto, una fecha, una marca o una imagen en cualquier sitio. Lo añadido se puede mover y quitar.
 3. **Rellenar y editar.** *Rellenar por mí* funciona con campos y con PDF planos.
-   - **La primera vez:** pide solo los datos que necesita ese PDF, por ejemplo "Este documento pide 4 datos". *Recordar en este navegador* viene activado.
+   - **La primera vez:** pide solo los datos que necesita ese PDF, por ejemplo "Este documento pide 4 datos". Lo que escribes se guarda en este navegador para la próxima vez.
    - **Dónde se guardan:** solo en el dispositivo, en el almacenamiento del navegador. No va nada a un servidor y no hay cuenta.
    - **Las siguientes veces:** rellena al momento y solo pregunta lo que aún no tiene (un IBAN en un formulario del banco, por ejemplo).
-   - **Sin recordar:** con *Recordar* desactivado, rellena esa vez y no guarda nada.
    - **Cambiar u olvidar:** en la flecha del botón principal, *Tus datos*.
-   - **Escribir a mano:** se puede hacer clic en cualquier hueco y escribir, o en cualquier texto para editarlo, sin guardar nada.
+   - **Escribir a mano:** se puede hacer clic en cualquier hueco y escribir, o en cualquier texto para editarlo. Eso solo cambia este documento.
 4. **Caja de peticiones.** "Di lo que necesitas", resuelto con Claude Haiku 5.5. Edita páginas, añade texto o fechas, rellena campos, comprime, firma y envía, y responde preguntas. Todo se puede deshacer. Limitada a 10 peticiones por persona al día.
 5. **Firma digital.** Un certificado .p12/.pfx firma en el navegador (PAdES) con un sello visible. No se sube nada.
 6. **Enviar a firmar con un enlace.** Abre WhatsApp o copia el enlace para enviarlo por donde quieras. El firmante firma con el dedo, sin cuenta. Tu copia muestra "Esperando" hasta que firma.

@@ -21,7 +21,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 |---|---|---|
 | L1 | Abre un archivo que no es PDF | "Eso no es un PDF. Abre un archivo .pdf" |
 | L2 | Escribe un DNI con la letra mal | No rellena; marca el campo y explica qué revisar |
-| L3 | Quita "Recordar en este navegador" | Rellena este documento, pero el siguiente vuelve a pedir los datos |
+| L3 | Olvida sus datos en Tus datos | El siguiente documento vuelve a pedirlos |
 | L4 | Intenta borrar la única página | "Un PDF necesita al menos una página" |
 | L5 | Pide "quita la página 9" en un PDF de 3 | "No hay página 9"; no cambia nada |
 | L6 | Escribe algo que la caja no entiende | Respuesta con ejemplos de lo que sí sabe hacer |
