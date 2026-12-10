@@ -76,7 +76,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 
 ### 3. Fill and edit
-- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* on the Files screen.
+- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen.
 - **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE", "Domicilio", "Teléfono" or "IBAN". It knows six details: name, DNI/NIE, address, email, phone and IBAN.
   - **First time:** it asks only for what this PDF needs, for example "This document needs 4 details", and saves them in this browser.
   - **Next time:** it fills at once and asks only for what it doesn't have yet.

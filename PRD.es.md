@@ -76,7 +76,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 - **Terminada cuando:** puedes firmar un PDF real con un solo toque, o colocar una firma en cualquier sitio con **+**.
 
 ### 3. Rellenar y editar
-- **Añade:** *Rellenar por mí* como botón principal antes de *Firmar por mí*, y *Tus datos* en la pantalla Archivos.
+- **Añade:** *Rellenar por mí* como botón principal antes de *Firmar por mí*, y *Tus datos* arriba a la derecha en Archivos.
 - **Hacer:** *Rellenar por mí* rellena los campos de formulario y, en PDF planos, los huecos junto a etiquetas como "Nombre", "DNI/NIE", "Domicilio", "Teléfono" o "IBAN". Conoce seis datos: nombre, DNI/NIE, domicilio, correo, teléfono e IBAN.
   - **La primera vez:** pide solo lo que necesita ese PDF, por ejemplo "Este documento pide 4 datos", y lo guarda en este navegador.
   - **Las siguientes veces:** rellena al momento y solo pregunta lo que aún no tiene.
