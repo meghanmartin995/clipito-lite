@@ -7,10 +7,10 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## TL;DR
 
-- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF and one button does the next step: Fill → Sign → Send → Download.
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
-- **Features, in build order:** open and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
+- **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
 - **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and it runs on Netlify's free plan at lite.clipito.app.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
@@ -56,58 +56,71 @@ What people actually use today. Most use the free, built-in options, so those ar
 
 ## Features (in build order)
 
-Six features, built one at a time. Each one works on top of the ones before, so there's a working demo after every feature. For each: what it adds to the screen, what to **build**, what waits until **later**, and when it's **done**. Everything is tested on real Spanish PDFs.
+Six features, built one at a time. Each one works on top of the ones before, so there's a working demo after every feature. For each: what it adds to the screen, what to **build** (in that order), what waits until **later**, and when it's **done**. Everything is tested on real Spanish documents.
+
+| # | Feature | After it, you can… | Adds to the screen | Needs |
+|---|---|---|---|---|
+| 1 | Open, edit pages, download | open any document or photo, rearrange pages and download | Files screen, Document screen, *Download* | — |
+| 2 | Sign and add | sign with one press, or add a signature, initials, stamp, text, date or checkmark | *Sign for me*, **+**, signature window (Type, Draw) | 1 |
+| 3 | Fill and edit | fill your details with one press and edit any text | *Fill for me*, *Your details* | 1, 2 |
+| 4 | Send for signature by link | get someone else's signature from their phone | *Send*, Signer screen, file status, *Phone* tab | 1–3 |
+| 5 | Ask box | do all of the above in plain words | "Say what you need" | 1–4 |
+| 6 | Firma digital | sign with an FNMT certificate | *Certificate* tab, *Digital signature* in **+** | 2 |
 
 ### 1. Open, edit pages, download
 - **Adds:** the Files screen, the Document screen, and *Download* as the main button.
 - **Build:**
-  - **Open:** drop or choose any common document: PDF; Word, Pages, OpenDocument, RTF or text; Excel, Numbers or CSV; PowerPoint or Keynote; or a photo (.jpg, .png, .heic, .webp). On a phone, just choose. Photos become PDF pages in the browser. Everything else is turned into a PDF by `/api/convert` and then works like any PDF: fill, sign, send. The same types can be added as pages.
-  - **Already signed:** if the PDF has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
-  - **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
-  - **Pages:** thumbnails to reorder, rotate and delete pages, and add a PDF. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
-  - **Download:** as PDF, as this page, or as images (one PNG per page, made in the browser). On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
+  1. **Open a PDF:** drop or choose it (on a phone, just choose). If it has a password, it asks once. If it's broken, it says it can't be opened. If it already has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
+  2. **Pages:** thumbnails to reorder, rotate and delete pages, and add another file as pages. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
+  3. **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
+  4. **Download:** as PDF, as this page, or as images (one PNG per page, made in the browser). On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
+  5. **Photos:** .jpg, .png, .heic and .webp become PDF pages in the browser.
+  6. **Other documents:** Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote are turned into a PDF by `/api/convert`, then work like any PDF. Built last in this feature, so everything above works with PDFs first.
 - **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts, download as Word (a PDF can't go back to Word with its layout, and a signed document should stay a PDF).
-- **Done when:** a real PDF, one with a password and one with form fields, opens, can be rearranged and downloaded with its form fields intact, and every step can be undone.
+- **Done when:** a real PDF, one with a password, one with form fields, a photo and a .docx open, can be rearranged and downloaded (form fields intact), and every step can be undone.
 
 ### 2. Sign and add
-- **Adds:** *Sign for me* as the main button, and the **+** button.
-- **Build:** you type or draw your signature once; it's saved in this browser. Click your signature on the page to change it. *Sign for me* looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, you place the signature with **+**. **+** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+- **Adds:** *Sign for me* as the main button, the **+** button, and the signature window with *Type* and *Draw*.
+- **Build:**
+  1. **Your signature:** typed or drawn once and saved in this browser. Click your signature on the page to change it.
+  2. **Sign for me:** looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, it asks you to click where to sign.
+  3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
 - **Later:** images, a stamp image, duplicating an item.
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 
 ### 3. Fill and edit
 - **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen.
 - **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE", "Domicilio", "Teléfono" or "IBAN". It knows six details: name, DNI/NIE, address, email, phone and IBAN.
-  - **First time:** it asks only for what this PDF needs, for example "This document needs 4 details", and saves them in this browser.
+  - **First time:** it asks only for what this document needs, for example "This document needs 4 details", and saves them in this browser.
   - **Next time:** it fills at once and asks only for what it doesn't have yet.
   - **If a detail is missing:** the main button says "2 details missing" and takes you to the blank.
   - **If it can't find a blank:** you click it and type. You can also click any text to edit it. Typing in the document changes only that document.
   - **Your details:** change or forget them.
   - **Only your blanks:** it fills only blanks it's sure are about you (not "Nombre del alumno", for example). Anything it fills can be clicked and changed, and Undo reverts it all.
-  - **Nothing to fill:** if the PDF has no blanks it knows, the main button goes straight to *Sign for me*.
-  - **Scanned PDFs:** a photo of paper has no text to read, so nothing is filled automatically. You type in the blanks.
+  - **Nothing to fill:** if the document has no blanks it knows, the main button goes straight to *Sign for me*.
+  - **Scanned PDFs and photos:** a picture of paper has no text to read, so nothing is filled automatically. You type in the blanks.
 - **Later:** details beyond those six.
 - **Done when:** a real Spanish form fills with one press the second time you use it.
 
 ### 4. Send for signature by link
-- **Adds:** *Send* in the top bar, the Signer screen, and a status on each file.
-- **Build:** *Send* asks who signs and copies a link; you paste it into WhatsApp, email or anywhere. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service: it is the *With your phone* tab in the signature window, and only shows on a computer.
-  - **Where they sign:** on the signature spot that isn't yours. If there's none, they tap where to sign.
-  - **Their blanks:** blanks you leave empty in their section (their DNI, for example) they fill on their phone. Their screen opens at the first one, and *Done* takes them back to any that's still empty. Everything else you fill before sending.
-  - **Where it comes back:** status and the signed copy come back to the browser you sent it from, since there are no accounts.
-  - **Undo:** it never removes the other person's signature or reply.
+- **Adds:** *Send* in the top bar (and as the main button once you've signed), the Signer screen, a status on each file, and the *Phone* tab in the signature window.
+- **Build:**
+  1. **Send:** asks who signs and copies a link; you paste it into WhatsApp, email or anywhere.
+  2. **Signer screen:** they open it on their phone and sign with a finger, with no account, or decline with a reason. They sign on the spot that isn't yours, or tap where to sign if there's none. Blanks you leave empty in their section (their DNI, for example) they fill on their phone: their screen opens at the first one, and *Done* takes them back to any that's still empty. They see everything you added, read-only.
+  3. **Coming back:** status and the signed copy come back to the browser you sent it from, since there are no accounts. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. Undo never removes their signature or reply.
+  4. **Phone tab:** sign on your computer with a signature drawn on your phone (scan a QR code, draw, it appears on the computer). It uses the same link service and only shows on a computer.
 - **Later:** reminders, opening WhatsApp with a ready message.
 - **Done when:** someone else signs on their phone and your copy shows both signatures and the signing record.
 
 ### 5. Ask box
 - **Adds:** "Say what you need" at the bottom of the Document screen.
-- **Build:** handled by Claude Haiku 5.5. It runs what features 1–4 already do: page edits, adding text or a date, filling, signing and sending. It also answers short questions about the document. Every action can be undone. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day.
+- **Build:** handled by Claude Haiku 5.5. It runs what features 1–4 already do: page edits, adding text or a date, filling, signing and sending. It also answers short questions about the document ("what's this about?", "where do I sign?"). Every action can be undone. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day.
 - **Later:** find and replace text, initials on every page.
 - **Done when:** 8 of 10 test requests work.
 
 ### 6. Firma digital
-- **Adds:** a *Certificate* tab in the signature window, and *Digital signature* in **+**.
-- **Build:** drop or choose a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
+- **Adds:** the *Certificate* tab in the signature window, and *Digital signature* in **+**.
+- **Build:** choose or drop a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
   - **Choose it once:** a web page can't read the certificates installed on the computer (Keychain or the Windows store), so you choose the file the first time. *Where is my certificate?* shows how to export it on Mac or Windows. After that it stays in this browser (IndexedDB) and only the password is asked, every time. *Your details* shows it and can forget it.
   - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours. For the same reason, once you've signed with a certificate, *Send* explains why it can't send.
 - **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.

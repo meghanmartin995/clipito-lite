@@ -7,10 +7,10 @@ Versión en inglés: [PRD.md](PRD.md)
 
 ## Resumen
 
-- **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
+- **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF, un Word o una foto y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
 - **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
-- **Funciones, en orden de desarrollo:** abrir y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
+- **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
 - **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, y funciona en el plan gratuito de Netlify en lite.clipito.app.
 - **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
@@ -56,58 +56,71 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 
 ## Funciones (en orden de desarrollo)
 
-Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, así que hay una demo que funciona después de cada función. Para cada una: qué añade a la pantalla, qué hay que **hacer**, qué queda para **después** y cuándo está **terminada**. Todo se prueba con PDF españoles reales.
+Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, así que hay una demo que funciona después de cada función. Para cada una: qué añade a la pantalla, qué hay que **hacer** (en ese orden), qué queda para **después** y cuándo está **terminada**. Todo se prueba con documentos españoles reales.
+
+| # | Función | Después puedes… | Añade a la pantalla | Necesita |
+|---|---|---|---|---|
+| 1 | Abrir, editar páginas, descargar | abrir cualquier documento o foto, ordenar páginas y descargar | Archivos, Documento, *Descargar* | — |
+| 2 | Firmar y añadir | firmar con un toque, o añadir firma, iniciales, sello, texto, fecha o marca | *Firmar por mí*, **+**, ventana de firma (Escribir, Dibujar) | 1 |
+| 3 | Rellenar y editar | rellenar tus datos con un toque y editar cualquier texto | *Rellenar por mí*, *Tus datos* | 1, 2 |
+| 4 | Enviar a firmar con un enlace | conseguir la firma de otra persona desde su móvil | *Enviar*, pantalla del firmante, estado de cada archivo, pestaña *Móvil* | 1–3 |
+| 5 | Caja de peticiones | hacer todo lo anterior con palabras | "Di lo que necesitas" | 1–4 |
+| 6 | Firma digital | firmar con certificado de la FNMT | pestaña *Certificado*, *Firma digital* en **+** | 2 |
 
 ### 1. Abrir, editar páginas, descargar
 - **Añade:** la pantalla Archivos, la pantalla Documento y *Descargar* como botón principal.
 - **Hacer:**
-  - **Abrir:** soltar o elegir cualquier documento habitual: PDF; Word, Pages, OpenDocument, RTF o texto; Excel, Numbers o CSV; PowerPoint o Keynote; o una foto (.jpg, .png, .heic, .webp). En el móvil, solo elegir. Las fotos pasan a páginas de PDF en el navegador. Lo demás lo convierte a PDF `/api/convert` y luego funciona como cualquier PDF: rellenar, firmar, enviar. Los mismos tipos se pueden añadir como páginas.
-  - **Ya firmado:** si el PDF tiene una firma digital (de Hacienda o de un notario, por ejemplo), avisa de que cambiarlo rompe esa firma.
-  - **Archivos:** tus archivos se guardan en este navegador. Se pueden renombrar o quitar, con Deshacer.
-  - **Páginas:** miniaturas para reordenar, girar y borrar páginas, y añadir un PDF. Deshacer y rehacer cualquier cambio de esta visita (Cmd/Ctrl+Z).
-  - **Descargar:** como PDF, solo esta página o imágenes (un PNG por página, hecho en el navegador). En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
+  1. **Abrir un PDF:** soltarlo o elegirlo (en el móvil, solo elegir). Si tiene contraseña, la pide una vez. Si está dañado, dice que no se puede abrir. Si ya tiene una firma digital (de Hacienda o de un notario, por ejemplo), avisa de que cambiarlo rompe esa firma.
+  2. **Páginas:** miniaturas para reordenar, girar y borrar páginas, y añadir otro archivo como páginas. Deshacer y rehacer cualquier cambio de esta visita (Cmd/Ctrl+Z).
+  3. **Archivos:** tus archivos se guardan en este navegador. Se pueden renombrar o quitar, con Deshacer.
+  4. **Descargar:** como PDF, solo esta página o imágenes (un PNG por página, hecho en el navegador). En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
+  5. **Fotos:** .jpg, .png, .heic y .webp pasan a páginas de PDF en el navegador.
+  6. **Otros documentos:** Word, Pages, OpenDocument, RTF, texto, Excel, Numbers, CSV, PowerPoint y Keynote los convierte a PDF `/api/convert`, y luego funcionan como cualquier PDF. Se hace lo último de esta función, para que todo lo anterior funcione antes con PDF.
 - **Después:** varias páginas a la vez, PDF más pequeño, PDF bloqueado, zoom, atajos de teclado, descargar como Word (un PDF no vuelve a Word con su diseño, y un documento firmado debe seguir siendo PDF).
-- **Terminada cuando:** un PDF real, uno con contraseña y uno con campos de formulario se abren, se pueden reordenar y descargar con sus campos intactos, y cada paso se puede deshacer.
+- **Terminada cuando:** un PDF real, uno con contraseña, uno con campos de formulario, una foto y un .docx se abren, se pueden reordenar y descargar (con los campos intactos), y cada paso se puede deshacer.
 
 ### 2. Firmar y añadir
-- **Añade:** *Firmar por mí* como botón principal, y el botón **+**.
-- **Hacer:** escribes o dibujas tu firma una vez y se guarda en este navegador. Haz clic en tu firma para cambiarla. *Firmar por mí* busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si hay varios ("Fdo. El cliente" y "Fdo. El profesional"), elige el de la parte donde están tus datos, y solo pregunta si no lo sabe. Si no encuentra ninguno, colocas la firma con **+**. **+** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
+- **Añade:** *Firmar por mí* como botón principal, el botón **+** y la ventana de firma con *Escribir* y *Dibujar*.
+- **Hacer:**
+  1. **Tu firma:** se escribe o se dibuja una vez y se guarda en este navegador. Haz clic en tu firma para cambiarla.
+  2. **Firmar por mí:** busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si hay varios ("Fdo. El cliente" y "Fdo. El profesional"), elige el de la parte donde están tus datos, y solo pregunta si no lo sabe. Si no encuentra ninguno, te pide que hagas clic donde va.
+  3. **+:** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
 - **Después:** imágenes, imagen del sello, duplicar lo añadido.
 - **Terminada cuando:** puedes firmar un PDF real con un solo toque, o colocar una firma en cualquier sitio con **+**.
 
 ### 3. Rellenar y editar
 - **Añade:** *Rellenar por mí* como botón principal antes de *Firmar por mí*, y *Tus datos* arriba a la derecha en Archivos.
 - **Hacer:** *Rellenar por mí* rellena los campos de formulario y, en PDF planos, los huecos junto a etiquetas como "Nombre", "DNI/NIE", "Domicilio", "Teléfono" o "IBAN". Conoce seis datos: nombre, DNI/NIE, domicilio, correo, teléfono e IBAN.
-  - **La primera vez:** pide solo lo que necesita ese PDF, por ejemplo "Este documento pide 4 datos", y lo guarda en este navegador.
+  - **La primera vez:** pide solo lo que necesita ese documento, por ejemplo "Este documento pide 4 datos", y lo guarda en este navegador.
   - **Las siguientes veces:** rellena al momento y solo pregunta lo que aún no tiene.
   - **Si falta un dato:** el botón principal dice "Faltan 2 datos" y te lleva al hueco.
   - **Si no encuentra un hueco:** haces clic y escribes. También se puede hacer clic en cualquier texto para editarlo. Escribir en el documento solo cambia ese documento.
   - **Tus datos:** cambiarlos u olvidarlos.
   - **Solo tus huecos:** rellena solo los huecos que seguro son tuyos (no "Nombre del alumno", por ejemplo). Todo lo que rellena se puede cambiar con un clic, y Deshacer lo quita todo.
-  - **Nada que rellenar:** si el PDF no tiene huecos que conozca, el botón principal pasa directamente a *Firmar por mí*.
-  - **PDF escaneados:** una foto de un papel no tiene texto que leer, así que no se rellena solo. Escribes en los huecos.
+  - **Nada que rellenar:** si el documento no tiene huecos que conozca, el botón principal pasa directamente a *Firmar por mí*.
+  - **PDF escaneados y fotos:** una imagen de un papel no tiene texto que leer, así que no se rellena solo. Escribes en los huecos.
 - **Después:** otros datos además de esos seis.
 - **Terminada cuando:** un formulario español real se rellena con un solo toque la segunda vez.
 
 ### 4. Enviar a firmar con un enlace
-- **Añade:** *Enviar* en la barra superior, la pantalla del firmante y el estado de cada archivo.
-- **Hacer:** *Enviar* pregunta quién firma y copia un enlace; lo pegas en WhatsApp, correo o donde quieras. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. *Firmar con el móvil* (escaneas un QR, dibujas con el dedo y la firma aparece en el ordenador) usa el mismo servicio de enlaces: es la pestaña *Con el móvil* de la ventana de firma y solo aparece en el ordenador.
-  - **Dónde firma:** en el sitio de firma que no es el tuyo. Si no hay ninguno, toca dónde firmar.
-  - **Sus huecos:** los huecos que dejas vacíos en su parte (su DNI, por ejemplo) los rellena en su móvil. Su pantalla se abre en el primero, y *Listo* le lleva a cualquiera que siga vacío. Lo demás lo rellenas tú antes de enviar.
-  - **Dónde vuelve:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas.
-  - **Deshacer:** nunca quita la firma ni la respuesta de la otra persona.
+- **Añade:** *Enviar* en la barra superior (y como botón principal cuando ya has firmado), la pantalla del firmante, el estado de cada archivo y la pestaña *Móvil* en la ventana de firma.
+- **Hacer:**
+  1. **Enviar:** pregunta quién firma y copia un enlace; lo pegas en WhatsApp, correo o donde quieras.
+  2. **Pantalla del firmante:** lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Firma en el sitio que no es el tuyo, o toca dónde firmar si no hay ninguno. Los huecos que dejas vacíos en su parte (su DNI, por ejemplo) los rellena en su móvil: su pantalla se abre en el primero, y *Listo* le lleva a cualquiera que siga vacío. Ve todo lo que añadiste, sin poder cambiarlo.
+  3. **Vuelta:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. Deshacer nunca quita su firma ni su respuesta.
+  4. **Pestaña Móvil:** firmar en el ordenador con una firma dibujada en tu móvil (escaneas un QR, dibujas y aparece en el ordenador). Usa el mismo servicio de enlaces y solo aparece en el ordenador.
 - **Después:** recordatorios y abrir WhatsApp con el mensaje listo.
 - **Terminada cuando:** otra persona firma en su móvil y tu copia muestra las dos firmas y el registro de firma.
 
 ### 5. Caja de peticiones
 - **Añade:** "Di lo que necesitas" abajo en la pantalla Documento.
-- **Hacer:** la resuelve Claude Haiku 5.5. Hace lo que ya hacen las funciones 1–4: editar páginas, añadir texto o una fecha, rellenar, firmar y enviar. También responde preguntas cortas sobre el documento. Todo se puede deshacer. Tus datos guardados nunca se envían (ver Decisiones). Limitada a 10 peticiones por persona al día.
+- **Hacer:** la resuelve Claude Haiku 5.5. Hace lo que ya hacen las funciones 1–4: editar páginas, añadir texto o una fecha, rellenar, firmar y enviar. También responde preguntas cortas sobre el documento ("¿de qué va?", "¿dónde firmo?"). Todo se puede deshacer. Tus datos guardados nunca se envían (ver Decisiones). Limitada a 10 peticiones por persona al día.
 - **Después:** buscar y cambiar texto, iniciales en todas las páginas.
 - **Terminada cuando:** funcionan 8 de 10 peticiones de prueba.
 
 ### 6. Firma digital
-- **Añade:** una pestaña *Certificado* en la ventana de firma, y *Firma digital* en **+**.
-- **Hacer:** sueltas o eliges un .p12/.pfx, escribes la contraseña y firma en el navegador (PAdES) con un sello visible. No se sube nada. Cualquier cambio posterior avisa de que la firma deja de ser válida.
+- **Añade:** la pestaña *Certificado* en la ventana de firma, y *Firma digital* en **+**.
+- **Hacer:** eliges o sueltas un .p12/.pfx, escribes la contraseña y firma en el navegador (PAdES) con un sello visible. No se sube nada. Cualquier cambio posterior avisa de que la firma deja de ser válida.
   - **Se elige una vez:** una página web no puede leer los certificados instalados en el ordenador (Llavero o el almacén de Windows), así que la primera vez eliges el archivo. *¿Dónde está mi certificado?* explica cómo exportarlo en Mac o Windows. Después se queda en este navegador (IndexedDB) y solo se pide la contraseña, siempre. *Tus datos* lo muestra y permite olvidarlo.
   - **Va la última:** si alguien aún tiene que firmar por enlace, la app te pide firmar con el certificado después, porque su firma rompería la tuya. Por lo mismo, si ya has firmado con certificado, *Enviar* explica por qué no puede enviarlo.
 - **Terminada cuando:** el PDF firmado se valida en Adobe Acrobat y en VALIDe.
