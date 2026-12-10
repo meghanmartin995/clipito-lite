@@ -602,7 +602,7 @@ let lastLabel='';
 function missingN(){ return curDoc==='nda'?0:NEED.filter(([k])=>!S.fields[k]).length; }
 function setMain(){
   const done=S.stage==='done', n=missingN();
-  const allSigned=done&&(S.theirs==='signed'||curDoc==='nda'||(S.noChip&&S.theirs==='none'));
+  const allSigned=done;
   mainMode=allSigned?'download':(done||S.noSuggest)?'menu':S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
   const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],menu:['Rellenar y firmar',IC.spark],download:['Descargar',IC.dl]}[mainMode];
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pon tu firma donde toca',missing:'Ir al primer hueco vacío',menu:'Rellenar, firmar y más',download:'Elige cómo descargarlo'}[mainMode];
