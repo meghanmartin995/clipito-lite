@@ -1,6 +1,6 @@
 # Casos de uso principales
 
-Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). "Resultado" es lo que la persona tiene que ver para dar el caso por bueno. La interfaz está en español; con `?lang=en` en el enlace se ve en inglés.
+Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). Situaciones reales y casos límite: [escenarios.md](escenarios.md). "Resultado" es lo que la persona tiene que ver para dar el caso por bueno. La interfaz está en español; con `?lang=en` en el enlace se ve en inglés.
 
 | # | Caso | Pasos | Resultado |
 |---|---|---|---|
