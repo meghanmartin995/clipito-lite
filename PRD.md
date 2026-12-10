@@ -91,7 +91,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 ### 4. Send for signature by link
 - **Adds:** *Send* in the top bar, the Signer screen, and a status on each file.
-- **Build:** *Send* opens WhatsApp or copies a link. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service.
+- **Build:** *Send* opens WhatsApp or copies a link. The signer opens it on their phone and signs with a finger, with no account, or declines with a reason. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. *Sign with your phone* (scan a QR code, draw with a finger, the signature appears on the computer) uses the same link service. It only shows on a computer.
   - **Where they sign:** on the signature spot that isn't yours. If there's none, they tap where to sign.
   - **Their blanks:** blanks you leave empty in their section (their DNI, for example) they fill on their phone. Their screen opens at the first one, and *Done* takes them back to any that's still empty. Everything else you fill before sending.
   - **Where it comes back:** status and the signed copy come back to the browser you sent it from, since there are no accounts.

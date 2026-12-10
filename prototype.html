@@ -311,7 +311,7 @@ svg{flex:none}
 .dismiss{position:absolute;top:-6px;left:-6px;width:16px;height:16px;border-radius:50%;background:var(--surface);color:var(--muted);box-shadow:0 0 0 1px var(--line-strong);display:grid;place-items:center;z-index:2;opacity:0;transition:opacity .15s}
 .split:hover .dismiss,.dismiss:focus-visible{opacity:1}
 .dismiss:hover{color:var(--text)}
-@media (hover:none){.dismiss{opacity:1}}
+@media (hover:none){.dismiss{display:none}}
 .quietsplit .btn.primary{background:var(--glass);color:var(--text);box-shadow:var(--glass-edge),var(--glass-shadow)}
 .quietsplit .btn.primary:hover{background:var(--glass-strong)}
 .quietsplit .more{border-left-color:var(--line-strong)!important}
@@ -427,7 +427,7 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .signerfill{min-width:7em;border-bottom:1.5px dashed #6c63e6;background:rgba(108,99,230,.10);border-radius:2px;outline:none;cursor:text}
 .signerfill:empty::before{content:"Tu DNI";color:#8f8a99}
 
-@media (pointer:coarse){ .dropsub{display:none} }
+@media (pointer:coarse){ .dropsub,#phoneBtn,#mPhone{display:none} }
 
 .toast span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
@@ -1036,7 +1036,7 @@ function ask(q){
     if(/^(deshaz|deshacer|undo)\b/.test(t)) return undo();
     if(/^(rehaz|rehacer|redo)\b/.test(t)) return redo();
     const fd=q.trim().match(/^(?:busca|encuentra|find|search)\s+(.+)$/i); if(fd) return findText(fd[1]);
-    if(/(móvil|movil|phone)/.test(t)&&/(firma|sign)/.test(t)&&!/(envía|envia|send|whatsapp)/.test(t)){ openSigPad(S.stage==='done'?{}:{then:()=>signMine(false)}); return setTimeout(()=>$('#phoneBtn')?.click(),0); }
+    if(/(móvil|movil|phone)/.test(t)&&/(firma|sign)/.test(t)&&!/(envía|envia|send|whatsapp)/.test(t)){ openSigPad(S.stage==='done'?{}:{then:()=>signMine(false)}); if(matchMedia('(pointer:coarse)').matches) return; return setTimeout(()=>$('#phoneBtn')?.click(),0); }
     if(/^(descarga|descárgalo|descargar|download|guárdalo|guardar)/.test(t)) return openDownload();
     if(/(quién|quien|who).*(firm|sign)/.test(t)) return answer(`Firmáis tú${sender().full?' ('+sender().full+')':''} y ${WHO}.`);
     const cb=q.trim().match(/^(?:cambia|reemplaza|sustituye|replace|change)\s+["«“]?(.+?)["»”]?\s+(?:por|with|to|con)\s+["«“]?(.+?)["»”]?$/i); if(cb) return replaceText(cb[1],cb[2]);

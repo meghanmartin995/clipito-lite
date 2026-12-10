@@ -91,7 +91,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 ### 4. Enviar a firmar con un enlace
 - **Añade:** *Enviar* en la barra superior, la pantalla del firmante y el estado de cada archivo.
-- **Hacer:** *Enviar* abre WhatsApp o copia un enlace. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. *Firmar con el móvil* (escaneas un QR, dibujas con el dedo y la firma aparece en el ordenador) usa el mismo servicio de enlaces.
+- **Hacer:** *Enviar* abre WhatsApp o copia un enlace. El firmante lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. *Firmar con el móvil* (escaneas un QR, dibujas con el dedo y la firma aparece en el ordenador) usa el mismo servicio de enlaces. Solo aparece en el ordenador.
   - **Dónde firma:** en el sitio de firma que no es el tuyo. Si no hay ninguno, toca dónde firmar.
   - **Sus huecos:** los huecos que dejas vacíos en su parte (su DNI, por ejemplo) los rellena en su móvil. Su pantalla se abre en el primero, y *Listo* le lleva a cualquiera que siga vacío. Lo demás lo rellenas tú antes de enviar.
   - **Dónde vuelve:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas.
