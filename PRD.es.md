@@ -64,7 +64,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 | 2 | Firmar y añadir | firmar con un toque, o añadir firma, iniciales, sello, texto, fecha o marca | *Firmar por mí*, **+**, ventana de firma (Escribir, Dibujar) | 1 |
 | 3 | Rellenar y editar | rellenar tus datos con un toque, también en un escaneo o una foto, y editar cualquier texto | *Rellenar por mí*, *Tus datos* | 1, 2 |
 | 4 | Enviar a firmar con un enlace | conseguir la firma de otra persona desde su móvil | *Enviar*, pantalla del firmante, estado de cada archivo, pestaña *Móvil* | 1–3 |
-| 5 | Caja de peticiones | hacer todo lo anterior con palabras, preguntar por el documento y traducirlo | "Di lo que necesitas" | 1–4 |
+| 5 | Caja de peticiones | hacer cualquier cosa de las anteriores con tus palabras, varios pasos a la vez, preguntar por el documento y traducirlo | "Di lo que necesitas" | 1–4 |
 | 6 | Firma digital | firmar con certificado de la FNMT | pestaña *Certificado*, *Firma digital* en **+** | 2 |
 
 ### 1. Abrir, editar páginas, descargar
@@ -114,11 +114,11 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 ### 5. Caja de peticiones
 - **Añade:** "Di lo que necesitas" abajo en la pantalla Documento.
-- **Hacer:** la resuelve Claude Haiku 5.5. Hace lo que ya hacen las funciones 1–4: editar páginas, añadir texto o una fecha, rellenar, firmar y enviar. También responde preguntas cortas sobre el documento ("¿de qué va?", "¿dónde firmo?"). Todo se puede deshacer. Tus datos guardados nunca se envían (ver Decisiones). Limitada a 10 peticiones por persona al día.
+- **Hacer:** todo lo que haces con un botón lo puedes pedir con tus palabras, en español o inglés, y varios pasos a la vez ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 recibe cada acción de la app como herramienta: abrir y añadir archivos, editar páginas (borrar, girar, mover, añadir), rellenar, cambiar tus datos, firmar, añadir firma, iniciales (en una página o en todas), sello, texto, fecha o marca, cambiar una palabra en todo el documento, enviar, recordar, descargar en cualquier formato, traducir, y deshacer o rehacer. Planea los pasos y ves cada uno en la página, con una línea corta que dice qué hace; cada paso se puede deshacer por separado. También responde preguntas sobre el documento ("¿de qué va?", "¿dónde firmo?", "¿ha firmado Laura?"). Si necesita algo que solo tú puedes dar (la contraseña del certificado, quién firma), abre esa ventana en vez de adivinar. Tus datos guardados nunca se envían (ver Decisiones). Limitada a 10 peticiones por persona al día; una petición con varios pasos cuenta una vez.
   - **Primero en este dispositivo:** en Chrome en el ordenador, las preguntas sobre el documento y los resúmenes usan la IA que trae Chrome (APIs Summarizer y Prompt, en el propio dispositivo). Son gratis, nada sale del navegador y no cuentan para las 10. En otros sitios responde Haiku. Después de las 10 peticiones, las preguntas siguen funcionando.
   - **Traducir:** "tradúcelo al inglés" (o a otro idioma) muestra una copia para leer junto al original, hecha con las APIs Translator y Language Detector de Chrome en el dispositivo. El documento no cambia. Donde no existen esas APIs, traduce Haiku y cuenta como petición.
-- **Después:** buscar y cambiar texto, iniciales en todas las páginas.
-- **Terminada cuando:** funcionan 8 de 10 peticiones de prueba, y en Chrome una pregunta y una traducción funcionan en el dispositivo sin gastar petición.
+- **Después:** acciones fuera del documento (mandarlo por correo, guardarlo en Drive).
+- **Terminada cuando:** funcionan 18 de 20 peticiones de prueba, 5 de ellas con varios pasos, y en Chrome una pregunta y una traducción funcionan en el dispositivo sin gastar petición.
 
 ### 6. Firma digital
 - **Añade:** la pestaña *Certificado* en la ventana de firma, y *Firma digital* en **+**.
@@ -209,5 +209,5 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 ## Medidas de éxito
 
 - Rellenar y firmar en menos de 60 segundos.
-- La caja de peticiones resuelve bien 8 de cada 10 peticiones de prueba.
+- La caja de peticiones resuelve bien 18 de cada 20 peticiones de prueba, también las de varios pasos.
 - Todo funciona en Chrome y Safari, y la firma funciona en el móvil.

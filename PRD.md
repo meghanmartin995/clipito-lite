@@ -64,7 +64,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 | 2 | Sign and add | sign with one press, or add a signature, initials, stamp, text, date or checkmark | *Sign for me*, **+**, signature window (Type, Draw) | 1 |
 | 3 | Fill and edit | fill your details with one press, even on a scan or photo, and edit any text | *Fill for me*, *Your details* | 1, 2 |
 | 4 | Send for signature by link | get someone else's signature from their phone | *Send*, Signer screen, file status, *Phone* tab | 1–3 |
-| 5 | Ask box | do all of the above in plain words, ask about the document, translate it | "Say what you need" | 1–4 |
+| 5 | Ask box | do anything above in your own words, several steps at once, ask about the document, translate it | "Say what you need" | 1–4 |
 | 6 | Firma digital | sign with an FNMT certificate | *Certificate* tab, *Digital signature* in **+** | 2 |
 
 ### 1. Open, edit pages, download
@@ -114,11 +114,11 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 ### 5. Ask box
 - **Adds:** "Say what you need" at the bottom of the Document screen.
-- **Build:** handled by Claude Haiku 5.5. It runs what features 1–4 already do: page edits, adding text or a date, filling, signing and sending. It also answers short questions about the document ("what's this about?", "where do I sign?"). Every action can be undone. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day.
+- **Build:** anything you can do with a button, you can ask for in your own words, in Spanish or English, and several steps at once ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 gets every app action as a tool: open and add files, page edits (delete, rotate, move, add), fill, change your details, sign, add a signature, initials (on one page or all), stamp, text, date or checkmark, change wording across the document, send, remind, download in any format, translate, and undo or redo. It plans the steps and you watch each one happen on the page, with a short line saying what it's doing; each step can be undone on its own. It also answers questions about the document ("what's this about?", "where do I sign?", "has Laura signed?"). If it needs something only you can give (a certificate password, who signs), it opens that window instead of guessing. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day; a request with several steps counts once.
   - **On this device first:** in Chrome on a computer, questions about the document and summaries use Chrome's built-in AI (Summarizer and Prompt APIs, running on the device). They're free, nothing leaves the browser, and they don't count toward the 10. Elsewhere, Haiku answers. After the 10 requests, questions still work.
   - **Translate:** "translate it into English" (or another language) shows a reading copy next to the original, made with Chrome's Translator and Language Detector APIs on the device. The document itself isn't changed. Where those APIs aren't available, Haiku translates and it counts as a request.
-- **Later:** find and replace text, initials on every page.
-- **Done when:** 8 of 10 test requests work, and in Chrome a question and a translation run on the device without using a request.
+- **Later:** actions outside the document (emailing it, saving to Drive).
+- **Done when:** 18 of 20 test requests work, including 5 with several steps, and in Chrome a question and a translation run on the device without using a request.
 
 ### 6. Firma digital
 - **Adds:** the *Certificate* tab in the signature window, and *Digital signature* in **+**.
@@ -209,5 +209,5 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 ## Success measures
 
 - Fill and sign in under 60 seconds.
-- The ask box handles 8 of 10 test requests correctly.
+- The ask box handles 18 of 20 test requests correctly, including multi-step ones.
 - Everything works in Chrome and Safari, and signing works on a phone.
