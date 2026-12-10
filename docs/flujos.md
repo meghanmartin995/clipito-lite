@@ -28,7 +28,7 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 | 15 | Fontanero: factura con sello y firma | + Sello de empresa (la primera vez pide los datos) → Firmar → PDF más pequeño | El sello queda guardado para la próxima |
 | 16 | Agencia: NDA antes de una reunión | Abre el NDA → Enviar → días después pulsa "Esperando a…" para recordar | Recordatorio enviado |
 | 17 | Técnico: el cliente tiene que firmar el parte de trabajo | Firmar → Enviar → Abrir WhatsApp con el número del cliente → firma con el dedo | Ve "Juan ha firmado" al volver |
-| 18 | Alguien que firma desde el ordenador con la firma del móvil | Firmar con el móvil → escanea el QR → firma con el dedo | La firma aparece en el ordenador |
+| 18 | Alguien que firma desde el ordenador con la firma del móvil | Firmar por mí → Con el móvil → escanea el QR → firma con el dedo | La firma aparece en el ordenador |
 | 19 | Empresa que firma en nombre de su sociedad | Clic en el texto para poner razón social y CIF → Sello → Firmar | Datos de la empresa escritos en el documento |
 | 20 | Freelance: el cliente no ha firmado tras dos días | Ve "Esperando a Juan · hace N min" → pulsa → recordatorio | Sabe cuánto lleva esperando |
 | 21 | Consultora: el cliente rechaza por un error de precio | Lee el motivo → corrige la frase del precio → Enviar de nuevo | El cliente ve el precio corregido |

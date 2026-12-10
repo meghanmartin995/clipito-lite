@@ -8,11 +8,11 @@ Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). Situ
 | 2 | Rellenar mis datos | Rellenar por mí → escribe solo lo que pide el documento → Rellenar | Los huecos se rellenan. Si falta algo, el botón dice "Faltan N datos" y lleva al hueco. Lo escrito en el documento se respeta |
 | 3 | Firmar yo | Firmar por mí → escribe, dibuja o firma con el móvil | La firma va a tu línea; el resto del documento no cambia |
 | 4 | Enviar a firmar y recibir firmado | Enviar → Copiar enlace o Abrir WhatsApp → el cliente firma con el dedo → vuelves | Tu copia muestra "Esperando a Juan · hace N min" y después su firma; puedes descargar el PDF firmado y el registro de firma |
-| 5 | Firmar con certificado | Suelta tu .p12 en el documento → contraseña → Firmar | Aparece "Firmado digitalmente por…" en tu línea |
+| 5 | Firmar con certificado | Firmar por mí → Certificado (o suelta tu .p12 en el documento) → contraseña → Firmar | Aparece "Firmado digitalmente por…" en tu línea |
 | 6 | Arreglar páginas | Borra, gira o elige varias páginas (⇧/⌘ clic), añade un PDF, descarga más pequeño | Las miniaturas y el documento cambian a la vez; Descargar ofrece las opciones |
 | 7 | Añadir cosas | + → Fecha, Texto, Marca, Sello de empresa → clic donde van → mueve, duplica (⌘D) o quita; edita una frase | Cada cosa queda donde haces clic, se mueve, se quita y se deshace |
 | 8 | Pedir con palabras | "quita las páginas 2 y 3", "añade la fecha de hoy", "cambia X por Y", "¿de qué va esto?" | Las acciones se hacen con Deshacer; la pregunta tiene respuesta; tras 10 peticiones avisa del límite |
-| 9 | Cambiar de idea | Oculta la sugerencia, deshaz con Deshacer o Cmd/Ctrl+Z | Nada se pierde; Rellenar y firmar siguen en el menú |
+| 9 | Cambiar de idea | Deshaz con Deshacer o Cmd/Ctrl+Z; clic en tu firma para cambiarla | Nada se pierde |
 | 10 | En el móvil | Casos 2 y 4 en un móvil | Todo cabe; las ventanas salen desde abajo; se envía y se firma con el dedo |
 | 11 | El cliente no firma | Juan pulsa No firmar y escribe el motivo | Ves "Juan no va a firmar: «motivo»" y puedes enviarlo de nuevo |
 | 12 | Primera vez, sin datos | Abre un PDF sin nada guardado | Los campos están vacíos con ejemplos en gris; nada se inventa (ni datos, ni firma, ni sello, ni teléfono) |

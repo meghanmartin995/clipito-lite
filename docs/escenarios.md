@@ -7,7 +7,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | # | Situación | Qué hace | Qué tiene que pasar |
 |---|---|---|---|
 | H1 | Laura, autónoma, firma un contrato con un cliente | Abre el contrato, rellena, firma, lo envía por WhatsApp; Juan firma en el móvil | Ve "Esperando a Juan", luego "Juan ha firmado"; descarga el PDF y el registro |
-| H2 | Marta firma el contrato de alquiler que le mandó el casero | Suelta el PDF, rellena, firma, descarga | Nunca le obliga a enviar; la sugerencia de enviar se puede ocultar |
+| H2 | Marta firma el contrato de alquiler que le mandó el casero | Suelta el PDF, rellena, firma, descarga | Nunca le obliga a enviar; la sugerencia de enviar se puede ocultar con la × de "Enviar a…" |
 | H3 | Un padre firma la autorización de una excursión | + → Firma, Fecha y Marca donde tocan, descarga | Cada cosa queda donde hizo clic; se puede mover y quitar |
 | H4 | Una pequeña empresa sella y firma un presupuesto | + → Sello de empresa (primera vez), firma, envía | El sello pide los datos una vez y la siguiente vez ya los recuerda |
 | H5 | Alguien tiene que adjuntar la copia de su DNI a una solicitud | Añadir PDF con la copia del DNI | La copia queda como una página más, en el mismo PDF |
@@ -51,10 +51,10 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | H9 | Une el contrato y un anexo | Añadir PDF, arrastra el anexo al principio, descarga solo una página | El orden cambia en miniaturas y documento; descarga la página que está viendo |
 | H10 | Envía a otra persona, no a Juan | Cambia "Quién firma" a María López | Todo dice María: el aviso, la etiqueta de espera y la pantalla de quien firma |
 | H11 | Busca algo en un contrato largo | "busca IVA" en la caja | Marca cada resultado y dice cuántos hay |
-| H12 | Firma con el móvil por QR | Firmar con el móvil → escanea → firma con el dedo | La firma del móvil queda como su firma |
+| H12 | Firma con el móvil por QR | Ventana de firma → Con el móvil → escanea → firma con el dedo | La firma del móvil queda como su firma |
 | H13 | Cambia el precio antes de enviarlo | Edita la frase del precio y envía | Juan ve el texto nuevo |
 | H14 | Pone sus iniciales en cada página | + → Iniciales en cada página | Cada página tiene sus iniciales |
-| H15 | Cambia su firma después | Dibujar una firma nueva | La firma del documento se actualiza |
+| H15 | Cambia su firma después | Clic en su firma → nueva firma | La firma del documento se actualiza |
 
 ### Casos límite
 
