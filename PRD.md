@@ -108,6 +108,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 ### 6. Firma digital
 - **Adds:** a *Certificate* tab in the signature window, and *Digital signature* in **+**.
 - **Build:** drop or choose a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
+  - **Choose it once:** a web page can't read the certificates installed on the computer (Keychain or the Windows store), so you choose the file the first time. *Where is my certificate?* shows how to export it on Mac or Windows. After that it stays in this browser (IndexedDB) and only the password is asked, every time. *Your details* shows it and can forget it.
   - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours. For the same reason, once you've signed with a certificate, *Send* explains why it can't send.
 - **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.
 
@@ -123,7 +124,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 - **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
 - **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
-- **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser.
+- **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser and is kept there after the first use; the password is never saved.
 
 ## Screens
 

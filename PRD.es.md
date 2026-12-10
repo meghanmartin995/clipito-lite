@@ -108,6 +108,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 ### 6. Firma digital
 - **Añade:** una pestaña *Certificado* en la ventana de firma, y *Firma digital* en **+**.
 - **Hacer:** sueltas o eliges un .p12/.pfx, escribes la contraseña y firma en el navegador (PAdES) con un sello visible. No se sube nada. Cualquier cambio posterior avisa de que la firma deja de ser válida.
+  - **Se elige una vez:** una página web no puede leer los certificados instalados en el ordenador (Llavero o el almacén de Windows), así que la primera vez eliges el archivo. *¿Dónde está mi certificado?* explica cómo exportarlo en Mac o Windows. Después se queda en este navegador (IndexedDB) y solo se pide la contraseña, siempre. *Tus datos* lo muestra y permite olvidarlo.
   - **Va la última:** si alguien aún tiene que firmar por enlace, la app te pide firmar con el certificado después, porque su firma rompería la tuya. Por lo mismo, si ya has firmado con certificado, *Enviar* explica por qué no puede enviarlo.
 - **Terminada cuando:** el PDF firmado se valida en Adobe Acrobat y en VALIDe.
 
@@ -123,7 +124,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 - **Los seis datos se guardan igual.** Nombre, DNI/NIE, domicilio, correo, teléfono e IBAN se guardan solo en este navegador, así que *Rellenar por mí* funciona siempre. *Tus datos* los muestra y permite olvidarlos.
 - **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto de la página a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
-- **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador.
+- **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador y se queda en él tras el primer uso; la contraseña no se guarda nunca.
 
 ## Pantallas
 
