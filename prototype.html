@@ -506,8 +506,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 
 <div id="layer"></div>
 <div class="placetag" id="placeTag" hidden></div>
-<input type="file" id="fileIn" accept="application/pdf,.pdf,image/*" multiple hidden>
-<input type="file" id="pdfIn" accept="application/pdf,.pdf,image/*" hidden>
+<input type="file" id="fileIn" accept="application/pdf,.pdf" hidden>
+<input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
 
 <script>
 (() => {
@@ -639,11 +639,11 @@ function render(opts={}){
     t.addEventListener('click',e=>{ if(e.target.closest?.('.tools')) return; if(e.shiftKey||e.metaKey||e.ctrlKey){ e.preventDefault(); return pickPage(i,e.shiftKey); } clearPicks(); lastPick=i; sh.scrollIntoView({behavior:'smooth',block:'start'}); });
     rail.appendChild(t);
   });
-  const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF'; add.title='Haz clic o suelta aquí un PDF o una imagen';
+  const add=document.createElement('button'); add.type='button'; add.className='addpdf'; add.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Añadir PDF'; add.title='Haz clic o suelta aquí un PDF';
   add.onclick=()=>{ $('#pdfIn').value=''; $('#pdfIn').click(); };
   ['dragover','dragenter'].forEach(ev=>add.addEventListener(ev,e=>{e.preventDefault();add.classList.add('over')}));
   add.addEventListener('dragleave',()=>add.classList.remove('over'));
-  add.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();add.classList.remove('over');const f=e.dataTransfer.files[0]; if(!f) return; if(/pdf$/i.test(f.name)) merge(f.name); else if(/^image\//.test(f.type)) readImg(f,src=>addImagePage(f.name,src)); else toast('Solo se pueden añadir PDF o imágenes');});
+  add.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();add.classList.remove('over');const f=e.dataTransfer.files[0]; if(!f) return; if(/pdf$/i.test(f.name)) merge(f.name); else toast('Solo se pueden añadir PDF');});
   rail.appendChild(add);
   bindDrag();
   [...SELP].forEach(id=>{ if(!S.pages.some(p=>String(p.id)===id)) SELP.delete(id); }); paintPicks();
@@ -788,8 +788,9 @@ function openDetails(edit){
     const upd=edit&&S.filledOnce&&S.stage!=='done'?NEED.filter(([k])=>ME[k]&&ME[k]!==S.fields[k]&&(!S.fields[k]||S.fields[k]===old[k])):[];
     const rem=s.querySelector('#dRem').checked; detailsSaved=rem; if(rem&&!edit) NEED.forEach(([k])=>{ if(!ME[k]&&S.fields[k]) ME[k]=S.fields[k]; }); close();
     if(edit&&upd.length){ push(); upd.forEach(([k])=>S.fields[k]=ME[k]); render(); upd.forEach(([k])=>flash(k)); return toast('Datos cambiados también en este documento',true); }
+    if(edit&&!rem) NEED.forEach(([k])=>ME[k]='');
     if(edit) return toast(rem?'Datos guardados en este navegador':'Datos sin guardar');
-    fillOnce=!rem; fill();
+    fillOnce=!rem; fill(); if(!rem) NEED.forEach(([k])=>ME[k]='');
   };
 }
 document.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&e.shiftKey&&!e.target.closest?.('input,textarea,[contenteditable]')&&$('#doc').classList.contains('on')){ e.preventDefault(); redo(); } });
@@ -834,22 +835,12 @@ document.addEventListener('keydown',e=>{ const m=[$('#menu'),$('#addMenu')].find
 let docSeq=0;
 function freshDoc(){ return {pages:[{id:1,rot:0},{id:2,rot:0},{id:3,rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'fill',mine:'ghost',theirs:'none',theirSig:null,annex:false,openedAt:Date.now(),who:'Juan'}; }
 function addCard(key){ $('.fgrid').insertAdjacentHTML('afterbegin',`<button class="fcard" data-open="${key}" type="button"><span class="mini" data-mini="${key}"></span><b>${esc(NAMES[key])}</b><span class="frm" role="button" tabindex="0" aria-label="Quitar de tus archivos" title="Quitar de tus archivos">×</span></button>`); }
-function openFiles(list){ const fs=[...(list||[])]; if(!fs.length) return;
-  const imgs=fs.filter(f=>/^image\//.test(f.type)), pdf=fs.find(f=>/\.pdf$/i.test(f.name));
-  if(!pdf&&!imgs.length) return toast('Abre un PDF o una foto');
-  const key='d'+(++docSeq), st=freshDoc(); NAMES[key]=(pdf||imgs[0]).name.replace(/\.[a-z0-9]+$/i,'');
-  const go2=()=>{ DOCS[key]=st; addCard(key); openDoc(key); const pg=$('#pages'); pg.classList.add('loading'); setTimeout(()=>pg.classList.remove('loading'),650); };
-  if(pdf) return go2();
-  Promise.all(imgs.map(f=>new Promise(r=>readImg(f,r)))).then(srcs=>{ st.pages=srcs.map((src,i)=>{ const id='imgp'+Date.now()+i; IMGP[id]=src; return {id,rot:0}; }); st.photo=true; st.stage='sign'; st.mine=null; st.noChip=true; go2(); toast(srcs.length>1?`${srcs.length} fotos en un PDF`:'Foto abierta como PDF'); });
-}
+function openFiles(list){ const f=[...(list||[])].find(x=>/\.pdf$/i.test(x.name)); if(!f) return toast('Eso no es un PDF. Abre un archivo .pdf');
+  const key='d'+(++docSeq); NAMES[key]=f.name.replace(/\.pdf$/i,''); DOCS[key]=freshDoc(); addCard(key); openDoc(key); const pg=$('#pages'); pg.classList.add('loading'); setTimeout(()=>pg.classList.remove('loading'),650); }
 function openFile(f){ openFiles(f?[f]:[]); }
 $('#fileIn').onchange=e=>openFiles(e.target.files);
-$('#pdfIn').onchange=e=>{ const f=e.target.files[0]; if(!f) return; if(/^image\//.test(f.type)) readImg(f,src=>addImagePage(f.name,src)); else merge(f.name); };
+$('#pdfIn').onchange=e=>{ const f=e.target.files[0]; if(f) merge(f.name); };
 function readImg(f,cb){ const r=new FileReader(); r.onload=()=>cb(r.result); r.readAsDataURL(f); }
-function addImagePage(name,src){ push(); const id='imgp'+Date.now(); IMGP[id]=src; S.pages.push({id,rot:0}); render();
-  const sh=[...document.querySelectorAll('#pages .sheet')].pop(), th=[...document.querySelectorAll('#rail .thumb')].pop();
-  [sh,th].forEach(el=>el?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
-  th?.scrollIntoView({behavior:'smooth',block:'nearest'}); toast(`${name} añadido`,true); }
 function placeImg(src,i,x,y){ i=Math.max(0,Math.min(S.pages.length-1,i)); push(); const a={t:'img',src,x,y,k:Date.now()}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null;
   select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); toast('Imagen añadida',true); }
 /* rename by clicking the title */
@@ -1140,7 +1131,6 @@ function openSend(){
     <div class="field"><label for="ph">Número de WhatsApp</label><input id="ph" value="" placeholder="+34 600 000 000" inputmode="tel"></div>
     <div class="field"><label for="wmsg">Mensaje</label><textarea id="wmsg" rows="2">${esc(waMsg())}</textarea></div>
     <div class="field"><label for="lnk">Enlace para firmar</label><div class="linkrow"><input id="lnk" value="${link}" readonly><button class="btn sm2" type="button" id="cp">Copiar enlace</button></div></div>
-    <button class="here" type="button" id="here">Que firme aquí, en persona</button>
     <div class="actions"><button class="btn g" type="button" id="sx">Cancelar</button><button class="btn primary" type="button" id="ss">Abrir WhatsApp</button></div>`);
   const sent=(msg)=>{ push(); S.inPerson=false; S.theirs='waiting'; S.sentAt=Date.now(); S.declineReason=''; render();
     toast(msg,false,{label:`Ver el móvil de ${WHO}`,fn:()=>go('signer')}); };
@@ -1154,7 +1144,6 @@ function openSend(){
     try{ navigator.clipboard.writeText('https://'+link).then(done,()=>{ s.querySelector('#lnk').select(); done(); }); }catch(e){ s.querySelector('#lnk').select(); done(); }
   };
   s.querySelector('#ss').onclick=()=>{ close(); sent(`Enviado a ${WHO}`); };
-  s.querySelector('#here').onclick=()=>{ close(); push(); S.theirs='waiting'; S.inPerson=true; S.declineReason=''; go('signer'); };
 }
 function qrSVG(){
   let seed=7; const rnd=()=>(seed=(seed*9301+49297)%233280)/233280; const n=25, c=[];

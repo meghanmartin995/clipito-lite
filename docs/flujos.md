@@ -11,11 +11,11 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 | 3 | Empleado: declaración responsable que pide RR. HH. | Rellenar por mí (pide solo lo que falta) → Firmar → Descargar | Datos y firma en su sitio |
 | 4 | Vecino: solicitud al ayuntamiento que exige firma electrónica | Suelta su .p12 en el documento → contraseña → Firmar | "Firmado digitalmente por…", sin AutoFirma |
 | 5 | Cliente de un banco: mandato SEPA donde hay que escribir un dato que Clipito no rellena | Clic en el hueco y lo escribe, o + Texto → Firmar | Clipito no guarda ese dato; solo queda en el PDF |
-| 6 | Conductora: parte del seguro con fotos del golpe | Rellenar → Añadir PDF → elige las fotos → Firmar → Descargar | Las fotos entran como páginas del mismo PDF |
+| 6 | Conductora: parte del seguro con una foto del golpe | Rellenar → + Imagen donde va la foto → Firmar → Descargar | La foto queda en la página, se puede mover y quitar |
 | 7 | Alguien que solo tiene el móvil: le llega un PDF por WhatsApp | Lo abre en el móvil → Rellenar → Firmar con el dedo → Descargar | Todo cabe en la pantalla del móvil |
 | 8 | Vendedor de un coche entre particulares | Rellenar → Firmar → Enviar → Copiar enlace → el comprador firma en su móvil | Las dos firmas y el registro de firma |
 | 9 | Trabajadora que se da de baja: carta de renuncia ya escrita | Clic en la frase para cambiar fecha y nombre → Firmar | El texto cambia sin modo de edición |
-| 10 | Alguien que autoriza a otra persona a recoger un paquete | Rellenar → Firmar → Añadir PDF con la foto del DNI | Autorización y DNI en un solo PDF |
+| 10 | Alguien que autoriza a otra persona a recoger un paquete | Rellenar → Firmar → Añadir PDF con la copia del DNI en PDF | Autorización y DNI en un solo PDF |
 | 11 | Casero: recibo de la fianza para el inquilino | + Texto con el importe → Firmar → Enviar al inquilino | El inquilino firma el recibo desde su móvil |
 | 12 | Vecino de la comunidad: acta de varias páginas | + Iniciales en cada página → Firmar la última | Iniciales en todas las páginas |
 
@@ -27,13 +27,13 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 | 14 | Autónomo que reutiliza su contrato con un cliente nuevo | "cambia Estudio Pérez por Café Luna" → revisa → Enviar | El nombre cambia en todo el documento, con Deshacer |
 | 15 | Fontanero: factura con sello y firma | + Sello de empresa (la primera vez pide los datos) → Firmar → PDF más pequeño | El sello queda guardado para la próxima |
 | 16 | Agencia: NDA antes de una reunión | Abre el NDA → Enviar → días después pulsa "Esperando a…" para recordar | Recordatorio enviado |
-| 17 | Técnico: el cliente firma el parte de trabajo allí mismo, en su móvil | Enviar → "Que firme aquí" → el cliente firma con el dedo en ese dispositivo | Firmado en persona, sin enviar nada |
-| 18 | Repartidor: albarán firmado en la entrega | Igual que el 17 | Firma del cliente en el albarán |
+| 17 | Técnico: el cliente tiene que firmar el parte de trabajo | Firmar → Enviar → Abrir WhatsApp con el número del cliente → firma con el dedo | Ve "Juan ha firmado" al volver |
+| 18 | Alguien que firma desde el ordenador con la firma del móvil | Firmar con el móvil → escanea el QR → firma con el dedo | La firma aparece en el ordenador |
 | 19 | Empresa que firma en nombre de su sociedad | Clic en el texto para poner razón social y CIF → Sello → Firmar | Datos de la empresa escritos en el documento |
 | 20 | Freelance: el cliente no ha firmado tras dos días | Ve "Esperando a Juan · hace N min" → pulsa → recordatorio | Sabe cuánto lleva esperando |
 | 21 | Consultora: el cliente rechaza por un error de precio | Lee el motivo → corrige la frase del precio → Enviar de nuevo | El cliente ve el precio corregido |
 | 22 | Autónomo con varios documentos del mismo cliente | Pantalla Archivos → ve cuál está firmado y cuál espera | El estado de cada archivo sin abrirlo |
-| 23 | Gestoría: juntar contrato, anexo y DNI escaneado | Añadir PDF y foto → arrastra para ordenar → Descargar | Un solo PDF ordenado |
+| 23 | Gestoría: juntar contrato, anexo y DNI escaneado | Añadir PDF (anexo y DNI en PDF) → arrastra para ordenar → Descargar | Un solo PDF ordenado |
 | 24 | Alguien con un escaneo con páginas en blanco | ⇧ clic para elegir varias → Supr | Se borran juntas, con Deshacer |
 | 25 | Escaneo con páginas torcidas | "gira todas las páginas" | Todas giradas a la vez |
 | 26 | Hay que mandar solo la página de la firma | Ve a esa página → Descargar → Solo esta página | Un PDF de una página |
