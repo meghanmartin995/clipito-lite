@@ -41,3 +41,32 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | L20 | Supera 10 peticiones en un día | Avisa del límite; todo lo demás sigue funcionando |
 | L21 | Pega texto (no una imagen) fuera de un campo | No pasa nada raro |
 | L22 | Nombre de archivo muy largo en el móvil | Se corta con "…" sin romper la barra |
+
+## Segunda ronda
+
+### Situaciones habituales
+
+| # | Situación | Qué hace | Qué tiene que pasar |
+|---|---|---|---|
+| H9 | Une el contrato y un anexo | Añadir PDF, arrastra el anexo al principio, descarga solo una página | El orden cambia en miniaturas y documento; descarga la página que está viendo |
+| H10 | Envía a otra persona, no a Juan | Cambia "Quién firma" a María López | Todo dice María: el aviso, la etiqueta de espera y la pantalla de quien firma |
+| H11 | Busca algo en un contrato largo | "busca IVA" en la caja | Marca cada resultado y dice cuántos hay |
+| H12 | Firma con el móvil por QR | Firmar con el móvil → escanea → firma con el dedo | La firma del móvil queda como su firma |
+| H13 | Cambia el precio antes de enviarlo | Edita la frase del precio y envía | Juan ve el texto nuevo |
+| H14 | Pone sus iniciales en cada página | + → Iniciales en cada página | Cada página tiene sus iniciales |
+| H15 | Cambia su firma después | Dibujar una firma nueva | La firma del documento se actualiza |
+
+### Casos límite
+
+| # | Situación | Qué tiene que pasar |
+|---|---|---|
+| L23 | Deshace después de que Juan firme | Se deshace lo suyo; la firma de Juan no desaparece |
+| L24 | Borra una página con cosas añadidas y deshace | Vuelve la página con todo lo que tenía |
+| L25 | Gira una página con cosas añadidas | Lo añadido sigue en la página |
+| L26 | Cierra la ventana de datos con Esc | No se guarda nada ni se rellena |
+| L27 | Cambia el nombre del archivo y descarga | El archivo descargado usa el nombre nuevo |
+| L28 | Vuelve a enviar mientras espera | La espera vuelve a contar desde ahora |
+| L29 | Pide "deshaz" en la caja | Deshace lo último |
+| L30 | Pega una imagen con una ventana abierta | No se añade nada detrás de la ventana |
+| L31 | Pulsa dos veces Descargar en la ventana | Una sola descarga |
+| L32 | Quita de Archivos el documento que tenía abierto y lo vuelve a abrir | Lo recupera tal como estaba si deshace; si no, ya no aparece |
