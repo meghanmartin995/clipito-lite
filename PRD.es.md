@@ -261,6 +261,6 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 - Rellenar y firmar en menos de 60 segundos.
 - La caja de peticiones resuelve bien 18 de cada 20 peticiones de prueba, también las de varios pasos.
-- El conjunto de evaluación saca al menos 27 de 30, los 5 casos adversariales se bloquean y una versión nueva del prompt nunca saca menos que la anterior.
+- El conjunto de evaluación saca al menos 27 de 30, los 5 casos adversariales se superan y una versión nueva del prompt nunca saca menos que la anterior.
 - Langfuse muestra un p95 de latencia por debajo de 5 segundos y menos de 0,001 $ por petición.
 - Todo funciona en Chrome y Safari, y la firma funciona en el móvil.

@@ -36,10 +36,10 @@ python -m pytest evals
 
 | Orden | Qué hace |
 |---|---|
-| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 30 casos lee las trazas de Langfuse, sube la corrida al dataset `clipito-lite-evals` de Langfuse con la puntuación `passed` de cada caso y escribe el bloque `evals:rendimiento` de `docs/model-card.md` |
-| `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban |
+| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 30 casos lee las trazas de Langfuse, pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
+| `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban. Si la corrida está completa y solo falta el experimento, lo registra sin lanzar casos ni leer trazas y escribe el bloque |
 | `python evals/run.py --compare A B` | Compara la última corrida completa de la versión A con la de la B (con A igual a B, las dos últimas) y escribe el bloque `evals:comparacion` |
-| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 30 casos y escribe el bloque `evals:filtro` |
+| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 30 casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
 
 Opciones que se suman a las anteriores:
 
@@ -53,7 +53,7 @@ Si a la model card le falta la marca de un bloque, `run.py` no la toca y lo dice
 | Variable | Para qué |
 |---|---|
 | `EVAL_API_URL` | Dirección de la API (por defecto, `http://localhost:8000`) |
-| `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` | Leer las trazas y subir la corrida. Obligatorias salvo con `--no-langfuse`, `--compare` y `--guard` |
+| `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` | Leer las trazas y registrar la corrida. Obligatorias salvo con `--no-langfuse`, `--compare` y `--guard` |
 | `LANGFUSE_HOST` | Servidor de Langfuse (por defecto, `https://cloud.langfuse.com`) |
 | `ANTHROPIC_API_KEY` | Solo `--guard haiku` |
 
@@ -61,7 +61,7 @@ Se cargan de `.env` con `set -a; . ./.env; set +a`.
 
 ### `evals/results/`
 
-- `run-<id>.json`: una corrida, con el resultado de cada caso en el orden del dataset, su traza, latencia y coste, y el resumen. Se guarda después de cada caso, así que una corrida parada se puede seguir.
+- `run-<id>.json`: una corrida, con el resultado de cada caso en el orden del dataset, su traza, latencia y coste, el resumen y `experiment_registered`, que dice si el experimento quedó registrado en Langfuse. Se guarda después de cada caso, así que una corrida parada se puede seguir.
 - `compare-<A>-<B>.md`: la tabla de `--compare`.
 - `guard-ollama.json`, `guard-haiku.json` y `guard.md`: el veredicto de cada filtro por caso y la tabla de los dos.
 
@@ -71,7 +71,7 @@ Se cargan de `.env` con `set -a; . ./.env; set +a`.
 |---|---|
 | 0 | Todo bien |
 | 1 | Con `--compare`, B saca menos casos resueltos que A |
-| 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version`. Ante el límite de peticiones de Langfuse (429), `run.py` espera lo que pide la cabecera `Retry-After` y repite la petición; sale con 2 solo si el límite sigue tras los reintentos |
+| 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version`. Ante el límite de peticiones de Langfuse (429), `run.py` espera lo que pide la cabecera `Retry-After` y repite la petición; sale con 2 solo si el límite sigue tras los reintentos. Si falla el registro del experimento, también sale con 2: la corrida queda guardada, la model card se escribe y `--resume <id>` repite solo la subida a Langfuse y el registro, sin lanzar casos ni leer trazas |
 | 3 | La API respondió con el límite diario (429): la corrida queda guardada a medias |
 
 ### Corrida real por tandas
