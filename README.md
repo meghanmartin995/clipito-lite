@@ -64,6 +64,8 @@ docker compose up
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
 
+The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Haiku, `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+
 The web app on its own, and its tests:
 
 ```sh
@@ -73,13 +75,14 @@ npm run dev
 npm test
 ```
 
-The API on its own, and its tests, from the repository root (the code is imported as the `api` package):
+The API on its own, its tests and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r api/requirements-dev.txt
-python -m pytest api/tests
+python -m pytest api
+lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
 
