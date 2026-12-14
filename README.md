@@ -171,7 +171,7 @@ npx playwright test
 
 - `web`: `npm test`, `npm run deps` and the build.
 - `api`: `ruff check api evals scripts`, `lint-imports`, `python -m pytest api`, `python -m pytest evals` and `python -m pytest scripts`.
-- `e2e`: the Playwright tests; when they fail, it uploads the report.
+- `e2e`: the Playwright tests; when they fail, it uploads the report. It runs in the `mcr.microsoft.com/playwright` image of the same version as `@playwright/test` in `e2e/package-lock.json`; bump both together.
 
 A pull request passes CI before it is merged. [Dependabot](.github/dependabot.yml) opens weekly update pull requests against `staging` for npm, pip and GitHub Actions.
 
