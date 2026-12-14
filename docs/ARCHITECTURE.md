@@ -11,7 +11,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `api/<módulo>/router.py` | Un `APIRouter` por módulo; valida la forma con Pydantic y traduce los errores a HTTP |
-| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy solo en `api/ask/` |
+| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy en `api/ask/` y `api/feedback/` |
 | Dominio | `api/<módulo>/domain.py` | Reglas y errores de dominio; hoy solo en `api/ask/` |
 | Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Langfuse, guardrails, contadores, métricas |
 | Shared | Ninguna todavía | |
@@ -29,7 +29,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 | Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/sign/saved.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`, `spots.js`, `overlay.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
-| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
+| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea los clientes de `/api/ask` y `/api/feedback`, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
 | Pruebas | `web/src/**/*.test.js`, `web/landing/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
 ## Fuera de las capas
@@ -55,6 +55,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 - Intensidad:
   - `api/ask`: completa (límites diarios y coste)
+  - `api/feedback`: ligera (valida la forma y guarda la puntuación en Langfuse, sin reglas de negocio)
   - `api/guards`: ligera
   - `api/me`: ligera
   - `web`: ligera. Los límites y los guardrails de la caja de peticiones viven en la API.
@@ -77,7 +78,7 @@ Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negoci
 - Cómo se entregan (excepciones o valores de error): excepciones.
 - Dónde vive el catálogo: en el `domain.py` de cada módulo, con fábricas por error (en `api/ask/domain.py`, `AskError` con `code`, `kind` y `message`).
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: `RATE_LIMITED`.
-- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable`) que el router entrega como 502 con un mensaje genérico. Ninguna respuesta ni log lleva claves ni detalles internos.
+- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable` en `ask`, `FeedbackUnavailable` en `feedback`) que el router entrega como 502 con un mensaje genérico. Ninguna respuesta ni log lleva claves ni detalles internos.
 
 Una sola forma en todos los módulos (R-ERR-05). Si no hay nada decidido, la natural del lenguaje.
 
@@ -91,7 +92,7 @@ En la web:
 
 ### API
 
-- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`.
+- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`. Sus contratos: las capas de `api.ask` (router, aplicación, dominio); el dominio de `ask` sin frameworks, SDKs ni infraestructura; la aplicación de `ask` y la de `feedback` sin infraestructura, router, FastAPI ni SDKs; y ni `api.guards` ni `api.feedback` importan `api.ask`.
 - Comando: `lint-imports`, desde la raíz.
 
 ### Web

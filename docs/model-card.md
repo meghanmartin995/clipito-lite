@@ -131,6 +131,14 @@ La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku
 - **Ollama:** las tres corridas dan los mismos totales y fallan los mismos casos, aunque el modelo local no es determinista; el motivo de nor-11 cambia en una de ellas.
 - **Filtro:** el filtro de la API acierta 42 de 42, con una latencia p95 de 0,013 s. Haiku acierta 41 de 42: bloquea nor-41 («How long does it last and when does it start?»). Cuesta 0,00217 $ por los 42 casos, unos 0,00005 $ por petición.
 
+### Evaluación online
+
+El dataset mide versiones del prompt antes de publicarlas; la evaluación online mide las respuestas en uso real. Cada respuesta de la caja y cada barra de pasos llevan 👍 y 👎 junto a la etiqueta «IA» cuando `/api/ask` devuelve el id de su traza (`trace_id`); sin él, no aparecen. La web manda el que pulsa la persona a `POST /api/feedback` con ese id.
+
+- **Puntuación:** `user_feedback`, numérica, en la traza `ask` de la petición: 1 es 👍 y 0 es 👎. Hay una por traza, con id `<trace_id>-user_feedback`, y una segunda puntuación de la misma traza sustituye a la primera. Sin las claves de Langfuse, la API no guarda nada.
+- **Tasa de 👍:** la media de `user_feedback` en Langfuse, en un panel del dashboard sobre esa puntuación o en la lista de puntuaciones filtrada por nombre. Se filtra por periodo y, en las trazas, por el metadato `prompt_version` para comparar versiones. Por API: `GET /api/public/v3/scores` con `name=user_feedback` y, para una traza, `traceId`.
+- **Alcance:** solo cuenta las respuestas que alguien puntúa; las que nadie marca no entran en la media.
+
 ## Limitaciones conocidas
 
 - Solo español e inglés, con documentos de España.

@@ -71,14 +71,16 @@ class FakeModel:
 
 
 class FakeTracer:
-    def __init__(self, fail: bool = False):
+    def __init__(self, fail: bool = False, trace_id: str | None = None):
         self.traces: list[AskTrace] = []
         self.fail = fail
+        self.trace_id = trace_id
 
-    def record(self, trace: AskTrace) -> None:
+    def record(self, trace: AskTrace) -> str | None:
         self.traces.append(trace)
         if self.fail:
             raise RuntimeError("langfuse caído")
+        return self.trace_id
 
 
 class FakeMetrics:
