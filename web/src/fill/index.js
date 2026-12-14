@@ -1,0 +1,279 @@
+/* Root of the fill module: creates the store, the client and the view, registers the actions and answers the prototype. */
+import { register } from '../actions.js';
+import { getClientId } from '../client-id.js';
+import { captureError } from '../sentry.js';
+import { findPageText, findFormFields, pageGeometry, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { createDetailsStore } from './details-store.js';
+import { createMeClient } from './me-client.js';
+import { CHANGED_ALSO, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
+import {
+  DETAIL_KEYS, applyEdits, cleanDetail, detailKey, findMatches, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
+  replaceMatches, toMarks, updateFills,
+} from './service.js';
+import { DETAIL_LABELS, createFillView } from './view.js';
+
+export { FILL_EN } from './strings.js';
+
+const DEFAULT_API_URL = 'http://localhost:8000';
+const invalid = () => ({ ok: false, reason: 'invalid_input' });
+const done = () => ({ ok: true });
+const isBlank = value => typeof value !== 'string' || !value.trim();
+const emptyDetails = () => Object.fromEntries(DETAIL_KEYS.map(key => [key, '']));
+const pageKey = page => `${page.src}:${page.n}`;
+const realPages = doc => {
+  const seen = new Set();
+  return (doc.pages ?? []).filter(p => p.src && !seen.has(p.id) && seen.add(p.id));
+};
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+/* host: { doc(), change(mutate, message), push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
+   onDetails(details), certificate(), forgotten(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
+   askUserOther(input) } */
+export function startFill(host) {
+  const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
+  const store = createDetailsStore();
+  const me = createMeClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId });
+  const view = createFillView({ modal: host.modal, close: host.close, push: host.push });
+
+  /* `${src}:${n}` -> { items, spots }: what a page has, read once and page by page. */
+  const scanned = new Map();
+  const jobs = new Map();
+  const fieldsOf = new Map();
+
+  const readFields = src => {
+    if (!fieldsOf.has(src)) fieldsOf.set(src, findFormFields(src).catch(error => { fieldsOf.delete(src); throw error; }));
+    return fieldsOf.get(src);
+  };
+  const harmless = error => error?.code === DAMAGED || error?.code === NOT_PDF;
+
+  async function scanPage(page) {
+    let items = [];
+    let fields = [];
+    try { items = await findPageText(page); } catch (error) { if (!harmless(error)) captureError(error); }
+    try { fields = (await readFields(page.src)).filter(f => f.n === page.n); } catch (error) { if (!harmless(error)) captureError(error); }
+    const { w, h } = pageGeometry(page);
+    scanned.set(pageKey(page), { items, spots: findSpots({ fields, text: items, size: { w, h } }) });
+  }
+
+  function scanOne(page) {
+    const k = pageKey(page);
+    if (scanned.has(k)) return Promise.resolve();
+    if (!jobs.has(k)) jobs.set(k, scanPage(page).finally(() => jobs.delete(k)));
+    return jobs.get(k);
+  }
+
+  /* Reads the pages one by one, so the document stays usable meanwhile. */
+  async function scan(pages) {
+    for (const page of pages) {
+      if (!page.src || scanned.has(pageKey(page))) continue;
+      await scanOne(page);
+      await tick();
+    }
+  }
+
+  const spotsOf = page => scanned.get(pageKey(page))?.spots ?? [];
+  const allSpots = doc => realPages(doc).flatMap(spotsOf);
+  const isReal = () => host.doc().pages.some(p => p.src);
+  const details = () => store.find();
+
+  /* Keys the document asks for, as [key, label]. */
+  const needed = doc => neededKeys(allSpots(doc)).map(key => [key, DETAIL_LABELS[key]]);
+
+  /* Keys a spot of the document still lacks. Pages not read yet count as missing, so the button still says Rellenar por mí. */
+  function missing(doc) {
+    const lacking = new Set();
+    for (const page of realPages(doc)) {
+      if (!scanned.has(pageKey(page))) lacking.add('scan');
+      for (const spot of spotsOf(page)) {
+        if (isBlank(doc.fills?.[page.id]?.find(f => f.id === spot.id)?.value)) lacking.add(spot.key);
+      }
+    }
+    return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...(lacking.has('scan') ? ['scan'] : [])];
+  }
+
+  /* Saves the details of this browser and tells the prototype; false if the browser could not keep them. */
+  function persist(next) {
+    const result = store.save(next);
+    host.onDetails(store.find());
+    return result.ok;
+  }
+
+  /* Puts the details in every spot of the document; a value the person typed in a spot stays. */
+  function apply(next) {
+    const doc = host.doc();
+    const fills = { ...(doc.fills ?? {}) };
+    for (const page of realPages(doc)) {
+      const spots = spotsOf(page);
+      if (spots.length) fills[page.id] = fillSpots(spots, next, doc.fills?.[page.id]);
+    }
+    const lacking = Object.values(fills).flat().some(f => isBlank(f.value));
+    host.change(S => {
+      S.fills = fills;
+      S.filledOnce = true;
+      S.filledAt = Date.now();
+      if (S.stage === 'fill') S.stage = 'sign';
+    }, lacking ? 'Rellenado' : 'Rellenado con tus datos');
+    view.typeIn();
+    if (lacking) setTimeout(host.toMissing, 500);
+  }
+
+  async function fill() {
+    if (!isReal()) { host.sample.fill(); return done(); }
+    await scan(host.doc().pages);
+    const spots = allSpots(host.doc());
+    if (!spots.length) { host.toast(NOTHING_TO_FILL); return done(); }
+    const saved = details();
+    const lacking = missingKeys(spots, saved);
+    if (!lacking.length) { apply(saved); return done(); }
+    openDetails({ keys: lacking, edit: false, then: apply });
+    return done();
+  }
+
+  /* After a change of details: the sample and the real document update their own spots. */
+  function afterEdit(old, next) {
+    if (!isReal()) return host.sample.detailsChanged(old, next);
+    const doc = host.doc();
+    const updated = doc.filledOnce && doc.stage !== 'done' ? updateFills(doc.fills, old, next) : { changed: 0 };
+    if (!updated.changed) return host.toast(SAVED);
+    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, CHANGED_ALSO);
+    view.flash(DETAIL_KEYS.filter(key => old[key] !== next[key]));
+  }
+
+  async function forgetAll() {
+    store.forget();
+    store.setPending(true);
+    host.onDetails(emptyDetails());
+    host.forgotten();
+    const result = await me.forget();
+    if (result.ok) store.setPending(false);
+    host.toast(result.ok ? FORGOTTEN : NOT_DELETED);
+  }
+
+  /* The window of the details: all six to change them (default) or only the keys a document asks for.
+     opts: { keys, edit, prefill, then(next, old) } */
+  function openDetails(opts = {}) {
+    const edit = opts.edit ?? true;
+    const values = details();
+    const certificate = host.certificate();
+    view.openDetails({
+      keys: opts.keys ?? DETAIL_KEYS, edit, values, prefill: opts.prefill, certificate,
+      saved: DETAIL_KEYS.some(key => !isBlank(values[key])) || store.isPending() || Boolean(certificate),
+      onSave(entered) {
+        const old = details();
+        const next = { ...old, ...entered };
+        const kept = persist(next);
+        if (!kept) setTimeout(() => host.toast(NOT_SAVED), 1500);
+        if (opts.then) opts.then(next, old);
+        else afterEdit(old, next);
+      },
+      onForget: forgetAll,
+    });
+  }
+
+  function replace(find, replacement) {
+    if (!isReal()) { host.sample.replaceText(find, replacement); return done(); }
+    return scan(host.doc().pages).then(() => {
+      const doc = host.doc();
+      let count = 0;
+      const changes = [];
+      for (const page of realPages(doc)) {
+        const items = scanned.get(pageKey(page))?.items ?? [];
+        const result = replaceMatches(applyEdits(items, doc.pdfEdits?.[page.id]), find, replacement);
+        count += result.count;
+        result.edits.forEach(edit => changes.push({ page, ...edit }));
+      }
+      if (!count) { host.toast(NOT_FOUND); return done(); }
+      host.change(S => { changes.forEach(c => setEdit(S, c.page, c.item, c.text)); }, count === 1 ? '1 cambio' : `${count} cambios`);
+      return done();
+    });
+  }
+
+  /* An edit keeps the original item and its new text; the same text as the original removes it. */
+  function setEdit(S, page, item, text) {
+    const original = scanned.get(pageKey(page)).items[item];
+    const list = ((S.pdfEdits ||= {})[page.id] ||= []);
+    const at = list.findIndex(e => e.item === item);
+    if (text === original.str) {
+      if (at >= 0) list.splice(at, 1);
+      return;
+    }
+    const edit = { item, x: original.x, y: original.y, w: original.w, h: original.h, size: original.size, from: original.str, text };
+    if (at >= 0) list[at] = edit;
+    else list.push(edit);
+  }
+
+  function find(term) {
+    if (!isReal()) { host.sample.findText(term); return done(); }
+    return scan(host.doc().pages).then(() => {
+      const doc = host.doc();
+      view.clearHits();
+      let count = 0;
+      let first = null;
+      doc.pages.forEach((page, index) => {
+        if (!page.src) return;
+        const items = applyEdits(scanned.get(pageKey(page))?.items ?? [], doc.pdfEdits?.[page.id]);
+        const matches = findMatches(items, term);
+        count += matches.length;
+        const mark = view.showHits(index, pageGeometry(page), matches.map(m => matchBox(items[m.item], m)));
+        first ||= mark;
+      });
+      first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      host.toast(count ? `${count} resultado${count > 1 ? 's' : ''}` : NOT_FOUND);
+      return done();
+    });
+  }
+
+  const pageAt = index => host.doc().pages[index];
+  view.bindTextEditing({
+    idle: host.idle,
+    begin(index, item) {
+      const page = pageAt(index);
+      const original = page?.src && scanned.get(pageKey(page))?.items[item];
+      if (!original) return null;
+      return { text: host.doc().pdfEdits?.[page.id]?.find(e => e.item === item)?.text ?? original.str };
+    },
+    commit(index, item, text) {
+      const page = pageAt(index);
+      host.change(S => setEdit(S, page, item, text), 'Texto cambiado');
+    },
+  });
+
+  register('fill', fill);
+  register('set_detail', input => {
+    const key = detailKey(input?.key);
+    const value = cleanDetail(input?.value);
+    if (!DETAIL_KEYS.includes(key) || value === null) return invalid();
+    const old = details();
+    const next = { ...old, [key]: value };
+    if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500);
+    afterEdit(old, next);
+    return done();
+  });
+  register('replace_text', input => (typeof input?.find === 'string' && input.find && typeof input.replace === 'string' ? replace(input.find, input.replace) : invalid()));
+  register('find_text', input => (typeof input?.text === 'string' && input.text ? find(input.text) : invalid()));
+  register('ask_user', input => {
+    if (input?.window === 'details') openDetails();
+    else host.askUserOther(input);
+    return done();
+  });
+
+  return {
+    scan, needed, missing, details, openDetails,
+    marksFor: doc => toMarks(doc),
+    decorate(sheet, page, doc) {
+      const fills = doc.fills?.[page.id] ?? [];
+      const edits = doc.pdfEdits?.[page.id] ?? [];
+      if (!page.src || (!fills.length && !edits.length)) return;
+      view.decorate(sheet, pageGeometry(page), {
+        fills, edits,
+        hooks: {
+          input(spot, value) {
+            const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);
+            if (mine) mine.value = value;
+            host.save();
+          },
+        },
+      });
+    },
+  };
+}

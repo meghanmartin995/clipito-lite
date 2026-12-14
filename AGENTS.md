@@ -54,7 +54,7 @@ Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md
 
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
 
-El código que lee, dibuja y escribe PDF reales va en `web/src/pdf/`, y el que guarda archivos en IndexedDB, en `web/src/files/`. Desde fuera solo se importan `files/index.js` y, de `pdf/`, `index.js`, `view.js`, `strings.js` y `pdf.css`; la excepción es `src/test-support/`, que importa `pdf/compat.js` para los tests. `npm run deps` lo comprueba.
+El código que lee, dibuja y escribe PDF reales va en `web/src/pdf/`; el que guarda archivos en IndexedDB, en `web/src/files/`, y el de rellenar y *Tus datos*, en `web/src/fill/`. Desde fuera solo se importan `files/index.js`, `fill/index.js` y, de `pdf/`, `index.js`, `view.js`, `strings.js` y `pdf.css`; la excepción es `src/test-support/`, que importa `pdf/compat.js` para los tests. `npm run deps` lo comprueba.
 
 Plan de construcción: [docs/build-plan.md](docs/build-plan.md).
 
