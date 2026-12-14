@@ -1,0 +1,349 @@
+"""Tests de `scripts/ai_usage_report.py`, con Langfuse como doble (sin red)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ai_usage_report as report
+
+NOW = datetime(2026, 12, 15, 9, 30, tzinfo=UTC)
+SECRET = "sk-secret-value"
+USER_ID = "user-abc-123"
+
+
+def obs(name, start="2026-12-10T10:00:00.000Z", **extra):
+    return {
+        "id": f"id-{name}-{start}",
+        "traceId": "trace-1",
+        "userId": USER_ID,
+        "startTime": start,
+        "name": name,
+        **extra,
+    }
+
+
+def asks_and_haikus():
+    return [
+        obs("ask", metadata={"prompt_version": "v1", "latency_seconds": 1.0}),
+        obs("ask", metadata={"prompt_version": "v2", "latency_seconds": 3.0}),
+        obs(
+            "ask", start="2026-12-11T10:00:00.000Z", metadata='{"latency_seconds": 2.0}'
+        ),
+        obs("haiku", usageDetails={"input": 100, "output": 10}, totalCost=0.25),
+        obs("haiku", inputUsage=50, outputUsage=5, costDetails={"total": 0.75}),
+        obs("guard_topic", metadata={"reason": "off_topic"}),
+        obs("guard_output", metadata={"reason": "too_many_steps"}),
+    ]
+
+
+class Fake:
+    """Doble de Langfuse: guarda las peticiones y responde con una función."""
+
+    def __init__(self, handler):
+        self.requests = []
+        self._handler = handler
+        self.client = httpx.Client(transport=httpx.MockTransport(self._handle))
+
+    def _handle(self, request):
+        self.requests.append(request)
+        return self._handler(request)
+
+
+def paged(observations_pages, scores=None, scores_status=200):
+    def handler(request):
+        path = request.url.path
+        if path == "/api/public/v2/observations":
+            index = int(request.url.params.get("cursor", "0"))
+            body = {"data": observations_pages[index], "meta": {}}
+            if index + 1 < len(observations_pages):
+                body["meta"]["cursor"] = str(index + 1)
+            return httpx.Response(200, json=body)
+        if path == "/api/public/v3/scores":
+            if scores_status != 200:
+                return httpx.Response(scores_status, json={})
+            return httpx.Response(200, json={"data": scores or [], "meta": {}})
+        return httpx.Response(404, json={})
+
+    return handler
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    return {"LANGFUSE_PUBLIC_KEY": "pk-1", "LANGFUSE_SECRET_KEY": SECRET}
+
+
+def run(env, fake, tmp_path, *extra):
+    output = tmp_path / "out.md"
+    code = report.main(
+        [
+            "--output",
+            str(output),
+            "--since",
+            "2026-12-09",
+            "--until",
+            "2026-12-15",
+            *extra,
+        ],
+        environ=env,
+        client=fake.client,
+        now=NOW,
+        sleep=lambda _: None,
+    )
+    return code, output
+
+
+def test_percentile_nearest_rank():
+    assert report.percentile([], 0.5) is None
+    assert report.percentile([4, 1, 3, 2], 0.5) == 2
+    assert report.percentile([4, 1, 3, 2], 0.95) == 4
+    assert report.percentile([7], 0.95) == 7
+
+
+def test_report_with_data(env, tmp_path):
+    scores = [
+        {"timestamp": "2026-12-10T12:00:00.000Z", "value": 1},
+        {"timestamp": "2026-12-10T13:00:00.000Z", "value": 0},
+    ]
+    fake = Fake(paged([asks_and_haikus()], scores))
+    code, output = run(env, fake, tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert code == 0
+    assert "| Peticiones | 3 |" in text
+    assert "| Tokens de entrada | 150 |" in text
+    assert "| Tokens de salida | 15 |" in text
+    assert "| Coste | 1.0000 $ |" in text
+    assert "| Latencia p50 | 2.00 s |" in text
+    assert "| Latencia p95 | 3.00 s |" in text
+    assert "| `guard_topic` | `off_topic` | 1 |" in text
+    assert "| `v1` | 1 |" in text and "| `desconocida` | 1 |" in text
+    assert "50% (1/2)" in text
+    assert "(10.00%); quedan 9.0000 $" in text
+    assert "| 2026-12-10 | 2 |" in text and "| 2026-12-11 | 1 |" in text
+    assert "2026-12-15 09:30 UTC" in text
+
+
+def test_pagination_with_empty_page_and_no_io(env, tmp_path):
+    pages = [[obs("ask")], [], [obs("ask")]]
+    fake = Fake(paged(pages))
+    code, output = run(env, fake, tmp_path)
+    assert code == 0
+    assert "| Peticiones | 2 |" in output.read_text(encoding="utf-8")
+    calls = [r for r in fake.requests if r.url.path == "/api/public/v2/observations"]
+    assert len(calls) == 3
+    assert all(r.url.params["limit"] == "1000" for r in calls)
+    assert all("io" not in r.url.params["fields"].split(",") for r in calls)
+    assert [r.url.params.get("cursor") for r in calls] == [None, "1", "2"]
+    assert not any(r.url.path.endswith("/traces") for r in fake.requests)
+
+
+def test_no_feedback_scores(env, tmp_path):
+    fake = Fake(paged([[obs("ask")]], scores=[]))
+    code, output = run(env, fake, tmp_path)
+    assert code == 0
+    assert "`user_feedback` no existe en el periodo" in output.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_scores_fall_back_to_v2_then_report_status(env, tmp_path):
+    def handler(request):
+        if request.url.path == "/api/public/v2/observations":
+            return httpx.Response(200, json={"data": [obs("ask")], "meta": {}})
+        if request.url.path == "/api/public/v3/scores":
+            return httpx.Response(404, json={})
+        return httpx.Response(410, json={})
+
+    fake = Fake(handler)
+    code, output = run(env, fake, tmp_path)
+    assert code == 0
+    assert any(r.url.path == "/api/public/v2/scores" for r in fake.requests)
+    assert "no disponible (código HTTP 410)" in output.read_text(encoding="utf-8")
+
+
+def test_scores_v2_used_when_v3_missing(env, tmp_path):
+    def handler(request):
+        if request.url.path == "/api/public/v2/observations":
+            return httpx.Response(200, json={"data": [obs("ask")], "meta": {}})
+        if request.url.path == "/api/public/v3/scores":
+            return httpx.Response(405, json={})
+        score = {"timestamp": "2026-12-10T12:00:00.000Z", "value": 1}
+        return httpx.Response(200, json={"data": [score], "meta": {"totalPages": 1}})
+
+    code, output = run(env, Fake(handler), tmp_path)
+    assert code == 0
+    assert "100% (1/1)" in output.read_text(encoding="utf-8")
+
+
+def test_empty_period(env, tmp_path):
+    code, output = run(env, Fake(paged([[]])), tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert code == 0
+    assert "| Peticiones | 0 |" in text
+    assert "| Latencia p50 | no disponible |" in text
+    assert "Sin peticiones en el periodo." in text
+    assert "| 2026-" not in text
+
+
+def test_build_usage_is_preserved(env, tmp_path):
+    output = tmp_path / "out.md"
+    output.write_text(
+        f"viejo\n{report.BUILD_START}\nMis cifras\n\nSegundo párrafo\n{report.BUILD_END}\n",
+        encoding="utf-8",
+    )
+    code, _ = run(env, Fake(paged([[obs("ask")]])), tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert code == 0
+    assert "Mis cifras\n\nSegundo párrafo" in text
+    assert "viejo" not in text
+    assert report.BUILD_PENDING not in text
+
+
+def test_build_usage_pending_without_file_or_with_bad_marks(env, tmp_path):
+    _, output = run(env, Fake(paged([[]])), tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert report.BUILD_START in text and report.BUILD_PENDING in text
+    for broken in (
+        f"{report.BUILD_END}\nx\n{report.BUILD_START}",
+        f"{report.BUILD_START}\na\n{report.BUILD_END}\n{report.BUILD_START}\nb\n{report.BUILD_END}",
+        "sin marcas",
+    ):
+        assert report.extract_build_usage(broken) is None
+
+
+def test_missing_keys_exit_2_and_do_not_touch_output(env, tmp_path):
+    output = tmp_path / "out.md"
+    output.write_text("intacto", encoding="utf-8")
+    del env["LANGFUSE_SECRET_KEY"]
+    fake = Fake(paged([[]]))
+    code, _ = run(env, fake, tmp_path)
+    assert code == 2
+    assert output.read_text(encoding="utf-8") == "intacto"
+    assert fake.requests == []
+
+
+def test_keys_from_dotenv_keep_environment(env, tmp_path, capsys):
+    (tmp_path / ".env").write_text(
+        '# c\nLANGFUSE_PUBLIC_KEY="pk-file"\nLANGFUSE_SECRET_KEY=sk-file\nLANGFUSE_HOST=http://file\n',
+        encoding="utf-8",
+    )
+    environ = {"LANGFUSE_HOST": "https://env.example/"}
+    fake = Fake(paged([[]]))
+    code, _ = run(environ, fake, tmp_path)
+    assert code == 0
+    assert environ["LANGFUSE_PUBLIC_KEY"] == "pk-file"
+    assert environ["LANGFUSE_HOST"] == "https://env.example/"
+    assert fake.requests[0].url.host == "env.example"
+    assert fake.requests[0].url.path == "/api/public/v2/observations"
+
+
+def test_langfuse_failure_exit_1(env, tmp_path, capsys):
+    output = tmp_path / "out.md"
+    output.write_text("intacto", encoding="utf-8")
+    fake = Fake(lambda request: httpx.Response(500, json={}))
+    code, _ = run(env, fake, tmp_path)
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "/api/public/v2/observations" in err and "500" in err
+    assert SECRET not in err
+    assert output.read_text(encoding="utf-8") == "intacto"
+
+
+def test_network_error_exit_1(env, tmp_path, capsys):
+    def handler(request):
+        raise httpx.ConnectError(f"no route {SECRET}")
+
+    code, _ = run(env, Fake(handler), tmp_path)
+    assert code == 1
+    assert SECRET not in capsys.readouterr().err
+
+
+def test_rate_limit_waits_and_retries(env, tmp_path):
+    calls = {"n": 0}
+    waits = []
+
+    def handler(request):
+        calls["n"] += 1
+        if request.url.path == "/api/public/v2/observations" and calls["n"] == 1:
+            return httpx.Response(429, headers={"Retry-After": "7"})
+        return paged([[obs("ask")]])(request)
+
+    output = tmp_path / "out.md"
+    code = report.main(
+        ["--output", str(output), "--since", "2026-12-09", "--until", "2026-12-15"],
+        environ=env,
+        client=Fake(handler).client,
+        now=NOW,
+        sleep=waits.append,
+    )
+    assert code == 0
+    assert waits == [7.0]
+    assert "| Peticiones | 1 |" in output.read_text(encoding="utf-8")
+
+
+def test_retry_delay_caps_and_defaults():
+    assert report._retry_delay("1000") == report.RETRY_AFTER_MAX
+    assert report._retry_delay("abc") == report.RETRY_AFTER_DEFAULT
+    assert report._retry_delay(None) == report.RETRY_AFTER_DEFAULT
+
+
+def test_rate_limit_gives_up_after_retries(env, tmp_path):
+    fake = Fake(lambda request: httpx.Response(429))
+    code, _ = run(env, fake, tmp_path)
+    assert code == 1
+    assert len(fake.requests) == report.RATE_LIMIT_RETRIES + 1
+
+
+@pytest.mark.parametrize(
+    "args", [["--since", "2026-12-20", "--until", "2026-12-10"], ["--since", "ayer"]]
+)
+def test_invalid_period_exit_2(env, tmp_path, args):
+    fake = Fake(paged([[]]))
+    code = report.main(args, environ=env, client=fake.client, now=NOW)
+    assert code == 2
+    assert fake.requests == []
+
+
+def test_report_has_no_personal_data(env, tmp_path):
+    fake = Fake(
+        paged(
+            [asks_and_haikus() + [obs("guard_topic", metadata={"events": [USER_ID]})]]
+        )
+    )
+    _, output = run(env, fake, tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert USER_ID not in text and "trace-1" not in text and "id-ask" not in text
+    assert SECRET not in text
+
+
+def test_edge_values():
+    assert report._latency({"latency": 2.5}) == 2.5
+    assert report._latency({"metadata": '{"latency_seconds": 4}'}) == 4.0
+    assert report._latency({"metadata": "no json"}) is None
+    assert report._tokens({"inputUsage": 3, "outputUsage": 4}) == (3, 4)
+    assert report._cost({"costDetails": {"total": 0.5}}) == 0.5
+    assert report._cost({}) == 0.0
+
+
+def test_host_defaults_and_trailing_slash(env, tmp_path):
+    fake = Fake(paged([[]]))
+    env["LANGFUSE_HOST"] = ""
+    run(env, fake, tmp_path)
+    assert fake.requests[0].url.host == "cloud.langfuse.com"
+    fake = Fake(paged([[]]))
+    env["LANGFUSE_HOST"] = "https://x.example/"
+    run(env, fake, tmp_path)
+    assert str(fake.requests[0].url).startswith(
+        "https://x.example/api/public/v2/observations"
+    )
+
+
+def test_json_serializable_scores_result():
+    assert json.dumps(report.ScoresResult().scores) == "[]"
