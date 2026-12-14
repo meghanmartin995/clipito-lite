@@ -46,6 +46,18 @@ describe('landing', () => {
     expect(hrefs).toContain(REPO_URL);
   });
 
+  it('el pie enlaza las cuatro páginas legales en cada idioma', () => {
+    const routes = ['/legal', '/privacidad', '/cookies', '/condiciones'];
+    const hrefs = () => [...document.querySelectorAll('footer a')].map((a) => a.getAttribute('href'));
+    load();
+    applyLang(document, 'en');
+    expect(hrefs()).toEqual(expect.arrayContaining(routes.map((r) => `${r}?lang=en`)));
+    for (const r of routes) expect(hrefs()).not.toContain(r);
+    applyLang(document, 'es');
+    expect(hrefs()).toEqual(expect.arrayContaining(routes));
+    for (const r of routes) expect(hrefs()).not.toContain(`${r}?lang=en`);
+  });
+
   it('con lang=en traduce cada clave y cambia el enlace de idioma', () => {
     expect(langFrom('?lang=en')).toBe('en');
     expect(langFrom('')).toBe('es');
