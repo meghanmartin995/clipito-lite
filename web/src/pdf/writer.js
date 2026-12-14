@@ -1,13 +1,61 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
 import { drawItems } from './overlay.js';
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, StandardFonts, rgb, degrees } from '@cantoo/pdf-lib';
 
-/* pages: [{ src, n, rot }]; sources: { [srcId]: { bytes, password } }; items: optional, items[k] is what is drawn on pages[k] (see overlay.js). Returns Uint8Array. */
-export async function buildPdf(pages, sources, items) {
+/* Characters of text that the standard Helvetica (WinAnsi) can write; the rest is counted in skipped. */
+function writable(font, text) {
+  let clean = '';
+  let skipped = 0;
+  const known = new Set(font.getCharacterSet());
+  for (const ch of String(text).replace(/[\r\n\t]/g, ' ')) {
+    if (known.has(ch.codePointAt(0))) clean += ch; else skipped++;
+  }
+  return { clean, skipped };
+}
+
+function applyFields(doc, values, font, tally) {
+  let form;
+  try { form = doc.getForm(); } catch { return; }
+  for (const [name, value] of Object.entries(values)) {
+    try {
+      const { clean, skipped } = writable(font, value);
+      tally.skipped += skipped;
+      form.getTextField(name).setText(clean);
+    } catch { /* a missing or non-text field keeps its value */ }
+  }
+  form.updateFieldAppearances(font);
+}
+
+function drawMarks(page, list, font, tally) {
+  for (const m of list) {
+    if (m.kind === 'cover') page.drawRectangle({ x: m.x, y: m.y, width: m.w, height: m.h, color: rgb(1, 1, 1) });
+    else if (m.kind === 'text') {
+      const { clean, skipped } = writable(font, m.text);
+      tally.skipped += skipped;
+      if (clean) page.drawText(clean, { x: m.x, y: m.y, size: m.size, font, color: rgb(0, 0, 0) });
+    }
+  }
+}
+
+/* pages: [{ id, src, n, rot }]; sources: { [srcId]: { bytes, password } }.
+   marks (optional): { fields: { [srcId]: { [name]: value } }, pages: { [pageId]: [{ kind: 'text', x, y, size, text } | { kind: 'cover', x, y, w, h }] },
+     items: added items, items[k] is what is drawn on pages[k] (see overlay.js) }.
+   Returns Uint8Array; report.skipped counts the characters that could not be written. */
+export async function buildPdf(pages, sources, marks, report = {}) {
   const baseId = pages[0].src;
   const docs = new Map();
+  const tally = { skipped: 0 };
+  let font = null;
   const load = async id => {
-    if (!docs.has(id)) docs.set(id, await PDFDocument.load(sources[id].bytes, { password: sources[id].password, ignoreEncryption: false, updateMetadata: false }));
+    if (!docs.has(id)) {
+      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password, ignoreEncryption: false, updateMetadata: false });
+      const values = marks?.fields?.[id];
+      if (values && Object.keys(values).length) {
+        font ??= await doc.embedFont(StandardFonts.Helvetica);
+        applyFields(doc, values, font, tally);
+      }
+      docs.set(id, doc);
+    }
     return docs.get(id);
   };
   const out = await load(baseId);
@@ -28,7 +76,14 @@ export async function buildPdf(pages, sources, items) {
       copiedAnnots.push(page);
     }
     used.add(key);
-    placed.push({ page, rot: p.rot || 0 });
+    placed.push({ page, rot: p.rot || 0, id: p.id });
+  }
+
+  // Drawn after every page is placed, so a copy of a page never carries the marks of the original.
+  const hasMarks = placed.some(pl => marks?.pages?.[pl.id]?.length);
+  if (hasMarks) {
+    const markFont = await out.embedFont(StandardFonts.Helvetica);
+    for (const pl of placed) drawMarks(pl.page, marks.pages[pl.id] ?? [], markFont, tally);
   }
 
   // Flatten the page tree: one root node whose kids are the pages in the wanted order.
@@ -40,13 +95,14 @@ export async function buildPdf(pages, sources, items) {
     page.node.set(PDFName.of('Parent'), rootRef);
     kids.push(page.ref);
   }
-  for (let k = 0; k < placed.length; k++) await drawItems(out, placed[k].page, items?.[k]);
   root.set(PDFName.of('Kids'), kids);
+  for (let k = 0; k < placed.length; k++) await drawItems(out, placed[k].page, marks?.items?.[k]);
   root.set(PDFName.of('Count'), PDFNumber.of(placed.length));
   registerCopiedFields(out, copiedAnnots);
   // Rewrite instead of appending an incremental update: that update would keep the original
   // encrypted bytes (and their trailer /Encrypt) in the file. The loaded objects are decrypted.
   dropEncryption(out);
+  report.skipped = tally.skipped;
   return out.save({ rewrite: true });
 }
 

@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|sign)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -77,6 +77,33 @@ module.exports = {
       severity: 'error',
       from: { pathNot: '^src/ask/' },
       to: { path: '^src/ask/', pathNot: '^src/ask/index\\.js$' },
+    },
+    {
+      name: 'only-public-api-of-fill',
+      severity: 'error',
+      from: { pathNot: '^src/fill/' },
+      to: { path: '^src/fill/', pathNot: '^src/fill/index\\.js$' },
+    },
+    {
+      name: 'fill-service-imports-nothing',
+      comment: 'The fill service has no DOM and no network: it imports nothing from web/src/.',
+      severity: 'error',
+      from: { path: '^src/fill/service\\.js$' },
+      to: { path: '^src/' },
+    },
+    {
+      name: 'fill-view-imports-no-infrastructure',
+      comment: 'The fill view gets the window and the data from index.js, not from infrastructure or pdf/.',
+      severity: 'error',
+      from: { path: '^src/fill/view\\.js$' },
+      to: { path: ['-client\\.js$', '-store\\.js$', '^src/client-id\\.js$', '^src/pdf/', '^src/files/', '^src/sentry\\.js$'] },
+    },
+    {
+      name: 'fill-infrastructure-imports-no-upper-layers',
+      comment: 'Fill infrastructure imports no view, module root, prototype or other module.',
+      severity: 'error',
+      from: { path: ['^src/fill/[^/]+-client\\.js$', '^src/fill/[^/]+-store\\.js$'] },
+      to: { path: ['^src/fill/view\\.js$', '^src/fill/index\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|prototype)/'] },
     },
     {
       name: 'only-app-imports-ask',

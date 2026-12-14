@@ -1,0 +1,184 @@
+/* What the person sees: the details window, the filled spots over a page, the text editor and the search marks.
+   The prototype gives the window and the toast; the page texts come from the service and from index.js. */
+import { itemBox, placeOnSheet, validId } from './service.js';
+import './fill.css';
+
+export const DETAIL_LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
+const EXAMPLES = {
+  name: 'Laura Martín Ruiz', dni: '12345678Z', address: 'Calle del Pez 14, 28004 Madrid',
+  email: 'laura@correo.es', phone: '600 000 000', iban: 'ES00 0000 0000 0000 0000 0000',
+};
+const ID_HINT = 'Revisa el DNI/NIE: la letra no coincide.';
+
+const esc = value => String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const muted = text => `<p class="muted" style="margin:-8px 0 0;font-size:12px">${text}</p>`;
+
+/* host: { modal(html) -> element, close(), push() } */
+export function createFillView(host, root = document) {
+  /* The window of the details. opts: { keys, edit, values, prefill, certificate, saved, onSave(entered), onForget() } */
+  function openDetails({ keys, edit, values, prefill, certificate, saved, onSave, onForget }) {
+    const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" autocomplete="off"></div>`;
+    const title = edit ? 'Tus datos' : keys.length === 1 ? 'Este documento pide 1 dato' : `Este documento pide ${keys.length} datos`;
+    const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
+    const cert = edit && certificate ? `<p class="muted" style="margin:0;font-size:12px">Certificado: ${esc(certificate)}</p>` : '';
+    const forget = edit && saved ? '<button class="btn g" type="button" id="dForget" style="margin-right:auto">Olvidar</button>' : '';
+    const s = host.modal(`<h2>${title}</h2>${muted(note)}${keys.map(field).join('')}
+      <div class="actions">${cert}${forget}<button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">${edit ? 'Guardar' : 'Rellenar'}</button></div>`);
+    s.querySelector('input')?.focus();
+    const save = s.querySelector('#ds');
+    const anyValue = () => { if (!edit) save.disabled = ![...s.querySelectorAll('.field input')].some(i => i.value.trim()); };
+    anyValue();
+    s.querySelectorAll('.field input').forEach(i => i.addEventListener('input', anyValue));
+    s.querySelector('#dx').onclick = host.close;
+    s.querySelector('#dForget')?.addEventListener('click', () => { host.close(); onForget(); });
+    save.onclick = () => {
+      const dni = s.querySelector('#d_dni');
+      if (dni && dni.value.trim() && !validId(dni.value)) {
+        dni.classList.add('bad');
+        dni.focus();
+        s.querySelector('.idhint')?.remove();
+        dni.insertAdjacentHTML('afterend', `<small class="idhint">${ID_HINT}</small>`);
+        return;
+      }
+      const entered = Object.fromEntries(keys.map(key => [key, s.querySelector(`#d_${key}`).value.trim()]));
+      host.close();
+      onSave(entered);
+    };
+  }
+
+  const boxStyle = (rect, geo, size) => {
+    const at = placeOnSheet(rect, geo, geo.rot);
+    return {
+      left: `${at.left}%`, top: `${at.top}%`, width: `${at.width}%`, height: `${at.height}%`,
+      fontSize: size ? `${size * at.cqw}cqw` : '', transform: at.rotate ? `rotate(${at.rotate}deg)` : '',
+    };
+  };
+
+  const layerOf = sheet => {
+    const content = sheet.firstElementChild;
+    let layer = content.querySelector(':scope > .filllayer');
+    if (!layer) {
+      layer = root.createElement('div');
+      layer.className = 'filllayer';
+      content.appendChild(layer);
+    }
+    return layer;
+  };
+
+  /* Draws the fills and the edits of one page over its sheet. geo: { w, h, rot }. hooks.input(fill, value) tells a typed value. */
+  function decorate(sheet, geo, { fills, edits, hooks }) {
+    const layer = layerOf(sheet);
+    for (const edit of edits) {
+      const box = itemBox(edit);
+      const cover = root.createElement('div');
+      cover.className = 'cover';
+      Object.assign(cover.style, boxStyle({ ...box, x: box.x - 1, w: box.w + 2 }, geo));
+      const text = root.createElement('span');
+      text.className = 'edited';
+      text.dataset.item = String(edit.item);
+      text.textContent = edit.text;
+      Object.assign(text.style, boxStyle(box, geo, edit.size));
+      layer.append(cover, text);
+    }
+    for (const fill of fills) {
+      const span = root.createElement('span');
+      span.className = `blank fillspot${fill.value ? '' : ' missing'}`;
+      span.dataset.k = fill.key;
+      span.setAttribute('contenteditable', 'plaintext-only');
+      span.spellcheck = false;
+      span.title = fill.value ? '' : 'Falta este dato';
+      span.textContent = fill.value;
+      Object.assign(span.style, boxStyle(fill, geo, fill.size));
+      span.addEventListener('input', () => {
+        if (!span._pushed) { span._pushed = true; host.push(); }
+        const value = span.textContent.trim();
+        span.classList.toggle('missing', !value);
+        hooks.input(fill, value);
+      });
+      span.addEventListener('blur', () => { span._pushed = false; });
+      span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });
+      layer.appendChild(span);
+    }
+  }
+
+  /* The filled spots come in one after another. */
+  function typeIn() {
+    root.querySelectorAll('#pages .fillspot').forEach((b, n) => {
+      b.style.animationDelay = `${n * 110}ms`;
+      b.classList.add('typein');
+      b.addEventListener('animationend', () => { b.classList.remove('typein'); b.style.animationDelay = ''; }, { once: true });
+    });
+  }
+
+  function flash(keys) {
+    root.querySelectorAll('#pages .fillspot').forEach(b => {
+      if (!keys.includes(b.dataset.k)) return;
+      b.classList.add('hl');
+      b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => b.classList.remove('hl'), 1500);
+    });
+  }
+
+  /* Marks the boxes of the matches over sheet number index; returns the first mark. */
+  function showHits(index, geo, boxes) {
+    const sheet = root.querySelectorAll('#pages .sheet')[index];
+    if (!sheet) return null;
+    const layer = layerOf(sheet);
+    let first = null;
+    for (const box of boxes) {
+      const mark = root.createElement('mark');
+      mark.className = 'hit';
+      Object.assign(mark.style, boxStyle(box, geo));
+      layer.appendChild(mark);
+      first ||= mark;
+    }
+    return first;
+  }
+
+  function clearHits() {
+    root.querySelectorAll('#pages mark.hit').forEach(m => m.remove());
+  }
+
+  /* A click (not a selection) on a text of a page opens it for editing in its place.
+     api: { idle(), begin(sheetIndex, item) -> { text } | null, commit(sheetIndex, item, text) } */
+  function bindTextEditing(api) {
+    root.addEventListener('click', e => {
+      const span = e.target.closest?.('#pages .pdftext span[data-item], #pages .filllayer .edited');
+      if (!span || e.detail > 1 || span.hasAttribute('contenteditable') || String(root.getSelection?.() ?? '') || !api.idle()) return;
+      const sheetIndex = [...root.querySelectorAll('#pages .sheet')].indexOf(span.closest('.sheet'));
+      const item = Number(span.dataset.item);
+      const start = api.begin(sheetIndex, item);
+      if (!start) return;
+      const before = span.textContent;
+      let finished = false;
+      const finish = keep => {
+        if (finished) return;
+        finished = true;
+        const text = span.textContent;
+        span.removeAttribute('contenteditable');
+        span.classList.remove('editing');
+        span.textContent = before;
+        if (keep && text !== start.text) api.commit(sheetIndex, item, text);
+      };
+      span.textContent = start.text;
+      span.setAttribute('contenteditable', 'plaintext-only');
+      span.classList.add('editing');
+      span.focus();
+      const caret = root.createRange();
+      caret.selectNodeContents(span);
+      caret.collapse(false);
+      root.getSelection().removeAllRanges();
+      root.getSelection().addRange(caret);
+      span.addEventListener('keydown', k => {
+        if (k.key !== 'Enter' && k.key !== 'Escape') return;
+        k.preventDefault();
+        k.stopPropagation();
+        finish(k.key === 'Enter');
+        span.blur();
+      });
+      span.addEventListener('blur', () => finish(true), { once: true });
+    });
+  }
+
+  return { openDetails, decorate, typeIn, flash, showHits, clearHits, bindTextEditing };
+}

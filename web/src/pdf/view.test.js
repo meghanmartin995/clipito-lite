@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 vi.mock('./index.js', () => ({
   pageSize: vi.fn(page => (page.rot % 180 ? { w: 400, h: 300 } : { w: 300, h: 400 })),
   renderPage: vi.fn(async () => ({ width: 10, height: 10 })),
+  pageGeometry: vi.fn(() => ({ w: 300, h: 400, rot: 0 })),
+  findPageText: vi.fn(async () => [{ str: 'Nombre:', x: 30, y: 300, w: 60, h: 12, size: 12 }, { str: ' ', x: 100, y: 300, w: 3, h: 12, size: 12 }]),
 }));
 
 let view;
@@ -101,5 +103,28 @@ describe('view', () => {
     document.body.appendChild(again);
     await settle();
     expect(again.querySelector('canvas')).not.toBeNull();
+  });
+
+  test('adds a selectable text layer with one span per text item', async () => {
+    const [el] = mountAll(1);
+    enter([el]);
+    await settle();
+    const spans = el.querySelectorAll('.pdftext span');
+    expect(spans).toHaveLength(1);
+    expect(spans[0].dataset.item).toBe('0');
+    expect(spans[0].textContent).toBe('Nombre:');
+    expect(spans[0].style.left).toMatch(/%$/);
+  });
+
+  test('placeText turns the box with the page', () => {
+    const item = { x: 30, y: 300, w: 60, h: 10, size: 10 };
+    const up = view.placeText(item, { w: 300, h: 400, rot: 0 });
+    expect(up.left).toBeCloseTo(10);
+    expect(up.rotate).toBe(0);
+    const right = view.placeText(item, { w: 300, h: 400, rot: 90 });
+    // sheet is 400 wide x 300 tall; the item centre (60, 95 from the top) maps to (400-95, 60)
+    expect(right.left + right.width / 2).toBeCloseTo(((400 - 95 + 0) / 400) * 100 - 0, 0);
+    expect(right.top + right.height / 2).toBeCloseTo((60 / 300) * 100, 0);
+    expect(right.rotate).toBe(90);
   });
 });

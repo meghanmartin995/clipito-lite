@@ -71,3 +71,45 @@ export async function drawPage(pdf, n, width, rot = 0) {
   await page.render({ canvas, viewport }).promise;
   return canvas;
 }
+
+/* Text items of page n (0-based) in PDF user space, in the order pdf.js gives them. y is the baseline. */
+export async function readText(pdf, n) {
+  const page = await pdf.getPage(n + 1);
+  const { items } = await page.getTextContent();
+  return items
+    .filter(item => typeof item.str === 'string')
+    .map(item => ({
+      str: item.str,
+      x: item.transform[4],
+      y: item.transform[5],
+      w: item.width,
+      h: item.height,
+      size: Math.hypot(item.transform[2], item.transform[3]) || item.height,
+    }));
+}
+
+const kindOf = a => {
+  if (a.fieldType === 'Tx') return 'text';
+  if (a.fieldType === 'Ch') return 'choice';
+  if (a.fieldType === 'Sig') return 'sign';
+  if (a.fieldType === 'Btn') return a.checkBox || a.radioButton ? 'check' : 'other';
+  return 'other';
+};
+
+/* Form fields with a widget, one entry per widget, in user space. n is the 0-based page. */
+export async function readFields(pdf) {
+  const out = [];
+  for (let n = 0; n < pdf.numPages; n++) {
+    const page = await pdf.getPage(n + 1);
+    for (const a of await page.getAnnotations()) {
+      if (a.subtype !== 'Widget' || !a.fieldName || !a.rect) continue;
+      const [x0, y0, x1, y1] = a.rect;
+      const value = Array.isArray(a.fieldValue) ? a.fieldValue.join(', ') : String(a.fieldValue ?? '');
+      out.push({
+        name: a.fieldName, n, x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0),
+        kind: kindOf(a), value, readOnly: !!a.readOnly,
+      });
+    }
+  }
+  return out;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import '../test-support/test-env.js';
-import { loadPdf } from './reader.js';
+import { loadPdf, readText, readFields } from './reader.js';
 import { makePdf } from '../test-support/fixtures.js';
 
 vi.mock('./pdf.worker.js?worker&url', async () => {
@@ -48,5 +48,32 @@ describe('reader', () => {
   test('cancelling the password throws password_cancelled', async () => {
     const bytes = await makePdf({ pages: 1, password: 'clave' });
     await expect(loadPdf(bytes, { askPassword: async () => null })).rejects.toMatchObject({ code: 'password_cancelled' });
+  });
+});
+
+describe('reader text and fields', () => {
+  test('reads text items with position and size', async () => {
+    const { pdf } = await loadPdf(await makePdf({ pages: 1, lines: [{ text: 'Nombre:', x: 40, y: 300, size: 12 }] }), {});
+    const items = await readText(pdf, 0);
+    const item = items.find(i => i.str.startsWith('Nombre'));
+    expect(item.x).toBeCloseTo(40);
+    expect(item.y).toBeCloseTo(300);
+    expect(item.size).toBeCloseTo(12);
+    expect(item.w).toBeGreaterThan(20);
+  });
+
+  test('reads form fields with kind, value, page and box', async () => {
+    const { pdf } = await loadPdf(await makePdf({ pages: 2, fields: [{ name: 'dni', page: 1, value: '' }, { name: 'nombre', page: 0, value: 'Ana' }] }), {});
+    const fields = await readFields(pdf);
+    const dni = fields.find(f => f.name === 'dni');
+    expect(dni).toMatchObject({ n: 1, kind: 'text', value: '', readOnly: false })
+    expect(dni.w).toBeGreaterThan(148);
+    expect(dni.h).toBeGreaterThan(19);;
+    expect(fields.find(f => f.name === 'nombre')).toMatchObject({ n: 0, value: 'Ana' });
+  });
+
+  test('a signature widget is kind sign', async () => {
+    const { pdf } = await loadPdf(await makePdf({ pages: 1, signature: true }), {});
+    expect((await readFields(pdf)).find(f => f.name === 'Signature1').kind).toBe('sign');
   });
 });

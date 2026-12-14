@@ -3,7 +3,15 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { buildPdf } from './writer.js';
+import { vi } from 'vitest';
+import '../test-support/test-env.js';
 import { makePdf, readFields, pageSizes } from '../test-support/fixtures.js';
+
+vi.mock('./pdf.worker.js?worker&url', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  return { default: pathToFileURL(resolve(process.cwd(), 'src/pdf/pdf.worker.js')).href };
+});
 
 const pg = (src, n, rot = 0) => ({ id: `${src}:${n}`, src, n, rot });
 
@@ -87,5 +95,53 @@ describe('writer', () => {
     const copy = bytes.slice();
     await buildPdf([pg('a', 1, 90)], { a: { bytes } });
     expect(bytes).toEqual(copy);
+  });
+});
+
+describe('writer marks', () => {
+  const textOf = async bytes => {
+    const { loadPdf, readText } = await import('./reader.js');
+    const { pdf } = await loadPdf(bytes, {});
+    return (await readText(pdf, 0)).map(i => i.str).join(' ');
+  };
+
+  test('puts field values in the downloaded form', async () => {
+    const bytes = await makePdf({ pages: 1, fields: [{ name: 'nombre', page: 0, value: '' }] });
+    const out = await buildPdf([pg('a', 0)], { a: { bytes } }, { fields: { a: { nombre: 'Ana López' } } });
+    expect(await readFields(out)).toEqual([{ name: 'nombre', type: 'PDFTextField', value: 'Ana López' }]);
+  });
+
+  test('a repeated page keeps its own copy of the value', async () => {
+    const bytes = await makePdf({ pages: 1, fields: [{ name: 'nombre', page: 0, value: '' }] });
+    const out = await buildPdf([pg('a', 0), pg('a', 0)], { a: { bytes } }, { fields: { a: { nombre: 'Ana' } } });
+    const fields = await readFields(out);
+    expect(fields).toHaveLength(2);
+    expect(fields.every(f => f.value === 'Ana')).toBe(true);
+  });
+
+  test('draws text and a cover on the page, and counts what it cannot write', async () => {
+    const bytes = await makePdf({ pages: 1, label: 'Q' });
+    const report = {};
+    const marks = { pages: { 'a:0': [{ kind: 'cover', x: 10, y: 10, w: 50, h: 20 }, { kind: 'text', x: 40, y: 200, size: 12, text: 'Hola ✓ Ana' }] } };
+    const out = await buildPdf([pg('a', 0)], { a: { bytes } }, marks, report);
+    expect(report.skipped).toBe(1);
+    expect(await textOf(out)).toContain('Hola');
+    expect(await textOf(out)).toContain('Ana');
+  });
+
+  test('marks go on the copy that carries the id, not on other pages', async () => {
+    const bytes = await makePdf({ pages: 2 });
+    const out = await buildPdf([pg('a', 0), pg('a', 1)], { a: { bytes } }, { pages: { 'a:1': [{ kind: 'text', x: 20, y: 100, size: 12, text: 'Marca' }] } });
+    const { loadPdf, readText } = await import('./reader.js');
+    const { pdf } = await loadPdf(out, {});
+    expect((await readText(pdf, 0)).some(i => i.str.includes('Marca'))).toBe(false);
+    expect((await readText(pdf, 1)).some(i => i.str.includes('Marca'))).toBe(true);
+  });
+
+  test('without marks the output is as before', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const report = {};
+    await buildPdf([pg('a', 0)], { a: { bytes } }, undefined, report);
+    expect(report.skipped).toBe(0);
   });
 });

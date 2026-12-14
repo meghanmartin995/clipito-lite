@@ -154,7 +154,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* limpia este navegador y llama a `DELETE /api/me`, que borra tus archivos enviados y tus trazas de Langfuse. Como no hay cuentas, los dos se encuentran con un id anónimo guardado en este navegador.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados y tus trazas de Langfuse. Como no hay cuentas, los dos se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*.
 
 ### AI Act y RGPD
 

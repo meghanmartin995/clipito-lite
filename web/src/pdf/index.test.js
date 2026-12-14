@@ -11,7 +11,7 @@ vi.mock('./pdf.worker.js?worker&url', async () => {
   return { default: pathToFileURL(resolve(process.cwd(), 'src/pdf/pdf.worker.js')).href };
 });
 // jsdom has no canvas: PNG output is replaced, the zip is real
-vi.mock('./images.js', async importActual => ({ ...(await importActual()), pagePng: vi.fn(async (pdf, n) => new Blob([`png-${n}`], { type: 'image/png' })) }));
+vi.mock('./images.js', async importActual => ({ ...(await importActual()), pagePng: vi.fn(async (pdf, n) => new Blob([`png-${n}`], { type: 'image/png' })), bytesPng: vi.fn(async bytes => new Blob([bytes], { type: 'image/png' })) }));
 
 let api;
 let files;
@@ -214,13 +214,46 @@ describe('pdf api', () => {
 
     test('the pngs are drawn from the pdf built with the items, not from the original', async () => {
       const r = await api.openPdf(asFile(await makePdf({ pages: 2 }), 'dos.pdf'));
-      const { pagePng } = await import('./images.js');
+      const { pagePng, bytesPng } = await import('./images.js');
       pagePng.mockClear();
+      bytesPng.mockClear();
       await api.downloadPagePng(r.pages, 1, 'dos', { items: [[], [word()]] });
       await api.downloadPngs(r.pages, 'dos', { items: [[word()], []] });
-      // the built pdf has no source id: its pages come as n 0 and 1 with no giro left, not as the original's own
-      expect(pagePng.mock.calls.map(([, n, rot]) => [n, rot])).toEqual([[0, 0], [0, 0], [1, 0]]);
+      // a page with items is drawn from the PDF built with them; a page without, from the original
+      expect(bytesPng).toHaveBeenCalledTimes(2);
+      expect(pagePng.mock.calls.map(([, n]) => n)).toEqual([1]);
       expect(saved.map(x => x.name)).toEqual(['dos p2.png', 'dos (imágenes).zip']);
     });
+  });
+
+  test('finds the text items and form fields of an opened pdf', async () => {
+    const bytes = await makePdf({ pages: 2, lines: [{ text: 'Domicilio:', x: 30, y: 250, size: 11, page: 1 }], fields: [{ name: 'dni', page: 1 }] });
+    const r = await api.openPdf(asFile(bytes, 'f.pdf'));
+    const items = await api.findPageText(r.pages[1]);
+    expect(items.find(i => i.str.startsWith('Domicilio'))).toMatchObject({ x: 30, y: 250, size: 11 });
+    expect(await api.findPageText(r.pages[1])).toBe(items);
+    expect(await api.findFormFields(r.srcId)).toMatchObject([{ name: 'dni', n: 1, kind: 'text', value: '' }]);
+    expect(await api.findFormFields('missing')).toEqual([]);
+  });
+
+  test('page geometry gives the unrotated size and the total turn', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 1, size: [300, 400] }), 'g.pdf'));
+    expect(api.pageGeometry({ ...r.pages[0], rot: 90 })).toEqual({ w: 300, h: 400, rot: 90 });
+  });
+
+  test('downloads carry the marks and report skipped characters', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 2, fields: [{ name: 'nombre', page: 0 }] }), 'm.pdf'));
+    const marks = { fields: { [r.srcId]: { nombre: 'Ana ✓' } }, pages: { [r.pages[1].id]: [{ kind: 'text', x: 20, y: 100, size: 12, text: 'Hecho' }] } };
+    expect(await api.downloadPdf(r.pages, 'm', marks)).toEqual({ skipped: 1 });
+    expect(await readFields(await bytesOf(saved[0].blob))).toEqual([{ name: 'nombre', type: 'PDFTextField', value: 'Ana ' }]);
+    expect((await api.downloadPage(r.pages, 1, 'm', marks)).skipped).toBeGreaterThanOrEqual(0);
+    expect(await api.downloadSelection(r.pages, [0], 'm', marks)).toEqual({ skipped: 1 });
+    expect((await api.downloadPagePng(r.pages, 1, 'm', marks)).skipped).toBeGreaterThanOrEqual(0);
+    expect((await api.downloadPngs(r.pages, 'm', marks)).skipped).toBeGreaterThanOrEqual(1);
+  });
+
+  test('without marks downloads still report no skipped characters', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'n.pdf'));
+    expect(await api.downloadPdf(r.pages, 'n')).toEqual({ skipped: 0 });
   });
 });

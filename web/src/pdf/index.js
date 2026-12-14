@@ -1,9 +1,9 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
-import { loadPdf, drawPage } from './reader.js';
+import { loadPdf, drawPage, readText, readFields } from './reader.js';
 import { buildPdf } from './writer.js';
-import { pagePng, zipPngs } from './images.js';
+import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
-import { notPdf } from './errors.js';
+import { notPdf, damaged } from './errors.js';
 import { saveSource, findSource, keepStorage } from '../files/index.js';
 
 export * from './errors.js';
@@ -90,46 +90,86 @@ function save(blob, filename) {
 
 const pdfBlob = bytes => new Blob([bytes], { type: 'application/pdf' });
 
-/* items[k] is what is drawn on pages[k] (see overlay.js); without it, or without anything in it, the download is the document as it is. */
-const hasItems = items => Boolean(items?.some(list => list?.length));
-
-export async function downloadPdf(pages, name, { items } = {}) {
-  save(pdfBlob(await buildPdf(pages, sourcesFor(pages), items)), `${stem(name)}.pdf`);
+/* marks (optional): { fields, pages, items }, see writer.buildPdf; items[k] goes with pages[k]. Every download returns { skipped }: the characters that could not be written. */
+async function build(pages, marks) {
+  const report = {};
+  const bytes = await buildPdf(pages, sourcesFor(pages), marks, report);
+  return { bytes, skipped: report.skipped ?? 0 };
 }
 
-export async function downloadPage(pages, i, name, { items } = {}) {
-  const one = [pages[i]];
-  save(pdfBlob(await buildPdf(one, sourcesFor(one), [items?.[i]])), `${stem(name)} p${i + 1}.pdf`);
+export async function downloadPdf(pages, name, marks) {
+  const { bytes, skipped } = await build(pages, marks);
+  save(pdfBlob(bytes), `${stem(name)}.pdf`);
+  return { skipped };
 }
 
-export async function downloadSelection(pages, idx, name, { items } = {}) {
-  const chosen = idx.map(i => pages[i]);
-  save(pdfBlob(await buildPdf(chosen, sourcesFor(chosen), idx.map(i => items?.[i]))), `${stem(name)} (extracto).pdf`);
+/* The marks for a subset of pages: items follow their page; fields and pages are keyed by id already. */
+const marksFor = (marks, idx) => (marks?.items ? { ...marks, items: idx.map(i => marks.items[i]) } : marks);
+
+export async function downloadPage(pages, i, name, marks) {
+  const { bytes, skipped } = await build([pages[i]], marksFor(marks, [i]));
+  save(pdfBlob(bytes), `${stem(name)} p${i + 1}.pdf`);
+  return { skipped };
 }
 
-/* The PNG of each page. With added items, the pages are drawn from the PDF built with them, so the image shows what the PDF shows. */
-async function pngsOf(pages, items) {
-  if (!hasItems(items)) {
-    const plain = [];
-    for (const p of pages) plain.push(await pagePng(open.get(p.src).pdf, p.n, p.rot || 0));
-    return plain;
+export async function downloadSelection(pages, idx, name, marks) {
+  const { bytes, skipped } = await build(idx.map(i => pages[i]), marksFor(marks, idx));
+  save(pdfBlob(bytes), `${stem(name)} (extracto).pdf`);
+  return { skipped };
+}
+
+const hasMarks = (p, marks) => !!(marks?.pages?.[p.id]?.length || Object.keys(marks?.fields?.[p.src] ?? {}).length || marks?.items?.[0]?.length);
+
+/* With marks the PNG is drawn from the built PDF, so it matches the PDF download. */
+async function pngOf(p, marks) {
+  if (!hasMarks(p, marks)) return { blob: await pagePng(open.get(p.src).pdf, p.n, p.rot || 0), skipped: 0 };
+  const { bytes, skipped } = await build([p], marks);
+  return { blob: await bytesPng(bytes), skipped };
+}
+
+export async function downloadPagePng(pages, i, name, marks) {
+  const { blob, skipped } = await pngOf(pages[i], marksFor(marks, [i]));
+  save(blob, `${stem(name)} p${i + 1}.png`);
+  return { skipped };
+}
+
+export async function downloadPngs(pages, name, marks) {
+  const entries = [];
+  let skipped = 0;
+  for (let i = 0; i < pages.length; i++) {
+    const png = await pngOf(pages[i], marksFor(marks, [i]));
+    skipped += png.skipped;
+    entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: png.blob });
   }
-  const { pdf } = await loadPdf(await buildPdf(pages, sourcesFor(pages), items));
+  save(await zipPngs(entries), `${stem(name)} (imágenes).zip`);
+  return { skipped };
+}
+
+/* Unrotated page size in points and the total turn (the page's own plus the person's), for placing things over the sheet. */
+export function pageGeometry(page) {
+  const s = open.get(page.src)?.sizes[page.n];
+  return { w: s?.w ?? 612, h: s?.h ?? 792, rot: (((s?.rot ?? 0) + (page.rot || 0)) % 360 + 360) % 360 };
+}
+
+const texts = new Map();
+
+/* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
+export function findPageText(page) {
+  const key = `${page.src}:${page.n}`;
+  if (!texts.has(key)) {
+    const entry = open.get(page.src);
+    texts.set(key, readText(entry.pdf, page.n).catch(e => { texts.delete(key); throw damaged(e); }));
+  }
+  return texts.get(key);
+}
+
+/* Form fields with a widget: [{ name, n, x, y, w, h, kind, value, readOnly }]; kind is text, check, choice, sign or other. */
+export async function findFormFields(srcId) {
+  const entry = open.get(srcId);
+  if (!entry) return [];
   try {
-    const out = [];
-    for (let k = 0; k < pages.length; k++) out.push(await pagePng(pdf, k, 0));
-    return out;
-  } finally {
-    await pdf.loadingTask?.destroy();
+    return await readFields(entry.pdf);
+  } catch (e) {
+    throw damaged(e);
   }
-}
-
-export async function downloadPagePng(pages, i, name, { items } = {}) {
-  const [png] = await pngsOf([pages[i]], [items?.[i]]);
-  save(png, `${stem(name)} p${i + 1}.png`);
-}
-
-export async function downloadPngs(pages, name, { items } = {}) {
-  const blobs = await pngsOf(pages, items);
-  save(await zipPngs(blobs.map((blob, i) => ({ name: `${stem(name)} p${i + 1}.png`, blob }))), `${stem(name)} (imágenes).zip`);
 }

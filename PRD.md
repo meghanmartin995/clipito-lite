@@ -154,7 +154,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* clears this browser and calls `DELETE /api/me`, which deletes your sent files and your Langfuse traces. With no accounts, both are found by an anonymous id kept in this browser.
+*Forget* in *Your details* deletes your six details from this browser, forgets the certificate loaded in memory and calls `DELETE /api/me`, which deletes your sent files and your Langfuse traces. With no accounts, both are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*.
 
 ### AI Act and GDPR
 
