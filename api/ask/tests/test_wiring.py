@@ -84,8 +84,8 @@ def test_unknown_prompt_version_warns(caplog):
     assert "PROMPT_VERSION" in caplog.text
 
 
-def test_default_prompt_version_is_v1_until_measured():
-    assert PROMPT_VERSION == "v1"
+def test_default_prompt_version_is_v2_after_measuring():
+    assert PROMPT_VERSION == "v2"
 
 
 def test_limits_default_without_variables(caplog):
