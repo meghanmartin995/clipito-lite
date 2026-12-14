@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { buildPdf } from './writer.js';
@@ -65,6 +67,19 @@ describe('writer', () => {
     const bytes = await makePdf({ pages: 2, password: 'clave' });
     const out = await buildPdf([pg('a', 1), pg('a', 0)], { a: { bytes, password: 'clave' } });
     expect(out.length).toBeGreaterThan(0);
+  });
+
+  test('download of an encrypted original has no Encrypt', async () => {
+    const bytes = new Uint8Array(readFileSync(resolve(process.cwd(), 'src/pdf/__fixtures__/con-contrasena.pdf')));
+    const password = 'abrir123';
+    const before = await PDFDocument.load(bytes, { password });
+    const names = before.getForm().getFields().map(f => f.getName()).sort();
+    const out = await buildPdf([pg('a', 1, 90), pg('a', 0)], { a: { bytes, password } });
+    expect(new TextDecoder('latin1').decode(out)).not.toContain('/Encrypt');
+    const doc = await PDFDocument.load(out); // no password, no ignoreEncryption
+    expect(doc.getPageCount()).toBe(2);
+    expect(doc.getForm().getFields().map(f => f.getName()).sort()).toEqual(names);
+    expect((await pageSizes(out)).map(s => s.rot)).toEqual([90, 0]);
   });
 
   test('does not change the source bytes', async () => {

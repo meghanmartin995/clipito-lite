@@ -6,10 +6,10 @@ import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf, asFile, readFields, pageSizes } from './test-support/fixtures.js';
 
-vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', async () => {
+vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
   const { resolve } = await import('node:path');
-  return { default: pathToFileURL(resolve(process.cwd(), 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')).href };
+  return { default: pathToFileURL(resolve(process.cwd(), 'src/pdf/pdf.worker.js')).href };
 });
 // jsdom has no canvas: the view only marks what it would draw
 vi.mock('./pdf/view.js', () => ({
