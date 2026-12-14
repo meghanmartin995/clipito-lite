@@ -63,7 +63,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 ## AI ops and compliance
 
-Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard (rules, then a local model for doubtful requests), and validation of the AI's actions. `python evals/run.py` scores it against a 30-case dataset. Answers carry an "IA" tag (AI Act art. 50), with 👍 and 👎 icons next to it; each click is stored in Langfuse as the `user_feedback` score of that request's trace, and the average of `user_feedback` is the 👍 rate (see [docs/model-card.md](docs/model-card.md)). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
+Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard (rules, then a local model for doubtful requests), and validation of the AI's actions. `python evals/run.py` scores it against a 42-case dataset. Answers carry an "IA" tag (AI Act art. 50), with 👍 and 👎 icons next to it; each click is stored in Langfuse as the `user_feedback` score of that request's trace, and the average of `user_feedback` is the 👍 rate (see [docs/model-card.md](docs/model-card.md)). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
 
 Compliance documents (in Spanish):
 
