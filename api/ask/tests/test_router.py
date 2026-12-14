@@ -746,6 +746,15 @@ def test_budget_exhausted_returns_typed_429_without_calling_model(setup):
     assert s.usage.find(s.use_case._clock.today(), "client-1", "testclient").client == 1
 
 
+def test_own_key_request_ignores_spent_budget(setup, own):
+    s = setup([tool_use("fill", {})], budget=0.0000001)
+    assert s.post().status_code == 200
+    assert s.post().json()["error"] == "budget_exhausted"
+    response = s.post(headers=OWN_HEADERS)
+    assert response.status_code == 200
+    assert own.keys == [OWN_KEY]
+
+
 def test_anthropic_without_credit_returns_typed_429_and_stays_exhausted(setup):
     request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
     error = anthropic.APIStatusError(

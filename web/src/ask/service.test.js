@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { countAnswer, DAILY_LIMIT, documentText, maskDetails, pageLines, rate, remaining, runAsk, unmaskDetails } from './service.js';
+import { askUntilAwake, countAnswer, DAILY_LIMIT, documentText, maskDetails, pageLines, rate, remaining, runAsk, unmaskDetails } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -168,5 +168,75 @@ describe('documentText', () => {
 describe('pageLines', () => {
   test('joins items by line, top to bottom', () => {
     expect(pageLines([{ str: 'b', x: 50, y: 10, size: 10 }, { str: 'a', x: 0, y: 10, size: 10 }, { str: 'top', x: 0, y: 30, size: 10 }])).toBe('top\na b');
+  });
+});
+
+describe('askUntilAwake', () => {
+  const asleep = { ok: false, reason: 'asleep', counted: false };
+  const setup = results => {
+    let clock = 0;
+    const sleeps = [];
+    const timeouts = [];
+    const ask = vi.fn(async (args, { timeoutMs }) => {
+      timeouts.push(timeoutMs);
+      return results.length > 1 ? results.shift() : results[0];
+    });
+    const deps = { now: () => clock, sleep: async ms => { sleeps.push(ms); clock += ms; }, onWaking: vi.fn() };
+    return { ask, deps, sleeps, timeouts, tick: ms => { clock += ms; } };
+  };
+
+  test('returns the first answer that is not asleep without waiting', async () => {
+    const { ask, deps, sleeps } = setup([{ ok: true }]);
+    expect(await askUntilAwake(ask, {}, deps)).toEqual({ ok: true });
+    expect(sleeps).toEqual([]);
+    expect(deps.onWaking).not.toHaveBeenCalled();
+  });
+
+  test('waits 2 s and 4 s after two failures and returns the third answer', async () => {
+    const { ask, deps, sleeps } = setup([asleep, asleep, { ok: true }]);
+    expect(await askUntilAwake(ask, {}, deps)).toEqual({ ok: true });
+    expect(sleeps).toEqual([2000, 4000]);
+    expect(deps.onWaking).toHaveBeenCalledTimes(2);
+  });
+
+  test('stops inside the 60 s window with the waits 2, 4, 8, 16 and 16 s and returns the last asleep result', async () => {
+    const { ask, deps, sleeps, timeouts } = setup([asleep]);
+    expect(await askUntilAwake(ask, {}, deps)).toEqual(asleep);
+    expect(sleeps).toEqual([2000, 4000, 8000, 16000, 16000]);
+    expect(ask).toHaveBeenCalledTimes(6);
+    expect(timeouts[0]).toBe(40000);
+    expect(timeouts[5]).toBeLessThanOrEqual(40000);
+  });
+
+  test('cuts each attempt to what is left of the window', async () => {
+    let clock = 0;
+    const timeouts = [];
+    const ask = async (args, { timeoutMs }) => {
+      timeouts.push(timeoutMs);
+      clock += 30000;
+      return asleep;
+    };
+    await askUntilAwake(ask, {}, { now: () => clock, sleep: async ms => { clock += ms; } });
+    expect(timeouts).toEqual([40000, 28000]);
+  });
+
+  test('does not retry other failures', async () => {
+    const { ask, deps } = setup([{ ok: false, reason: 'unavailable', counted: true }]);
+    await askUntilAwake(ask, {}, deps);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runAsk with the new reasons', () => {
+  const base = { run: vi.fn(), details: () => ({}), pageText: async () => '', pageCount: () => 1, isIdle: () => true, wait: async () => {}, onStep: () => {}, captureError: () => {} };
+
+  test('budget_exhausted is paused and asleep is asleep, and neither counts', async () => {
+    const paused = { ok: false, reason: 'budget_exhausted', counted: false };
+    const asleep = { ok: false, reason: 'asleep', counted: false };
+    expect((await runAsk('x', { ...base, client: { ask: async () => paused } })).kind).toBe('paused');
+    expect((await runAsk('x', { ...base, client: { ask: async () => asleep } })).kind).toBe('asleep');
+    const usage = { day: '2026-01-01', used: 4 };
+    expect(countAnswer(usage, '2026-01-01', paused)).toEqual(usage);
+    expect(countAnswer(usage, '2026-01-01', asleep)).toEqual(usage);
   });
 });
