@@ -1,5 +1,5 @@
 /* Draws real pages and thumbnails when they scroll into view. Presentation. */
-import { pageSize, renderPage } from './index.js';
+import { pageSize, pageGeometry, renderPage, findPageText } from './index.js';
 
 const cache = new Map();
 const KEY = (p, w) => `${p.src}:${p.n}:${p.rot || 0}:${w}`;
@@ -36,6 +36,45 @@ async function fill(el, page, width) {
   const canvas = document.createElement('canvas');
   paint(canvas, source);
   el.replaceChildren(canvas);
+  if (el.classList.contains('pdfpage')) await addTextLayer(el, page);
+}
+
+/* Center and box of a text item over the turned sheet, in percent of the sheet. The box keeps the item's own size and is turned with the CSS rotate. */
+export function placeText(item, geo) {
+  const { w: W, h: H, rot } = geo;
+  const descent = item.h * 0.2;
+  const bw = item.w;
+  const bh = item.h * 1.2;
+  const cx = item.x + bw / 2;
+  const cyTop = H - (item.y - descent + bh / 2); // distance from the top edge
+  const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+  const [px, py] = rot === 90 ? [H - cyTop, cx] : rot === 180 ? [W - cx, H - cyTop] : rot === 270 ? [cyTop, W - cx] : [cx, cyTop];
+  return {
+    left: ((px - bw / 2) / sw) * 100, top: ((py - bh / 2) / sh) * 100,
+    width: (bw / sw) * 100, height: (bh / sh) * 100, rotate: rot, size: (item.size / sw) * 100,
+  };
+}
+
+/* A selectable layer of transparent spans, one per text item (data-item is the index in findPageText). */
+async function addTextLayer(el, page) {
+  let items;
+  try { items = await findPageText(page); } catch { return; }
+  const geo = pageGeometry(page);
+  const layer = document.createElement('div');
+  layer.className = 'pdftext';
+  items.forEach((item, i) => {
+    if (!item.str.trim()) return;
+    const at = placeText(item, geo);
+    const span = document.createElement('span');
+    span.dataset.item = String(i);
+    span.textContent = item.str;
+    Object.assign(span.style, {
+      left: `${at.left}%`, top: `${at.top}%`, width: `${at.width}%`, height: `${at.height}%`,
+      fontSize: `${at.size}cqw`, transform: at.rotate ? `rotate(${at.rotate}deg)` : '',
+    });
+    layer.appendChild(span);
+  });
+  el.appendChild(layer);
 }
 
 function mount(el, page, width, cls) {

@@ -1,14 +1,15 @@
 /* Test helper: builds small PDFs in memory with pdf-lib. */
 import { PDFDocument, PDFName, PDFString, PDFHexString, StandardFonts } from '@cantoo/pdf-lib';
 
-/* opts: { pages, fields: [{ name, page, value }], password, signature, size } */
-export async function makePdf({ pages = 3, fields = [], password, signature = false, size = [300, 400], label = 'P' } = {}) {
+/* opts: { pages, fields: [{ name, page, value }], lines: [{ text, x, y, size, page }], password, signature, size }. y counts from the bottom. */
+export async function makePdf({ pages = 3, fields = [], lines = [], password, signature = false, size = [300, 400], label = 'P' } = {}) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   for (let i = 0; i < pages; i++) {
     const page = doc.addPage([size[0] + i * 10, size[1]]); // each page has its own width, so order is checkable
     page.drawText(`${label}${i + 1}`, { x: 20, y: size[1] - 40, size: 24, font });
   }
+  for (const l of lines) doc.getPage(l.page ?? 0).drawText(l.text, { x: l.x, y: l.y, size: l.size ?? 12, font });
   const form = doc.getForm();
   fields.forEach((f, i) => {
     const tf = form.createTextField(f.name);
