@@ -23,14 +23,14 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/index.html`, `web/src/<módulo>/view.js`, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`) | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento |
+| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/app/index.html`, `web/index.html`, `web/landing/`, `web/src/<módulo>/view.js`, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`) | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento. La landing (`web/index.html` y `web/landing/`) es una página estática con sus textos ES/EN; `landing.js` solo importa `strings.js` y no usa `web/src/` |
 | Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js`, `web/src/sign/` (`spots.js`, `items.js`) | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red. En `sign`, los servicios son `spots.js` (elegir el sitio de firma) e `items.js` (formato y paso a elementos dibujables), puros y sin imports |
 | Dominio | Ninguna | Variante ligera: las reglas viven en los servicios |
 | Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/sign/saved.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`, `spots.js`, `overlay.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
 | Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
-| Pruebas | `web/src/**/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
+| Pruebas | `web/src/**/*.test.js`, `web/landing/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
 ## Fuera de las capas
 
@@ -49,7 +49,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 | --- | --- | --- |
 | `api/main.py` (FastAPI) | Raíz de composición | Crea la app, el CORS, las métricas y los routers; sin lógica de negocio |
 | `api/<módulo>/router.py` (FastAPI) | Presentación | Delgado: valida la forma, llama a un caso de uso y traduce el resultado |
-| `web/index.html`, `web/src/main.js` (Vite) | Raíz de composición | Solo arranque |
+| `web/index.html` (landing) y `web/app/index.html` (app), las dos entradas de `web/vite.config.js`, y `web/src/main.js` (Vite) | Raíz de composición | Solo arranque |
 
 ## Intensidad y organización
 
