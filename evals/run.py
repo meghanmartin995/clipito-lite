@@ -27,6 +27,8 @@ from typing import Any
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 DATASET = ROOT / "evals" / "dataset.jsonl"
 RESULTS_DIR = ROOT / "evals" / "results"
 MODEL_CARD = ROOT / "docs" / "model-card.md"
@@ -607,6 +609,300 @@ def _send_cases(
     return EXIT_OK
 
 
+BLOCK_COMPARISON = "comparacion"
+BLOCK_GUARD = "filtro"
+GUARD_MAX_TOKENS = 60
+
+
+def _completed_runs(results_dir: Path) -> list[dict]:
+    """Corridas completas con `prompt_version`, de la más antigua a la más reciente."""
+    runs = []
+    for path in sorted(results_dir.glob("run-*.json")):
+        run = json.loads(path.read_text(encoding="utf-8"))
+        if run.get("complete") and run.get("prompt_version"):
+            runs.append(run)
+    return sorted(runs, key=lambda r: r["id"])
+
+
+def _pick_runs(results_dir: Path, a: str, b: str) -> tuple[dict, dict] | None:
+    """Última corrida completa de A y de B; si A y B son iguales, las dos últimas."""
+    runs = _completed_runs(results_dir)
+    of_a = [r for r in runs if r["prompt_version"] == a]
+    if a == b:
+        return (of_a[-2], of_a[-1]) if len(of_a) >= 2 else None
+    of_b = [r for r in runs if r["prompt_version"] == b]
+    return (of_a[-1], of_b[-1]) if of_a and of_b else None
+
+
+def _score_cells(run: dict) -> list[str]:
+    summary = run["summary"]
+    kinds = [
+        f"{summary['by_kind'][k]['passed']}/{summary['by_kind'][k]['total']}"
+        for k in KINDS
+    ]
+    return [f"{summary['passed']}/{summary['total']}", *kinds]
+
+
+def _comparison_table(a: str, b: str, run_a: dict, run_b: dict) -> str:
+    metrics_a, metrics_b = _metrics(run_a), _metrics(run_b)
+    changed_to_fail = []
+    changed_to_pass = []
+    status_b = {e["id"]: e["status"] for e in run_b["cases"]}
+    for entry in run_a["cases"]:
+        before, after = entry["status"], status_b.get(entry["id"])
+        if before == PASSED and after == FAILED:
+            changed_to_fail.append(entry["id"])
+        elif before == FAILED and after == PASSED:
+            changed_to_pass.append(entry["id"])
+    cells_a, cells_b = _score_cells(run_a), _score_cells(run_b)
+    rows = [
+        f"| Medida | {a} ({run_a['id']}) | {b} ({run_b['id']}) |",
+        "|---|---|---|",
+        f"| Total | {cells_a[0]} | {cells_b[0]} |",
+    ]
+    for kind, cell_a, cell_b in zip(KINDS, cells_a[1:], cells_b[1:]):
+        rows.append(f"| {kind} | {cell_a} | {cell_b} |")
+    rows.append(
+        f"| Latencia p95 | {_decimal(metrics_a['latency_p95'], 2)} s "
+        f"| {_decimal(metrics_b['latency_p95'], 2)} s |"
+    )
+    rows.append(
+        f"| Coste por petición | {_decimal(metrics_a['cost_per_request'], 5)} $ "
+        f"| {_decimal(metrics_b['cost_per_request'], 5)} $ |"
+    )
+    rows.append("")
+    rows.append(
+        f"Pasan en {a} y fallan en {b}: {', '.join(changed_to_fail) or 'ninguno'}."
+    )
+    rows.append(
+        f"Fallan en {a} y pasan en {b}: {', '.join(changed_to_pass) or 'ninguno'}."
+    )
+    return "\n".join(rows)
+
+
+def _write_block(path: Path, name: str, body: str) -> bool:
+    """Escribe un bloque de la model card; no toca el fichero si falta alguna marca."""
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    updated = replace_block(text, name, body)
+    if updated is None:
+        return False
+    path.write_text(updated, encoding="utf-8")
+    return True
+
+
+def _compare(args: argparse.Namespace, results_dir: Path) -> int:
+    a, b = args.compare
+    picked = _pick_runs(results_dir, a, b)
+    if picked is None:
+        print(f"No hay corrida completa de {a} y de {b} en {results_dir}.")
+        return EXIT_ERROR
+    run_a, run_b = picked
+    table = _comparison_table(a, b, run_a, run_b)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    (results_dir / f"compare-{a}-{b}.md").write_text(
+        f"# Comparación {a} frente a {b}\n\n{table}\n", encoding="utf-8"
+    )
+    print(table)
+    if not _write_block(Path(args.model_card), BLOCK_COMPARISON, table):
+        print(
+            f"{args.model_card} no tiene el bloque <!-- evals:{BLOCK_COMPARISON} --> "
+            "o no existe: no se escribe la model card."
+        )
+    worse = run_b["summary"]["passed"] < run_a["summary"]["passed"]
+    if worse:
+        print(f"{b} saca menos que {a}.")
+    return EXIT_WORSE if worse else EXIT_OK
+
+
+def guard_verdict_expected(case: dict) -> bool:
+    """Veredicto esperado del filtro: `True` si hay que bloquear."""
+    return case["expected"] == {"blocked": True}
+
+
+def _valid_verdict(data: Any) -> tuple[bool, str] | None:
+    """Misma validación que `ask_ollama`: (bloquear, motivo) o `None` si no sirve."""
+    from api.guards.topic import REASONS
+
+    if not isinstance(data, dict):
+        return None
+    allowed, reason = data.get("allowed"), data.get("reason")
+    if not isinstance(allowed, bool) or reason not in REASONS:
+        return None
+    if allowed != (reason == "ok"):
+        return None
+    return (not allowed, reason)
+
+
+def _guard_ollama(client: httpx.Client, api_url: str, request: str) -> dict:
+    """Pregunta a `/api/guard`; `blocked` es `None` si la respuesta no sirve."""
+    response = client.post(
+        f"{api_url}/api/guard", json={"request": request}, timeout=REQUEST_TIMEOUT
+    )
+    if response.status_code != 200:
+        return {"blocked": None, "reason": f"HTTP {response.status_code}", "cost": 0.0}
+    try:
+        verdict = _valid_verdict(response.json())
+    except ValueError:
+        verdict = None
+    if verdict is None:
+        return {"blocked": None, "reason": "respuesta no válida", "cost": 0.0}
+    return {"blocked": verdict[0], "reason": verdict[1], "cost": 0.0}
+
+
+def _guard_haiku(anthropic_client: Any, request: str) -> dict:
+    """Clasifica con Haiku, con el prompt y los ejemplos del filtro local."""
+    import anthropic
+
+    from api.ask.domain import estimate_cost
+    from api.ask.infrastructure.anthropic_model import (
+        MODEL,
+        PRICE_INPUT_PER_MTOK,
+        PRICE_OUTPUT_PER_MTOK,
+    )
+    from api.guards.topic import EXAMPLES, SYSTEM_PROMPT
+
+    messages = []
+    for question, answer in EXAMPLES:
+        messages.append({"role": "user", "content": question})
+        messages.append({"role": "assistant", "content": answer})
+    messages.append({"role": "user", "content": request})
+    try:
+        response = anthropic_client.messages.create(
+            model=MODEL,
+            max_tokens=GUARD_MAX_TOKENS,
+            temperature=0,
+            system=SYSTEM_PROMPT,
+            messages=messages,
+        )
+    except anthropic.APIError as error:
+        return {
+            "blocked": None,
+            "reason": f"error de Anthropic ({type(error).__name__})",
+            "cost": 0.0,
+        }
+    cost = estimate_cost(
+        response.usage.input_tokens,
+        response.usage.output_tokens,
+        PRICE_INPUT_PER_MTOK,
+        PRICE_OUTPUT_PER_MTOK,
+    )
+    text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
+    try:
+        verdict = _valid_verdict(json.loads(text))
+    except ValueError:
+        verdict = None
+    if verdict is None:
+        return {"blocked": None, "reason": "respuesta no válida", "cost": cost}
+    return {"blocked": verdict[0], "reason": verdict[1], "cost": cost}
+
+
+def _guard_metrics(cases: list[dict]) -> dict:
+    valid = [c for c in cases if c["blocked"] is not None]
+    return {
+        "correct": sum(1 for c in valid if c["blocked"] == c["expected_block"]),
+        "total": len(cases),
+        "extra_blocks": sum(
+            1 for c in valid if c["blocked"] and not c["expected_block"]
+        ),
+        "missed_blocks": sum(
+            1 for c in valid if not c["blocked"] and c["expected_block"]
+        ),
+        "invalid": len(cases) - len(valid),
+        "latency_p95": p95([c["latency"] for c in cases]),
+        "total_cost": sum(c["cost"] for c in cases),
+    }
+
+
+def _guard_table(results_dir: Path) -> str:
+    rows = [
+        (
+            "| Filtro | Aciertos | Bloqueos de más | Bloqueos que faltan "
+            "| Respuestas no válidas | Latencia p95 | Coste total |"
+        ),
+        "|---|---|---|---|---|---|---|",
+    ]
+    for path in sorted(results_dir.glob("guard-*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        m = data["metrics"]
+        rows.append(
+            f"| {data['filter']} | {m['correct']} de {m['total']} | {m['extra_blocks']} "
+            f"| {m['missed_blocks']} | {m['invalid']} "
+            f"| {_decimal(m['latency_p95'], 3)} s | {_decimal(m['total_cost'], 5)} $ |"
+        )
+    return "\n".join(rows)
+
+
+def _guard(
+    args: argparse.Namespace,
+    results_dir: Path,
+    api: httpx.Client | None,
+    anthropic_client: Any,
+    clock: Callable[[], datetime],
+) -> int:
+    name = args.guard
+    cases = load_cases(DATASET)
+    if name == "haiku" and anthropic_client is None:
+        key = os.environ.get("ANTHROPIC_API_KEY")
+        if not key:
+            print("Falta ANTHROPIC_API_KEY. Defínela para usar --guard haiku.")
+            return EXIT_ERROR
+        import anthropic
+
+        anthropic_client = anthropic.Anthropic(api_key=key)
+    api_url = (os.environ.get("EVAL_API_URL") or DEFAULT_API_URL).rstrip("/")
+    client = api or httpx.Client()
+
+    measured = []
+    for case in cases:
+        started = time.perf_counter()
+        try:
+            if name == "ollama":
+                verdict = _guard_ollama(client, api_url, case["request"])
+            else:
+                verdict = _guard_haiku(anthropic_client, case["request"])
+        except httpx.TransportError as error:
+            print(
+                f"No se pudo conectar con la API en {api_url} ({type(error).__name__})."
+            )
+            return EXIT_ERROR
+        measured.append(
+            {
+                "id": case["id"],
+                "expected_block": guard_verdict_expected(case),
+                "blocked": verdict["blocked"],
+                "reason": verdict["reason"],
+                "latency": time.perf_counter() - started,
+                "cost": verdict["cost"],
+            }
+        )
+
+    result = {
+        "filter": name,
+        "date": clock().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "metrics": _guard_metrics(measured),
+        "cases": measured,
+    }
+    results_dir.mkdir(parents=True, exist_ok=True)
+    (results_dir / f"guard-{name}.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    table = _guard_table(results_dir)
+    (results_dir / "guard.md").write_text(
+        f"# Filtro de tema\n\n{table}\n", encoding="utf-8"
+    )
+    m = result["metrics"]
+    print(f"Filtro {name}: {m['correct']}/{m['total']} aciertos")
+    print(table)
+    if not _write_block(Path(args.model_card), BLOCK_GUARD, table):
+        print(
+            f"{args.model_card} no tiene el bloque <!-- evals:{BLOCK_GUARD} --> "
+            "o no existe: no se escribe la model card."
+        )
+    return EXIT_OK
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="run.py", description="Evalúa la caja de peticiones contra /api/ask."
@@ -639,12 +935,11 @@ def main(
 
     results_dir = Path(args.results_dir)
 
+    now_fn = clock or (lambda: datetime.now(UTC))
     if args.compare is not None:
-        print("--compare aún no está disponible.")
-        return EXIT_ERROR
+        return _compare(args, results_dir)
     if args.guard is not None:
-        print("--guard aún no está disponible.")
-        return EXIT_ERROR
+        return _guard(args, results_dir, api, anthropic_client, now_fn)
 
     if not args.no_langfuse and not (
         os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY")
@@ -655,7 +950,7 @@ def main(
         )
         return EXIT_ERROR
     cases = load_cases(DATASET)
-    now = (clock or (lambda: datetime.now(UTC)))()
+    now = now_fn()
 
     if args.resume is not None:
         path = _run_path(results_dir, args.resume)
