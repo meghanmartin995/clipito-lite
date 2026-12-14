@@ -36,7 +36,7 @@ python -m pytest evals
 
 | Orden | Qué hace |
 |---|---|
-| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). Al completar los 30 casos lee las trazas de Langfuse, sube la corrida al dataset `clipito-lite-evals` de Langfuse con la puntuación `passed` de cada caso y escribe el bloque `evals:rendimiento` de `docs/model-card.md` |
+| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 30 casos lee las trazas de Langfuse, sube la corrida al dataset `clipito-lite-evals` de Langfuse con la puntuación `passed` de cada caso y escribe el bloque `evals:rendimiento` de `docs/model-card.md` |
 | `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban |
 | `python evals/run.py --compare A B` | Compara la última corrida completa de la versión A con la de la B (con A igual a B, las dos últimas) y escribe el bloque `evals:comparacion` |
 | `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 30 casos y escribe el bloque `evals:filtro` |
