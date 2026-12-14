@@ -19,26 +19,41 @@ docker compose up
 
 La web queda en `http://localhost:5173` y la API en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
 
-La web sola y sus tests:
+La web sola, sus tests y la comprobación de fronteras (`npm run deps`, con dependency-cruiser):
 
 ```sh
 cd web
 npm install
 npm run dev
 npm test
+npm run deps
 ```
 
-La API sola y sus tests, desde la raíz, porque el código se importa como el paquete `api`:
+`npm run deps` necesita Node 24, el de `web/Dockerfile`; dependency-cruiser no admite Node 25.
+
+La API sola, sus tests y la comprobación de capas (`lint-imports`), desde la raíz, porque el código se importa como el paquete `api`:
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r api/requirements-dev.txt
-python -m pytest api/tests
+python -m pytest api
+lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
 
+Los tests de la evaluación, desde la raíz y en el mismo entorno, porque `evals/run.py` importa de `api/`:
+
+```sh
+pip install -r evals/requirements.txt
+python -m pytest evals
+```
+
+Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md).
+
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
+
+El código que lee, dibuja y escribe PDF reales va en `web/src/pdf/`, y el que guarda archivos en IndexedDB, en `web/src/files/`. Desde fuera solo se importan `files/index.js` y, de `pdf/`, `index.js`, `view.js`, `strings.js` y `pdf.css`; la excepción es `src/test-support/`, que importa `pdf/compat.js` para los tests. `npm run deps` lo comprueba.
 
 Plan de construcción: [docs/build-plan.md](docs/build-plan.md).
 

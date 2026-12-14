@@ -10,6 +10,10 @@ Demo de clase esta semana. El vídeo de 5 minutos y la defensa van cuando todo e
 4. **Ciclo lite donde cabe.** Las issues marcadas «lite» van por el ciclo lite: una ronda y un test.
 5. **Lo que sale del PRD no pasa por el ciclo.** `shared/tools.json` y los seis documentos de cumplimiento los escribe Claude directamente, antes y durante la tanda 1.
 6. **Cada módulo se registra solo.** La web tiene un registro de acciones (`web/src/actions.js`, del esqueleto). Cada función se registra desde su carpeta, así que la caja de peticiones, firmar y rellenar se hacen a la vez sin tocar el mismo fichero.
+7. **Cada issue empieza cuando se fusiona la que necesita**, sin esperar a que acabe toda la tanda. La línea `Depende de:` de la issue dice cuál.
+8. **El encargo de cada agente es fijo:** terminar el rastro del flujo (spec, rondas, cierre, `trace`, Implementada) antes de avisar, fusionar `origin/staging` en su rama antes de marcar la PR lista, y pasar la suite entera desde la raíz. Así no hay que devolverle la PR.
+9. **Dependencias instaladas al crear el worktree** (`npm ci` en `web/` y el entorno de Python de la API), para que el agente empiece a programar al momento.
+10. **Cuentas y claves listas antes de empezar** (Anthropic con tope de gasto, Langfuse con permiso de borrar, Sentry, Render, Docker y Ollama), para que nada se pare a mitad de una tanda.
 
 ## Qué entra en la demo
 

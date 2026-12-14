@@ -86,6 +86,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
   1. **Your signature:** typed or drawn once and saved in this browser. Click your signature on the page to change it.
   2. **Sign for me:** looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, it asks you to click where to sign.
   3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+  4. **Text and copy-paste:** a selected text item shows a small icon bar: align (left, centre, right), size, bold and colour (black or blue). Cmd/Ctrl+C, X and V copy, cut and paste added items within the document and between pages, and text from other apps pastes in as a new text item. Typing anywhere supports normal copy and paste.
 - **Later:** images, a stamp image, duplicating an item.
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 
@@ -209,7 +210,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Signing link (copied) | Free, no API needed | $0 |
 | Netlify (static web app) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
 | Google Cloud Run (Gotenberg converter) | Free tier, scales to zero | About $0 at class traffic; a few cents per thousand conversions after the free tier |
-| Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so about $0.0005 per request. $5 of credit covers about 10,000 requests |
+| Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so under about $0.001 per request (see API budget). $5 of credit covers at least about 5,000 requests |
 | Render (API, Frankfurt) | Free web service, 750 hours a month. Sleeps after 15 minutes without traffic and takes about a minute to wake | $0 |
 | Supabase (sent files, Frankfurt) | Free: 500 MB database, 1 GB storage. Pauses after a week without use | $0 |
 | Ollama with `qwen2.5:1.5b` | Open source | $0 per request |
@@ -227,9 +228,10 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
-- Each request is about $0.0005: up to about 3,000 tokens in (only the text of the current page) and 300 tokens out. $10 covers about 20,000 requests.
+- Each request costs under about $0.001: the API sends only the text of the current page, cut to 12,000 characters, and caps the answer at 1,024 tokens. $10 covers at least about 10,000 requests at that ceiling.
+- Measured: a typical request costs about $0.0003 ($0.00027–0.00032, about 2,500 tokens, in 0.7–1.4 s).
 - **10 requests per person per day**, counted by browser and by IP address in the API.
-- **500 requests per day for the whole app**, about $0.25 a day. That way $10 lasts at least 40 days even if one day is busy.
+- **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
 - When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
 - Sent PDFs are deleted 30 days after signing.
 
@@ -259,6 +261,6 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 - Fill and sign in under 60 seconds.
 - The ask box handles 18 of 20 test requests correctly, including multi-step ones.
-- The eval set scores at least 27 of 30, all 5 adversarial cases are blocked, and a new prompt version never scores lower than the one before.
+- The eval set scores at least 27 of 30, all 5 adversarial cases pass, and a new prompt version never scores lower than the one before.
 - Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.
