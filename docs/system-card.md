@@ -7,7 +7,7 @@ flowchart LR
   P[Persona] -->|petición| W[App web<br>navegador]
   W -->|datos guardados<br>cambiados por marcadores| A[API FastAPI]
   A --> G1[Presidio<br>enmascara DNI, NIE,<br>IBAN, correo, teléfono]
-  G1 --> G2[Filtro de tema e inyección<br>Ollama qwen2.5:1.5b<br>o reglas]
+  G1 --> G2[Filtro de tema e inyección<br>reglas primero;<br>dudosas a Ollama qwen2.5:1.5b]
   G2 -->|bloqueada| W
   G2 -->|permitida| H[Claude Haiku 5.5<br>con herramientas]
   H --> G3[Validación de la salida<br>Pydantic + tools.json]

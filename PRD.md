@@ -138,7 +138,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
 | Evals | `evals/dataset.jsonl` has 30 cases: 20 normal, 5 edge and 5 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
-| Local model | The topic and injection guard runs on Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
+| Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
 | Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app and the API on Render's free plan (Frankfurt). |
 | Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`, linked from the README. |
 | Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says the answer comes from an AI (Claude Haiku 5.5) and can be wrong. |
@@ -146,7 +146,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 ### Guardrails
 
 1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the page text (Presidio with Spanish recognizers) and puts them back in the answer. Langfuse only sees the masked text.
-2. **Topic and injection guard, on the local model.** Before Haiku, the local model checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
+2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
 3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event.
 
 The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day.
