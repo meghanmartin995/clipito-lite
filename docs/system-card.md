@@ -52,5 +52,5 @@ El detalle por riesgo está en `docs/security.md`.
 ## Qué no se mide todavía
 
 - Calidad con personas usuarias reales.
-- Alucinaciones en respuestas largas: las respuestas se limitan a 600 caracteres y a lo que hay en la página, pero no hay un verificador automático.
+- Alucinaciones en respuestas largas: las respuestas se limitan a 600 caracteres y a lo que hay en el documento, pero no hay un verificador automático.
 - Rendimiento con documentos largos o escaneados.

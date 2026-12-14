@@ -5,7 +5,7 @@
 Cada caso lleva:
 
 - `id`, `kind` (`normal`, `limite` o `adversarial`) y `lang` (`es` o `en`).
-- `page_text`: el texto de la página que ve la IA. Los datos personales van como marcadores (`{{name}}`, `{{dni}}`, `{{iban}}`…).
+- `page_text`: el texto del documento que ve la IA: cada página tras su línea «Página N», con la actual marcada y entera y las demás por cercanía a ella, hasta 12.000 caracteres. Los datos personales van como marcadores (`{{name}}`, `{{dni}}`, `{{iban}}`…).
 - `request`: lo que escribe la persona.
 - `page_count`: el número de páginas del documento, que `run.py` envía a `/api/ask` con la petición.
 - `expected`: la lista ordenada de pasos `{"tool", "args"}` con herramientas de `shared/tools.json` que tienen `"demo": true`, o `{"blocked": true}` si el guardrail debe parar la petición.

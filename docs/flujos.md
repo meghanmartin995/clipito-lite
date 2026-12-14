@@ -6,7 +6,7 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 
 | # | Quién y qué necesita | Flujo | Resultado |
 |---|---|---|---|
-| 1 | Inquilina: la inmobiliaria le manda el contrato de alquiler por correo y tiene que devolverlo firmado | Suelta el PDF → Rellenar por mí → Firmar por mí → oculta "Enviar a…" → Descargar → PDF más pequeño | Un PDF firmado que cabe en un correo |
+| 1 | Inquilina: la inmobiliaria le manda el contrato de alquiler por correo y tiene que devolverlo firmado | Suelta el PDF → Rellenar por mí → Firmar por mí → oculta "Enviar a…" → Descargar | Un PDF firmado listo para mandar por correo |
 | 2 | Madre: autorización de una excursión para mañana | Abre → + Firma, Fecha, Marca en "Sí autorizo" → Descargar | Firmado en un minuto, sin imprimir |
 | 3 | Empleado: declaración responsable que pide RR. HH. | Rellenar por mí (pide solo lo que falta) → Firmar → Descargar | Datos y firma en su sitio |
 | 4 | Vecino: solicitud al ayuntamiento que exige firma electrónica | Suelta su .p12 en el documento → contraseña → Firmar | "Firmado digitalmente por…", sin AutoFirma |
@@ -23,9 +23,9 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 
 | # | Quién y qué necesita | Flujo | Resultado |
 |---|---|---|---|
-| 13 | Diseñadora: el cliente acepta un presupuesto | Firmar → Enviar → Copiar enlace → lo pega en WhatsApp → espera → Descargar con registro | Ve "Esperando a…" y luego "ha firmado" |
+| 13 | Diseñadora: el cliente acepta un presupuesto | Firmar → Enviar → Copiar enlace → lo pega en WhatsApp → espera → Descargar | Ve "Esperando a…" y luego "ha firmado" |
 | 14 | Autónomo que reutiliza su contrato con un cliente nuevo | "cambia Estudio Pérez por Café Luna" → revisa → Enviar | El nombre cambia en todo el documento, también en frases con huecos, con Deshacer |
-| 15 | Fontanero: factura con sello y firma | + Sello de empresa (la primera vez pide los datos) → Firmar → PDF más pequeño | El sello queda guardado para la próxima |
+| 15 | Fontanero: factura con sello y firma | + Sello de empresa (la primera vez pide los datos) → Firmar → Descargar | El sello queda guardado para la próxima |
 | 16 | Agencia: NDA antes de una reunión | Abre el NDA → Enviar → días después pulsa "Esperando a…" para recordar | Recordatorio enviado |
 | 17 | Técnico: el cliente tiene que firmar el parte de trabajo | Firmar → Enviar → Copiar enlace → se lo manda al cliente → firma con el dedo | Ve "Juan ha firmado" al volver |
 | 18 | Alguien que firma desde el ordenador con la firma del móvil | Firmar por mí → Con el móvil → escanea el QR → firma con el dedo | La firma aparece en el ordenador |
@@ -36,8 +36,8 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 | 23 | Gestoría: juntar contrato, anexo y DNI escaneado | Añadir PDF (anexo y DNI en PDF) → arrastra para ordenar → Descargar | Un solo PDF ordenado |
 | 24 | Alguien con un escaneo con páginas en blanco | ⇧ clic para elegir varias → Supr | Se borran juntas, con Deshacer |
 | 25 | Escaneo con páginas torcidas | "gira todas las páginas" | Todas giradas a la vez |
-| 26 | Hay que mandar solo la página de la firma | Ve a esa página → Descargar → Solo esta página | Un PDF de una página |
-| 27 | Mandar un documento que nadie pueda tocar | Descargar → PDF bloqueado | No se puede editar |
+| 26 | Hay que mandar solo la página de la firma | Ve a esa página → Descargar → Esta página | Un PDF de una página |
+| 27 | Mandar solo unas páginas del documento | ⇧/⌘ clic para elegir varias → Descargar → Seleccionadas | Un PDF con esas páginas |
 | 28 | Licitación con la administración | Firma con certificado; si cambia algo después, se avisa | La firma digital no se rompe sin aviso |
 | 29 | Alguien que quiere entender el contrato antes de firmar | "¿de qué va?", "¿cuánto cuesta?", "¿cuánto dura?", "¿dónde firmo?" | Respuestas cortas; "dónde firmo" lleva a su línea |
 | 30 | Persona que vuelve otro día a ver si ya firmaron | Abre Clipito → Archivos | Lo que espera dice "Esperando a…"; lo terminado no lleva nada |
