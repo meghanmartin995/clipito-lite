@@ -4,15 +4,40 @@
 <meta charset="utf-8">
 <title>Clipito Lite</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Clipito Lite: PDFs en el navegador.">
+<link rel="icon" href="/landing/logo.png">
 <link rel="stylesheet" href="/landing/landing.css">
 </head>
 <body>
-<header class="top"><b>Clipito Lite</b><a data-lang-switch href="/?lang=en">English</a></header>
+<header class="top">
+  <span class="brand"><img src="/landing/logo.png" alt="" width="22" height="17"><b>Clipito Lite</b></span>
+  <a data-lang-switch href="/?lang=en">English</a>
+</header>
 <main>
-  <h1 data-l="title">Tus PDF, en el navegador.</h1>
-  <p data-l="lead">Abre, ordena, rellena y firma sin subir tus archivos.</p>
-  <a class="cta" data-l="open" href="/app/">Abrir la app</a>
+  <section class="hero">
+    <h1 data-l="lead">Tus PDF, en el navegador.</h1>
+    <p data-l="sub">Ordena, rellena y firma sin subir tus archivos.</p>
+    <a class="cta" data-l="open" href="/app/">Abrir la app</a>
+  </section>
+  <ul class="features">
+    <li><b data-l="fOrderT">Ordena</b><span data-l="fOrderD">Mueve, gira y borra páginas.</span></li>
+    <li><b data-l="fFillT">Rellena</b><span data-l="fFillD">Con Tus datos guardados.</span></li>
+    <li><b data-l="fSignT">Firma</b><span data-l="fSignD">Un toque, y texto, fecha o marcas donde quieras.</span></li>
+    <li><b data-l="fAskT">Pregunta</b><span data-l="fAskD">Una IA responde sobre la página abierta.</span></li>
+    <li><b data-l="fSaveT">Descarga</b><span data-l="fSaveD">En PDF o en imágenes.</span></li>
+  </ul>
+  <p class="soon" data-soon data-l="soon">Próximamente: enviar a firmar, firma digital, fotos, Word y traducción.</p>
+  <section class="data">
+    <h2 data-l="dataT">Tus datos</h2>
+    <p data-l="dataFiles">Los archivos se quedan en el navegador (IndexedDB).</p>
+    <p data-l="dataLocal">Tus datos, la firma y el contador de la caja, en el almacenamiento del navegador.</p>
+    <p data-l="dataAi">A la IA llegan el texto de tu petición y el de la página abierta, con los datos personales enmascarados antes de llamar al modelo.</p>
+  </section>
 </main>
+<footer class="foot">
+  <a data-l="linkAi" href="https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md">Política de IA</a>
+  <a data-l="linkCode" href="https://github.com/meghanmartin995/clipito-lite">Código (MIT)</a>
+</footer>
 <script type="module" src="/landing/landing.js"></script>
 </body>
 </html>
