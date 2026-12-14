@@ -10,11 +10,15 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 
 | Pieza | Modelo o librería | Dónde corre | Para qué |
 |---|---|---|---|
-| Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic | Elegir las acciones y sus argumentos, o responder |
+| Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic, con `ANTHROPIC_API_KEY` (la demo usa la clave de la autora) | Elegir las acciones y sus argumentos, o responder |
+| Planificador con clave propia | El mismo modelo de `ANTHROPIC_MODEL` y las mismas herramientas | API de Anthropic, con la clave que la persona guarda en su navegador y envía en `X-Api-Key` en cada petición; la API no la guarda | Lo mismo, con la cuenta de la persona y un límite propio de 100 peticiones por persona y por IP al día (`ASK_OWN_KEY_LIMIT`) |
+| Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos: 3 de 30 casos frente a 25 de 30 de Haiku (prompt v2, 14 de diciembre de 2026) |
 | Filtro de tema e inyección | Reglas para los casos claros y `qwen2.5:1.5b` en Ollama para los dudosos | `docker compose` (en producción, solo reglas) | Bloquear lo que no trata del documento o intenta cambiar las reglas |
 | Enmascarado | Presidio con reconocedores para España | API | Quitar DNI, NIE, IBAN, correo y teléfono antes de Haiku |
 | Validación de la salida | Pydantic contra `shared/tools.json` | API | Descartar acciones desconocidas o con argumentos inválidos |
 | Chequeo de tema de la salida | Reglas deterministas, sin modelo | API | Cambiar por el mensaje fijo una respuesta que no se apoya en el documento |
+
+Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más barato, a 0,10 $ por millón de tokens de entrada y 0,50 $ de salida, y es el de la demo. Sonnet 5.5 y Opus 5.5 no se admiten en `ANTHROPIC_MODEL`: rechazan `tool_choice: any` y `thinking: disabled`, que usa la petición. Un valor no admitido deja `claude-haiku-5-5`.
 
 Versión del prompt: se registra en cada traza de Langfuse (`prompt_version`).
 
@@ -31,7 +35,7 @@ Versión del prompt: se registra en cada traza de Langfuse (`prompt_version`).
 
 ## Rendimiento
 
-Medido con `python evals/run.py` sobre los 42 casos de `evals/dataset.jsonl` (ver `docs/data-card.md`). Los bloques entre marcas `evals:` los escribe `run.py` con las corridas de `evals/results/`.
+Medido con `python evals/run.py` sobre los 42 casos de `evals/dataset.jsonl` (ver `docs/data-card.md`). Los bloques entre marcas `evals:` los escribe `run.py` con las corridas de `evals/results/`. Las cifras de uso real (peticiones, tokens, coste y latencia por día) están en [docs/ai-usage.md](ai-usage.md).
 
 ### Objetivos
 
@@ -130,6 +134,14 @@ La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku
 - **Varios pasos:** pasan 4 de 6 con reglas y 5 de 6 en las tres corridas con Ollama.
 - **Ollama:** las tres corridas dan los mismos totales y fallan los mismos casos, aunque el modelo local no es determinista; el motivo de nor-11 cambia en una de ellas.
 - **Filtro:** el filtro de la API acierta 42 de 42, con una latencia p95 de 0,013 s. Haiku acierta 41 de 42: bloquea nor-41 («How long does it last and when does it start?»). Cuesta 0,00217 $ por los 42 casos, unos 0,00005 $ por petición.
+
+### Evaluación online
+
+El dataset mide versiones del prompt antes de publicarlas; la evaluación online mide las respuestas en uso real. Cada respuesta de la caja y cada barra de pasos llevan 👍 y 👎 junto a la etiqueta «IA» cuando `/api/ask` devuelve el id de su traza (`trace_id`); sin él, no aparecen. La web manda el que pulsa la persona a `POST /api/feedback` con ese id.
+
+- **Puntuación:** `user_feedback`, numérica, en la traza `ask` de la petición: 1 es 👍 y 0 es 👎. Hay una por traza, con id `<trace_id>-user_feedback`, y una segunda puntuación de la misma traza sustituye a la primera. Sin las claves de Langfuse, la API no guarda nada.
+- **Tasa de 👍:** la media de `user_feedback` en Langfuse, en un panel del dashboard sobre esa puntuación o en la lista de puntuaciones filtrada por nombre. Se filtra por periodo y, en las trazas, por el metadato `prompt_version` para comparar versiones. Por API: `GET /api/public/v3/scores` con `name=user_feedback` y, para una traza, `traceId`.
+- **Alcance:** solo cuenta las respuestas que alguien puntúa; las que nadie marca no entran en la media.
 
 ## Limitaciones conocidas
 

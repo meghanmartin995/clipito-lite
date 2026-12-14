@@ -112,6 +112,18 @@ describe('landing', () => {
     }
   });
 
+  it('el pie enlaza las cuatro páginas legales en cada idioma', () => {
+    const routes = ['/legal', '/privacidad', '/cookies', '/condiciones'];
+    const hrefs = () => [...document.querySelectorAll('footer a')].map((a) => a.getAttribute('href'));
+    load();
+    applyLang(document, 'en');
+    expect(hrefs()).toEqual(expect.arrayContaining(routes.map((r) => `${r}?lang=en`)));
+    for (const r of routes) expect(hrefs()).not.toContain(r);
+    applyLang(document, 'es');
+    expect(hrefs()).toEqual(expect.arrayContaining(routes));
+    for (const r of routes) expect(hrefs()).not.toContain(`${r}?lang=en`);
+  });
+
   it('con lang=en traduce cada clave y cambia el enlace de idioma', () => {
     expect(langFrom('?lang=en')).toBe('en');
     expect(langFrom('')).toBe('es');
@@ -172,6 +184,14 @@ describe('landing', () => {
     }
     expect(html).not.toMatch(/\bfetch\(|XMLHttpRequest/);
     expect(js).not.toMatch(/\bfetch\(|XMLHttpRequest/);
+  });
+
+  it('los enlaces del pie pueden partirse en varias líneas', () => {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = plain.match(/(?:^|\})\s*\.foot-links\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/display:\s*flex/);
+    expect(rule).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule).not.toMatch(/flex-wrap:\s*nowrap|white-space:\s*nowrap/);
   });
 });
 

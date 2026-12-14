@@ -137,9 +137,10 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Entregable | En Clipito Lite |
 |---|---|
 | Observabilidad | Cada petición es una traza de Langfuse con el prompt enmascarado, las llamadas a herramientas, la respuesta, los tokens, el coste, la latencia y la versión del prompt. La API tiene `/healthz` y `/metrics` (Prometheus), y Sentry recoge los errores de la API y de la app web. |
-| Evaluación | `evals/dataset.jsonl` tiene 42 casos: 26 normales, 5 límite y 11 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. |
+| Evaluación | `evals/dataset.jsonl` tiene 42 casos: 26 normales, 5 límite y 11 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. En uso real, el 👍 y el 👎 junto a la etiqueta "IA" de cada respuesta se guardan como la puntuación `user_feedback` de su traza (`docs/model-card.md`). |
 | Guardrails | Tres: enmascarado de datos personales, filtro de tema e inyección, y validación de la salida (abajo). |
 | Modelo local | El filtro de tema e inyección manda las peticiones dudosas a Ollama (`qwen2.5:1.5b`) en `/api/guard`, en `docker compose`. El alojamiento gratis de la API no tiene memoria suficiente, así que en producción el filtro usa reglas. |
+| Modelo y clave de la caja | Sin `ANTHROPIC_API_KEY`, `/api/ask` usa el modelo local gratis (Ollama, `qwen2.5:1.5b`): una copia propia funciona sin clave y sin coste (3 de 30 casos de la evaluación). Con tu clave de Anthropic en `.env` usa Claude Haiku 5.5 (`ANTHROPIC_MODEL`), el Claude más barato (25 de 30). La demo alojada usa la clave de la autora, guardada solo como secreto de Render, con Haiku 5.5. También puedes guardar tu propia clave de Anthropic desde la caja de peticiones: se queda solo en tu navegador, va con cada petición en `X-Api-Key` y el servidor no la guarda. Esas peticiones usan el mismo modelo, no gastan el presupuesto de 10 $ ni cuentan para los límites de la app, y tienen su propio límite de 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`). Ninguna clave va en el repositorio. |
 | Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app y la API en el plan gratis de Render (Fráncfort). |
 | Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md`, enlazados desde el README. |
 | Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice que responde una IA (Claude Haiku 5.5) y que puede equivocarse. |
@@ -154,22 +155,26 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados y tus trazas de Langfuse. Como no hay cuentas, los dos se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados. Como no hay cuentas, se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
 
 ### AI Act y RGPD
 
 - **AI Act:** riesgo limitado. Clipito Lite no toma ninguna de las decisiones del Anexo III (empleo, crédito, educación, servicios públicos), así que su obligación es el aviso de transparencia del art. 50. Anthropic, como proveedor del modelo, carga con las obligaciones de IA de uso general.
-- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas y los registros de errores. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE.
+- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas, los registros de errores y el recuento diario de peticiones. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE. Netlify aloja la web como encargado y recibe la IP y el navegador de cada visita, por interés legítimo (art. 6.1.f); su contrato, su ubicación y el plazo de sus registros siguen `[pendiente]`.
 
 ## Dónde se guarda cada cosa
 
 - **Tus datos, tu firma, tus iniciales y tu sello:** solo en este navegador. *Olvidar* en *Tus datos* los borra.
-- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
+- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
-- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE). *Olvidar* borra tus trazas.
+- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE), sin el id anónimo del navegador; Langfuse la borra a los 30 días.
+- **Id anónimo y contador diario:** en este navegador (localStorage), solo para el límite diario y para *Olvidar*.
+- **Recuento diario de peticiones:** la API cuenta las peticiones por id anónimo y por dirección IP solo en memoria, nunca en disco ni en las trazas, y borra la cuenta con la primera petición del día siguiente (UTC) o al reiniciarse.
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
+
+Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan todo esto a la persona.
 
 ## Decisiones
 
@@ -194,7 +199,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 ## Tecnología
 
 - **App web:** sale de `prototype.html`: sus pantallas, estilos, textos e interacciones pasan a la app, con PDF reales en lugar del documento de ejemplo. Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
-- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas, detrás de los tres guardrails), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
+- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas con la clave de la autora en la demo, o el modelo local gratis sin clave, detrás de los tres guardrails), `/api/feedback` (el 👍 o 👎 de una respuesta, como puntuación de Langfuse), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
 - **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg va en Google Cloud Run, que se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día.
 - **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE). Ollama solo corre aquí, y la evaluación y la demo usan este montaje.
 
@@ -213,7 +218,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que menos de unos 0,001 $ por petición (ver Presupuesto de la API). 5 $ de saldo dan para al menos unas 5.000 peticiones |
 | Render (API, Fráncfort) | Servicio web gratis, 750 horas al mes. Se duerme tras 15 minutos sin tráfico y tarda un minuto en despertar | 0 $ |
 | Supabase (archivos enviados, Fráncfort) | Gratis: 500 MB de base de datos y 1 GB de almacenamiento. Se pausa tras una semana sin uso | 0 $ |
-| Ollama con `qwen2.5:1.5b` | Código abierto | 0 $ por petición |
+| Ollama con `qwen2.5:1.5b` | Código abierto | 0 $ por petición; el filtro y, sin clave, la caja de peticiones |
 | Langfuse Cloud (UE) | Hobby: 50.000 unidades al mes, 30 días de datos | 0 $ |
 | Sentry | Developer: 1 usuario, 5.000 errores al mes | 0 $ |
 | Presidio | Código abierto (MIT) | 0 $ |
@@ -253,7 +258,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto del documento va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
 | El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
 | La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos, lo que la mantiene despierta, y abre una issue si sigue caída |
-| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
+| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, las trazas no llevan el id del navegador y Langfuse las borra a los 30 días |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
 

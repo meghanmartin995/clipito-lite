@@ -71,14 +71,16 @@ class FakeModel:
 
 
 class FakeTracer:
-    def __init__(self, fail: bool = False):
+    def __init__(self, fail: bool = False, trace_id: str | None = None):
         self.traces: list[AskTrace] = []
         self.fail = fail
+        self.trace_id = trace_id
 
-    def record(self, trace: AskTrace) -> None:
+    def record(self, trace: AskTrace) -> str | None:
         self.traces.append(trace)
         if self.fail:
             raise RuntimeError("langfuse caído")
+        return self.trace_id
 
 
 class FakeMetrics:
@@ -86,6 +88,7 @@ class FakeMetrics:
         self.outcomes: list[str] = []
         self.guard_events: list[tuple[str, str]] = []
         self.latencies: list[float] = []
+        self.usage: list[tuple[int, int, float]] = []
 
     def count(self, outcome: str) -> None:
         self.outcomes.append(outcome)
@@ -95,6 +98,11 @@ class FakeMetrics:
 
     def latency(self, seconds: float) -> None:
         self.latencies.append(seconds)
+
+    def tokens_and_cost(
+        self, input_tokens: int, output_tokens: int, cost: float
+    ) -> None:
+        self.usage.append((input_tokens, output_tokens, cost))
 
 
 class FakeClock:

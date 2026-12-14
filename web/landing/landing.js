@@ -18,13 +18,18 @@ export function applyLang(doc, lang) {
     const text = STRINGS[lang][el.dataset.lLabel];
     if (text !== undefined) el.setAttribute('aria-label', text);
   }
+  for (const el of doc.querySelectorAll('[data-lang]')) el.hidden = el.dataset.lang !== lang;
+  const h1 = doc.querySelector(`[data-lang="${lang}"] h1`);
+  if (h1) doc.title = `${h1.textContent} · Clipito Lite`;
   for (const link of doc.querySelectorAll('[data-keep-lang]')) {
-    const base = link.getAttribute('href').split('?')[0];
+    const base = link.dataset.keepLang || link.getAttribute('href').split('?')[0];
+    link.dataset.keepLang = base;
     link.setAttribute('href', en ? `${base}?lang=en` : base);
   }
   const sw = doc.querySelector('[data-lang-switch]');
   if (sw) {
-    sw.setAttribute('href', en ? '/' : '/?lang=en');
+    const path = doc.location?.pathname || '/';
+    sw.setAttribute('href', en ? path : `${path}?lang=en`);
     sw.textContent = en ? 'Español' : 'English';
   }
 }

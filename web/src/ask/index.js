@@ -3,8 +3,11 @@ import { run } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
 import { createAskClient } from './ask-client.js';
+import { createOwnKeyStore } from './own-key-store.js';
+import { createOwnKeyView } from './own-key-view.js';
+import { createFeedbackClient } from './feedback-client.js';
 import { createUsageStore } from './usage-store.js';
-import { countAnswer, remaining, runAsk } from './service.js';
+import { countAnswer, rate, remaining, runAsk } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
@@ -18,16 +21,53 @@ const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
 export function startAsk({ details, pageText, pageCount, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
-  const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId });
+  const ownKeys = createOwnKeyStore();
+  const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
+  const feedbackClient = createFeedbackClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
   const store = createUsageStore();
   const view = createAskView(document, { onTip: toast });
-  const showRemaining = () => view.showRemaining(remaining(store.load(), utcDay()));
+  const lang = document.documentElement.lang === 'en' ? 'en' : 'es';
+  const keyView = createOwnKeyView(document, {
+    lang,
+    hasKey: () => ownKeys.find() !== '',
+    onSave: key => {
+      ownKeys.save(key);
+      toast(keyView.texts.saved);
+      showRemaining();
+    },
+    onRemove: () => {
+      ownKeys.remove();
+      toast(keyView.texts.removed);
+      showRemaining();
+    },
+    onTip: toast,
+  });
+  // With an own key the free daily requests are not spent, so there is nothing to warn about.
+  const showRemaining = () => view.showRemaining(ownKeys.find() ? Infinity : remaining(store.load(), utcDay()));
+
+  let feedback = null;
+
+  // One rating per request: a thumb in the bar or in the answer marks both and sends once.
+  function armFeedback(traceId) {
+    feedback = traceId ? { traceId, value: null } : null;
+    view.setFeedback(feedback ? onRate : null);
+  }
+
+  function onRate(value) {
+    const next = rate(feedback, value);
+    if (next === feedback) return;
+    feedback = next;
+    view.markFeedback(value);
+    feedbackClient.record({ traceId: next.traceId, value });
+  }
 
   // Counts the answer and drops the waiting dots as soon as the API replies.
   const countingClient = {
     async ask(args) {
+      const usedOwnKey = ownKeys.find() !== '';
       const result = await client.ask(args);
-      store.save(countAnswer(store.load(), utcDay(), result));
+      if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
+      armFeedback(result.ok ? result.traceId : null);
       showRemaining();
       view.stopWaiting();
       return result;
@@ -47,7 +87,8 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
     try {
       const outcome = await runAsk(request, deps);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
-      else if (outcome.kind === 'error') toast(GENERIC_WARNING);
+      else if (outcome.kind === 'error') toast(outcome.result?.reason === 'key_rejected' ? keyView.keyRejectedMessage : GENERIC_WARNING);
+      view.showAnswerFeedback();
       if (outcome.kind === 'done') view.finishSteps();
       else view.hideSteps();
     } catch (error) {

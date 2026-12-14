@@ -11,6 +11,7 @@ def init_sentry(dsn: str | None) -> bool:
         dsn=dsn,
         integrations=[FastApiIntegration()],
         send_default_pii=False,
+        include_local_variables=False,
         max_request_body_size="never",
     )
     return True

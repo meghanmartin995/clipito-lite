@@ -23,6 +23,17 @@ ask_latency_seconds = Histogram(
     "Latencia de la caja de peticiones",
     registry=registry,
 )
+ask_tokens_total = Counter(
+    "ask_tokens_total",
+    "Tokens de la caja por dirección",
+    ["direction"],
+    registry=registry,
+)
+ask_cost_dollars_total = Counter(
+    "ask_cost_dollars_total",
+    "Coste de la caja en dólares",
+    registry=registry,
+)
 
 
 class PrometheusAskMetrics:
@@ -34,3 +45,10 @@ class PrometheusAskMetrics:
 
     def latency(self, seconds: float) -> None:
         ask_latency_seconds.observe(seconds)
+
+    def tokens_and_cost(
+        self, input_tokens: int, output_tokens: int, cost: float
+    ) -> None:
+        ask_tokens_total.labels("input").inc(input_tokens)
+        ask_tokens_total.labels("output").inc(output_tokens)
+        ask_cost_dollars_total.inc(cost)
