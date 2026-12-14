@@ -11,4 +11,5 @@ export const CHANGED_ALSO = 'Datos cambiados también en este documento';
 export const FILL_EN = {
   [NOT_SAVED]: 'They were not saved in this browser',
   [NOT_DELETED]: 'They could not be deleted on the server',
+  Privacidad: 'Privacy',
 };
