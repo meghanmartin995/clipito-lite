@@ -1,0 +1,108 @@
+import sys
+import textwrap
+import types
+from unittest import mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from api import sentry as sentry_mod
+from api.main import create_app, include_parts
+
+
+def test_healthz():
+    res = TestClient(create_app()).get("/healthz")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
+def test_metrics_counts_requests():
+    client = TestClient(create_app())
+    client.get("/healthz")
+    res = client.get("/metrics")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/plain")
+    lines = [l for l in res.text.splitlines() if l.startswith("http_requests_total{")]
+    assert any('path="/healthz"' in l and 'method="GET"' in l and 'status="200"' in l for l in lines)
+
+
+def test_sentry_off_without_dsn(monkeypatch):
+    with mock.patch.object(sentry_mod.sentry_sdk, "init") as init:
+        assert sentry_mod.init_sentry(None) is False
+        assert sentry_mod.init_sentry("") is False
+        init.assert_not_called()
+        monkeypatch.delenv("SENTRY_DSN", raising=False)
+        res = TestClient(create_app()).get("/healthz")
+        assert res.status_code == 200
+        init.assert_not_called()
+
+
+def test_sentry_on_without_pii():
+    with mock.patch.object(sentry_mod.sentry_sdk, "init") as init:
+        assert sentry_mod.init_sentry("https://key@example.invalid/1") is True
+    kwargs = init.call_args.kwargs
+    assert kwargs["dsn"] == "https://key@example.invalid/1"
+    assert kwargs["send_default_pii"] is False
+    assert kwargs.get("max_request_body_size") == "never"
+
+
+def _make_package(tmp_path, monkeypatch, name, parts):
+    pkg = tmp_path / name
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    for part, files in parts.items():
+        d = pkg / part
+        d.mkdir()
+        for fname, body in files.items():
+            (d / fname).write_text(textwrap.dedent(body))
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for key in [k for k in sys.modules if k == name or k.startswith(name + ".")]:
+        del sys.modules[key]
+    return __import__(name)
+
+
+ROUTER = """
+    from fastapi import APIRouter
+    router = APIRouter()
+
+    @router.get("/{path}")
+    def hello():
+        return {"hi": 1}
+"""
+
+
+def test_include_parts(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+
+    pkg = _make_package(
+        tmp_path,
+        monkeypatch,
+        "fakeparts_ok",
+        {
+            "with_init": {"__init__.py": ROUTER.replace("{path}", "one")},
+            "with_file": {"__init__.py": "", "router.py": ROUTER.replace("{path}", "two")},
+            "no_router": {"__init__.py": "x = 1\n"},
+            "_private": {"__init__.py": ROUTER.replace("{path}", "hidden")},
+            "tests": {"__init__.py": ROUTER.replace("{path}", "tst")},
+        },
+    )
+    app = FastAPI()
+    before = len(app.routes)
+    include_parts(app, pkg)
+    paths = {r.path for r in app.routes}
+    assert {"/one", "/two"} <= paths
+    assert "/hidden" not in paths and "/tst" not in paths
+    assert len(app.routes) - before == 2
+    client = TestClient(app)
+    assert client.get("/one").status_code == 200
+    assert client.get("/two").status_code == 200
+
+
+def test_include_parts_propagates_import_errors(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+
+    pkg = _make_package(
+        tmp_path, monkeypatch, "fakeparts_bad", {"broken": {"__init__.py": "raise RuntimeError('boom')\n"}}
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        include_parts(FastAPI(), pkg)

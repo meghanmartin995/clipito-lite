@@ -14,3 +14,8 @@ opencode.json
 .codex/
 .langfuse/
 .cycle-guard/
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/

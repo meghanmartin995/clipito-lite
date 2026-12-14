@@ -10,7 +10,37 @@ Guía para trabajar en este repositorio: documentos, flujo de trabajo e idioma.
 
 ## Comandos
 
-Se añaden con la primera issue (Vite, FastAPI y Docker Compose). Plan: [docs/build-plan.md](docs/build-plan.md).
+Todo con Docker Compose (web, API, Ollama y Gotenberg), desde la raíz:
+
+```sh
+cp .env.example .env
+docker compose up
+```
+
+La web queda en `http://localhost:5173` y la API en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
+
+La web sola y sus tests:
+
+```sh
+cd web
+npm install
+npm run dev
+npm test
+```
+
+La API sola y sus tests, desde la raíz, porque el código se importa como el paquete `api`:
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r api/requirements-dev.txt
+python -m pytest api/tests
+uvicorn api.main:app --reload --port 8000
+```
+
+Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
+
+Plan de construcción: [docs/build-plan.md](docs/build-plan.md).
 
 ## Cómo se trabaja
 
