@@ -6,7 +6,7 @@ test.describe('landing and app', () => {
   test('the landing at / links to the app', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tus PDF, en el navegador.');
-    await page.getByRole('link', { name: 'Abrir la app' }).click();
+    await page.getByRole('link', { name: 'Abrir la app' }).first().click();
     await expect(page).toHaveURL(/\/app\/$/);
     await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
   });
