@@ -1,4 +1,5 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
+import { StandardFontEmbedder } from '@cantoo/pdf-lib';
 import { loadPdf, drawPage, readText, readFields } from './reader.js';
 import { buildPdf } from './writer.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
@@ -97,25 +98,23 @@ async function build(pages, marks) {
   return { bytes, skipped: report.skipped ?? 0 };
 }
 
-export async function downloadPdf(pages, name, marks) {
+/* The prepare* functions build a download without saving it: { blob, filename, skipped }. */
+export async function preparePdf(pages, name, marks) {
   const { bytes, skipped } = await build(pages, marks);
-  save(pdfBlob(bytes), `${stem(name)}.pdf`);
-  return { skipped };
+  return { blob: pdfBlob(bytes), filename: `${stem(name)}.pdf`, skipped };
 }
 
 /* The marks for a subset of pages: items follow their page; fields and pages are keyed by id already. */
 const marksFor = (marks, idx) => (marks?.items ? { ...marks, items: idx.map(i => marks.items[i]) } : marks);
 
-export async function downloadPage(pages, i, name, marks) {
+export async function preparePage(pages, i, name, marks) {
   const { bytes, skipped } = await build([pages[i]], marksFor(marks, [i]));
-  save(pdfBlob(bytes), `${stem(name)} p${i + 1}.pdf`);
-  return { skipped };
+  return { blob: pdfBlob(bytes), filename: `${stem(name)} p${i + 1}.pdf`, skipped };
 }
 
-export async function downloadSelection(pages, idx, name, marks) {
+export async function prepareSelection(pages, idx, name, marks) {
   const { bytes, skipped } = await build(idx.map(i => pages[i]), marksFor(marks, idx));
-  save(pdfBlob(bytes), `${stem(name)} (extracto).pdf`);
-  return { skipped };
+  return { blob: pdfBlob(bytes), filename: `${stem(name)} (extracto).pdf`, skipped };
 }
 
 const hasMarks = (p, marks) => !!(marks?.pages?.[p.id]?.length || Object.keys(marks?.fields?.[p.src] ?? {}).length || marks?.items?.[0]?.length);
@@ -127,13 +126,12 @@ async function pngOf(p, marks) {
   return { blob: await bytesPng(bytes), skipped };
 }
 
-export async function downloadPagePng(pages, i, name, marks) {
+export async function preparePagePng(pages, i, name, marks) {
   const { blob, skipped } = await pngOf(pages[i], marksFor(marks, [i]));
-  save(blob, `${stem(name)} p${i + 1}.png`);
-  return { skipped };
+  return { blob, filename: `${stem(name)} p${i + 1}.png`, skipped };
 }
 
-export async function downloadPngs(pages, name, marks) {
+export async function preparePngs(pages, name, marks) {
   const entries = [];
   let skipped = 0;
   for (let i = 0; i < pages.length; i++) {
@@ -141,9 +139,23 @@ export async function downloadPngs(pages, name, marks) {
     skipped += png.skipped;
     entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: png.blob });
   }
-  save(await zipPngs(entries), `${stem(name)} (imágenes).zip`);
-  return { skipped };
+  return { blob: await zipPngs(entries), filename: `${stem(name)} (imágenes).zip`, skipped };
 }
+
+/* Saves a prepared download with the download link. */
+export const saveDownload = save;
+
+const prepareAndSave = async prepared => {
+  const { blob, filename, skipped } = await prepared;
+  save(blob, filename);
+  return { skipped };
+};
+
+export const downloadPdf = (pages, name, marks) => prepareAndSave(preparePdf(pages, name, marks));
+export const downloadPage = (pages, i, name, marks) => prepareAndSave(preparePage(pages, i, name, marks));
+export const downloadSelection = (pages, idx, name, marks) => prepareAndSave(prepareSelection(pages, idx, name, marks));
+export const downloadPagePng = (pages, i, name, marks) => prepareAndSave(preparePagePng(pages, i, name, marks));
+export const downloadPngs = (pages, name, marks) => prepareAndSave(preparePngs(pages, name, marks));
 
 /* Unrotated page size in points and the total turn (the page's own plus the person's), for placing things over the sheet. */
 export function pageGeometry(page) {
@@ -152,6 +164,13 @@ export function pageGeometry(page) {
 }
 
 const texts = new Map();
+
+const helvetica = StandardFontEmbedder.for('Helvetica');
+
+/* Width in points of a text in Helvetica, the font writer.js writes with. A character it has no width for counts as half the size. */
+export function textWidth(text, size) {
+  try { return helvetica.widthOfTextAtSize(String(text), size); } catch { return String(text).length * size * 0.5; }
+}
 
 /* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
 export function findPageText(page) {

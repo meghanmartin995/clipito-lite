@@ -6,6 +6,8 @@ import { createAskClient } from './ask-client.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createUsageStore } from './usage-store.js';
 import { countAnswer, rate, remaining, runAsk } from './service.js';
+
+export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';

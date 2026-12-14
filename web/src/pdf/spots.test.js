@@ -29,13 +29,37 @@ async function textPdf(lines, { rotate = 0 } = {}) {
 }
 
 describe('findSignSpots', () => {
-  test('the contract has two Fdo. labels on page 3, above their label', async () => {
+  test('the contract has two Fdo. labels on page 3, between the label and its rule', async () => {
     const { pages } = await api.openPdf(sample('contrato-servicios.pdf'));
     const { spots } = await api.findSignSpots(pages);
     expect(spots.map(s => [s.page, s.kind, s.label])).toEqual([[2, 'label', 'Fdo. El cliente'], [2, 'label', 'Fdo. El profesional']]);
     expect(spots[0].x).toBeLessThan(spots[1].x);
     const label = spots[1].box;
-    expect(spots[1].y).toBeLessThan(label.y0);
+    expect(spots[1].y).toBeGreaterThan(label.y1);
+    const rule = (await api.findSignSpots(pages)).lines.find(l => l.page === 2 && /^_{3,}$/.test(l.text) && l.x < spots[1].x && l.x1 > spots[1].x && l.y0 > label.y1);
+    expect(spots[1].y).toBeLessThan(rule.y0);
+    expect(spots[1].x).toBeCloseTo((rule.x + rule.x1) / 2, 0);
+  });
+
+  test('cada etiqueta Fdo. usa la línea de su columna', async () => {
+    const rule = '_'.repeat(14);
+    const { pages } = await api.openPdf(asFile(await textPdf([['Fdo. El cliente', 40, 300], ['Fdo. El profesional', 240, 300], [rule, 40, 240], [rule, 240, 240]]), 'a.pdf'));
+    const { spots } = await api.findSignSpots(pages);
+    const [c, p] = spots.filter(s => s.kind === 'label');
+    expect(c.x).toBeLessThan(p.x);
+    expect(c.x).toBeLessThan(50);
+    expect(p.x).toBeGreaterThan(50);
+    const rules = (await api.findSignSpots(pages)).lines.filter(l => /^_{3,}$/.test(l.text));
+    expect(rules).toHaveLength(2);
+    const [rc, rp] = rules.sort((a, b) => a.x - b.x);
+    expect(c.x).toBeCloseTo((rc.x + rc.x1) / 2, 0);
+    expect(p.x).toBeCloseTo((rp.x + rp.x1) / 2, 0);
+  });
+
+  test('without a rule below, the spot stays above the label', async () => {
+    const { pages } = await api.openPdf(asFile(await textPdf([['Fdo. El cliente', 100, 300]]), 'a.pdf'));
+    const { spots } = await api.findSignSpots(pages);
+    expect(spots[0].y).toBeLessThan(spots[0].box.y0);
   });
 
   test('a label that ends in two points puts the signature to its right on the same line', async () => {
@@ -45,6 +69,21 @@ describe('findSignSpots', () => {
     expect(spots[0].label).toBe('Firma del titular:');
     expect(spots[0].x).toBeGreaterThan(spots[0].box.x1);
     expect(spots[0].y).toBeCloseTo((spots[0].box.y0 + spots[0].box.y1) / 2, 0);
+  });
+
+  test('a label that ends in two points asks to align the signature left, just after the label', async () => {
+    const { pages } = await api.openPdf(sample('formulario-domiciliacion.pdf'));
+    const { spots } = await api.findSignSpots(pages);
+    expect(spots[0].align).toBe('start');
+    expect(spots[0].x - spots[0].box.x1).toBeGreaterThan(0);
+    expect(spots[0].x - spots[0].box.x1).toBeLessThan(3);
+  });
+
+  test('a label without two points does not align left', async () => {
+    const { pages } = await api.openPdf(sample('contrato-servicios.pdf'));
+    const { spots } = await api.findSignSpots(pages);
+    expect(spots.length).toBeGreaterThan(0);
+    expect(spots.every(s => s.align === undefined)).toBe(true);
   });
 
   test('a sentence with "firma" inside is not a site', async () => {

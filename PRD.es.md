@@ -7,7 +7,7 @@ Versión en inglés: [PRD.md](PRD.md)
 
 ## Resumen
 
-- **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF, un Word o una foto y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
+- **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF, un Word o una foto y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar. Enviar queda oculto hasta después de la demo.
 - **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
 - **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
@@ -74,7 +74,7 @@ Seis funciones, en este orden. Las partes que no dependen unas de otras las hace
   1. **Abrir un PDF:** soltarlo o elegirlo (en el móvil, solo elegir). Si tiene contraseña, la pide una vez. Si está dañado, dice que no se puede abrir. Si ya tiene una firma digital (de Hacienda o de un notario, por ejemplo), avisa de que cambiarlo rompe esa firma.
   2. **Páginas:** miniaturas para reordenar, girar y borrar páginas, y añadir otro archivo como páginas. Deshacer y rehacer cualquier cambio de esta visita (Cmd/Ctrl+Z).
   3. **Archivos:** tus archivos se guardan en este navegador. Se pueden renombrar o quitar, con Deshacer.
-  4. **Descargar:** como PDF, solo esta página o imágenes (un PNG por página, hecho en el navegador). En el móvil abre el menú de compartir, para enviarlo por WhatsApp o guardarlo en Archivos. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
+  4. **Descargar:** como PDF o imágenes (un PNG por página, hecho en el navegador), con todas las páginas, solo esta o las elegidas. La ventana muestra el tamaño real del PDF, y el aviso «Descargado» abre el archivo en una pestaña nueva. El navegador decide dónde se guarda, también en el móvil. El archivo abierto se queda como estaba, y cada descarga es un archivo nuevo.
   5. **Fotos:** .jpg, .png, .heic y .webp pasan a páginas de PDF en el navegador.
   6. **Otros documentos:** Word, Pages, OpenDocument, RTF, texto, Excel, Numbers, CSV, PowerPoint y Keynote los convierte a PDF `/api/convert`, y luego funcionan como cualquier PDF. Se hace lo último de esta función, para que todo lo anterior funcione antes con PDF.
 - **Después:** varias páginas a la vez, PDF más pequeño, PDF bloqueado, zoom, atajos de teclado, descargar como Word (un PDF no vuelve a Word con su diseño, y un documento firmado debe seguir siendo PDF).
@@ -109,7 +109,7 @@ Seis funciones, en este orden. Las partes que no dependen unas de otras las hace
 - **Hacer:**
   1. **Enviar:** pregunta quién firma y copia un enlace; lo pegas en WhatsApp, correo o donde quieras.
   2. **Pantalla del firmante:** lo abre en el móvil y firma con el dedo, sin cuenta, o lo rechaza con un motivo. Firma en el sitio que no es el tuyo, o toca dónde firmar si no hay ninguno. Los huecos que dejas vacíos en su parte (su DNI, por ejemplo) los rellena en su móvil: su pantalla se abre en el primero, y *Listo* le lleva a cualquiera que siga vacío. Ve todo lo que añadiste, sin poder cambiarlo.
-  3. **Vuelta:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas. Tu copia muestra "Esperando a…" y después su firma. Descargar añade el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. Deshacer nunca quita su firma ni su respuesta.
+  3. **Vuelta:** el estado y la copia firmada vuelven al navegador desde el que lo enviaste, porque no hay cuentas. Tu copia muestra "Esperando a…" y después su firma y el registro de firma (quién firmó, cuándo y la huella del documento). Si cambias el documento después de que firme, avisa de que no ha visto el cambio. Deshacer nunca quita su firma ni su respuesta.
   4. **Pestaña Móvil:** firmar en el ordenador con una firma dibujada en tu móvil (escaneas un QR, dibujas y aparece en el ordenador). Usa el mismo servicio de enlaces y solo aparece en el ordenador.
 - **Después:** recordatorios y abrir WhatsApp con el mensaje listo.
 - **Terminada cuando:** otra persona firma en su móvil y tu copia muestra las dos firmas y el registro de firma.
@@ -146,7 +146,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 
 ### Guardrails
 
-1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto de la página (Presidio con reconocedores para España) y los deja enmascarados en la respuesta; solo tus datos guardados se vuelven a poner, en el navegador. Langfuse solo ve el texto enmascarado.
+1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto del documento (Presidio con reconocedores para España) y los deja enmascarados en la respuesta; solo tus datos guardados se vuelven a poner, en el navegador. Langfuse solo ve el texto enmascarado.
 2. **Filtro de tema e inyección, primero reglas y después el modelo local.** Antes de Haiku, las reglas resuelven los casos claros (una inyección evidente se bloquea, una petición sobre el documento sigue), y el modelo local decide solo los dudosos. Comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
 3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail.
 
@@ -174,7 +174,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 ## Decisiones
 
 - **Los seis datos se guardan igual.** Nombre, DNI/NIE, domicilio, correo, teléfono e IBAN se guardan solo en este navegador, así que *Rellenar por mí* funciona siempre. *Tus datos* los muestra y permite olvidarlos.
-- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto de la página a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
+- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
 - **Una API pequeña en vez de Netlify Functions.** El módulo 8 pide `docker compose up`, un modelo local, `/metrics` y una evaluación en Python. FastAPI en un contenedor lo cubre todo, y Netlify sigue sirviendo la app web estática.
 - **El filtro corre en un modelo local.** Es una comprobación de sí o no, así que basta un modelo pequeño. No cuesta nada por petición, y las peticiones bloqueadas nunca llegan a Anthropic.
 - **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador y se queda en él tras el primer uso; la contraseña no se guarda nunca.
@@ -228,7 +228,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 **Presupuesto de la API: 10 $ como máximo.**
 - Comprar 10 $ de saldo de Anthropic una sola vez y desactivar la recarga automática. Cuando se acaba, la API se para, así que nunca podemos pagar más.
-- Cada petición cuesta menos de unos 0,001 $: la API envía solo el texto de la página actual, recortado a 12.000 caracteres, y limita la respuesta a 1.024 tokens. 10 $ dan para al menos unas 10.000 peticiones con ese tope.
+- Cada petición cuesta menos de unos 0,001 $: la web envía el texto del documento hasta 12.000 caracteres, el límite que aplica la API, empezando por la página actual y siguiendo por las más cercanas, y limita la respuesta a 1.024 tokens. 10 $ dan para al menos unas 10.000 peticiones con ese tope.
 - Medido: una petición típica cuesta unos 0,0003 $ (0,00027–0,00032 $, unos 2.500 tokens, en 0,7–1,4 s).
 - **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la API.
 - **500 peticiones al día para toda la app**, como mucho unos 0,50 $ al día. Así 10 $ duran al menos 20 días aunque todos los días haya mucho uso.
@@ -250,9 +250,9 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | RGPD | Guardar solo los PDF enviados, en la UE, y borrarlos a los 30 días |
 | Abuso de la API | 10 peticiones por persona y 500 para toda la app al día, y 10 $ de saldo prepago sin recarga automática |
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
-| Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto de la página va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
+| Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto del documento va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
 | El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
-| La API gratis de Render se duerme tras 15 minutos | Abrir la app un minuto antes de la demo |
+| La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos, lo que la mantiene despierta, y abre una issue si sigue caída |
 | Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
