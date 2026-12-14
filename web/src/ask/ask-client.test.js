@@ -40,3 +40,62 @@ describe('ask client', () => {
     expect(await make(bad).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
   });
 });
+
+describe('ask client with an own key', () => {
+  const withKey = (fetch, key) => createAskClient({ baseUrl: 'http://api.test/', fetch, clientId: () => 'id-1', ownKey: () => key });
+
+  test('sends X-Api-Key with the saved key', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    await withKey(fetch, 'sk-ant-123').ask(input);
+    expect(fetch.mock.calls[0][1].headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-Client-Id': 'id-1',
+      'X-Api-Key': 'sk-ant-123',
+    });
+  });
+
+  test('does not send the header without a key', async () => {
+    const empty = reply(200, { blocked: false, tool_calls: [] });
+    await withKey(empty, '').ask(input);
+    expect(empty.mock.calls[0][1].headers).not.toHaveProperty('X-Api-Key');
+    const absent = reply(200, { blocked: false, tool_calls: [] });
+    await make(absent).ask(input);
+    expect(absent.mock.calls[0][1].headers).not.toHaveProperty('X-Api-Key');
+  });
+
+  test('reads the key on every request', async () => {
+    let key = '';
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    const client = createAskClient({ baseUrl: 'http://api.test', fetch, clientId: () => 'id-1', ownKey: () => key });
+    await client.ask(input);
+    key = 'sk-ant-123';
+    await client.ask(input);
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('X-Api-Key');
+    expect(fetch.mock.calls[1][1].headers['X-Api-Key']).toBe('sk-ant-123');
+  });
+
+  test('keeps the key out of the body', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    await withKey(fetch, 'sk-ant-123').ask(input);
+    expect(fetch.mock.calls[0][1].body).not.toContain('sk-ant-123');
+  });
+
+  test('401 with a key is key_rejected and does not count', async () => {
+    expect(await withKey(reply(401, { detail: 'x' }), 'sk-ant-123').ask(input))
+      .toEqual({ ok: false, reason: 'key_rejected', counted: false });
+  });
+
+  test('401 without a key is the generic unavailable result', async () => {
+    expect(await make(reply(401, {})).ask(input))
+      .toEqual({ ok: false, reason: 'unavailable', counted: false });
+    expect(await withKey(reply(401, {}), '').ask(input))
+      .toEqual({ ok: false, reason: 'unavailable', counted: false });
+  });
+
+  test('other codes keep their meaning with a key', async () => {
+    expect(await withKey(reply(502, {}), 'sk-ant-123').ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: true });
+    expect(await withKey(reply(429, { detail: 'Límite' }), 'sk-ant-123').ask(input))
+      .toEqual({ ok: false, reason: 'limited', message: 'Límite' });
+    expect(await withKey(reply(422, {}), 'sk-ant-123').ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
+  });
+});

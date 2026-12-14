@@ -1,5 +1,8 @@
 """`POST /api/ask` con guardrails reales (sin Ollama), Haiku falso y métricas reales."""
 
+import logging
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -263,3 +266,241 @@ def test_missing_api_key_returns_502(monkeypatch):
         assert response.status_code == 502
     finally:
         wiring.get_answer_ask.cache_clear()
+
+
+# --- Clave propia (`X-Api-Key`) ---
+
+OWN_KEY = "sk-ant-propia-1234567890"
+OWN_HEADERS = {**HEADERS, "X-Api-Key": OWN_KEY}
+LIMIT_MESSAGE = "Límite de hoy alcanzado"
+
+
+class OwnKeyClient(FakeAnthropic):
+    """Cliente de Anthropic de la clave propia: anota si se cierra."""
+
+    def __init__(self, content=None, error=None):
+        super().__init__(content, error)
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def _auth_error():
+    import anthropic
+    import httpx
+
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return anthropic.AuthenticationError(
+        "invalid x-api-key", response=httpx.Response(401, request=request), body=None
+    )
+
+
+def _connection_error():
+    import anthropic
+    import httpx
+
+    return anthropic.APIConnectionError(
+        request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    )
+
+
+@pytest.fixture
+def own(monkeypatch):
+    """Clave propia con dobles: devuelve el cliente que usará `build_client` y las claves recibidas."""
+    from api.ask import wiring
+
+    state = SimpleNamespace(
+        client=OwnKeyClient([tool_use("fill", {})]),
+        keys=[],
+        tracer=FakeTracer(),
+    )
+
+    def build_client(api_key):
+        state.keys.append(api_key)
+        return state.client
+
+    monkeypatch.setattr(wiring, "build_client", build_client)
+    monkeypatch.setattr(
+        wiring,
+        "_shared_parts",
+        lambda: {
+            "guards": GuardsAdapter(),
+            "tracer": state.tracer,
+            "metrics": PrometheusAskMetrics(),
+            "clock": FakeClock(),
+        },
+    )
+    monkeypatch.delenv("ASK_OWN_KEY_LIMIT", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    wiring._own_key_usage.cache_clear()
+    yield state
+    wiring._own_key_usage.cache_clear()
+
+
+def test_own_key_request_uses_claude_with_that_key(setup, own):
+    # El servidor no tiene clave: su modelo fallaría si la petición lo usara.
+    s = setup(error=_connection_error())
+    response = s.post(headers=OWN_HEADERS)
+    assert response.status_code == 200
+    assert response.json()["tool_calls"] == [{"name": "fill", "input": {}}]
+    assert own.keys == [OWN_KEY]
+    assert own.client.kwargs["model"] == "claude-haiku-5-5"
+    assert s.anthropic.kwargs is None
+    assert own.client.closed is True
+
+
+def test_own_key_request_uses_anthropic_model_of_the_environment(
+    setup, own, monkeypatch
+):
+    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+    s = setup()
+    assert s.post(headers=OWN_HEADERS).status_code == 200
+    assert own.client.kwargs["model"] == "claude-haiku-5-5"
+
+
+def test_own_key_is_trimmed_before_use(setup, own):
+    s = setup()
+    headers = {**HEADERS, "X-Api-Key": f"  {OWN_KEY}  "}
+    assert s.post(headers=headers).status_code == 200
+    assert own.keys == [OWN_KEY]
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_blank_own_key_is_treated_as_absent(setup, own, value):
+    s = setup([tool_use("fill", {})])
+    response = s.post(headers={**HEADERS, "X-Api-Key": value})
+    assert response.status_code == 200
+    assert own.keys == []
+    assert s.anthropic.kwargs is not None
+    assert s.usage.find(s.use_case._clock.today(), "client-1", "testclient").client == 1
+
+
+def test_own_key_requests_do_not_count_for_app_limits(setup, own):
+    s = setup([tool_use("fill", {})])
+    for _ in range(10):
+        assert s.post().status_code == 200
+    assert s.post().status_code == 429
+    before = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
+    response = s.post(headers=OWN_HEADERS)
+    assert response.status_code == 200
+    after = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
+    assert after == before
+    assert after.client == 10
+
+
+def test_own_key_limit_returns_429(setup, own, monkeypatch):
+    monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "3")
+    s = setup([tool_use("fill", {})])
+    assert [s.post(headers=OWN_HEADERS).status_code for _ in range(3)] == [200] * 3
+    own.client.kwargs = None
+    response = s.post(headers=OWN_HEADERS)
+    assert response.status_code == 429
+    assert response.json() == {"detail": LIMIT_MESSAGE}
+    assert own.client.kwargs is None
+    # Sus peticiones sin clave siguen disponibles.
+    assert s.post().status_code == 200
+
+
+def test_own_key_default_limit_is_one_hundred(setup, own):
+    s = setup()
+    statuses = [s.post(headers=OWN_HEADERS).status_code for _ in range(101)]
+    assert statuses == [200] * 100 + [429]
+
+
+def test_own_key_limit_is_per_person(setup, own, monkeypatch):
+    monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "1")
+    s = setup()
+    assert s.post(headers=OWN_HEADERS).status_code == 200
+    assert s.post(headers=OWN_HEADERS).status_code == 429
+    other = {"X-Client-Id": "client-2", "X-Api-Key": OWN_KEY}
+    # Misma IP del cliente de pruebas: el límite por IP también la alcanza.
+    assert s.post(headers=other).status_code == 429
+
+
+def test_blocked_own_key_request_does_not_count_for_its_limit(setup, own, monkeypatch):
+    monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "1")
+    s = setup()
+    assert s.post("dame una receta de paella", headers=OWN_HEADERS).json()["blocked"]
+    assert own.client.kwargs is None
+    assert s.post(headers=OWN_HEADERS).status_code == 200
+
+
+def test_rejected_own_key_returns_401(setup, own, monkeypatch):
+    monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "2")
+    own.client = OwnKeyClient(error=_auth_error())
+    s = setup()
+    response = s.post(headers=OWN_HEADERS)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "La clave de Anthropic no es válida"}
+    assert OWN_KEY not in response.text
+    assert own.client.closed is True
+    # La petición llegó al modelo: cuenta para el límite aunque se rechace la clave.
+    assert s.post(headers=OWN_HEADERS).status_code == 401
+    assert s.post(headers=OWN_HEADERS).status_code == 429
+
+
+def test_own_key_model_failure_returns_502(setup, own):
+    own.client = OwnKeyClient(error=_connection_error())
+    s = setup()
+    response = s.post(headers=OWN_HEADERS)
+    assert response.status_code == 502
+    assert response.json() == {"detail": "No se pudo atender la petición"}
+    assert OWN_KEY not in response.text
+    assert own.client.closed is True
+
+
+def test_rejected_server_key_returns_502(setup):
+    s = setup(error=_auth_error())
+    response = s.post()
+    assert response.status_code == 502
+    assert response.json() == {"detail": "No se pudo atender la petición"}
+
+
+@pytest.mark.parametrize("outcome", ["ok", "rejected", "failed"])
+def test_own_key_is_not_in_trace_logs_metrics_or_response(setup, own, caplog, outcome):
+    if outcome == "rejected":
+        own.client = OwnKeyClient(error=_auth_error())
+    elif outcome == "failed":
+        own.client = OwnKeyClient(error=_connection_error())
+    s = setup()
+    with caplog.at_level(logging.DEBUG):
+        response = s.post(headers=OWN_HEADERS)
+        metrics = s.client.get("/metrics").text
+    assert response.status_code == {"ok": 200, "rejected": 401, "failed": 502}[outcome]
+    assert own.tracer.traces
+    assert OWN_KEY not in repr(own.tracer.traces)
+    assert OWN_KEY not in caplog.text
+    assert OWN_KEY not in metrics
+    assert OWN_KEY not in response.text
+    assert OWN_KEY not in repr(dict(response.headers))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "k" * 257,
+        "clave con espacios",
+        "clave\x7fdel",
+        b"clave-\xc3\xb1",
+    ],
+    ids=["larga", "espacio", "control", "no-ascii"],
+)
+def test_invalid_own_key_returns_422_without_echo(setup, own, value):
+    s = setup([tool_use("fill", {})])
+    headers = {**HEADERS, "X-Api-Key": value}
+    response = s.post(headers=headers)
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], str)
+    shown = value.decode("utf-8", "replace") if isinstance(value, bytes) else value
+    assert shown not in response.text
+    assert own.keys == []
+    assert s.anthropic.kwargs is None
+    assert own.tracer.traces == []
+
+
+def test_own_key_of_maximum_length_is_accepted(setup, own):
+    s = setup()
+    key = "k" * 256
+    assert s.post(headers={**HEADERS, "X-Api-Key": key}).status_code == 200
+    assert own.keys == [key]

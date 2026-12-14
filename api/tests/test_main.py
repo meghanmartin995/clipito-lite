@@ -45,6 +45,16 @@ def test_sentry_on_without_pii():
     assert kwargs.get("max_request_body_size") == "never"
 
 
+def test_sentry_init_disables_local_variables():
+    import sentry_sdk
+
+    try:
+        assert sentry_mod.init_sentry("https://key@example.invalid/1") is True
+        assert sentry_sdk.get_client().options["include_local_variables"] is False
+    finally:
+        sentry_sdk.get_client().close()
+
+
 def _make_package(tmp_path, monkeypatch, name, parts):
     pkg = tmp_path / name
     pkg.mkdir()
@@ -155,3 +165,50 @@ def test_cors_rejects_other_origin(monkeypatch):
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://web.example")
     response = _ask_preflight("https://evil.example")
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_cors_allows_api_key_header(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://web.example")
+    response = TestClient(create_app()).options(
+        "/api/ask",
+        headers={
+            "Origin": "https://web.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "X-Api-Key, X-Client-Id, Content-Type",
+        },
+    )
+    assert response.status_code == 200
+    allowed = response.headers["access-control-allow-headers"].lower()
+    assert "x-api-key" in allowed
+    assert "x-client-id" in allowed
+    assert "content-type" in allowed
+
+
+def test_sentry_event_hides_api_key_header(monkeypatch):
+    import sentry_sdk
+    from fastapi import FastAPI
+
+    secret = "sk-ant-secreta-para-sentry"
+    events = []
+    real_init = sentry_sdk.init
+
+    def init_with_capture(**kwargs):
+        return real_init(**kwargs, transport=events.append)
+
+    monkeypatch.setattr(sentry_mod.sentry_sdk, "init", init_with_capture)
+    try:
+        assert sentry_mod.init_sentry("https://key@example.invalid/1") is True
+        app = FastAPI()
+
+        @app.post("/boom")
+        def boom():
+            raise RuntimeError("fallo de prueba")
+
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.post("/boom", headers={"X-Api-Key": secret})
+        assert response.status_code == 500
+        sentry_sdk.flush()
+    finally:
+        sentry_sdk.get_client().close()
+    assert events, "Sentry no ha enviado el evento"
+    assert secret not in repr(events)

@@ -214,3 +214,144 @@ describe('ask box in the app', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe('ask box with an own key', () => {
+  const KEY = 'sk-ant-propia-123456';
+  const toastText = () => $('.toast')?.textContent ?? '';
+  const keyButton = () => $('#askForm .ownkey-btn');
+  const keyPanel = () => $('.ask .ownkey');
+  const keyField = () => keyPanel().querySelector('input');
+  const panelButton = label => [...keyPanel().querySelectorAll('button')].find(b => b.textContent === label);
+  const saveKey = key => {
+    keyButton().click();
+    keyField().value = key;
+    panelButton('Guardar').click();
+  };
+  const removeKey = () => {
+    if (!keyButton().classList.contains('on')) return;
+    keyButton().click();
+    panelButton('Quitar').click();
+  };
+
+  beforeEach(() => {
+    document.querySelectorAll('.toast').forEach(e => e.remove());
+  });
+
+  afterEach(() => {
+    removeKey();
+    document.querySelectorAll('.toast').forEach(e => e.remove());
+  });
+
+  test('puts the key control next to the ask box', () => {
+    expect(keyButton()).not.toBeNull();
+    expect(keyPanel().hidden).toBe(true);
+    expect(keyField()).not.toBe($('#askIn'));
+  });
+
+  test('saves and removes the key from the box without touching the request text', () => {
+    $('#askIn').value = 'rellénalo';
+    expect(keyButton().classList.contains('on')).toBe(false);
+    saveKey(KEY);
+    expect(localStorage.getItem('clipito.own-key')).toBe(KEY);
+    expect(keyButton().classList.contains('on')).toBe(true);
+    expect($('#askIn').value).toBe('rellénalo');
+    expect($('#askIn').value).not.toContain(KEY);
+    expect(keyField().value).toBe('');
+    expect(toastText()).toContain('Clave guardada');
+    expect(toastText()).not.toContain(KEY);
+    keyButton().click();
+    panelButton('Quitar').click();
+    expect(localStorage.getItem('clipito.own-key')).toBeNull();
+    expect(keyButton().classList.contains('on')).toBe(false);
+    expect($('#askIn').value).toBe('rellénalo');
+  });
+
+  test('does not save a key with invalid characters and warns', () => {
+    saveKey('clave con espacios');
+    expect(localStorage.getItem('clipito.own-key')).toBeNull();
+    expect(keyButton().classList.contains('on')).toBe(false);
+    expect(toastText()).toContain('no es válida');
+    expect(toastText()).not.toContain('clave con espacios');
+  });
+
+  test('sends X-Api-Key in every request with a saved key and never in the body or the request field', async () => {
+    saveKey(KEY);
+    const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'uno' } }]));
+    send('primera');
+    await vi.waitFor(() => expect(answerText()).toBe('uno'));
+    await idle();
+    send('segunda');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(2));
+    for (const [, init] of fetchFake.mock.calls) {
+      expect(init.headers['X-Api-Key']).toBe(KEY);
+      expect(init.body).not.toContain(KEY);
+    }
+    expect($('#askIn').value).not.toContain(KEY);
+  });
+
+  test('does not send the header after removing the key', async () => {
+    saveKey(KEY);
+    removeKey();
+    const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'uno' } }]));
+    send('hola');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(1));
+    expect(fetchFake.mock.calls[0][1].headers).not.toHaveProperty('X-Api-Key');
+  });
+
+  test('with a key the free requests are not spent and the field does not warn', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const usage = JSON.stringify({ day: today, used: 7 });
+    localStorage.setItem('clipito.ask-usage', usage);
+    saveKey(KEY);
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
+    stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
+    send('hola');
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect(localStorage.getItem('clipito.ask-usage')).toBe(usage);
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
+  });
+
+  test('without a key the count and the warning come back after removing it', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 7 }));
+    saveKey(KEY);
+    removeKey();
+    stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
+    send('hola');
+    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
+    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8);
+  });
+
+  test('a 401 shows the rejected-key warning, not the generic one, and keeps the key', async () => {
+    const spy = vi.fn(() => ({ ok: true }));
+    actions.register('download', spy);
+    saveKey(KEY);
+    document.querySelectorAll('.toast').forEach(e => e.remove());
+    stubApi(reply(401, { detail: 'La clave de Anthropic no es válida' }));
+    send('descárgalo');
+    await vi.waitFor(() => expect(toastText()).toContain('Anthropic no acepta la clave'));
+    expect(toastText()).not.toContain('Algo ha fallado');
+    expect(localStorage.getItem('clipito.own-key')).toBe(KEY);
+    expect(keyButton().classList.contains('on')).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
+    await idle();
+    expect($('#askIn').value).not.toContain(KEY);
+  });
+
+  test('a 401 without a saved key is the generic failure', async () => {
+    stubApi(reply(401, { detail: 'x' }));
+    send('descárgalo');
+    await vi.waitFor(() => expect(toastText()).toContain('Algo ha fallado'));
+    expect(toastText()).not.toContain('Anthropic no acepta');
+  });
+
+  test('keeps the key out of the console and the error capture', async () => {
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map(name => vi.spyOn(console, name).mockImplementation(() => {}));
+    saveKey(KEY);
+    stubApi(reply(401, {}));
+    send('descárgalo');
+    await vi.waitFor(() => expect(toastText()).toContain('Anthropic no acepta'));
+    spies.forEach(spy => expect(JSON.stringify(spy.mock.calls)).not.toContain(KEY));
+    vi.restoreAllMocks();
+  });
+});
