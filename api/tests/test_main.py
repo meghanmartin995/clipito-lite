@@ -129,3 +129,29 @@ def test_cors_uses_allowed_origins_and_rejects_others(monkeypatch):
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://app.example, https://web.example")
     assert _preflight("https://web.example").headers["access-control-allow-origin"] == "https://web.example"
     assert "access-control-allow-origin" not in _preflight("https://evil.example").headers
+
+
+def _ask_preflight(origin: str):
+    return TestClient(create_app()).options(
+        "/api/ask",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "X-Client-Id, Content-Type",
+        },
+    )
+
+
+def test_cors_allows_configured_origin_with_client_id(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://web.example")
+    response = _ask_preflight("https://web.example")
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://web.example"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    assert "x-client-id" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_cors_rejects_other_origin(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://web.example")
+    response = _ask_preflight("https://evil.example")
+    assert "access-control-allow-origin" not in response.headers
