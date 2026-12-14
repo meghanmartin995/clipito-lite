@@ -1,0 +1,8 @@
+fastapi==0.168.0
+httpx==0.29.0
+pydantic==2.14.4
+presidio-analyzer==2.2.366
+spacy==3.8.21
+es_core_news_sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl
+pytest==9.2.0
+ruff==0.17.7
