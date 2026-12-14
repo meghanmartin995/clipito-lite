@@ -18,7 +18,7 @@ cp .env.example .env
 docker compose up
 ```
 
-La web queda en `http://localhost:5173` y la API en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
+La web queda en `http://localhost:5173`, con la landing en `/` (`web/index.html` y `web/landing/`) y la app en `/app/` (`web/app/index.html`); Vite las construye como dos entradas y `netlify.toml` sirve las mismas rutas. La API queda en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
 
 La web sola, sus tests y la comprobación de fronteras (`npm run deps`, con dependency-cruiser):
 

@@ -6,8 +6,8 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live app: https://clipito-lite-demo.netlify.app (API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes)
-- Landing page: [landing.html](landing.html)
+- Live site: https://clipito-lite-demo.netlify.app (landing) and https://clipito-lite-demo.netlify.app/app/ (app). API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes
+- Landing page: [web/index.html](web/index.html), in Spanish and English. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
@@ -67,6 +67,17 @@ docker compose up
 ```
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
+
+### Two routes: landing and app
+
+The web serves two pages, built by Vite as two entries:
+
+| Route | Page | Source |
+| --- | --- | --- |
+| `/` | Landing | `web/index.html` and `web/landing/` |
+| `/app/` | App | `web/app/index.html` |
+
+The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`. Add `?lang=en` to either route for English.
 
 The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Haiku, `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
 
