@@ -68,16 +68,20 @@ docker compose up
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
 
-### Two routes: landing and app
+### Routes: landing, app and legal pages
 
-The web serves two pages, built by Vite as two entries:
+The web serves six pages, built by Vite as six entries:
 
 | Route | Page | Source |
 | --- | --- | --- |
 | `/` | Landing | `web/index.html` and `web/landing/` |
 | `/app/` | App | `web/app/index.html` |
+| `/legal` | Legal notice | `web/legal.html` |
+| `/privacidad` | Privacy policy | `web/privacidad.html` |
+| `/cookies` | Cookies and browser storage | `web/cookies.html` |
+| `/condiciones` | Terms of use | `web/condiciones.html` |
 
-The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`. Add `?lang=en` to either route for English.
+The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`. The legal pages share the landing's header, footer, `landing.css` and `landing.js`; Netlify serves each one from its `.html` file with no rule of its own. Add `?lang=en` to any route for English.
 
 The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Haiku, `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
 
