@@ -14,12 +14,15 @@ const ok = () => ({ ok: true });
 
 /* host: {
      state(): the document ({ pages: [{ src, n, rot, adds }] }), isReal(), details(): { name, dni },
+     currentPage(): index of the page in view, putItem(page, item): an element on that page, selected,
+     addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
      hasSignature(), canSign(): the main button says Firmar por mí, signatureHtml(): the signature as markup,
      openSignature(then), signProto(): sign a prototype page, placeSignature({ page, x, y }), startPlace(type, data),
      askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning() } */
 export function setupSigning(given) {
   host = given;
   register('sign', async () => { await signForMe(); return ok(); });
+  register('add_item', async input => addItem(input));
   register('ask_user', async ({ window }) => {
     if (window === 'signature') host.openSignature(host.state().stage === 'done' ? null : () => signForMe());
     else host.askUser(window);
@@ -118,3 +121,26 @@ export async function showSignPreview() {
   if (run !== previewRun || !choice.spot || !host.canSign()) return;
   showPreview([choice.spot]);
 }
+
+const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };
+
+/* add_item: text and date stay on the page, selected; the rest ask for a click where they go.
+   A page that does not exist, or all_pages on anything but initials, changes nothing. */
+export function addItem({ type, page, text, all_pages: allPages } = {}) {
+  const pages = host.state().pages;
+  const bad = { ok: false, reason: 'invalid_input' };
+  if (page !== undefined && !(Number.isInteger(page) && page >= 1 && page <= pages.length)) return bad;
+  if (allPages && type !== 'initials') return bad;
+  const at = page === undefined ? host.currentPage() : page - 1;
+  if (type === 'initials' && allPages) host.initialsEverywhere();
+  else if (type === 'text') host.putItem(at, { t: 'text', text: text || '', x: 50, y: 62 });
+  else if (type === 'date') host.putItem(at, { t: 'date', x: 50, y: 62 });
+  else if (KIND[type]) {
+    if (page !== undefined) host.showPage(at);
+    host.addKind(KIND[type]);
+  } else return bad;
+  return ok();
+}
+
+/* A click on a placed signature that is already selected: the signature window; the new one replaces the saved one and every placed signature shows it. */
+export const changeSignature = () => host.openSignature(null);

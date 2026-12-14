@@ -5,7 +5,7 @@ import { openPdf, addPdf, reopenPdf, hasSource, pageSize, downloadPdf, downloadP
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile } from '../files/index.js';
@@ -443,9 +443,8 @@ const fab=$('#fab'), addMenu=$('#addMenu');
 function setAddMenu(open){ addMenu.hidden=!open; fab.setAttribute('aria-expanded',open); }
 fab.onclick=()=>{ cancelPlace(true); endEditText(); setAddMenu(addMenu.hidden); };
 document.addEventListener('click',e=>{ if(!e.target.closest?.('#fab,#addMenu')) setAddMenu(false); });
-addMenu.onclick=e=>{
-  const b=e.target.closest?.('[data-add]'); if(!b) return; setAddMenu(false);
-  const t=b.dataset.add;
+addMenu.onclick=e=>{ const b=e.target.closest?.('[data-add]'); if(!b) return; setAddMenu(false); addKind(b.dataset.add); };
+function addKind(t){
   if(t==='edit') return startEditText();
   if(t==='page'){ const at=curPage(); push(); S.pages.splice(at,0,{id:'blank'+Date.now(),rot:0}); render();
     const sh=document.querySelectorAll('#pages .sheet')[at]; sh?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}); sh?.scrollIntoView({behavior:'smooth',block:'center'});
@@ -455,7 +454,7 @@ addMenu.onclick=e=>{
   if((t==='sig'||t==='ini')&&!sigSaved) return openSigPad({then:()=>t==='ini'&&!initials()?openInitials(()=>startPlace(t)):startPlace(t),label:'Guardar'});
   if(t==='ini'&&!initials()) return openInitials(()=>startPlace(t));
   startPlace(t);
-};
+}
 const EDITSEL='.pg > h1, .pg > h2, .pg > p';
 const BLANKS='.blank,.signerfill';
 /* text edits keep {{bN}} where a blank sits, so blanks stay live after a replace */
@@ -529,6 +528,7 @@ document.addEventListener('pointerdown',e=>{
     const a=S.pages[+el.dataset.p].adds[+el.dataset.j];
     if(moved){ a.x=+parseFloat(el.style.left).toFixed(2); a.y=+parseFloat(el.style.top).toFixed(2); }
     else if(a.t==='text') el.querySelector('.pltext').focus();
+    else if(a.t==='sig'&&el.classList.contains('was-sel')) changeSignature();
     else if(a.t==='check'&&el.classList.contains('was-sel')){ push(); a.cross=!a.cross; render(); toast(a.cross?'Cambiado a ✗':'Cambiado a ✓',true); } };
   addEventListener('pointermove',mv); addEventListener('pointerup',up);
 });
@@ -582,8 +582,9 @@ function act(name,input){
     err=>{ captureError(err); toast('Algo ha fallado. Inténtalo de nuevo.'); });
 }
 const done=()=>({ok:true});
-function addDate(){ push(); S.fields.date=today; render(); flash('date'); chg(`Añadido ${today}`); }
-function addText(text,page){ const i=page?page-1:Math.max(0,curPage()-1); if(!S.pages[i]) return toast(`No hay página ${page}`); push(); (S.pages[i].adds||=[]).push({t:'text',text,x:50,y:62,k:Date.now()}); JUSTADD=S.pages[i].adds.at(-1).k; render(); JUSTADD=null; chg('Añadido. Arrástralo a su sitio.'); }
+/* an element at the page i (0-based): the text and the date stay on the page, selected so they can be moved */
+function putItem(i,a){ push(); (S.pages[i].adds||=[]).push({...a,k:Date.now()}); JUSTADD=S.pages[i].adds.at(-1).k; render(); JUSTADD=null;
+  select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); chg('Añadido. Arrástralo a su sitio.'); }
 function addInitialsEverywhere(){ const go3=()=>{ push(); const k=Date.now(); S.pages.forEach((p,i)=>(p.adds||=[]).push({t:'ini',x:92,y:95,k:k+i})); render(); chg(`Iniciales en ${S.pages.length} páginas`); }; return initials()?go3():openInitials(go3); }
 function movePage(from,to){ const i=from-1, j=to-1; if(!S.pages[i]) return toast(`No hay página ${from}`); if(!S.pages[j]) return toast(`No hay página ${to}`); if(i===j) return; push(); const [pg]=S.pages.splice(i,1); S.pages.splice(j,0,pg); render(); chg(`Página ${from} movida`); }
 function badPage(pages){ const bad=pages.find(x=>!S.pages[x-1]); if(bad===undefined) return false; toast(`No hay página ${bad}`); return true; }
@@ -601,22 +602,18 @@ register('delete_pages',({pages})=>{ if(badPage(pages)) return invalid(); delIdx
 register('rotate_pages',({pages,degrees})=>{ if(badPage(pages)) return invalid(); rotIdx(pages.map(x=>x-1),degrees); return done(); });
 register('move_page',({from,to})=>{ if(badPage([from,to])) return invalid(); movePage(from,to); return done(); });
 register('fill',()=>{ fill(); return done(); });
-register('add_item',({type,page,text,all_pages})=>{
-  if(type==='date') addDate();
-  else if(type==='text') addText(text||'',page);
-  else if(type==='initials'&&all_pages) addInitialsEverywhere();
-  else $(`#addMenu [data-add="${({signature:'sig',initials:'ini',stamp:'stamp',check:'check'})[type]}"]`).click();
-  return done(); });
 register('replace_text',({find,replace})=>{ replaceText(find,replace); return done(); });
 register('find_text',({text})=>{ findText(text); return done(); });
 register('download',({format}={})=>{ if(format==='page') doDownload('page'); else openDownload(format==='images'?'img':format==='pdf'?'pdf':undefined); return done(); });
 register('undo',()=>{ undo(); return done(); });
 register('redo',()=>{ redo(); return done(); });
-setupSigning({ // sign/ registers sign and ask_user; this is what it needs from the prototype
+setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
   state:()=>S, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
   hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign', signatureHtml:()=>sigInner('ghost'),
   openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false),
   placeSignature:({page,x,y})=>putSignature(page,x,y), startPlace,
+  currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,
+  showPage:i=>document.querySelectorAll('#pages .sheet')[i]?.scrollIntoView({behavior:'smooth',block:'center'}),
   askUser:w=>{ if(w==='details') openDetails(true); else if(w==='signer') go('signer'); else if(w==='certificate'){ openSigPad({then:()=>signMine(false)}); setTimeout(()=>$('[data-m="cert"]')?.click(),0); } },
   toast, clearSigning:()=>{ mySig=null; SIGTXT=''; INK='#1f2a6b'; sigSaved=false; INI=''; STAMP={name:'',cif:'',city:''}; render(); } });
 register('send',({signer}={})=>{ openSend(signer); return done(); });
