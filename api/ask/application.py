@@ -27,6 +27,7 @@ __all__ = [
     "AskTrace",
     "Clock",
     "Guards",
+    "ModelKeyRejected",
     "ModelReply",
     "ModelUnavailable",
     "Tracer",
@@ -39,6 +40,10 @@ _SEPARATOR = "\n␞\n"
 
 class ModelUnavailable(Exception):
     """El modelo no responde, falla o falta su clave."""
+
+
+class ModelKeyRejected(ModelUnavailable):
+    """El servicio del modelo rechaza la clave que recibió."""
 
 
 @dataclass(frozen=True)

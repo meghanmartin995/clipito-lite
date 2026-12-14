@@ -8,7 +8,7 @@ from typing import Any
 
 import anthropic
 
-from api.ask.application import ModelReply, ModelUnavailable
+from api.ask.application import ModelKeyRejected, ModelReply, ModelUnavailable
 from api.ask.domain import estimate_cost
 from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 
@@ -96,6 +96,8 @@ class HaikuModel:
                     }
                 ],
             )
+        except anthropic.AuthenticationError as error:
+            raise ModelKeyRejected("El modelo ha rechazado la clave") from error
         except anthropic.APIError as error:
             raise ModelUnavailable("El modelo no ha respondido") from error
 

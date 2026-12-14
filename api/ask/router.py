@@ -11,9 +11,10 @@ from api.ask.application import (
     AnswerAsk,
     AskCommand,
     AskError,
+    ModelKeyRejected,
     ModelUnavailable,
 )
-from api.ask.wiring import get_answer_ask
+from api.ask.wiring import get_answer_ask, own_key_answer_ask
 
 router = APIRouter()
 
@@ -24,6 +25,17 @@ _STATUS_BY_KIND = {
     "RATE_LIMITED": 429,
 }
 _MODEL_ERROR_DETAIL = "No se pudo atender la petición"
+_KEY_REJECTED_DETAIL = "La clave de Anthropic no es válida"
+_KEY_SHAPE_DETAIL = "La clave de Anthropic no tiene un formato válido"
+_KEY_MAX_LENGTH = 256
+
+
+def _own_key(raw: str | None) -> str:
+    """Clave propia sin espacios; vacía si no hay. Un formato inválido da 422 sin el valor."""
+    key = (raw or "").strip()
+    if len(key) > _KEY_MAX_LENGTH or any(not "!" <= char <= "~" for char in key):
+        raise HTTPException(422, detail=_KEY_SHAPE_DETAIL)
+    return key
 
 
 class AskBody(BaseModel):
@@ -51,17 +63,27 @@ def ask(
         str, Header(alias="X-Client-Id", min_length=1, max_length=100)
     ],
     answer_ask: Annotated[AnswerAsk, Depends(get_answer_ask)],
+    x_api_key: Annotated[str | None, Header(alias="X-Api-Key")] = None,
 ) -> AskResponse:
     ip = http_request.client.host if http_request.client else "unknown"
+    own_key = _own_key(x_api_key)
     try:
         command = AskCommand.create(
             body.request, body.page_text, body.page_count, x_client_id, ip
         )
-        answer = answer_ask.answer(command)
+        if own_key:
+            with own_key_answer_ask(own_key) as own_key_use_case:
+                answer = own_key_use_case.answer(command)
+        else:
+            answer = answer_ask.answer(command)
     except AskError as error:
         raise HTTPException(
             _STATUS_BY_KIND.get(error.kind, 400), detail=error.message
         ) from error
+    except ModelKeyRejected as error:
+        if not own_key:
+            raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error
+        raise HTTPException(401, detail=_KEY_REJECTED_DETAIL) from error
     except ModelUnavailable as error:
         raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error
     return AskResponse(

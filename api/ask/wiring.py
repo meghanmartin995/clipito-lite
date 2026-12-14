@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from functools import lru_cache
 
@@ -26,6 +28,8 @@ from api.ask.infrastructure.ollama_model import OllamaModel
 from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 
 logger = logging.getLogger(__name__)
+
+OWN_KEY_LIMIT = 100
 
 
 class SystemClock:
@@ -56,6 +60,12 @@ def daily_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
         ip=_limit_from_env(environ, "ASK_LIMIT_PER_IP", DAILY_LIMIT_PER_IP),
         app=_limit_from_env(environ, "ASK_LIMIT_APP", DAILY_LIMIT_APP),
     )
+
+
+def own_key_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
+    """Límite de la clave propia por persona y por IP; la app no tiene tope propio."""
+    limit = _limit_from_env(environ, "ASK_OWN_KEY_LIMIT", OWN_KEY_LIMIT)
+    return DailyLimits(client=limit, ip=limit, app=sys.maxsize)
 
 
 def prompt_version_from_env(environ: Mapping[str, str]) -> str:
@@ -95,17 +105,53 @@ def model_from_env(environ: Mapping[str, str]) -> ActionModel:
 
 
 @lru_cache(maxsize=1)
-def get_answer_ask() -> AnswerAsk:
-    return AnswerAsk(
-        guards=GuardsAdapter(),
-        model=model_from_env(os.environ),
-        usage=MemoryUsage(),
-        tracer=build_tracer(
+def _shared_parts() -> dict[str, object]:
+    """Piezas que comparten las peticiones con clave del servidor y con clave propia."""
+    return {
+        "guards": GuardsAdapter(),
+        "tracer": build_tracer(
             os.environ.get("LANGFUSE_PUBLIC_KEY"),
             os.environ.get("LANGFUSE_SECRET_KEY"),
             os.environ.get("LANGFUSE_HOST"),
         ),
-        metrics=PrometheusAskMetrics(),
-        clock=SystemClock(),
+        "metrics": PrometheusAskMetrics(),
+        "clock": SystemClock(),
+    }
+
+
+@lru_cache(maxsize=1)
+def _own_key_usage() -> MemoryUsage:
+    return MemoryUsage()
+
+
+@lru_cache(maxsize=1)
+def get_answer_ask() -> AnswerAsk:
+    return AnswerAsk(
+        model=model_from_env(os.environ),
+        usage=MemoryUsage(),
         limits=daily_limits_from_env(os.environ),
+        **_shared_parts(),
     )
+
+
+@contextmanager
+def own_key_answer_ask(api_key: str) -> Iterator[AnswerAsk]:
+    """Caso de uso con un cliente de Anthropic de la clave propia, cerrado al salir."""
+    client = build_client(api_key)
+    try:
+        yield AnswerAsk(
+            model=HaikuModel(
+                client,
+                prompt_version=prompt_version_from_env(os.environ),
+                model=anthropic_model_from_env(os.environ),
+            ),
+            usage=_own_key_usage(),
+            limits=own_key_limits_from_env(os.environ),
+            **_shared_parts(),
+        )
+    finally:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001 - cerrar no debe cambiar la respuesta
+            # Sin el detalle del error: podría repetir datos de la petición.
+            logger.warning("No se pudo cerrar el cliente de la clave propia")
