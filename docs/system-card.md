@@ -30,7 +30,7 @@ Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caj
 | Conversor | `docker compose` (`gotenberg`) | Después de la demo |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
-Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia).
+Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
 
 Un monitor en GitHub Actions comprueba cada 10 minutos `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta la API del plan gratis de Render. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
 

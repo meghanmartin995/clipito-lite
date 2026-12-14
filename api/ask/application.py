@@ -110,6 +110,10 @@ class AskMetrics(Protocol):
 
     def latency(self, seconds: float) -> None: ...
 
+    def tokens_and_cost(
+        self, input_tokens: int, output_tokens: int, cost: float
+    ) -> None: ...
+
 
 class Clock(Protocol):
     def today(self) -> date: ...
@@ -194,6 +198,9 @@ class AnswerAsk:
         trace.input_tokens = reply.input_tokens
         trace.output_tokens = reply.output_tokens
         trace.cost = reply.cost
+        self._metrics.tokens_and_cost(
+            reply.input_tokens, reply.output_tokens, reply.cost
+        )
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
 

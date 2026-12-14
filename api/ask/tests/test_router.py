@@ -184,6 +184,27 @@ def test_metrics_count_requests_and_blocks(setup):
     assert "ask_latency_seconds_count" in text
 
 
+def test_metrics_count_tokens_and_cost(setup):
+    s = setup([tool_use("fill", {})])
+    tokens_in = sample("ask_tokens_total", direction="input")
+    tokens_out = sample("ask_tokens_total", direction="output")
+    cost = sample("ask_cost_dollars_total")
+    s.post("dame una receta de paella")
+    assert sample("ask_tokens_total", direction="input") == tokens_in
+    assert sample("ask_cost_dollars_total") == cost
+    s.post()
+    trace = s.tracer.traces[-1]
+    assert (trace.input_tokens, trace.output_tokens) == (1000, 200)
+    assert sample("ask_tokens_total", direction="input") == tokens_in + 1000
+    assert sample("ask_tokens_total", direction="output") == tokens_out + 200
+    assert sample("ask_cost_dollars_total") == pytest.approx(cost + trace.cost)
+    assert trace.cost > 0
+    text = s.client.get("/metrics").text
+    assert 'ask_tokens_total{direction="input"}' in text
+    assert 'ask_tokens_total{direction="output"}' in text
+    assert "ask_cost_dollars_total" in text
+
+
 def test_invalid_output_calls_are_dropped_and_counted(setup):
     s = setup([tool_use("delete_pages", {"pages": [9]}), tool_use("send", {})])
     before = sample(

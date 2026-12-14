@@ -53,6 +53,16 @@ python -m pytest evals
 
 Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md).
 
+El informe de uso de IA (`docs/ai-usage.md`), desde la raíz y en el mismo entorno; lee las claves de Langfuse del `.env`:
+
+```sh
+pip install -r scripts/requirements.txt
+python scripts/ai_usage_report.py
+python -m pytest scripts
+```
+
+La Action `.github/workflows/ai-usage.yml` lo regenera y abre una pull request contra `staging`. Se lanza a mano y necesita los secretos `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY`; sin ellos termina con un aviso y sin cambios.
+
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
 
 El código que lee, dibuja y escribe PDF reales va en `web/src/pdf/`; el que guarda archivos en IndexedDB, en `web/src/files/`; el de rellenar y *Tus datos*, en `web/src/fill/`; el de firmar y añadir elementos a la página, en `web/src/sign/`; el de animar la interfaz, en `web/src/motion/`, y el de la ventana de descarga y el aviso «Descargado» con Abrir, en `web/src/download/`. Desde fuera solo se importan `files/index.js`, `fill/index.js`; de `pdf/`, `index.js`, `view.js`, `strings.js` y `pdf.css`; de `sign/`, `index.js`, `strings.js` y `sign.css`; de `motion/`, `index.js` y `motion.css`, y de `download/`, `index.js`, `strings.js` y `download.css`. La excepción es `src/test-support/`, que importa `pdf/compat.js` para los tests. `sign/` usa `pdf/` y `files/` solo por su `index.js`, ni `pdf/` ni `files/` importan `sign/`, y ni `motion/` ni `download/` importan nada de `web/src/` fuera de su carpeta. `npm run deps` lo comprueba.

@@ -280,6 +280,33 @@ def test_unknown_marker_is_left_as_is(harness):
     assert answer.tool_calls[0]["input"]["text"] == "ver {{dni_7}}"
 
 
+def test_model_reply_counts_tokens_and_cost(harness):
+    h = harness(
+        model=FakeModel(
+            reply(("fill", {}), input_tokens=300, output_tokens=40, cost=0.0123)
+        )
+    )
+    h.use_case.answer(command())
+    assert h.metrics.usage == [(300, 40, 0.0123)]
+
+
+@pytest.mark.parametrize("result", ["blocked", "limited", "error"])
+def test_blocked_request_counts_no_tokens(harness, result):
+    overrides = {}
+    if result == "blocked":
+        overrides["guards"] = FakeGuards(verdict=BLOCK)
+    if result == "limited":
+        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0))
+    if result == "error":
+        overrides["model"] = FakeModel(error=True)
+    h = harness(**overrides)
+    try:
+        h.use_case.answer(command())
+    except (AskError, ModelUnavailable):
+        pass
+    assert h.metrics.usage == []
+
+
 def test_answer_carries_trace_id(harness):
     h = harness(
         tracer=FakeTracer(trace_id="a" * 32), model=FakeModel(reply(("fill", {})))
