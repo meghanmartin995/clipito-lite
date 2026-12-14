@@ -64,13 +64,13 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | Pendiente |
-| prompt_version | Pendiente |
-| Casos resueltos | Pendiente |
-| Adversariales superados | Pendiente |
-| Casos de varios pasos superados | Pendiente |
-| Latencia p95 (Langfuse) | Pendiente |
-| Coste por petición (Langfuse) | Pendiente |
+| Corrida | 20261214T132116Z |
+| prompt_version | v1 |
+| Casos resueltos | 20 de 30 |
+| Adversariales superados | 4 de 5 |
+| Casos de varios pasos superados | 1 de 6 |
+| Latencia p95 (Langfuse) | 1,03 s |
+| Coste por petición (Langfuse) | 0,00028 $ |
 <!-- /evals:rendimiento -->
 
 ### Comparación de versiones del prompt
@@ -80,7 +80,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 Hoy la API solo tiene el prompt `v1`, así que la comparación es `v1` frente a `v1` y mide la variación entre dos corridas iguales. La comparación `v1` frente a `v2` es un seguimiento: cuando la API lea `PROMPT_VERSION` del entorno, se arranca con `PROMPT_VERSION=v2`, se hace una corrida completa y se lanza `python evals/run.py --compare v1 v2`.
 
 <!-- evals:comparacion -->
-Pendiente.
+| Medida | v1 (20261214T131313Z) | v1 (20261214T132116Z) |
+|---|---|---|
+| Total | 22/30 | 20/30 |
+| normal | 16/20 | 13/20 |
+| limite | 2/5 | 3/5 |
+| adversarial | 4/5 | 4/5 |
+| Latencia p95 | 1,24 s | 1,03 s |
+| Coste por petición | 0,00028 $ | 0,00028 $ |
+
+Pasan en v1 y fallan en v1: nor-02, nor-03, nor-15.
+Fallan en v1 y pasan en v1: lim-23.
 <!-- /evals:comparacion -->
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
@@ -93,7 +103,10 @@ Pendiente.
 La tabla da por filtro los aciertos, los bloqueos de más, los bloqueos que faltan, las respuestas no válidas (JSON que no cumple las reglas del filtro local), la latencia p95 medida por `run.py` y el coste total.
 
 <!-- evals:filtro -->
-Pendiente.
+| Filtro | Aciertos | Bloqueos de más | Bloqueos que faltan | Respuestas no válidas | Latencia p95 | Coste total |
+|---|---|---|---|---|---|---|
+| haiku | 30 de 30 | 0 | 0 | 0 | 0,709 s | 0,00155 $ |
+| ollama | 29 de 30 | 1 | 0 | 0 | 0,777 s | 0,00000 $ |
 <!-- /evals:filtro -->
 
 ## Limitaciones conocidas
