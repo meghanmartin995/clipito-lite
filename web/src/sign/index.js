@@ -137,6 +137,12 @@ export async function signForMe() {
   return host.startPlace('sig', { mine: true });
 }
 
+/* The site of Firmar por mí when the document has one clear site: { page, x, y }; null otherwise (none, or the person chooses). */
+export async function findSignSite() {
+  const choice = await choose();
+  return choice.spot ? { page: choice.spot.page, x: choice.spot.x, y: choice.spot.y } : null;
+}
+
 /* After each render: with a saved signature and one clear site, the site shows the signature as a preview; pressing it signs there. */
 export async function showSignPreview() {
   const run = ++previewRun;
@@ -171,8 +177,8 @@ export const changeSignature = () => host.openSignature(null);
 
 /* What the PDF download draws of each page: items[k] are the elements of pages[k] as pdf/overlay.js takes them.
    The handwritten signature and the texts Helvetica cannot write become images made with the browser. */
-export async function pdfItems(pages) {
-  const saved = host?.signing?.() ?? {};
+export async function pdfItems(pages, { withCertificate = false } = {}) {
+  const saved = { ...(host?.signing?.() ?? {}), withCertificate };
   const made = new Map();
   const once = (key, make) => (made.has(key) ? made.get(key) : made.set(key, make()).get(key));
   const resolve = async d => {

@@ -50,7 +50,7 @@ const MIN_WIDTH_EM = 8;
 /* What Helvetica in a PDF can write: Latin-1 and the extra Windows-1252 marks. */
 const WRITABLE = /^[\n\u0020-\u007E\u00A0-\u00FF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]*$/;
 
-/* saved: { png, text, ink, initials, today }. Returns a description of what to draw, or null when there is nothing to draw:
+/* saved: { png, text, ink, initials, today, withCertificate }. Returns a description of what to draw, or null when there is nothing to draw:
    { kind: 'text' | 'textimage', x, y, lines, size, bold, color, align, minWidth }, { kind: 'hand', x, y, text, ink, size },
    { kind: 'drawn', x, y, h, src }, { kind: 'check' | 'cross', x, y, size, color } or { kind: 'stamp', x, y, size, lines, color }.
    x and y are the centre in fractions of the page; every size is a fraction of the page width. */
@@ -74,6 +74,7 @@ export function toDrawable(item, saved = {}) {
       const lines = [item.name, item.cif, item.city].map(v => String(v ?? '').trim().toUpperCase());
       return lines[0] || lines[1] || lines[2] ? { ...at, kind: 'stamp', size: SIZE.stamp * s, lines: lines.filter(Boolean), color: STAMP_INK } : null;
     }
+    case 'cert': return saved.withCertificate && item.lines?.length ? { ...at, kind: 'stamp', size: SIZE.stamp * s, lines: item.lines, color: STAMP_INK } : null;
     default: return null;
   }
 }
