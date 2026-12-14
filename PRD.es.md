@@ -154,22 +154,26 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados y tus trazas de Langfuse. Como no hay cuentas, los dos se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados. Como no hay cuentas, se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
 
 ### AI Act y RGPD
 
 - **AI Act:** riesgo limitado. Clipito Lite no toma ninguna de las decisiones del Anexo III (empleo, crédito, educación, servicios públicos), así que su obligación es el aviso de transparencia del art. 50. Anthropic, como proveedor del modelo, carga con las obligaciones de IA de uso general.
-- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas y los registros de errores. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE.
+- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas, los registros de errores y el recuento diario de peticiones. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE. Netlify aloja la web como encargado y recibe la IP y el navegador de cada visita, por interés legítimo (art. 6.1.f); su contrato, su ubicación y el plazo de sus registros siguen `[pendiente]`.
 
 ## Dónde se guarda cada cosa
 
 - **Tus datos, tu firma, tus iniciales y tu sello:** solo en este navegador. *Olvidar* en *Tus datos* los borra.
-- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
+- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
-- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE). *Olvidar* borra tus trazas.
+- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE), sin el id anónimo del navegador; Langfuse la borra a los 30 días.
+- **Id anónimo y contador diario:** en este navegador (localStorage), solo para el límite diario y para *Olvidar*.
+- **Recuento diario de peticiones:** la API cuenta las peticiones por id anónimo y por dirección IP solo en memoria, nunca en disco ni en las trazas, y borra la cuenta con la primera petición del día siguiente (UTC) o al reiniciarse.
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
+
+Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan todo esto a la persona.
 
 ## Decisiones
 
@@ -253,7 +257,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto del documento va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
 | El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
 | La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos, lo que la mantiene despierta, y abre una issue si sigue caída |
-| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
+| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, las trazas no llevan el id del navegador y Langfuse las borra a los 30 días |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
 

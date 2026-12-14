@@ -154,22 +154,26 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details from this browser, forgets the certificate loaded in memory and calls `DELETE /api/me`, which deletes your sent files and your Langfuse traces. With no accounts, both are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*.
+*Forget* in *Your details* deletes your six details from this browser, forgets the certificate loaded in memory and calls `DELETE /api/me`, which deletes your sent files. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 
 - **AI Act:** limited risk. Clipito Lite makes none of the Annex III decisions (hiring, credit, education, public services), so its duty is the art. 50 transparency notice. Anthropic, as the model provider, carries the general-purpose AI duties.
-- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces and error logs. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render, Supabase and Sentry keep the data in the EU.
+- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces, error logs and the daily request count. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render, Supabase and Sentry keep the data in the EU. Netlify hosts the web app as a processor and receives the IP address and browser of each visit, under legitimate interest (art. 6.1.f); its contract, location and log period are still `[pendiente]`.
 
 ## Where things are stored
 
 - **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
-- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back. The app asks the browser to keep this storage, because Safari can otherwise clear it after a week without visits.
+- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
-- **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU). *Forget* deletes your traces.
+- **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
+- **Anonymous id and daily counter:** in this browser (localStorage), used only for the daily limit and for *Forget*.
+- **Daily request count:** the API counts requests per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
 - **Certificates and passwords:** never leave the browser.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
+
+The privacy (`/privacidad`) and cookies (`/cookies`) pages tell people all of this.
 
 ## Decisions
 
@@ -253,7 +257,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
 | The local model is slow, down, or not on the free host | A 2-second timeout, then a rule-based check and the request goes on. Production always uses the rules; Ollama runs in `docker compose` |
 | Render's free API sleeps after 15 minutes | A GitHub Actions monitor calls `/healthz` every 10 minutes, which keeps it awake, and opens an issue if it stays down |
-| Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |
+| Langfuse traces hold personal data | Only masked text is sent, traces carry no browser id, and Langfuse deletes them after 30 days |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
 | 7 days is tight | Build the web app from the prototype, build independent parts in parallel in three rounds, and keep to the Build lists, so there's a working demo after every round. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
 

@@ -23,7 +23,8 @@ export function createFillView(host, root = document) {
     const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
     const cert = edit && certificate ? `<p class="muted" style="margin:0;font-size:12px">Certificado: ${esc(certificate)}</p>` : '';
     const forget = edit && saved ? '<button class="btn g" type="button" id="dForget" style="margin-right:auto">Olvidar</button>' : '';
-    const s = host.modal(`<h2>${title}</h2>${muted(note)}${keys.map(field).join('')}
+    const privacy = edit ? `<p class="muted" style="margin:-4px 0 0;font-size:12px"><a href="/privacidad${root.documentElement.lang === 'en' ? '?lang=en' : ''}" target="_blank" rel="noopener" style="color:inherit">Privacidad</a></p>` : '';
+    const s = host.modal(`<h2>${title}</h2>${muted(note)}${keys.map(field).join('')}${privacy}
       <div class="actions">${cert}${forget}<button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">${edit ? 'Guardar' : 'Rellenar'}</button></div>`);
     s.querySelector('input')?.focus();
     const save = s.querySelector('#ds');

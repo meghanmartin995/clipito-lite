@@ -9,6 +9,9 @@ from langfuse import Langfuse, propagate_attributes
 from api.ask.application import AskTrace
 
 
+EVAL_CLIENT_PREFIX = "eval-"
+
+
 class NullTracer:
     def record(self, trace: AskTrace) -> str | None:
         return None
@@ -19,8 +22,12 @@ class LangfuseTracer:
         self._client = client
 
     def record(self, trace: AskTrace) -> str | None:
+        # Solo los ids de la evaluación llevan user_id; el de un navegador no sale.
+        attributes: dict[str, str] = {"trace_name": "ask"}
+        if trace.client_id.startswith(EVAL_CLIENT_PREFIX):
+            attributes["user_id"] = trace.client_id
         with (
-            propagate_attributes(user_id=trace.client_id, trace_name="ask"),
+            propagate_attributes(**attributes),
             self._client.start_as_current_observation(
                 name="ask",
                 input={"request": trace.request, "page_text": trace.page_text},
