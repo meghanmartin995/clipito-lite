@@ -5,6 +5,8 @@ COPY web/package.json web/package-lock.json ./web/
 RUN cd web && npm ci
 COPY shared ./shared
 COPY web ./web
+ARG VITE_API_URL=
+ENV VITE_API_URL=$VITE_API_URL
 ARG VITE_SENTRY_DSN=
 ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
 RUN cd web && npm run build

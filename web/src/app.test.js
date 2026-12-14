@@ -46,27 +46,31 @@ describe('web app', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  const fakeApi = toolCalls => vi.stubGlobal('fetch', vi.fn(async () => ({
+    status: 200,
+    json: async () => ({ blocked: false, message: '', tool_calls: toolCalls }),
+  })));
   const askBox = async text => {
     document.querySelector('#askIn').value = text;
     document.querySelector('#askForm').dispatchEvent(new Event('submit', { cancelable: true }));
   };
 
-  test('ask box: moving a page says "Página N movida"', async () => {
-    await askBox('mueve la página 2 al final');
-    await vi.waitFor(() => expect(document.querySelector('.toast')?.textContent).toContain('Página 2 movida'), { timeout: 3000 });
-  });
-
-  test('ask box: download without format uses the last chosen format', async () => {
-    // the real action sets the last format to images and opens the dialog
-    await actions.run('download', { format: 'images' });
-    document.querySelector('#dx')?.click();
+  test('ask box: sends the request to the API and runs the returned calls with run', async () => {
     const spy = vi.fn(() => ({ ok: true }));
     actions.register('download', spy);
-    await askBox('descárgalo');
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), { timeout: 3000 });
-    expect(spy.mock.calls[0][0]).toEqual({ format: 'images' });
+    fakeApi([{ name: 'download', input: { format: 'pdf' } }]);
     await askBox('descárgalo en pdf');
-    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2), { timeout: 3000 });
-    expect(spy.mock.calls[1][0]).toEqual({ format: 'pdf' });
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(spy.mock.calls[0][0]).toEqual({ format: 'pdf' });
+    expect(fetch.mock.calls[0][0]).toMatch(/\/api\/ask$/);
+    vi.unstubAllGlobals();
+  });
+
+  test('ask box: an answer call shows its text with textContent', async () => {
+    fakeApi([{ name: 'answer', input: { text: '<b>hola</b>' } }]);
+    await askBox('qué es esto?');
+    await vi.waitFor(() => expect(document.querySelector('#askOut .answer span')?.textContent).toBe('<b>hola</b>'), { timeout: 3000 });
+    expect(document.querySelector('#askOut b')).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
