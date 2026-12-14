@@ -29,7 +29,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 | Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
-| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `app.js` registra las acciones y arranca la caja |
+| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
 | Pruebas | `web/src/**/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
 ## Fuera de las capas
@@ -39,9 +39,9 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 ## Módulos
 
-- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf` y `files`.
+- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf`, `files` y `fill`.
 - API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`, que `api/ask/` usa a través de su adaptador de infraestructura.
-- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
+- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`. El `index.js` de `pdf` incluye la lectura del texto y de los campos de una página (`findPageText`, `findFormFields`) y su geometría (`pageGeometry`), que usa `fill`. `fill` expone solo `index.js`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
 
 ## Framework
 
@@ -96,7 +96,7 @@ En la web:
 
 ### Web
 
-- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files` y `ask` solo se usa su API pública; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo.
+- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files`, `ask` y `fill` solo se usa su API pública; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo. En `fill`, el servicio no importa nada de `web/src/`, la vista no importa infraestructura, `pdf` ni `files`, y la infraestructura no importa la vista, `index.js`, las piezas comunes ni otros módulos.
 - Comando: `npm run lint:deps` (o `npm run deps`, que hace lo mismo), desde `web/`, con Node 24.
 
 **R-EST-06 (DEF)** El proyecto DEBERÍA verificar en integración continua las reglas R-GEN-04, R-DOM-01, R-PRE-04, R-SHR-01 y R-EST-02 con una herramienta automática de análisis de dependencias del ecosistema del proyecto, configurada con contratos de capas y de importaciones prohibidas sobre las rutas del mapa.
@@ -111,3 +111,4 @@ Cualquier salto de un INV o desviación de un DEBERÍA se registra aquí.
 | --- | --- | --- | --- |
 | 2026-12-14 | R-ERR-05 | En la web, `ask` entrega los errores como valores de resultado y `pdf` como excepciones `PdfError` | El registro de acciones ya devolvía resultados; `pdf` envuelve las excepciones de pdf.js y pdf-lib conservando la causa |
 | 2026-12-14 | R-GEN-05 | `api/guards` sigue en variante ligera aunque tiene reglas (patrones de tema, validación de la salida) | Lo usa `api/ask` como pieza técnica a través de su adaptador; pasa a completa si gana casos de uso propios |
+| 2026-12-14 | R-GEN-05 | `web/src/fill` sigue en variante ligera aunque `fill/service.js` tiene reglas (qué etiquetas piden cada dato, qué huecos son de quien rellena) | Las reglas son funciones puras, sin DOM ni red, y dependency-cruiser impide que `service.js` importe nada de `web/src/`; pasa a completa si gana casos de uso propios |
