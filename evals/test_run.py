@@ -877,3 +877,113 @@ def test_outputs_do_not_contain_keys(paths, capsys):
     joined = "\n".join(texts)
     for key in (LF_PUBLIC, LF_SECRET, ANTHROPIC_KEY):
         assert key not in joined
+
+
+# --- Límite de peticiones de Langfuse (escenario 11b) -------------------------
+
+
+class RateLimitedLangfuse(FakeLangfuse):
+    """Responde 429 a las primeras `limited` peticiones GET y después bien."""
+
+    def __init__(self, limited, retry_after="3", **kwargs):
+        super().__init__(**kwargs)
+        self.limited = limited
+        self.retry_after = retry_after
+        self.attempts = 0
+
+    def handler(self, request):
+        if request.method == "GET":
+            self.attempts += 1
+            if self.attempts <= self.limited:
+                headers = {}
+                if self.retry_after is not None:
+                    headers["Retry-After"] = self.retry_after
+                return httpx.Response(429, headers=headers, json={})
+        return super().handler(request)
+
+
+OBSERVED_USER = f"eval-r-{CASES[0]['id']}"
+
+
+def langfuse_api(fake, sleeps):
+    return run.LangfuseApi(
+        fake.client(), "http://langfuse.test", LF_PUBLIC, LF_SECRET, sleeps.append
+    )
+
+
+def call_observations(fake, sleeps):
+    return langfuse_api(fake, sleeps).observations(OBSERVED_USER, START)
+
+
+def test_langfuse_429_waits_retry_after_and_retries():
+    fake = RateLimitedLangfuse(2, retry_after="3")
+    sleeps = []
+    assert len(call_observations(fake, sleeps)) == 2
+    assert sleeps == [3.0, 3.0]
+    assert fake.attempts == 3
+
+
+def test_langfuse_429_caps_retry_after():
+    fake = RateLimitedLangfuse(1, retry_after="100000")
+    sleeps = []
+    call_observations(fake, sleeps)
+    assert sleeps == [run.RETRY_AFTER_MAX]
+
+
+@pytest.mark.parametrize("header", [None, "", "pronto", "-5", "nan", "inf"])
+def test_langfuse_429_invalid_retry_after_uses_default(header):
+    fake = RateLimitedLangfuse(1, retry_after=header)
+    sleeps = []
+    call_observations(fake, sleeps)
+    assert sleeps == [run.RETRY_AFTER_DEFAULT]
+
+
+def test_langfuse_429_gives_up_after_five_retries():
+    fake = RateLimitedLangfuse(1000)
+    sleeps = []
+    with pytest.raises(run.LangfuseError, match="429"):
+        call_observations(fake, sleeps)
+    assert run.RATE_LIMIT_RETRIES == 5
+    assert len(sleeps) == 5
+    assert fake.attempts == 6
+
+
+def test_langfuse_non_429_error_is_not_retried():
+    def handler(request):
+        return httpx.Response(500, json={})
+
+    sleeps = []
+    api = run.LangfuseApi(
+        httpx.Client(transport=httpx.MockTransport(handler)),
+        "http://langfuse.test",
+        LF_PUBLIC,
+        LF_SECRET,
+        sleeps.append,
+    )
+    with pytest.raises(run.LangfuseError, match="500"):
+        api.observations(OBSERVED_USER, START)
+    assert sleeps == []
+
+
+def test_run_survives_langfuse_429_and_writes_numbers(paths):
+    fake = RateLimitedLangfuse(3, retry_after="2")
+    api = FakeApi()
+    code = invoke(paths, api=api, langfuse=fake)
+    saved = load_run(paths)
+    assert code == 0
+    assert fake.attempts > 3
+    assert saved["complete"] is True
+    assert saved["metrics"]["latency_p95"] is not None
+    assert saved["metrics"]["cost_per_request"] is not None
+    assert all(e["trace_id"] for e in saved["cases"])
+    block = paths.card.read_text("utf-8").split("<!-- /evals:rendimiento -->")[0]
+    assert "29,00" in block
+
+
+def test_run_exits_2_when_langfuse_429_never_stops(paths, capsys):
+    fake = RateLimitedLangfuse(10**6)
+    code = invoke(paths, api=FakeApi(), langfuse=fake)
+    assert code == 2
+    assert fake.attempts == run.RATE_LIMIT_RETRIES + 1
+    assert "429" in capsys.readouterr().out
+    assert "Pendiente" in paths.card.read_text("utf-8")

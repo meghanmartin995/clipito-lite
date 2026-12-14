@@ -44,6 +44,10 @@ EXIT_RATE_LIMITED = 3
 
 DEFAULT_LANGFUSE_HOST = "https://cloud.langfuse.com"
 LANGFUSE_TIMEOUT = 30.0
+# Límite de peticiones de Langfuse (429): tope de espera, espera por defecto y reintentos.
+RETRY_AFTER_MAX = 60.0
+RETRY_AFTER_DEFAULT = 10.0
+RATE_LIMIT_RETRIES = 5
 LANGFUSE_DATASET = "clipito-lite-evals"
 # Espera acotada a las trazas: 12 intentos separados 10 s, unos 2 minutos.
 TRACE_ATTEMPTS = 12
@@ -247,12 +251,29 @@ class LangfuseError(Exception):
     """Fallo al hablar con Langfuse. El mensaje no lleva claves."""
 
 
+def _retry_after_seconds(header: str | None) -> float:
+    """Segundos de `Retry-After`, con tope; la espera por defecto si no es válido."""
+    try:
+        seconds = float((header or "").strip())
+    except ValueError:
+        return RETRY_AFTER_DEFAULT
+    if not math.isfinite(seconds) or seconds < 0:
+        return RETRY_AFTER_DEFAULT
+    return min(seconds, RETRY_AFTER_MAX)
+
+
 class LangfuseApi:
     """Cliente mínimo de la API pública de Langfuse con `httpx`."""
 
     def __init__(
-        self, client: httpx.Client, host: str, public_key: str, secret_key: str
+        self,
+        client: httpx.Client,
+        host: str,
+        public_key: str,
+        secret_key: str,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        self._sleep = sleep
         self._client = client
         self._host = host.rstrip("/")
         self._auth = (public_key, secret_key)
@@ -265,19 +286,25 @@ class LangfuseApi:
         params: dict | None = None,
         body: Any = None,
     ) -> Any:
-        try:
-            response = self._client.request(
-                method,
-                f"{self._host}{path}",
-                params=params,
-                json=body,
-                auth=self._auth,
-                timeout=LANGFUSE_TIMEOUT,
-            )
-        except httpx.TransportError as error:
-            raise LangfuseError(
-                f"No se pudo contactar con Langfuse ({type(error).__name__})"
-            ) from error
+        retries = 0
+        while True:
+            try:
+                response = self._client.request(
+                    method,
+                    f"{self._host}{path}",
+                    params=params,
+                    json=body,
+                    auth=self._auth,
+                    timeout=LANGFUSE_TIMEOUT,
+                )
+            except httpx.TransportError as error:
+                raise LangfuseError(
+                    f"No se pudo contactar con Langfuse ({type(error).__name__})"
+                ) from error
+            if response.status_code != 429 or retries >= RATE_LIMIT_RETRIES:
+                break
+            retries += 1
+            self._sleep(_retry_after_seconds(response.headers.get("Retry-After")))
         if not 200 <= response.status_code < 300:
             raise LangfuseError(f"Langfuse respondió {response.status_code} en {path}")
         try:
@@ -973,6 +1000,7 @@ def main(
                 os.environ.get("LANGFUSE_HOST") or DEFAULT_LANGFUSE_HOST,
                 os.environ["LANGFUSE_PUBLIC_KEY"],
                 os.environ["LANGFUSE_SECRET_KEY"],
+                sleep or time.sleep,
             )
             code = _finish_with_langfuse(
                 run, cases, lf, results_dir, Path(args.model_card), sleep or time.sleep
