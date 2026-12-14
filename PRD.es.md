@@ -210,7 +210,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Enlace para firmar (copiado) | Gratis, sin API | 0 $ |
 | Netlify (app web estática) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
 | Google Cloud Run (conversor Gotenberg) | Capa gratuita, se apaga sin uso | Unos 0 $ con el tráfico de clase; céntimos por cada mil conversiones después |
-| Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que unos 0,0005 $ por petición. 5 $ de saldo dan para unas 10.000 peticiones |
+| Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que menos de unos 0,001 $ por petición (ver Presupuesto de la API). 5 $ de saldo dan para al menos unas 5.000 peticiones |
 | Render (API, Fráncfort) | Servicio web gratis, 750 horas al mes. Se duerme tras 15 minutos sin tráfico y tarda un minuto en despertar | 0 $ |
 | Supabase (archivos enviados, Fráncfort) | Gratis: 500 MB de base de datos y 1 GB de almacenamiento. Se pausa tras una semana sin uso | 0 $ |
 | Ollama con `qwen2.5:1.5b` | Código abierto | 0 $ por petición |
@@ -228,9 +228,10 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 **Presupuesto de la API: 10 $ como máximo.**
 - Comprar 10 $ de saldo de Anthropic una sola vez y desactivar la recarga automática. Cuando se acaba, la API se para, así que nunca podemos pagar más.
-- Cada petición cuesta unos 0,0005 $: hasta unos 3.000 tokens de entrada (solo el texto de la página actual) y 300 de salida. 10 $ dan para unas 20.000 peticiones.
+- Cada petición cuesta menos de unos 0,001 $: la API envía solo el texto de la página actual, recortado a 12.000 caracteres, y limita la respuesta a 1.024 tokens. 10 $ dan para al menos unas 10.000 peticiones con ese tope.
+- Medido: una petición típica cuesta unos 0,0003 $ (0,00027–0,00032 $, unos 2.500 tokens, en 0,7–1,4 s).
 - **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la API.
-- **500 peticiones al día para toda la app**, unos 0,25 $ al día. Así 10 $ duran al menos 40 días aunque un día haya mucho uso.
+- **500 peticiones al día para toda la app**, como mucho unos 0,50 $ al día. Así 10 $ duran al menos 20 días aunque todos los días haya mucho uso.
 - Cuando se llega al límite, la caja de peticiones dice "Límite de hoy alcanzado". Todo lo demás sigue funcionando, porque solo la caja de peticiones usa la API.
 - Los PDF enviados se borran 30 días después de firmarse.
 
