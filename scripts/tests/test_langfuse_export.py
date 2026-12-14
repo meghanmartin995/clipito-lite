@@ -237,7 +237,7 @@ def test_workflow_shape():
     assert 'cron: "0 6 * * 1"' in text
     assert "workflow_dispatch:" in text
     assert "permissions:\n  contents: read" in text
-    assert "retention-days: 90" in text
+    assert "retention-days: 30" in text
     assert "name: langfuse-export-${{ steps.export.outputs.since }}_" in text
     uses = re.findall(r"uses:\s*(\S+)", text)
     assert uses

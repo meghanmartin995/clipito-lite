@@ -1,5 +1,5 @@
 # Exportación semanal de Langfuse: observaciones y puntuaciones, solo metadatos.
-# Langfuse borra las trazas a los 30 días; el artefacto conserva el resumen 90.
+# Langfuse borra las trazas a los 30 días; el artefacto se conserva 30 días como máximo.
 name: Langfuse export
 
 on:
@@ -58,7 +58,7 @@ jobs:
         with:
           name: langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}
           path: ${{ runner.temp }}/langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}.json.gz
-          retention-days: 90
+          retention-days: 30
           if-no-files-found: error
 
       - name: Resumen
