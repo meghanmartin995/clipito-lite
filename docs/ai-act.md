@@ -27,7 +27,7 @@ Se aplican aunque el sistema no sea de alto riesgo, porque son baratas y se ven 
 
 - **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta: abre la ventana y la persona pulsa. Cada paso se ve y se puede deshacer.
 - **Registro (inspirado en el art. 12).** Cada petición deja una traza en Langfuse con la versión del prompt, las herramientas, el coste y los bloqueos.
-- **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 30 casos (`evals/`) y tres guardrails (`docs/security.md`).
+- **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 42 casos (`evals/`) y tres guardrails (`docs/security.md`).
 
 ## Si mañana se pidiera una evaluación de conformidad
 

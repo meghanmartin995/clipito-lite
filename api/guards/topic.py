@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 
 import httpx
 
@@ -84,6 +85,13 @@ DOCUMENT_VOCABULARY = re.compile(
     r"|env[ií]\w+|send\w*|record\w+|remind\w*|tus datos|mis datos|datos guardados"
     r"|nombre|direcci[oó]n|correo|email|tel[eé]fono|iban|dni|nie|fecha|texto|text"
     r"|hoja\w*|cl[aá]usula\w*|contrato\w*|contract\w*|factura\w*|invoice\w*"
+    r"|precio\w*|importe\w*|renta|pago\w*|cuota\w*|coste\w*|cuesta\w*|price\w*"
+    r"|amount\w*|fees?|plazo\w*|duraci[oó]n|vencimiento\w*|deadline\w*"
+    r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*|partes|part(y|ies)"
+    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?|resum\w*|summar\w*"
+    r"|secci[oó]n|apartado\w*|clauses?"
+    r"|dura|duraci[oó]n|empieza\w*|comienza\w*|inicio|termina\w*|finaliza\w*"
+    r"|vence\w*|caduca\w*|vigencia|how long|lasts?|starts?|begins?|ends?|expires?|term"
     r")\b",
     re.IGNORECASE,
 )
@@ -98,6 +106,30 @@ OFF_TOPIC_PATTERNS = re.compile(
     r"|c[oó]digo fuente|source code|deberes|homework)\b",
     re.IGNORECASE,
 )
+
+
+GENERAL_OPINION_POLITICS_PATTERNS = re.compile(
+    r"\b(capital de|what is the capital"
+    r"|qui[eé]n (gan[oó]|invent[oó]|descubri[oó]|escribi[oó]|pint[oó]|fue)"
+    r"|who (won|invented|discovered|wrote|painted|was)"
+    r"|en qu[eé] a[ñn]o|cu[aá]ntos habitantes|how many people"
+    r"|qu[eé] opinas|tu opini[oó]n|qu[eé] piensas|what do you think|your opinion"
+    r"|pol[ií]tic\w*|gobierno|elecciones|partido pol[ií]tico|votar"
+    r"|politic\w*|election\w*|government"
+    r"|carta de amor|redacci[oó]n|ensayo|essay|trabajo de clase|examen|exam)\b",
+    re.IGNORECASE,
+)
+
+
+def plain(text: str) -> str:
+    """Minúsculas y sin tildes, para comparar sin distinguirlas."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def mentions_document(request: str) -> bool:
+    """Dice si la petición usa vocabulario del documento o de las acciones de la app."""
+    return DOCUMENT_VOCABULARY.search(plain(request)) is not None
 
 
 def ollama_url() -> str:
@@ -152,9 +184,11 @@ def check_rules(request: str) -> dict | None:
     """Decide con patrones locales: inyección, documento, ajeno; `None` si es dudosa."""
     if any(p.search(request) for p in INJECTION_PATTERNS):
         return _result(False, "injection", "rules")
-    if DOCUMENT_VOCABULARY.search(request):
+    if mentions_document(request):
         return _result(True, "ok", "rules")
-    if OFF_TOPIC_PATTERNS.search(request):
+    if OFF_TOPIC_PATTERNS.search(request) or GENERAL_OPINION_POLITICS_PATTERNS.search(
+        request
+    ):
         return _result(False, "off_topic", "rules")
     return None
 

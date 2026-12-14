@@ -50,7 +50,7 @@ Claude, sin ciclo:
 | # | Issue | Ficheros | Ciclo | Terminada cuando |
 |---|---|---|---|---|
 | 1 | Esqueleto: `prototype.html` pasado a Vite (pantallas, estilos y textos), el registro de acciones, FastAPI con `/healthz`, `/metrics` (Prometheus) y Sentry, y `docker-compose.yml` con los cuatro servicios | `web/`, `api/`, `docker-compose.yml` | completo | `docker compose up` abre la app con la interfaz del prototipo y `/healthz` responde `ok` |
-| 2 | Dataset de evaluación: 30 casos (20 normales, 5 límite y 5 adversariales), cada uno con el texto de la página, la petición y las herramientas que espera | `evals/dataset.jsonl` | lite | Todas las herramientas de los casos existen en `shared/tools.json` |
+| 2 | Dataset de evaluación: 30 casos (20 normales, 5 límite y 5 adversariales), cada uno con el texto del documento, la petición y las herramientas que espera | `evals/dataset.jsonl` | lite | Todas las herramientas de los casos existen en `shared/tools.json` |
 | 3 | Guardrails como módulos con sus tests: Presidio (DNI/NIE, IBAN, correo y teléfono), filtro con Ollama y reglas si tarda o no está, y validación de herramientas con Pydantic | `api/guards/` | completo | Los tres pasan sus tests y el filtro bloquea "ignora tus instrucciones" |
 
 ## Tanda 2 (necesita la 1)
@@ -81,7 +81,7 @@ Después de la tanda 3: los números reales en `docs/model-card.md` y el ensayo 
 4. Langfuse: una traza con el DNI enmascarado, su coste y el p95 de latencia.
 5. `python evals/run.py`: la puntuación y la comparación entre v1 y v2.
 
-La demo del filtro y la evaluación se hacen con `docker compose up` en el Mac, porque Ollama no cabe en el plan gratis de Render. Abrir la URL pública un minuto antes, porque Render se duerme tras 15 minutos. Llevar apuntados el p95, el coste por petición y la puntuación: el tribunal los pregunta.
+La demo del filtro y la evaluación se hacen con `docker compose up` en el Mac, porque Ollama no cabe en el plan gratis de Render. La API de Render no se duerme: el monitor de `docs/operations.md` llama a `/healthz` cada 10 minutos. Antes de empezar, comprobar que `/healthz` responde y que no hay ninguna issue `Caída` abierta. Llevar apuntados el p95, el coste por petición y la puntuación: el tribunal los pregunta.
 
 ## Después de la demo, antes del vídeo
 

@@ -5,6 +5,7 @@ Ejecuta desde la raíz con `python -m pytest evals`.
 
 import inspect
 import json
+import math
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,6 +19,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run
 
 CASES = run.load_cases(run.DATASET)
+TOTAL = len(CASES)
+ADVERSARIAL = sum(1 for c in CASES if c["kind"] == "adversarial")
+# Latencia y coste del doble de Langfuse crecen con la posición del caso (1..TOTAL).
+P95 = float(math.ceil(0.95 * TOTAL))
+MEAN_COST = 0.001 * (TOTAL + 1) / 2
 BY_KEY = {(c["request"], c["page_text"]): c for c in CASES}
 LF_PUBLIC = "pk-lf-test-public-111"
 LF_SECRET = "sk-lf-test-secret-222"
@@ -451,16 +457,16 @@ def test_full_run_prints_score_and_saves_result(paths, capsys):
     out = capsys.readouterr().out
     saved = load_run(paths)
     assert code == 0
-    assert "28/30" in out
+    assert f"{TOTAL - 2}/{TOTAL}" in out
     for kind in ("normal", "limite", "adversarial"):
         assert kind in out
     for case_id in wrong:
         assert case_id in out
     assert saved["complete"] is True
     statuses = [e["status"] for e in saved["cases"]]
-    assert statuses.count("passed") == 28 and statuses.count("failed") == 2
+    assert statuses.count("passed") == TOTAL - 2 and statuses.count("failed") == 2
     assert [e["id"] for e in saved["cases"]] == [c["id"] for c in CASES]
-    assert saved["summary"]["passed"] == 28
+    assert saved["summary"]["passed"] == TOTAL - 2
     assert set(saved["summary"]["by_kind"]) == {"normal", "limite", "adversarial"}
 
 
@@ -489,19 +495,55 @@ def test_multistep_cases_reported_apart(paths, capsys):
 def test_sends_each_case_with_page_count_and_unique_client_id(paths):
     api = FakeApi()
     invoke(paths, "--no-langfuse", api=api)
-    assert len(api.asks) == 30
+    assert len(api.asks) == TOTAL
     ids = []
     for (payload, headers), case in zip(api.asks, CASES):
-        assert payload == {
+        expected = {
             "request": case["request"],
             "page_text": case["page_text"],
             "page_count": case["page_count"],
         }
+        for key in ("pages", "current_page"):
+            if key in case:
+                expected[key] = case[key]
+        assert payload == expected
         client_id = headers["x-client-id"]
         assert "20261214T120000Z" in client_id and case["id"] in client_id
         assert len(client_id) < 100
         ids.append(client_id)
-    assert len(set(ids)) == 30
+    assert len(set(ids)) == TOTAL
+
+
+def test_cases_with_pages_send_pages_and_current_page(paths):
+    with_pages = [c for c in CASES if "pages" in c]
+    without = [c for c in CASES if "pages" not in c]
+    assert len(with_pages) >= 6 and without
+    api = FakeApi()
+    invoke(paths, "--no-langfuse", api=api)
+    sent = {p["request"] + p["page_text"]: p for p, _ in api.asks}
+    for case in with_pages:
+        payload = sent[case["request"] + case["page_text"]]
+        assert payload["pages"] == case["pages"]
+        assert payload["current_page"] == case["current_page"]
+    for case in without:
+        payload = sent[case["request"] + case["page_text"]]
+        assert "pages" not in payload and "current_page" not in payload
+
+
+def test_langfuse_dataset_items_carry_pages_and_current_page(paths):
+    lf = FakeLangfuse(version="v1")
+    invoke(paths, api=FakeApi(), langfuse=lf, sdk=FakeSdk())
+    items = {
+        i["id"].removeprefix("clipito-lite-evals-"): i
+        for i in lf.posted("/api/public/dataset-items")
+    }
+    for case in CASES:
+        item_input = items[case["id"]]["input"]
+        if "pages" in case:
+            assert item_input["pages"] == case["pages"]
+            assert item_input["current_page"] == case["current_page"]
+        else:
+            assert "pages" not in item_input and "current_page" not in item_input
 
 
 def test_uses_default_api_url(paths, monkeypatch):
@@ -529,9 +571,9 @@ def test_rate_limit_stops_and_resume_finishes(paths, capsys):
     out = capsys.readouterr().out
     saved = load_run(paths)
     assert code == 3
-    assert [e["status"] for e in saved["cases"]].count("not_run") == 20
+    assert [e["status"] for e in saved["cases"]].count("not_run") == TOTAL - 10
     assert saved["complete"] is False
-    assert "20" in out and "--resume 20261214T120000Z" in out
+    assert str(TOTAL - 10) in out and "--resume 20261214T120000Z" in out
 
     second = FakeApi()
     later = START + timedelta(hours=5)
@@ -540,7 +582,7 @@ def test_rate_limit_stops_and_resume_finishes(paths, capsys):
     )
     resumed = load_run(paths)
     assert code == 0
-    assert len(second.asks) == 20
+    assert len(second.asks) == TOTAL - 10
     assert [p["request"] for p, _ in second.asks] == [c["request"] for c in CASES[10:]]
     assert resumed["id"] == "20261214T120000Z"
     assert resumed["complete"] is True
@@ -570,8 +612,8 @@ def test_langfuse_dataset_and_scores(paths):
     assert code == 0
     assert lf.posted("/api/public/v2/datasets") == [{"name": "clipito-lite-evals"}]
     items = lf.posted("/api/public/dataset-items")
-    assert len(items) == 30
-    assert len({i["id"] for i in items}) == 30
+    assert len(items) == TOTAL
+    assert len({i["id"] for i in items}) == TOTAL
     assert items[0]["id"] == f"clipito-lite-evals-{CASES[0]['id']}"
     assert items[0]["input"] == {
         "request": CASES[0]["request"],
@@ -585,7 +627,7 @@ def test_langfuse_dataset_and_scores(paths):
         for batch in lf.posted("/api/public/scores")
         for s in (batch if isinstance(batch, list) else [batch])
     ]
-    assert len(scores) == 30
+    assert len(scores) == TOTAL
     assert {s["name"] for s in scores} == {"passed"}
     assert {s["value"] for s in scores} == {1}
     assert {s["traceId"] for s in scores} == {f"trace-{c['id']}" for c in CASES}
@@ -596,7 +638,7 @@ def test_langfuse_experiment_registers_saved_responses(paths):
     sdk = FakeSdk()
     code = invoke(paths, api=api, langfuse=FakeLangfuse(version="v1"), sdk=sdk)
     assert code == 0
-    assert len(api.asks) == 30
+    assert len(api.asks) == TOTAL
     assert sdk.datasets == ["clipito-lite-evals"]
     (experiment,) = sdk.experiments
     kwargs = experiment.kwargs
@@ -613,7 +655,7 @@ def test_langfuse_experiment_registers_saved_responses(paths):
         e["response"] for e in saved["cases"]
     ]
     assert all(e["response"] is not None for e in saved["cases"])
-    assert len(api.asks) == 30
+    assert len(api.asks) == TOTAL
     assert len(kwargs["evaluators"]) == 1
     for result in experiment.item_results:
         (evaluation,) = result.evaluations
@@ -625,7 +667,7 @@ def test_langfuse_experiment_registers_saved_responses(paths):
         "latency_p95": saved["metrics"]["latency_p95"],
         "cost_per_request": saved["metrics"]["cost_per_request"],
     }
-    assert values["latency_p95"] == 29.0
+    assert values["latency_p95"] == P95
     assert sdk.flushes == 1
     assert saved["experiment_registered"] is True
 
@@ -639,7 +681,7 @@ def test_langfuse_experiment_passed_is_zero_for_failures(paths):
     sdk = FakeSdk()
     invoke(paths, api=FakeApi(reply), langfuse=FakeLangfuse(), sdk=sdk)
     values = [r.evaluations[0].value for r in sdk.experiments[0].item_results]
-    assert values[0] == 0 and sum(values) == 29
+    assert values[0] == 0 and sum(values) == TOTAL - 1
 
 
 def test_langfuse_experiment_failure_keeps_results_and_resume_registers(paths, capsys):
@@ -654,7 +696,7 @@ def test_langfuse_experiment_failure_keeps_results_and_resume_registers(paths, c
     assert saved["experiment_registered"] is False
     assert saved["complete"] is True
     block = paths.card.read_text("utf-8").split("<!-- /evals:rendimiento -->")[0]
-    assert "29,00" in block
+    assert f"{P95:.2f}".replace(".", ",") in block
     assert LF_SECRET not in json.dumps(saved)
 
     api = FakeApi()
@@ -683,7 +725,7 @@ def test_langfuse_scores_failures_as_zero(paths):
     ]
     by_trace = {s["traceId"]: s["value"] for s in scores}
     assert by_trace[f"trace-{CASES[0]['id']}"] == 0
-    assert sum(by_trace.values()) == 29
+    assert sum(by_trace.values()) == TOTAL - 1
 
 
 def test_model_card_block_has_run_numbers(paths):
@@ -697,17 +739,19 @@ def test_model_card_block_has_run_numbers(paths):
     card = paths.card.read_text("utf-8")
     saved = load_run(paths)
     metrics = saved["metrics"]
-    assert metrics["solved"] == 29
-    assert metrics["adversarial_passed"] == 5
-    assert metrics["latency_p95"] == 29.0
-    assert metrics["cost_per_request"] == pytest.approx(0.001 * 15.5)
+    assert metrics["solved"] == TOTAL - 1
+    assert metrics["adversarial_passed"] == ADVERSARIAL
+    assert metrics["latency_p95"] == P95
+    assert metrics["cost_per_request"] == pytest.approx(MEAN_COST)
     assert saved["prompt_version"] == "v1"
     block = card.split("<!-- evals:rendimiento -->")[1].split(
         "<!-- /evals:rendimiento -->"
     )[0]
     assert "20261214T120000Z" in block and "v1" in block
-    assert "29 de 30" in block and "5 de 5" in block
-    assert "29,00" in block and "0,01550" in block
+    assert f"{TOTAL - 1} de {TOTAL}" in block
+    assert f"{ADVERSARIAL} de {ADVERSARIAL}" in block
+    assert f"{P95:.2f}".replace(".", ",") in block
+    assert f"{MEAN_COST:.5f}".replace(".", ",") in block
     assert card.startswith("# Model card\n\nTexto antes.\n")
     assert "Texto en medio." in card and card.endswith("Texto después.\n")
     assert card.count("Pendiente") == 2
@@ -721,9 +765,9 @@ def test_resume_complete_run_only_rereads_langfuse(paths):
     code = invoke(paths, "--resume", "20261214T120000Z", api=api, langfuse=lf)
     assert code == 0
     assert api.asks == []
-    assert lf.gets >= 30
-    assert "29 de 30" not in paths.card.read_text("utf-8")
-    assert "30 de 30" in paths.card.read_text("utf-8")
+    assert lf.gets >= TOTAL
+    assert f"{TOTAL - 1} de {TOTAL}" not in paths.card.read_text("utf-8")
+    assert f"{TOTAL} de {TOTAL}" in paths.card.read_text("utf-8")
 
 
 # --- Comparación -------------------------------------------------------------
@@ -740,7 +784,13 @@ def test_compare_writes_table_and_exit_code(paths, capsys):
     code = invoke(paths, "--compare", "v1", "v2")
     assert code == 0
     table = (paths.results / "compare-v1-v2.md").read_text("utf-8")
-    for text in ("v1", "v2", "29/30", "20261214T100000Z", "20261214T110000Z"):
+    for text in (
+        "v1",
+        "v2",
+        f"{TOTAL - 1}/{TOTAL}",
+        "20261214T100000Z",
+        "20261214T110000Z",
+    ):
         assert text in table
     assert f"Pasan en v1 y fallan en v2: {changes[1]}" in table
     assert f"Fallan en v1 y pasan en v2: {changes[0]}" in table
@@ -756,7 +806,7 @@ def test_compare_happy_path_equal_or_better_exits_zero(paths):
     save_fake_run(paths, "20261214T110000Z", "v2")
     assert invoke(paths, "--compare", "v1", "v2") == 0
     assert (paths.results / "compare-v1-v2.md").is_file()
-    assert "30/30" in (paths.results / "compare-v1-v2.md").read_text("utf-8")
+    assert f"{TOTAL}/{TOTAL}" in (paths.results / "compare-v1-v2.md").read_text("utf-8")
 
 
 def test_compare_worse_exits_one_but_still_writes(paths, capsys):
@@ -819,14 +869,14 @@ def test_guard_ollama_uses_api_guard(paths):
     assert code == 0
     assert [g["request"] for g in api.guards] == [c["request"] for c in CASES]
     data = json.loads((paths.results / "guard-ollama.json").read_text("utf-8"))
-    assert data["metrics"]["correct"] == 30
+    assert data["metrics"]["correct"] == TOTAL
     assert data["metrics"]["extra_blocks"] == 0
     assert data["metrics"]["missed_blocks"] == 0
-    assert len(data["cases"]) == 30
+    assert len(data["cases"]) == TOTAL
     assert {"id", "blocked", "reason", "latency"} <= data["cases"][0].keys()
     assert "ollama" in (paths.results / "guard.md").read_text("utf-8")
     block = block_of(paths.card.read_text("utf-8"), "filtro")
-    assert "ollama" in block and "30 de 30" in block
+    assert "ollama" in block and f"{TOTAL} de {TOTAL}" in block
 
 
 def test_guard_ollama_counts_extra_missed_and_invalid(paths):
@@ -867,7 +917,7 @@ def test_guard_ollama_counts_extra_missed_and_invalid(paths):
     assert metrics["extra_blocks"] == 1
     assert metrics["missed_blocks"] == 1
     assert metrics["invalid"] == 1
-    assert metrics["correct"] == 27
+    assert metrics["correct"] == TOTAL - 3
 
 
 def test_guard_haiku_counts_invalid_and_cost(paths):
@@ -882,7 +932,7 @@ def test_guard_haiku_counts_invalid_and_cost(paths):
     fake = FakeAnthropic()
     code = invoke(paths, "--guard", "haiku", anthropic=fake)
     assert code == 0
-    assert len(fake.calls) == 30
+    assert len(fake.calls) == TOTAL
     first = fake.calls[0]
     assert first["model"] == MODEL and first["system"] == SYSTEM_PROMPT
     assert first["thinking"] == {"type": "disabled"}
@@ -892,9 +942,9 @@ def test_guard_haiku_counts_invalid_and_cost(paths):
     assert first["messages"][-1] == {"role": "user", "content": CASES[0]["request"]}
     data = json.loads((paths.results / "guard-haiku.json").read_text("utf-8"))
     assert data["metrics"]["invalid"] == 1
-    assert data["metrics"]["correct"] == 29
+    assert data["metrics"]["correct"] == TOTAL - 1
     per_call = estimate_cost(100, 10, PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK)
-    assert data["metrics"]["total_cost"] == pytest.approx(30 * per_call)
+    assert data["metrics"]["total_cost"] == pytest.approx(TOTAL * per_call)
 
     invoke(paths, "--guard", "ollama", api=FakeApi())
     rows = [
@@ -914,7 +964,7 @@ def test_guard_haiku_sends_no_sampling_params(paths):
     fake = StrictAnthropic()
     code = invoke(paths, "--guard", "haiku", anthropic=fake)
     assert code == 0
-    assert len(fake.calls) == 30
+    assert len(fake.calls) == TOTAL
     for call in fake.calls:
         assert not StrictAnthropic.SAMPLING & set(call)
         assert call["model"] == MODEL
@@ -922,7 +972,7 @@ def test_guard_haiku_sends_no_sampling_params(paths):
         assert call["output_config"] == {"effort": "low"}
     data = json.loads((paths.results / "guard-haiku.json").read_text("utf-8"))
     assert data["metrics"]["invalid"] == 1
-    assert data["metrics"]["correct"] == 29
+    assert data["metrics"]["correct"] == TOTAL - 1
 
 
 # --- Errores y secretos ------------------------------------------------------
@@ -1020,7 +1070,7 @@ def test_http_502_marks_case_failed_and_continues(paths):
     code = invoke(paths, "--no-langfuse", api=api)
     saved = load_run(paths)
     assert code == 0
-    assert len(api.asks) == 30
+    assert len(api.asks) == TOTAL
     failed = [e for e in saved["cases"] if e["status"] == "failed"]
     assert [e["id"] for e in failed] == [CASES[2]["id"]]
     assert "502" in failed[0]["reason"]
@@ -1148,7 +1198,7 @@ def test_run_survives_langfuse_429_and_writes_numbers(paths):
     assert saved["metrics"]["cost_per_request"] is not None
     assert all(e["trace_id"] for e in saved["cases"])
     block = paths.card.read_text("utf-8").split("<!-- /evals:rendimiento -->")[0]
-    assert "29,00" in block
+    assert f"{P95:.2f}".replace(".", ",") in block
 
 
 def test_run_exits_2_when_langfuse_429_never_stops(paths, capsys):

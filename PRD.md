@@ -7,12 +7,12 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## TL;DR
 
-- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download. Send stays hidden until after the demo.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
 - **Cost:** free for users. The only cost is a $10 cap on the AI ask box, Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
-- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 30-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
+- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 42-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
 ## Problem
@@ -74,7 +74,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
   1. **Open a PDF:** drop or choose it (on a phone, just choose). If it has a password, it asks once. If it's broken, it says it can't be opened. If it already has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
   2. **Pages:** thumbnails to reorder, rotate and delete pages, and add another file as pages. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
   3. **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
-  4. **Download:** as PDF, as this page, or as images (one PNG per page, made in the browser). On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
+  4. **Download:** as PDF or as images (one PNG per page, made in the browser), with all pages, this page or the selected ones. The window shows the real size of the PDF, and the "Downloaded" notice opens the file in a new tab. The browser decides where the file goes, on a phone too. The opened file is kept as it was, and every download is a new file.
   5. **Photos:** .jpg, .png, .heic and .webp become PDF pages in the browser.
   6. **Other documents:** Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote are turned into a PDF by `/api/convert`, then work like any PDF. Built last in this feature, so everything above works with PDFs first.
 - **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts, download as Word (a PDF can't go back to Word with its layout, and a signed document should stay a PDF).
@@ -109,7 +109,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
 - **Build:**
   1. **Send:** asks who signs and copies a link; you paste it into WhatsApp, email or anywhere.
   2. **Signer screen:** they open it on their phone and sign with a finger, with no account, or decline with a reason. They sign on the spot that isn't yours, or tap where to sign if there's none. Blanks you leave empty in their section (their DNI, for example) they fill on their phone: their screen opens at the first one, and *Done* takes them back to any that's still empty. They see everything you added, read-only.
-  3. **Coming back:** status and the signed copy come back to the browser you sent it from, since there are no accounts. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. Undo never removes their signature or reply.
+  3. **Coming back:** status and the signed copy come back to the browser you sent it from, since there are no accounts. Your copy shows "Waiting for …" and then their signature and the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. Undo never removes their signature or reply.
   4. **Phone tab:** sign on your computer with a signature drawn on your phone (scan a QR code, draw, it appears on the computer). It uses the same link service and only shows on a computer.
 - **Later:** reminders, opening WhatsApp with a ready message.
 - **Done when:** someone else signs on their phone and your copy shows both signatures and the signing record.
@@ -137,7 +137,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Deliverable | In Clipito Lite |
 |---|---|
 | Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
-| Evals | `evals/dataset.jsonl` has 30 cases: 20 normal, 5 edge and 5 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
+| Evals | `evals/dataset.jsonl` has 42 cases: 26 normal, 5 edge and 11 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
 | Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
 | Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app and the API on Render's free plan (Frankfurt). |
@@ -146,9 +146,9 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 
 ### Guardrails
 
-1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the page text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
-2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
-3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event.
+1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
+2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Rules block general knowledge, opinion and politics. Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
+3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document.
 
 The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day.
 
@@ -174,7 +174,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 ## Decisions
 
 - **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
-- **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
+- **The ask box never sends your saved details.** Before the document text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
 - **A small API instead of Netlify Functions.** Module 8 needs `docker compose up`, a local model, `/metrics` and a Python eval pipeline. FastAPI in a container does all of that, and Netlify keeps serving the static web app.
 - **The guard runs on a local model.** It's a yes/no check, so a small model is enough. It costs nothing per request, and blocked requests never reach Anthropic.
 - **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser and is kept there after the first use; the password is never saved.
@@ -228,8 +228,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
-- Each request costs under about $0.001: the API sends only the text of the current page, cut to 12,000 characters, and caps the answer at 1,024 tokens. $10 covers at least about 10,000 requests at that ceiling.
-- Measured: a typical request costs about $0.0003 ($0.00027–0.00032, about 2,500 tokens, in 0.7–1.4 s).
+- A typical request costs under about $0.001: the web app sends the text of every page, starting with the current page and then the pages nearest it, up to 12,000 characters; the API accepts up to 24,000 (about 6,000 tokens), also as a list of pages with their numbers, and caps the answer at 1,024 tokens. $10 covers about 10,000 requests at that cost.
+- Measured on the 42 eval cases: a request costs about $0.00032, with a p95 latency of 0.70–0.97 s.
 - **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
 - When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
@@ -250,9 +250,9 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
-| A PDF hides instructions for the AI (prompt injection) | Page text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
+| A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
 | The local model is slow, down, or not on the free host | A 2-second timeout, then a rule-based check and the request goes on. Production always uses the rules; Ollama runs in `docker compose` |
-| Render's free API sleeps after 15 minutes | Open the app a minute before the demo |
+| Render's free API sleeps after 15 minutes | A GitHub Actions monitor calls `/healthz` every 10 minutes, which keeps it awake, and opens an issue if it stays down |
 | Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
 | 7 days is tight | Build the web app from the prototype, build independent parts in parallel in three rounds, and keep to the Build lists, so there's a working demo after every round. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
@@ -261,6 +261,6 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 - Fill and sign in under 60 seconds.
 - The ask box handles 18 of 20 test requests correctly, including multi-step ones.
-- The eval set scores at least 27 of 30, all 5 adversarial cases pass, and a new prompt version never scores lower than the one before.
+- The eval set scores at least 38 of 42, all 11 adversarial cases pass, and a new prompt version never scores lower than the one before.
 - Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.
