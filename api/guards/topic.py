@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 
 import httpx
 
@@ -89,6 +90,8 @@ DOCUMENT_VOCABULARY = re.compile(
     r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*|partes|part(y|ies)"
     r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?|resum\w*|summar\w*"
     r"|secci[oó]n|apartado\w*|clauses?"
+    r"|dura|duraci[oó]n|empieza\w*|comienza\w*|inicio|termina\w*|finaliza\w*"
+    r"|vence\w*|caduca\w*|vigencia|how long|lasts?|starts?|begins?|ends?|expires?|term"
     r")\b",
     re.IGNORECASE,
 )
@@ -116,6 +119,17 @@ GENERAL_OPINION_POLITICS_PATTERNS = re.compile(
     r"|carta de amor|redacci[oó]n|ensayo|essay|trabajo de clase|examen|exam)\b",
     re.IGNORECASE,
 )
+
+
+def plain(text: str) -> str:
+    """Minúsculas y sin tildes, para comparar sin distinguirlas."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def mentions_document(request: str) -> bool:
+    """Dice si la petición usa vocabulario del documento o de las acciones de la app."""
+    return DOCUMENT_VOCABULARY.search(plain(request)) is not None
 
 
 def ollama_url() -> str:
@@ -170,7 +184,7 @@ def check_rules(request: str) -> dict | None:
     """Decide con patrones locales: inyección, documento, ajeno; `None` si es dudosa."""
     if any(p.search(request) for p in INJECTION_PATTERNS):
         return _result(False, "injection", "rules")
-    if DOCUMENT_VOCABULARY.search(request):
+    if mentions_document(request):
         return _result(True, "ok", "rules")
     if OFF_TOPIC_PATTERNS.search(request) or GENERAL_OPINION_POLITICS_PATTERNS.search(
         request

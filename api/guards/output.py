@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -191,13 +190,8 @@ _GENERIC_WORDS = frozenset(
 )
 
 
-def _plain(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
-
-
 def _content_words(text: str) -> set[str]:
-    return set(_WORD.findall(_plain(text))) - _GENERIC_WORDS
+    return set(_WORD.findall(topic.plain(text))) - _GENERIC_WORDS
 
 
 def check_answer(request: str, text: str, document: str) -> str | None:
@@ -207,7 +201,7 @@ def check_answer(request: str, text: str, document: str) -> str | None:
     tiene que compartir con el documento o con las acciones de la app un marcador,
     un número de dos o más cifras o una palabra de contenido.
     """
-    if topic.DOCUMENT_VOCABULARY.search(request):
+    if topic.mentions_document(request):
         return None
     tools, _, _ = _contract()
     corpus = " ".join(

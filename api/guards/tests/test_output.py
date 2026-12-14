@@ -119,6 +119,18 @@ def test_check_answer_skips_document_requests():
         assert check_answer(request, "París, claro", DOCUMENT) is None
 
 
+def test_check_answer_skips_document_requests_with_accents():
+    for request in (
+        "fírmalo",
+        "firmalo",
+        "FÍRMALO",
+        "pagina 2",
+        "página 2",
+        "PÁGINA 2",
+    ):
+        assert check_answer(request, "París, claro", DOCUMENT) is None
+
+
 def test_check_answer_accepts_app_actions_answer():
     text = "Puedo rellenar, firmar, girar o borrar páginas y descargar"
     assert check_answer("¿qué puedes hacer?", text, "") is None
