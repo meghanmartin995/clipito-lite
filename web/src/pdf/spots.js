@@ -50,16 +50,55 @@ function toLines(items, viewport) {
   return lines.map(l => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter(l => l.text);
 }
 
-/* The first line of only underscores below a label, in its column (the label widened by a signature width), if the gap between them takes a signature of height sigH. Sizes in % of the page. */
-function ruleBelow(label, lines, sigH, sigW) {
+const MIN_SCALE = 0.5;
+const MARGIN = 0.4; // % of the page height left between the signature and the text above and below it
+const hits = (box, l) => l.x < box.x1 && (l.x1 ?? l.x) > box.x0 && l.y0 < box.y1 && l.y1 > box.y0;
+
+/* The first line of only underscores below a label, in its column (it overlaps the label in width); of several in the row, the one nearest the label's centre.
+   A line the label does not reach is no rule. Sizes in % of the page. */
+function ruleBelow(label, lines) {
   const below = lines
-    .filter(l => /^_{3,}$/.test(l.text) && l.y0 >= label.y1 && l.x < label.x1 + sigW && l.x1 > label.x - sigW)
+    .filter(l => /^_{3,}$/.test(l.text) && l.y0 >= label.y1 && l.x < label.x1 && l.x1 > label.x)
     .sort((a, b) => a.y0 - b.y0);
   const row = below.filter(l => l.y0 - below[0].y0 < 0.5 * (l.y1 - l.y0));
   const mid = l => (l.x + l.x1) / 2;
   const own = (label.x + label.x1) / 2;
-  const rule = row.sort((a, b) => Math.abs(mid(a) - own) - Math.abs(mid(b) - own))[0];
-  return rule && rule.y0 - label.y1 >= sigH ? rule : null;
+  return row.sort((a, b) => Math.abs(mid(a) - own) - Math.abs(mid(b) - own))[0] || null;
+}
+
+/* The largest scale from top down to MIN_SCALE, in steps of 0.05, for which fits(scale) holds. Null when not even MIN_SCALE does. */
+function fitScale(top, fits) {
+  for (let s = top; s > MIN_SCALE - 0.05; s -= 0.05) {
+    const k = Math.max(Math.floor(s * 100) / 100, MIN_SCALE);
+    if (fits(k)) return k;
+  }
+  return null;
+}
+
+/* The site of a label that does not end in ":": between the label and its rule, centred on the rule. Null when there is no rule, or it leaves less room than MIN_SCALE needs. */
+function siteBetween(label, rule, others, sigW, sigH) {
+  const gap = rule.y0 - label.y1 - 2 * MARGIN;
+  const cx = clamp((rule.x + rule.x1) / 2, sigW * MIN_SCALE / 2, 100 - sigW * MIN_SCALE / 2);
+  const cy = (label.y1 + rule.y0) / 2;
+  const s = fitScale(Math.min(1, gap / sigH), k => {
+    const w = sigW * k;
+    const x = clamp(cx, w / 2, 100 - w / 2);
+    return sigH * k <= gap + 1e-9 && !others.some(l => hits({ x0: x - w / 2, x1: x + w / 2, y0: cy - sigH * k / 2, y1: cy + sigH * k / 2 }, l));
+  });
+  if (s === null) return null;
+  return { s, x: clamp(cx, sigW * s / 2, 100 - sigW * s / 2), y: cy };
+}
+
+/* The site of a label that ends in ":": to its right on its line, the signature's left edge just after it, as large as it can be without touching other text. */
+function siteBeside(label, others, sigW, sigH) {
+  const x = label.x1 + 1.5;
+  const cy = label.y;
+  const room = Math.max(0, 98 - x);
+  const s = fitScale(Math.min(1, room / sigW), k => {
+    const box = { x0: x, x1: x + sigW * k, y0: cy - sigH * k / 2, y1: cy + sigH * k / 2 };
+    return !others.some(l => hits(box, l));
+  });
+  return { s: s ?? MIN_SCALE, x, y: cy };
 }
 
 const inherited = (dict, name) => {
@@ -118,10 +157,14 @@ export async function findSpots(pages) {
       lines.push(line);
       if (!LABEL.test(line.text) || line.text.length > MAX_LABEL) continue;
       const colon = /:\s*$/.test(line.text);
-      const rule = colon ? null : ruleBelow(line, here, 2 * halfH, SIG_W);
-      const x = colon ? line.x1 + 1.5 : rule ? (rule.x + rule.x1) / 2 : (line.x + line.x1) / 2;
-      const y = colon ? line.y : rule ? (line.y1 + rule.y0) / 2 : line.y0 - halfH - 0.5;
-      spots.push({ page: k, x: r2(clamp(x, 4, 96)), y: r2(clamp(y, 3, 97)), kind: 'label', ...(colon && { align: 'start' }), label: line.text, box: { x0: line.x, x1: line.x1, y0: line.y0, y1: line.y1 } });
+      const sigH = 2 * halfH;
+      const others = here.filter(l => l !== line);
+      const rule = colon ? null : ruleBelow(line, here);
+      const site = colon ? siteBeside(line, others, SIG_W, sigH) : rule ? siteBetween(line, rule, others.filter(l => l !== rule), SIG_W, sigH) : null;
+      const at = site || { s: 1, x: (line.x + line.x1) / 2, y: line.y0 - halfH - 0.5 };
+      const w = r2(SIG_W * at.s);
+      const half = colon ? 0 : w / 2;
+      spots.push({ page: k, x: r2(clamp(at.x, Math.max(4, half), Math.min(96, 100 - half))), y: r2(clamp(at.y, 3, 97)), kind: 'label', ...(colon && { align: 'start' }), s: at.s, w, h: r2(sigH * at.s), label: line.text, box: { x0: line.x, x1: line.x1, y0: line.y0, y1: line.y1 } });
     }
 
     const signed = await signedRects(entry);
