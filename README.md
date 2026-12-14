@@ -33,9 +33,9 @@ Dónde está cada requisito del curso en este repositorio.
 
 In build order. The [PRD](PRD.md) lists what each one must do now and what waits.
 
-1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo, and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
+1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo (.jpg, .png, .webp or .heic, which becomes a PDF page in the browser; a .heic opens only if the browser can decode it, as Safari does, and otherwise the app asks you to open it as JPG or PNG), and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
 2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
-3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. Filling scans and phone photos (OCR) is planned, not built yet.
+3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. On scans and phone photos, the text is read in the browser (OCR) first, so *Fill for me* works the same; if a photo is too blurry to read, the app says so and you type in the blanks.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
 5. **Ask box.** "Say what you need" in plain words. The web app sends it through `/api/ask` to the planner (the local Ollama model without a key, or Claude Haiku 5.5 with the server key or your own; see [Choose the AI model](#choose-the-ai-model)) with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
 6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma. Not in the app yet: the certificate tab and the **+** option are hidden.
@@ -47,9 +47,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `web/src/files/` keeps open files and their originals in the browser's IndexedDB;
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
   - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
+  - `web/src/ocr/` turns photos into PDF pages and reads the text of scans and photos with tesseract.js in the browser, with its worker and language data served from the site's own `/ocr/` path; only `web/src/pdf/` imports it;
   - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open.
 - node-forge and @signpdf for certificate signing in the browser.
-- Planned: Tesseract.js to read scans and photos in the browser, so they can be filled.
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.
 - The web app is a static site on Netlify.
 - A Python API (FastAPI in Docker, on Render's free plan in Frankfurt):
