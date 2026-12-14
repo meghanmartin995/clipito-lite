@@ -6,11 +6,27 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live site: https://clipito-lite-demo.netlify.app (landing) and https://clipito-lite-demo.netlify.app/app/ (app). API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes
+- Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com
 - Landing page: [web/index.html](web/index.html), in Spanish and English. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
+
+## Requisitos del proyecto final
+
+Dónde está cada requisito del curso en este repositorio.
+
+| Requisito | Dónde está |
+|---|---|
+| Uso del delivery-workflow | Cada cambio es una issue con spec, plan y tasks, comentarios de ronda y de cierre, y su pull request contra `staging` ([issues](https://github.com/meghanmartin995/clipito-lite/issues?q=is%3Aissue), [pull requests](https://github.com/meghanmartin995/clipito-lite/pulls?q=is%3Apr)). Cómo se trabaja: [AGENTS.md](AGENTS.md) y [docs/build-plan.md](docs/build-plan.md) |
+| GitHub bien estructurado, normativa europea y documentación | Estructura en [Tech](#tech). Cumplimiento: [AI Act](docs/ai-act.md), [DPIA](docs/dpia.md), [model card](docs/model-card.md), [data card](docs/data-card.md), [system card](docs/system-card.md), [modelo de amenazas](docs/security.md). Páginas legales en la web (aviso legal, privacidad, cookies, condiciones). Licencia [MIT](LICENSE) |
+| Visual o frontend | App web: https://lite.clipito.app/app/ · Landing: https://lite.clipito.app · Código en [web/](web/) |
+| Métricas de uso de IA a nivel de proyecto | Cada petición es una traza de Langfuse (UE) con tokens, coste, latencia, versión del prompt y bloqueos. Informe del proyecto: [docs/ai-usage.md](docs/ai-usage.md). Métricas Prometheus en `/metrics` |
+| Set de tests | Tests de la web (Vitest), de la API y de la evaluación (pytest), pruebas de punta a punta (Playwright, tres navegadores y accesibilidad) y CI en cada pull request ([.github/workflows](.github/workflows)). Evaluación de la IA: [evals/](evals/) con `python evals/run.py` y la comparación v1/v2 en la [model card](docs/model-card.md) |
+| Guardrails, inyección de prompt y control del consumo de IA | Tres guardrails en [api/guards/](api/guards/): datos personales enmascarados (Presidio), filtro de tema e inyección (reglas y Ollama), validación de la salida (Pydantic). Control del gasto: 10 peticiones por persona y 500 por app al día, tope de 10 $ al mes en Anthropic y la opción de usar tu propia clave. Detalle en [AI ops and compliance](#ai-ops-and-compliance) y [docs/security.md](docs/security.md) |
+| Dockerización | `docker compose up` arranca web, API, Ollama y Gotenberg ([docker-compose.yml](docker-compose.yml), [web/Dockerfile](web/Dockerfile), [api/Dockerfile](api/Dockerfile)). La API se despliega como contenedor en Render ([render.yaml](render.yaml)) |
+| Presentación adjunta | [docs/presentacion.pdf](docs/presentacion.pdf) |
+| Vídeo (12 min + 3 min de preguntas) | Guion: [docs/demo.md](docs/demo.md) |
 
 ## Features
 
@@ -19,9 +35,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo, and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
 2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. Filling scans and phone photos (OCR) is planned, not built yet.
-4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
-5. **Ask box.** "Say what you need" in plain words. The web app sends it to Claude Haiku 5.5 through `/api/ask`, shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
-6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
+4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
+5. **Ask box.** "Say what you need" in plain words. The web app sends it to Claude Haiku 5.5 through `/api/ask` with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
+6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma. Not in the app yet: the certificate tab and the **+** option are hidden.
 
 ## Tech
 
@@ -29,7 +45,8 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them with the filled fields and the added items drawn on the pages, and fflate zips PNG downloads;
   - `web/src/files/` keeps open files and their originals in the browser's IndexedDB;
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
-  - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws.
+  - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
+  - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open.
 - node-forge and @signpdf for certificate signing in the browser.
 - Planned: Tesseract.js to read scans and photos in the browser, so they can be filled.
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.

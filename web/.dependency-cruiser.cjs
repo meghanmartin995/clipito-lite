@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|certificate)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -104,6 +104,34 @@ module.exports = {
       severity: 'error',
       from: { path: ['^src/fill/[^/]+-client\\.js$', '^src/fill/[^/]+-store\\.js$'] },
       to: { path: ['^src/fill/view\\.js$', '^src/fill/index\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|prototype)/'] },
+    },
+    {
+      name: 'only-public-api-of-download',
+      severity: 'error',
+      comment: 'Outside src/download/ only index.js, strings.js and download.css are public.',
+      from: { pathNot: '^src/download/' },
+      to: { path: '^src/download/', pathNot: '^src/download/(index|strings)\\.js$|^src/download/download\\.css$' },
+    },
+    {
+      name: 'download-imports-nothing-outside',
+      severity: 'error',
+      comment: 'download/ imports nothing from web/src/ outside its folder: the prototype gives it what it needs.',
+      from: { path: '^src/download/' },
+      to: { path: '^src/', pathNot: '^src/download/' },
+    },
+    {
+      name: 'motion-imports-nothing',
+      comment: 'motion/ imports nothing from web/src/ outside itself.',
+      severity: 'error',
+      from: { path: '^src/motion/' },
+      to: { path: '^src/', pathNot: '^src/motion/' },
+    },
+    {
+      name: 'only-public-api-of-motion',
+      comment: 'Outside src/motion/ only index.js and motion.css are public.',
+      severity: 'error',
+      from: { pathNot: '^src/motion/' },
+      to: { path: '^src/motion/', pathNot: '^src/motion/index\\.js$|^src/motion/motion\\.css$' },
     },
     {
       name: 'only-app-imports-ask',

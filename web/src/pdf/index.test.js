@@ -115,6 +115,25 @@ describe('pdf api', () => {
     expect(Object.keys(entries)).toEqual(['tres p1.png', 'tres p2.png', 'tres p3.png']);
   });
 
+  test('prepare functions return the file without saving it', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 4, size: [300, 400] }), 'cuatro.pdf'));
+    const whole = await api.preparePdf(r.pages, 'cuatro');
+    const page = await api.preparePage(r.pages, 1, 'cuatro');
+    const extract = await api.prepareSelection(r.pages, [3, 0], 'cuatro');
+    const png = await api.preparePagePng(r.pages, 1, 'cuatro');
+    const zip = await api.preparePngs(r.pages, 'cuatro');
+    expect(saved).toEqual([]);
+    expect([whole, page, extract, png, zip].map(f => f.filename)).toEqual(['cuatro.pdf', 'cuatro p2.pdf', 'cuatro (extracto).pdf', 'cuatro p2.png', 'cuatro (imágenes).zip']);
+    expect((await PDFDocument.load(await bytesOf(whole.blob))).getPageCount()).toBe(4);
+    expect((await PDFDocument.load(await bytesOf(page.blob))).getPageCount()).toBe(1);
+    expect((await pageSizes(await bytesOf(extract.blob))).map(s => s.w)).toEqual([330, 300]);
+    expect(png.blob.type).toBe('image/png');
+    expect(Object.keys(unzipSync(await bytesOf(zip.blob)))).toHaveLength(4);
+    expect([whole, page, extract, png, zip].every(f => f.skipped === 0)).toBe(true);
+    api.saveDownload(whole.blob, whole.filename);
+    expect(saved.map(s => s.name)).toEqual(['cuatro.pdf']);
+  });
+
   test('downloads the chosen pages as an extract', async () => {
     const r = await api.openPdf(asFile(await makePdf({ pages: 4 }), 'cuatro.pdf'));
     await api.downloadSelection(r.pages, [3, 0], 'cuatro');

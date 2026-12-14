@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  applyEdits, cleanDetail, detailKey, fillSpots, findMatches, findSpots, matchBox, missingKeys, neededKeys, placeOnSheet,
+  MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitSize, findSpots, matchBox, missingKeys, neededKeys, placeOnSheet,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -224,5 +224,18 @@ describe('find and replace in the texts', () => {
 
   test('edits already made count as the text of their item', () => {
     expect(applyEdits(items, [{ item: 1, text: 'algo' }]).map(i => i.str)).toEqual(['Hola Mundo, hola', 'algo']);
+  });
+});
+
+describe('fitSize', () => {
+  const measure = (text, size) => text.length * size * 0.5;
+  test('a value that fits keeps the size of the spot', () => {
+    expect(fitSize('abc', 10, 100, measure)).toBe(10);
+  });
+  test('a long value gets the size that fits, never under the minimum', () => {
+    const size = fitSize('Calle del Pez 14, 28004 Madrid', 10, 100, measure);
+    expect(size).toBeLessThan(10);
+    expect(measure('Calle del Pez 14, 28004 Madrid', size)).toBeLessThanOrEqual(100);
+    expect(fitSize('x'.repeat(500), 10, 20, measure)).toBe(MIN_FILL_SIZE);
   });
 });
