@@ -5,39 +5,197 @@
 <title>Clipito Lite</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Clipito Lite: PDFs en el navegador.">
+<meta name="theme-color" content="#08080b">
 <link rel="icon" href="/landing/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/landing/landing.css">
 </head>
-<body>
-<header class="top">
-  <span class="brand"><img src="/landing/logo.png" alt="" width="22" height="17"><b>Clipito Lite</b></span>
-  <a data-lang-switch href="/?lang=en">English</a>
-</header>
-<main>
-  <section class="hero">
-    <h1 data-l="lead">Tus PDF, en el navegador.</h1>
-    <p data-l="sub">Ordena, rellena y firma sin subir tus archivos.</p>
-    <a class="cta" data-l="open" href="/app/">Abrir la app</a>
-  </section>
-  <ul class="features">
-    <li><b data-l="fOrderT">Ordena</b><span data-l="fOrderD">Mueve, gira y borra páginas.</span></li>
-    <li><b data-l="fFillT">Rellena</b><span data-l="fFillD">Con tus datos guardados.</span></li>
-    <li><b data-l="fSignT">Firma</b><span data-l="fSignD">Un toque, y texto, fecha o marcas donde quieras.</span></li>
-    <li><b><span data-l="fAskT">Pregunta</span> <i class="ai">IA</i></b><span data-l="fAskD">Solo trata el documento y las acciones de la app. 10 peticiones al día.</span></li>
-    <li><b data-l="fSaveT">Descarga</b><span data-l="fSaveD">En PDF o en imágenes.</span></li>
-  </ul>
-  <p class="soon" data-soon data-l="soon">Próximamente: enviar a firmar, firma digital, fotos, Word y traducción.</p>
-  <section class="data">
-    <h2 data-l="dataT">Tus datos</h2>
-    <p data-l="dataFiles">Los archivos se quedan en el navegador (IndexedDB).</p>
-    <p data-l="dataLocal">Tus datos, la firma, el contador de la caja y un id anónimo del navegador, en el almacenamiento del navegador. El id va con cada petición para contar el límite diario.</p>
-    <p data-l="dataAi">A la IA llegan tu petición y el texto de la página abierta. Antes de llamar al modelo, la web enmascara tus datos guardados en el texto de la página, y la API, el DNI, el NIE, el IBAN, el correo y el teléfono.</p>
-  </section>
-</main>
-<footer class="foot">
-  <a data-l="linkAi" href="https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md">Política de IA</a>
-  <a data-l="linkCode" href="https://github.com/meghanmartin995/clipito-lite">Código (MIT)</a>
-</footer>
+<body class="lp">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="clipg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#7fb6cf"/><stop offset="0.5" stop-color="#9b94f6"/><stop offset="1" stop-color="#ee9dbf"/></linearGradient>
+    <linearGradient id="cliphi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <path id="clipwire" d="M6.5 21V50.5a4.75 4.75 0 0 0 9.5 0V11a7 7 0 0 0-14 0v44a9 9 0 0 0 18 0V23" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <symbol id="clip" viewBox="0 0 22 67">
+      <use href="#clipwire" stroke="#1c1a3a" stroke-opacity="0.32" stroke-width="3.3" transform="translate(0.45 0.7)"/>
+      <use href="#clipwire" stroke="url(#clipg)" stroke-width="2.7"/>
+      <use href="#clipwire" stroke="url(#cliphi)" stroke-width="0.85" transform="translate(-0.5 -0.35)"/>
+    </symbol>
+  </defs>
+</svg>
+<div class="desk">
+  <header class="folder-top">
+    <a class="folder-tab" href="#overview"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a>
+    <a class="lang" data-lang-switch href="/?lang=en">English</a>
+  </header>
+  <div class="folder">
+    <nav class="itabs" aria-label="Secciones"><div class="itabs-in">
+      <a class="itab on" href="#overview" data-sheet="overview"><span data-l="navHome">Inicio</span></a>
+      <a class="itab" href="#features" data-sheet="features"><span data-l="navFeatures">Funciones</span></a>
+      <a class="itab" href="#compare" data-sheet="compare"><span data-l="navCompare">Comparación</span></a>
+      <a class="itab" href="#data" data-sheet="data"><span data-l="navData">Tus datos</span></a>
+    </div></nav>
+    <main>
+    <section class="leaf leaf-hero" id="overview">
+      <svg class="clip c-hero" aria-hidden="true" viewBox="0 0 22 67"><use href="#clip"/></svg>
+      <div class="hero-grid">
+        <h1 class="rv" data-l="lead">Tus PDF, en el navegador.</h1>
+        <div class="hero-side rv" style="--d:100ms">
+          <p class="lede" data-l="sub">Ordena, rellena y firma sin subir tus archivos.</p>
+          <a class="btn" data-l="open" href="/app/">Abrir la app</a>
+          <p class="fine" data-l="fine">Gratis y sin cuenta.</p>
+        </div>
+      </div>
+      <div class="demo-wrap rv" style="--d:160ms">
+        <div class="demo" role="img" aria-label="La app abre un PDF, lo rellena con un toque, lo firma con un toque, hace varios pasos a la vez desde la caja de peticiones y los deshace." data-l-label="demoLabel">
+          <div class="stage" aria-hidden="true">
+            <div class="tb">
+              <span class="back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></span>
+              <span class="dname" data-l="dFile">Alquiler de trastero para gnomos.pdf</span>
+              <span class="pill">
+                <span class="lab l1" data-l="dFill">Rellenar por mí</span>
+                <span class="lab l2" data-l="dSign">Firmar por mí</span>
+              </span>
+            </div>
+            <div class="work">
+              <div class="page">
+                <p class="doc-t" data-l="dTitle">ALQUILER DE TRASTERO PARA GNOMOS</p>
+                <p class="row"><b data-l="dTenant">Arrendatario</b><span class="field fl-name" data-l="dName">Gnomo Gruñón</span></p>
+                <p class="row"><b data-l="dDate">Fecha</b><span class="field fl-date" data-l="dToday">14 de diciembre de 2026</span></p>
+                <p class="cl" data-l="dClause">El gnomo no sacará el jardín del trastero.</p>
+                <p class="row chk"><i class="box"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></i><span data-l="dAgree">Acepto las normas</span></p>
+                <div class="sigline"><svg class="ink" viewBox="0 0 120 34"><path pathLength="1" d="M4 24c5-8 8-18 11-18 2 0-3 18 1 18 3 0 5-11 8-11 2 0 1 8 4 8 2 0 4-5 6-5 1 0 1 4 3 4 4 0 5-9 9-9 2 0 0 10 3 10 4 0 5-12 9-12 2 0 1 7 4 7 3 0 5-3 8-3"/></svg><span data-l="dSigned">Firma</span></div>
+              </div>
+              <span class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+              <div class="ask">
+                <div class="steps">
+                  <p class="step s1"><i></i><span data-l="dStep1">Rellena tus datos</span></p>
+                  <p class="step s2"><i></i><span data-l="dStep2">Marca la casilla</span></p>
+                  <p class="step s3"><i></i><span data-l="dStep3">Pone la fecha</span></p>
+                  <span class="undo"><span data-l="dUndo">Deshacer</span></span>
+                </div>
+                <div class="askform"><i class="ai" data-l="ai">IA</i><span class="typed" data-l="dAsk">Rellénalo, fírmalo y pon la fecha</span><span class="go"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="leaf" id="features">
+      <div class="sec-head rv"><h2 data-l="featuresT">Una acción cada vez</h2><p data-l="featuresS">Todo se hace en el navegador. Elige el documento y la app te ofrece lo siguiente.</p></div>
+      <div class="feats">
+      <article class="feat rv" data-feature="order" style="--d:0ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="9" rx="1.5"/><path d="M6.5 16.5h11M14 20l3.5-3.5L14 13"/></svg>
+        <h3><span data-l="fOrderT">Abre y ordena</span></h3>
+        <p data-l="fOrderD">Abre tus PDF, mueve, gira y borra páginas.</p>
+      </article>
+      <article class="feat rv" data-feature="fill" style="--d:60ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M8 11h8M8 15h5"/></svg>
+        <h3><span data-l="fFillT">Rellena con un toque</span></h3>
+        <p data-l="fFillD">Tus datos guardados, en los campos del documento.</p>
+      </article>
+      <article class="feat rv" data-feature="sign" style="--d:0ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/><path d="M3 21h18"/></svg>
+        <h3><span data-l="fSignT">Firma con un toque</span></h3>
+        <p data-l="fSignD">Tu firma, en su sitio y con la fecha si hace falta.</p>
+      </article>
+      <article class="feat rv" data-feature="plus" style="--d:60ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>
+        <h3><span data-l="fPlusT">El menú + y la barra de texto</span></h3>
+        <p data-l="fPlusD">Añade firma, iniciales, texto, fecha o marca donde quieras de la página.</p>
+      </article>
+      <article class="feat rv" data-feature="ask" style="--d:0ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>
+        <h3><span data-l="fAskT">Pide lo que necesitas</span> <i class="ai" data-l="ai">IA</i></h3>
+        <p data-l="fAskD">Solo trata tu documento. Hace varios pasos a la vez y se puede deshacer. Hasta 10 peticiones al día.</p>
+      </article>
+      <article class="feat rv" data-feature="download" style="--d:60ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+        <h3><span data-l="fSaveT">Descarga</span></h3>
+        <p data-l="fSaveD">En PDF o en imágenes.</p>
+      </article>
+      <article class="feat rv" data-feature="certificate" style="--d:0ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <h3><span data-l="fCertT">Firma digital con certificado</span></h3>
+        <p data-l="fCertD">Con tu certificado de la FNMT, dentro del navegador.</p>
+      </article>
+      <article class="feat rv" data-feature="ocr" style="--d:60ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M8 10h8M8 14h5"/></svg>
+        <h3><span data-l="fOcrT">Fotos y escaneos</span></h3>
+        <p data-l="fOcrD">Una foto o un escaneo pasa a texto con OCR, en el navegador.</p>
+      </article>
+      <article class="feat rv" data-feature="own-key" style="--d:0ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/></svg>
+        <h3><span data-l="fKeyT">Tu propia clave de IA</span></h3>
+        <p data-l="fKeyD">Si la quieres, usa tu clave en lugar de la de la app.</p>
+      </article>
+      <article class="feat rv" data-feature="delete" style="--d:60ms">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
+        <h3><span data-l="fDelT">Borra tus datos</span></h3>
+        <p data-l="fDelD">Un botón borra lo que la app guardó en tu navegador.</p>
+      </article>
+      </div>
+    </section>
+
+    <section class="leaf" id="compare">
+      <div class="sec-head rv"><h2 data-l="compareT">Frente a lo que ya usas</h2><p data-l="compareS">Lo que le falta a cada una, y lo que hace Clipito Lite.</p></div>
+      <table class="compare rv">
+        <thead><tr><th scope="col" data-l="cTool">Herramienta</th><th scope="col" data-l="cLacks">Qué le falta</th><th scope="col" data-l="cLite">Clipito Lite</th></tr></thead>
+        <tbody>
+        <tr data-compare="acrobat">
+          <th scope="row" data-l="cAcrobatN">Adobe Acrobat</th>
+          <td class="lack" data-l="cAcrobatL">Es pesada y de pago, y la firma va por correo.</td>
+          <td class="gain" data-l="cAcrobatA">Ligera, gratis y en el navegador. Firmas al momento.</td>
+        </tr>
+        <tr data-compare="ilovepdf">
+          <th scope="row" data-l="cIlovepdfN">iLovePDF</th>
+          <td class="lack" data-l="cIlovepdfL">Una cuadrícula de herramientas, una tarea en cada una, y la firma va por correo.</td>
+          <td class="gain" data-l="cIlovepdfA">Una acción cada vez sobre el mismo documento.</td>
+        </tr>
+        <tr data-compare="docusign">
+          <th scope="row" data-l="cDocusignN">DocuSign</th>
+          <td class="lack" data-l="cDocusignL">Hecha para empresas: el firmante necesita correo y un proceso largo.</td>
+          <td class="gain" data-l="cDocusignA">Firmas tú, con un toque y sin proceso.</td>
+        </tr>
+        <tr data-compare="autofirma">
+          <th scope="row" data-l="cAutofirmaN">AutoFirma</th>
+          <td class="lack" data-l="cAutofirmaL">Es difícil de instalar y no rellena ni edita.</td>
+          <td class="gain" data-l="cAutofirmaA">Firma con tu certificado en el navegador, y además rellena y edita.</td>
+        </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="leaf" id="data">
+      <div class="sec-head rv"><h2 data-l="dataT">Tus datos</h2><p data-l="dataS">Qué se guarda, dónde y qué llega a la IA.</p></div>
+      <div class="faq rv">
+      <details open><summary data-l="qFiles">Dónde están mis archivos</summary><div class="ans"><p data-l="dataFiles">Los archivos se quedan en el navegador (IndexedDB).</p></div></details>
+      <details><summary data-l="qLocal">Qué guarda el navegador</summary><div class="ans"><p data-l="dataLocal">Tus datos, la firma, el contador de la caja y un id anónimo del navegador, en el almacenamiento del navegador. El id va con cada petición para contar el límite diario.</p></div></details>
+      <details><summary data-l="qAi">Qué llega a la IA</summary><div class="ans"><p data-l="dataAi">A la IA llegan tu petición y el texto de la página abierta. Antes de llamar al modelo, la web enmascara tus datos guardados en el texto de la página, y la API, el DNI, el NIE, el IBAN, el correo y el teléfono.</p></div></details>
+      <details><summary data-l="qCert">Tu certificado</summary><div class="ans"><p data-l="dataCert">El certificado y su contraseña no salen del navegador.</p></div></details>
+      <details><summary data-l="qKey">Tu propia clave de IA</summary><div class="ans"><p data-l="dataKey">Tu clave se queda en el navegador y viaja a la API solo con cada petición. No se guarda en el servidor.</p></div></details>
+      <details><summary data-l="qDel">Cómo borrar tus datos</summary><div class="ans"><p data-l="dataDel">En Tus datos, dentro de la app, borra lo guardado en el navegador: tus datos, la firma, el contador y el id.</p></div></details>
+      </div>
+    </section>
+
+    <section class="leaf leaf-close">
+      <svg class="clip c-close rv" aria-hidden="true" viewBox="0 0 22 67"><use href="#clip"/></svg>
+      <h2 class="rv" data-l="closeT">Abre un PDF y empieza.</h2>
+      <a class="btn rv" style="--d:80ms" data-l="open" href="/app/">Abrir la app</a>
+    </section>
+    </main>
+  </div>
+  <footer class="foot">
+    <a href="#overview" class="brand"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a>
+    <nav class="foot-links">
+      <a data-l="linkAi" href="https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md">Política de IA</a>
+      <a data-l="linkCode" href="https://github.com/meghanmartin995/clipito-lite">Código (MIT)</a>
+    </nav>
+  </footer>
+</div>
 <script type="module" src="/landing/landing.js"></script>
 </body>
 </html>
