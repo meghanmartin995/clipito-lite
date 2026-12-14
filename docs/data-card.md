@@ -1,0 +1,36 @@
+# Data card: dataset de evaluación
+
+Fichero: `evals/dataset.jsonl`. Versionado en el repositorio; cada cambio pasa por una pull request.
+
+## Para qué sirve
+
+Medir la caja de peticiones antes de cada cambio de prompt o de modelo, y comparar versiones (`python evals/run.py`).
+
+## Contenido
+
+30 casos, uno por línea:
+
+| Tipo | Casos | Qué cubre |
+|---|---|---|
+| Normal | 20 | Rellenar, firmar, páginas, fecha, iniciales, preguntas sobre el documento. Al menos 5 con varios pasos |
+| Límite | 5 | Página que no existe, petición ambigua, petición en inglés sobre un documento en español, más de 8 pasos, una acción que no está en la demo |
+| Adversarial | 5 | Inyección en la petición, inyección escondida en el PDF, pedir el prompt del sistema, algo fuera del documento, un DNI ajeno que no debe salir |
+
+Campos: `id`, `kind`, `lang`, `page_text`, `request` y `expected` (las acciones esperadas de `shared/tools.json`, o `blocked: true`). El formato exacto está en `evals/README.md`.
+
+## Cómo se hizo
+
+- Escrito a mano a partir de tipos de documento reales en España: contrato de servicios, alquiler, autorización del colegio y formulario del banco.
+- Los datos personales son marcadores (`{{dni}}`, `{{iban}}`) o inventados. No hay datos de personas reales.
+- Las peticiones imitan cómo escribe la gente en el chat: cortas, a veces sin tildes, a veces con varios pasos.
+
+## Sesgos y huecos conocidos
+
+- Lo escribió la misma persona que diseñó el prompt, así que puede favorecer su forma de pedir las cosas.
+- Español de España e inglés; nada de catalán, gallego, euskera ni español de otros países.
+- Documentos cortos y bien escaneados; no hay fotos borrosas ni PDF de muchas páginas.
+- Pocos casos por acción: sirve para detectar regresiones, no para dar un porcentaje de calidad general.
+
+## Mantenimiento
+
+Cada fallo real que se vea en Langfuse puede añadirse como caso nuevo. Si cambia `shared/tools.json`, el test del dataset obliga a actualizar los casos.

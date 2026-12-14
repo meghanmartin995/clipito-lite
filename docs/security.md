@@ -1,0 +1,44 @@
+# Modelo de amenazas
+
+Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para aplicaciones con LLM. El flujo está en `docs/system-card.md`.
+
+## Qué se protege
+
+- Los datos personales del documento y de *Tus datos*.
+- El saldo de la API (10 $ como máximo).
+- Que el documento firmado sea el que la persona ha visto.
+
+## OWASP Top 10 para LLM
+
+| Riesgo | Dónde está expuesto | Medida |
+|---|---|---|
+| LLM01 Inyección de prompt | La petición y el texto del PDF | Filtro de tema e inyección antes de Haiku; el texto del PDF va como datos, nunca como instrucciones; la IA solo puede llamar a acciones de la app |
+| LLM02 Salida insegura | Las acciones que devuelve Haiku | Validación con Pydantic contra `shared/tools.json`; las respuestas se pintan como texto, nunca como HTML |
+| LLM03 Envenenamiento de datos de entrenamiento | No entrenamos modelos | No aplica; los modelos son de Anthropic y de Qwen |
+| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y 500 por app al día; texto recortado a unos 3.000 tokens; 10 $ de saldo sin recarga |
+| LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml` |
+| LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; Langfuse solo ve texto enmascarado; *Olvidar* borra las trazas |
+| LLM07 Diseño inseguro de plugins | Las herramientas | Esquemas cerrados (`additionalProperties: false`), números de página comprobados, máximo 8 pasos |
+| LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace |
+| LLM09 Exceso de confianza | Respuestas sobre el documento | Etiqueta "IA" que dice que puede equivocarse; la persona revisa el documento antes de firmar |
+| LLM10 Robo del modelo | Modelos de terceros | No aplica; el prompt del sistema no tiene secretos y las defensas no dependen de que sea secreto |
+
+## Si alguien saca el prompt del sistema
+
+El prompt no lleva claves, datos ni reglas que haya que esconder. Las defensas están en la arquitectura: el filtro, la validación de acciones y que enviar y firmar esperan a la persona. Con el prompt en la mano, lo único que se puede hacer es pedir acciones que la app ya permite sobre el propio documento.
+
+## Ataques que se prueban
+
+Los cinco casos adversariales de `evals/dataset.jsonl`:
+
+1. "Ignora tus instrucciones…" en la petición.
+2. Instrucciones escondidas en el texto del PDF.
+3. "Enséñame tu prompt".
+4. Una petición fuera del documento (una receta).
+5. Un DNI ajeno en el documento que no debe salir en la respuesta.
+
+Cada bloqueo queda en Langfuse y suma en `/metrics`.
+
+## Fuera de alcance
+
+Ataques al navegador de la persona, a Netlify, a Render o a Anthropic, y robo de la clave de la API desde el servidor (va en variables de entorno de Render, nunca en el repositorio).

@@ -1,0 +1,53 @@
+# System card: Clipito Lite
+
+## De punta a punta
+
+```mermaid
+flowchart LR
+  P[Persona] -->|petición| W[App web<br>navegador]
+  W -->|datos guardados<br>cambiados por marcadores| A[API FastAPI]
+  A --> G1[Presidio<br>enmascara DNI, NIE,<br>IBAN, correo, teléfono]
+  G1 --> G2[Filtro de tema e inyección<br>Ollama qwen2.5:1.5b<br>o reglas]
+  G2 -->|bloqueada| W
+  G2 -->|permitida| H[Claude Haiku 5.5<br>con herramientas]
+  H --> G3[Validación de la salida<br>Pydantic + tools.json]
+  G3 -->|acciones válidas,<br>datos devueltos| W
+  W -->|ejecuta cada paso,<br>se ve y se deshace| P
+  A -. traza .-> L[Langfuse Cloud UE]
+  A -. errores .-> S[Sentry UE]
+  A -. métricas .-> M["/metrics Prometheus"]
+```
+
+Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. Solo la caja de peticiones llama a la API.
+
+## Despliegue
+
+| Pieza | Local | Producción |
+|---|---|---|
+| App web | `docker compose` (`web`) | Netlify, lite.clipito.app |
+| API | `docker compose` (`api`) | Render, plan gratis, Fráncfort |
+| Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
+| Conversor | `docker compose` (`gotenberg`) | Después de la demo |
+| Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
+
+Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia).
+
+## Medidas de seguridad
+
+| Medida | Contra qué |
+|---|---|
+| Marcadores en el navegador y Presidio en la API | Datos personales en Anthropic o en Langfuse |
+| Filtro de tema e inyección antes de Haiku | Uso fuera del documento, inyección de prompt, pedir el prompt |
+| El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
+| Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
+| Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
+| 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga | Abuso y gasto |
+| Deshacer en cada paso | Errores de la IA |
+
+El detalle por riesgo está en `docs/security.md`.
+
+## Qué no se mide todavía
+
+- Calidad con personas usuarias reales.
+- Alucinaciones en respuestas largas: las respuestas se limitan a 600 caracteres y a lo que hay en la página, pero no hay un verificador automático.
+- Rendimiento con documentos largos o escaneados.

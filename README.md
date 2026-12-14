@@ -42,7 +42,14 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard on the local model, and validation of the AI's actions. `python evals/run.py` scores it against a 30-case dataset. Answers carry an "IA" tag (AI Act art. 50). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
 
-Compliance documents (written in the build): `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`.
+Compliance documents (in Spanish):
+
+- [AI Act classification](docs/ai-act.md)
+- [DPIA](docs/dpia.md)
+- [Model card](docs/model-card.md)
+- [Data card](docs/data-card.md)
+- [System card](docs/system-card.md), with the end-to-end diagram
+- [Threat model](docs/security.md), against the OWASP Top 10 for LLMs
 
 Your details and files stay in the browser. A file is uploaded only when you send it for signature (deleted 30 days after signing), or once to turn a Word or other document into a PDF (never stored).
 
