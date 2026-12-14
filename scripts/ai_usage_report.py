@@ -57,6 +57,7 @@ BUILD_END = "<!-- build-usage:end -->"
 BUILD_PENDING = (
     "Pendiente de rellenar con las cifras de los agentes que construyeron el proyecto."
 )
+NO_MODEL_OUTCOMES = ("blocked", "limited")
 UNKNOWN_VERSION = "desconocida"
 UNAVAILABLE = "no disponible"
 REGENERATE_COMMAND = "python scripts/ai_usage_report.py"
@@ -288,9 +289,11 @@ def _cost(observation: dict[str, Any]) -> float:
 
 
 def _latency(observation: dict[str, Any]) -> float | None:
+    # `latency` de Langfuse es la duración del span, que la API cierra al instante;
+    # la latencia real de la petición va en `metadata.latency_seconds`.
     for value in (
-        observation.get("latency"),
         _metadata(observation).get("latency_seconds"),
+        observation.get("latency"),
     ):
         if (
             isinstance(value, (int, float))
@@ -342,7 +345,11 @@ def summarize(
                     str(metadata.get("prompt_version") or UNKNOWN_VERSION)
                 ] += 1
                 latency = _latency(observation)
-                if latency is not None:
+                # La latencia solo cuenta las peticiones que llegaron al modelo.
+                if (
+                    latency is not None
+                    and metadata.get("outcome") not in NO_MODEL_OUTCOMES
+                ):
                     stats.latencies.append(latency)
             elif name == "haiku":
                 tokens_in, tokens_out = _tokens(observation)
@@ -422,6 +429,11 @@ def render_report(
             f"({spent / BUDGET_DOLLARS:.2%}); quedan {_money(max(BUDGET_DOLLARS - spent, 0.0))} |"
         ),
         f"| Tasa de 👍 | {_feedback_text(report)} |",
+        "",
+        (
+            "La latencia p50 y p95 es la de las peticiones que llegaron al modelo; "
+            "las bloqueadas por guardrail o por límite no cuentan."
+        ),
         "",
         "### Bloqueos por motivo",
         "",

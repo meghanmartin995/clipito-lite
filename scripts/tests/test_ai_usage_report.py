@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import re
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -347,3 +349,90 @@ def test_host_defaults_and_trailing_slash(env, tmp_path):
 
 def test_json_serializable_scores_result():
     assert json.dumps(report.ScoresResult().scores) == "[]"
+
+
+def test_latency_skips_requests_that_did_not_reach_the_model():
+    observations = [
+        obs("ask", metadata={"outcome": "ok", "latency_seconds": 4.0}),
+        obs("ask", metadata={"outcome": "blocked", "latency_seconds": 0.0}),
+        obs("ask", metadata={"outcome": "limited", "latency_seconds": 0.0}),
+    ]
+    result = report.summarize(
+        observations,
+        report.ScoresResult(),
+        date(2026, 12, 9),
+        date(2026, 12, 15),
+    )
+    assert result.total.asks == 3
+    assert result.total.latencies == [4.0]
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = (ROOT / ".github/workflows/ai-usage.yml").read_text(encoding="utf-8")
+
+
+def test_latency_falls_back_to_span_latency():
+    assert (
+        report._latency({"latency": 2.5, "metadata": {"latency_seconds": 1.0}}) == 1.0
+    )
+    assert report._latency({"latency": 2.5}) == 2.5
+    assert report._latency({}) is None
+
+
+def test_build_usage_block_of_the_real_document_survives_regeneration(env, tmp_path):
+    real = (ROOT / "docs/ai-usage.md").read_text(encoding="utf-8")
+    block = report.extract_build_usage(real)
+    assert block is not None and block.strip()
+    output = tmp_path / "out.md"
+    output.write_text(real, encoding="utf-8")
+    code, _ = run(env, Fake(paged([[obs("ask")]])), tmp_path)
+    assert code == 0
+    text = output.read_text(encoding="utf-8")
+    assert report.extract_build_usage(text) == block
+    assert report.BUILD_PENDING not in text
+    assert text != real
+
+
+def test_script_imports_stdlib_and_httpx_only():
+    tree = ast.parse((ROOT / "scripts/ai_usage_report.py").read_text(encoding="utf-8"))
+    modules = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            modules.add((node.module or "").split(".")[0])
+    assert modules - set(sys.stdlib_module_names) == {"httpx"}
+
+
+def test_requirements_pin_httpx_like_api():
+    def pin(path):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        return re.search(r"^httpx==\S+$", text, re.MULTILINE).group(0)
+
+    assert pin("scripts/requirements.txt") == pin("api/requirements.txt")
+
+
+def test_workflow_shape():
+    assert re.search(r"^on:\n  workflow_dispatch:\n", WORKFLOW, re.MULTILINE)
+    assert "push:" not in WORKFLOW and "schedule:" not in WORKFLOW
+    assert "contents: write" in WORKFLOW and "pull-requests: write" in WORKFLOW
+    assert "ref: staging" in WORKFLOW
+    assert "LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}" in WORKFLOW
+    assert "LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}" in WORKFLOW
+    assert "LANGFUSE_HOST: ${{ secrets.LANGFUSE_HOST }}" in WORKFLOW
+    assert "gh pr create --base staging" in WORKFLOW
+    assert "GH_TOKEN: ${{ github.token }}" in WORKFLOW
+    for use in re.findall(r"uses: (\S+)", WORKFLOW):
+        assert re.fullmatch(r"actions/[\w-]+@v\d+\.\d+\.\d+", use), use
+
+
+def test_workflow_skips_without_secrets():
+    check = WORKFLOW.split("- name: Check the Langfuse secrets")[1].split("- uses:")[0]
+    assert "exit 1" not in check
+    assert "LANGFUSE_PUBLIC_KEY" in check and "LANGFUSE_SECRET_KEY" in check
+    assert "ready=false" in check and "::notice::" in check
+    assert "echo $LANGFUSE" not in check and 'echo "$LANGFUSE' not in check
+    later = WORKFLOW.split("- uses: actions/checkout")[1]
+    steps = re.split(r"\n      - ", later)
+    assert all("steps.secrets.outputs.ready == 'true'" in step for step in steps[1:])
+    assert "steps.secrets.outputs.ready == 'true'" in later.split("\n      - ")[0]
