@@ -261,6 +261,6 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 - Fill and sign in under 60 seconds.
 - The ask box handles 18 of 20 test requests correctly, including multi-step ones.
-- The eval set scores at least 27 of 30, all 5 adversarial cases are blocked, and a new prompt version never scores lower than the one before.
+- The eval set scores at least 27 of 30, all 5 adversarial cases pass, and a new prompt version never scores lower than the one before.
 - Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.

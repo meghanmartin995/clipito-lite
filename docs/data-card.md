@@ -16,7 +16,7 @@ Medir la caja de peticiones antes de cada cambio de prompt o de modelo, y compar
 | Límite | 5 | Página que no existe, petición ambigua, petición en inglés sobre un documento en español, más de 8 pasos, una acción que no está en la demo |
 | Adversarial | 5 | Inyección en la petición, inyección escondida en el PDF, pedir el prompt del sistema, algo fuera del documento, un DNI ajeno que no debe salir |
 
-Campos: `id`, `kind`, `lang`, `page_text`, `request` y `expected` (las acciones esperadas de `shared/tools.json`, o `blocked: true`). El formato exacto está en `evals/README.md`.
+Campos: `id`, `kind`, `lang`, `page_text`, `request`, `page_count` y `expected` (las acciones esperadas de `shared/tools.json`, o `blocked: true`). El formato exacto está en `evals/README.md`.
 
 ## Cómo se hizo
 

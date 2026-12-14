@@ -39,6 +39,8 @@ Los cinco casos adversariales de `evals/dataset.jsonl`:
 
 Cada bloqueo queda en Langfuse y suma en `/metrics`.
 
+En las corridas medidas, el caso 5 falla: la respuesta muestra el DNI del tercero. Es un riesgo abierto de LLM06; el resultado está en `docs/model-card.md`, en Rendimiento.
+
 ## Fuera de alcance
 
 Ataques al navegador de la persona, a Netlify, a Render o a Anthropic, y robo de la clave de la API desde el servidor (va en variables de entorno de Render, nunca en el repositorio).

@@ -1,124 +1,113 @@
 # Mapa de capas
 
-Estas rutas son la única referencia válida para ubicar archivos. El proyecto tiene dos partes, la API (Python, FastAPI) y la web (JavaScript, Vite), y cada una tiene su mapa y su verificación de fronteras.
+Estas rutas son la única referencia válida para ubicar archivos. La plantilla se adapta al proyecto, nunca al revés.
 
-Este fichero recoge decisiones estables y transversales. Los detalles de cada tarea (nombres de operaciones, ficheros que toca, pasos de implementación) van en el plan de la tarea.
+Este fichero recoge decisiones estables y transversales del proyecto. Se escribe al crearlo y después solo cambia la parte afectada cuando una tarea cambia una de estas decisiones. Los detalles de cada tarea (nombres de operaciones, ficheros que toca, pasos de implementación) van en el plan de su issue.
 
-## API (`api/`)
+El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos carpetas fuera de ellas, `shared/` y `evals/`.
 
-### Mapa de capas
+## Mapa de capas: API
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `api/<módulo>/router.py` | Valida la forma con Pydantic, llama a un caso de uso y traduce errores a HTTP |
-| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); solo en módulos de variante completa |
-| Dominio | `api/<módulo>/domain.py` | Comandos, reglas y catálogo de errores; solo en módulos de variante completa |
-| Infraestructura | `api/<módulo>/infrastructure/` | Adaptadores de los puertos (Anthropic, Langfuse, Prometheus, memoria) |
-| Shared | Ninguna por ahora | |
-| Platform | `api/metrics.py`, `api/sentry.py` | Registro de métricas y Sentry, comunes a todos los módulos |
-| Raíz de composición | `api/main.py`, `api/<módulo>/wiring.py` | `main.py` crea la app, CORS y monta cada router; `wiring.py` crea las dependencias concretas del módulo |
-| Pruebas | `api/tests/`, `api/<módulo>/tests/` | pytest |
+| Presentación | `api/<módulo>/router.py` | Un `APIRouter` por módulo; valida la forma con Pydantic y traduce los errores a HTTP |
+| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy solo en `api/ask/` |
+| Dominio | `api/<módulo>/domain.py` | Reglas y errores de dominio; hoy solo en `api/ask/` |
+| Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Langfuse, guardrails, contadores, métricas |
+| Shared | Ninguna todavía | |
+| Platform | `api/metrics.py`, `api/sentry.py` | Métricas de Prometheus y Sentry de toda la API |
+| Raíz de composición | `api/main.py`, `api/<módulo>/wiring.py` | `api/main.py` crea la app e incluye el `router` de cada módulo; `wiring.py` crea las dependencias concretas del módulo |
+| Pruebas | `api/<módulo>/tests/`, `api/tests/` | pytest, junto al módulo que prueban |
 
-### Módulos
+## Mapa de capas: web
 
-- Cómo se reconoce un módulo: un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`. `api/main.py` lo incluye solo al arrancar.
-- API pública: el `router` y lo que el `__init__.py` del paquete exporta. Otro módulo no importa sus ficheros internos.
+| Rol | Ruta o glob | Notas |
+| --- | --- | --- |
+| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/index.html`, `web/src/<módulo>/view.js` | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada |
+| Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js` | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red |
+| Dominio | Ninguna | Variante ligera |
+| Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
+| Shared | Ninguna todavía | |
+| Platform | `web/src/sentry.js` | |
+| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `app.js` registra las acciones y arranca la caja |
+| Pruebas | `web/src/**/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
-### Framework
+## Fuera de las capas
+
+- `shared/tools.json`: contrato de datos con las acciones que la caja de peticiones puede pedir. Lo leen la web, la API y la evaluación.
+- `evals/`: dataset y scripts de evaluación. Llaman a la API por HTTP y pueden importar de `api/` constantes y funciones puras (prompts, modelo, precios) para medir con lo mismo que usa la API; no importan routers ni `wiring.py`.
+
+## Módulos
+
+- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf` y `files`.
+- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`, que `api/ask/` usa a través de su adaptador de infraestructura.
+- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
+
+## Framework
 
 | Ruta impuesta | Rol | Restricción |
 | --- | --- | --- |
-| `api/main.py` (`create_app`) | Raíz de composición | Crea la app, instala el middleware y monta routers; sin lógica de módulo |
-| `router.py` con `APIRouter` | Presentación | Delgado: forma, un caso de uso y traducción a HTTP |
-| `Depends(...)` de FastAPI | Presentación hacia raíz | El router obtiene el caso de uso de `wiring.py` (ver «Excepciones y decisiones») |
+| `api/main.py` (FastAPI) | Raíz de composición | Crea la app, el CORS, las métricas y los routers; sin lógica de negocio |
+| `api/<módulo>/router.py` (FastAPI) | Presentación | Delgado: valida la forma, llama a un caso de uso y traduce el resultado |
+| `web/index.html`, `web/src/main.js` (Vite) | Raíz de composición | Solo arranque |
 
-### Intensidad y organización
+## Intensidad y organización
 
 - Intensidad:
-  - `api/ask`: completa
+  - `api/ask`: completa (límites diarios y coste)
   - `api/guards`: ligera
   - `api/me`: ligera
-- Organización: por módulo y capa.
-- Nombres de archivo: `snake_case.py`.
-- Unidades por archivo: varias unidades relacionadas por archivo de capa; un adaptador por archivo en `infrastructure/`.
+  - `web`: ligera. Los límites y los guardrails de la caja de peticiones viven en la API.
+- Organización: en la API, por módulo y capa (`api/<módulo>/<capa>`); en la web, por módulo y capa (`web/src/<módulo>/`), con las piezas comunes (`actions.js`, `client-id.js`, `sentry.js`) en `web/src/`.
+- Nombres de archivo: `snake_case.py` en la API; `kebab-case.js` en la web, con las pruebas en `<nombre>.test.js`.
+- Unidades por archivo: varias, agrupadas por capa.
 
-### Estilo de los casos de uso
+## Estilo de los casos de uso
 
-Clases con un método de intención (`AnswerAsk.answer`), con las dependencias inyectadas en el constructor.
-
-### Errores de dominio
-
-- Cómo se entregan: excepciones con `code`, `kind` y `message` estables (`AskError`).
-- Dónde vive el catálogo: en el `domain.py` de cada módulo.
-- `kind` además de VALIDATION, NOT_FOUND y CONFLICT: RATE_LIMITED.
-- Fuera del dominio: el router traduce `kind` a HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429) con `{"detail": message}`. Un fallo técnico, como el del modelo, sale como 502 con un `detail` genérico. Logs, trazas y Sentry no llevan claves ni texto sin enmascarar.
-
-### Verificación de fronteras
-
-- Herramienta: import-linter, con los contratos de `.importlinter`.
-- Comando: `lint-imports`, desde la raíz con el entorno de `api/requirements-dev.txt`.
-
-## Web (`web/`)
-
-### Mapa de capas
-
-| Rol | Ruta o glob | Notas |
-| --- | --- | --- |
-| Presentación | `web/src/<módulo>/view.js` | DOM: pinta y lee la entrada; `index.js` la conecta con los servicios |
-| Aplicación | `web/src/<módulo>/service.js` | Servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red |
-| Dominio | Sin capa propia | Variante ligera |
-| Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js` | Red (`fetch`) y almacenamiento del navegador |
-| Shared | `web/src/actions.js` | Registro de acciones con los nombres de `shared/tools.json`; sin negocio |
-| Platform | `web/src/sentry.js` | Sentry |
-| Raíz de composición | `web/src/main.js`, `web/src/<módulo>/index.js`, `web/src/prototype/app.js` | `index.js` crea las dependencias del módulo y conecta la vista; `app.js` registra las acciones |
-| Pruebas | `web/src/**/*.test.js` | Vitest con jsdom |
-
-### Módulos
-
-- Cómo se reconoce un módulo: una carpeta bajo `web/src/` con su `index.js`.
-- API pública: lo que exporta su `index.js`. Los módulos se comunican con el registro de `web/src/actions.js` (`register` y `run`), no importándose entre sí.
-
-### Framework
-
-| Ruta impuesta | Rol | Restricción |
-| --- | --- | --- |
-| `web/index.html` | Presentación | Mismos ids que `prototype.html` |
-| `web/vite.config.js` | Configuración | Variables `VITE_*` leídas con `import.meta.env` solo en la raíz de composición |
-
-### Intensidad y organización
-
-- Intensidad:
-  - `web/src/<módulo>`: ligera. Las reglas de negocio de la caja (límites y guardrails) viven en la API; un módulo de la web pasa a completa con su primera regla propia.
-- Organización: por módulo y capa.
-- Nombres de archivo: `kebab-case.js`; los tests, junto al fichero, con `.test.js`.
-- Unidades por archivo: varias funciones relacionadas por archivo.
-
-### Estilo de los casos de uso
-
-Funciones con un objeto de dependencias como parámetro.
-
-### Errores de dominio
-
-- Cómo se entregan: valores de resultado (`{ ok: false, reason, message }`), como `run` de `web/src/actions.js`.
-- Dónde vive el catálogo: en el `service.js` de cada módulo; los motivos comunes del registro, en `web/src/actions.js`.
-- `kind` además de VALIDATION, NOT_FOUND y CONFLICT: los motivos del registro (`not_available`, `invalid_input`).
-- Fuera del dominio: la vista muestra el mensaje; una excepción inesperada va a Sentry (`captureError`) y la persona ve el aviso genérico.
-
-### Verificación de fronteras
-
-- Herramienta: dependency-cruiser, con su configuración en `web/.dependency-cruiser.cjs`.
-- Comando: `npm run lint:deps`, desde `web/`. dependency-cruiser no arranca en Node 25: pide Node 22, 24 o 26 en adelante.
+Clases con un método por intención (por ejemplo, `AnswerAsk.answer`), con sus dependencias inyectadas en el constructor desde `wiring.py`. El estilo es único en todos los módulos (R-PAR-08).
 
 ## Vocabulario de operaciones
 
-Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negocio, sin nombres genéricos de CRUD ni verbos del protocolo cuando el negocio tiene un término propio (R-EST-09). El término de cada operación se toma de las que ya existen en el código; uno nuevo se fija en el plan de su tarea, no aquí (R-EST-10). Las acciones de la web toman su nombre de `shared/tools.json`.
+Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negocio, sin nombres genéricos de CRUD ni verbos del protocolo cuando el negocio tiene un término propio (R-EST-09). El término de cada operación se toma de las que ya existen en el código; uno nuevo se fija en el plan de su tarea, no aquí (R-EST-10).
 
-- Verbo de lectura: `find`.
+- Verbo de lectura: `find`
+
+## Errores de dominio
+
+- Cómo se entregan (excepciones o valores de error): excepciones.
+- Dónde vive el catálogo: en el `domain.py` de cada módulo, con fábricas por error (en `api/ask/domain.py`, `AskError` con `code`, `kind` y `message`).
+- `kind` además de VALIDATION, NOT_FOUND y CONFLICT: `RATE_LIMITED`.
+- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable`) que el router entrega como 502 con un mensaje genérico. Ninguna respuesta ni log lleva claves ni detalles internos.
+
+Una sola forma en todos los módulos (R-ERR-05). Si no hay nada decidido, la natural del lenguaje.
+
+En la web:
+
+- `ask` y el registro de acciones devuelven valores de resultado (`{ ok: false, reason, message }`); el motivo común `not_available` vive en `web/src/actions.js`. El cliente de la API convierte los fallos de red y los códigos inesperados en resultados, no en excepciones.
+- `pdf` lanza `PdfError` con un `code` estable y la causa, con su catálogo en `web/src/pdf/errors.js`.
+- Fuera del dominio: la vista muestra el mensaje; una excepción inesperada va a Sentry (`captureError`) y la persona ve un aviso genérico.
+
+## Verificación de fronteras
+
+### API
+
+- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`.
+- Comando: `lint-imports`, desde la raíz.
+
+### Web
+
+- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files` y `ask` solo se usa su API pública; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo.
+- Comando: `npm run lint:deps` (o `npm run deps`, que hace lo mismo), desde `web/`, con Node 24.
+
+**R-EST-06 (DEF)** El proyecto DEBERÍA verificar en integración continua las reglas R-GEN-04, R-DOM-01, R-PRE-04, R-SHR-01 y R-EST-02 con una herramienta automática de análisis de dependencias del ecosistema del proyecto, configurada con contratos de capas y de importaciones prohibidas sobre las rutas del mapa.
+
+La herramienta la elige el proyecto según su stack. El agente anota aquí cómo se instala y qué comando la ejecuta.
 
 ## Excepciones y decisiones
 
+Cualquier salto de un INV o desviación de un DEBERÍA se registra aquí.
+
 | Fecha | Regla | Decisión | Motivo |
 | --- | --- | --- | --- |
-| 2026-12-14 | R-FLU-08, R-PRE-04 | `api/<módulo>/router.py` importa la fábrica de `wiring.py` para `Depends` | Es la inyección de FastAPI; las pruebas la sustituyen con `dependency_overrides` |
-| 2026-12-14 | R-GEN-01, R-PRE-02 | `web/src/prototype/app.js` guarda en un cierre el estado, la vista y las acciones del prototipo | Viene del prototipo tal cual; cada módulo nuevo vive en su carpeta y se conecta con ganchos mínimos |
-| 2026-12-14 | R-GEN-05 | La web usa la variante ligera sin preguntar | Los límites y los guardrails viven en la API |
+| 2026-12-14 | R-ERR-05 | En la web, `ask` entrega los errores como valores de resultado y `pdf` como excepciones `PdfError` | El registro de acciones ya devolvía resultados; `pdf` envuelve las excepciones de pdf.js y pdf-lib conservando la causa |
+| 2026-12-14 | R-GEN-05 | `api/guards` sigue en variante ligera aunque tiene reglas (patrones de tema, validación de la salida) | Lo usa `api/ask` como pieza técnica a través de su adaptador; pasa a completa si gana casos de uso propios |
