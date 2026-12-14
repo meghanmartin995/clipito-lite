@@ -7,7 +7,7 @@ const idsOf = html => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   return [...doc.querySelectorAll('[id]')].map(e => e.id).sort();
 };
-const indexHtml = readFileSync(resolve(root, 'web/index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(root, 'web/app/index.html'), 'utf8');
 const protoHtml = readFileSync(resolve(root, 'prototype.html'), 'utf8');
 // ids that live in the static markup, ignoring the <script> content
 const staticIds = html => idsOf(html.replace(/<script[\s\S]*?<\/script>/g, ''));

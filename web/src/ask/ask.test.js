@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
-const indexHtml = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(__dirname, '../../app/index.html'), 'utf8');
 
 let actions;
 const $ = selector => document.querySelector(selector);
