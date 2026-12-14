@@ -7,7 +7,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake by a monitor that checks it every 10 minutes
-- Landing page: [web/index.html](web/index.html), in Spanish and English. [landing.html](landing.html) is the landing of the paid Clipito.
+- Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It presents every feature, including firma digital with an FNMT certificate and photos and scans with OCR, both in the browser, and your own AI key. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 - Operations (monitor, alerts, deploy, rollback): [docs/operations.md](docs/operations.md), in Spanish
 
