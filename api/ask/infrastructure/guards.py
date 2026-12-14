@@ -9,9 +9,6 @@ class GuardsAdapter:
     def mask(self, text: str) -> tuple[str, dict[str, str]]:
         return pii.mask(text)
 
-    def unmask(self, text: str, mapping: dict[str, str]) -> str:
-        return pii.unmask(text, mapping)
-
     def check(self, request: str) -> dict:
         return topic.check(request)
 

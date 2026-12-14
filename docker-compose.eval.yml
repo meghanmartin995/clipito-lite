@@ -1,0 +1,11 @@
+# Para medir con evals/run.py: se combina con docker-compose.yml.
+#   docker compose -f docker-compose.yml -f docker-compose.eval.yml up
+# Sube los límites diarios para que los 30 casos entren en una tanda y pasa a la API
+# la PROMPT_VERSION del entorno de quien lo lanza.
+services:
+  api:
+    environment:
+      ASK_LIMIT_PER_CLIENT: "1000"
+      ASK_LIMIT_PER_IP: "1000"
+      ASK_LIMIT_APP: "1000"
+      PROMPT_VERSION: ${PROMPT_VERSION:-}

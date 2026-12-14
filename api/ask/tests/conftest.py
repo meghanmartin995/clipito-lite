@@ -35,11 +35,6 @@ class FakeGuards:
             return text.replace(DNI, "{{dni_1}}"), {"{{dni_1}}": DNI}
         return text, {}
 
-    def unmask(self, text: str, mapping: dict[str, str]) -> str:
-        for marker, value in mapping.items():
-            text = text.replace(marker, value)
-        return text
-
     def check(self, request: str) -> dict:
         self.checked.append(request)
         return self.verdict
@@ -51,7 +46,13 @@ class FakeGuards:
 
 
 class FakeModel:
-    def __init__(self, reply: ModelReply | None = None, error: bool = False):
+    def __init__(
+        self,
+        reply: ModelReply | None = None,
+        error: bool = False,
+        prompt_version: str = "v1",
+    ):
+        self.prompt_version = prompt_version
         self.reply = reply or ModelReply(tool_calls=[])
         self.error = error
         self.calls: list[tuple[str, str]] = []
@@ -128,7 +129,13 @@ class Harness:
         self.metrics = FakeMetrics()
         self.clock = FakeClock()
         self.use_case = AnswerAsk(
-            self.guards, self.model, self.usage, self.tracer, self.metrics, self.clock
+            self.guards,
+            self.model,
+            self.usage,
+            self.tracer,
+            self.metrics,
+            self.clock,
+            limits=overrides.get("limits"),
         )
 
 
