@@ -7,7 +7,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## TL;DR
 
-- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download. Send stays hidden until after the demo.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
@@ -146,7 +146,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 
 ### Guardrails
 
-1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the page text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
+1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
 2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
 3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event.
 
@@ -174,7 +174,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 ## Decisions
 
 - **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
-- **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
+- **The ask box never sends your saved details.** Before the document text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
 - **A small API instead of Netlify Functions.** Module 8 needs `docker compose up`, a local model, `/metrics` and a Python eval pipeline. FastAPI in a container does all of that, and Netlify keeps serving the static web app.
 - **The guard runs on a local model.** It's a yes/no check, so a small model is enough. It costs nothing per request, and blocked requests never reach Anthropic.
 - **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser and is kept there after the first use; the password is never saved.
@@ -228,7 +228,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
-- Each request costs under about $0.001: the API sends only the text of the current page, cut to 12,000 characters, and caps the answer at 1,024 tokens. $10 covers at least about 10,000 requests at that ceiling.
+- Each request costs under about $0.001: the web app sends the text of the document up to 12,000 characters, the limit the API applies, starting with the current page and then the pages nearest it, and caps the answer at 1,024 tokens. $10 covers at least about 10,000 requests at that ceiling.
 - Measured: a typical request costs about $0.0003 ($0.00027–0.00032, about 2,500 tokens, in 0.7–1.4 s).
 - **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
@@ -250,7 +250,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
-| A PDF hides instructions for the AI (prompt injection) | Page text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
+| A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
 | The local model is slow, down, or not on the free host | A 2-second timeout, then a rule-based check and the request goes on. Production always uses the rules; Ollama runs in `docker compose` |
 | Render's free API sleeps after 15 minutes | Open the app a minute before the demo |
 | Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |

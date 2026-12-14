@@ -50,6 +50,18 @@ function toLines(items, viewport) {
   return lines.map(l => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter(l => l.text);
 }
 
+/* The first line of only underscores below a label, in its column (the label widened by a signature width), if the gap between them takes a signature of height sigH. Sizes in % of the page. */
+function ruleBelow(label, lines, sigH, sigW) {
+  const below = lines
+    .filter(l => /^_{3,}$/.test(l.text) && l.y0 >= label.y1 && l.x < label.x1 + sigW && l.x1 > label.x - sigW)
+    .sort((a, b) => a.y0 - b.y0);
+  const row = below.filter(l => l.y0 - below[0].y0 < 0.5 * (l.y1 - l.y0));
+  const mid = l => (l.x + l.x1) / 2;
+  const own = (label.x + label.x1) / 2;
+  const rule = row.sort((a, b) => Math.abs(mid(a) - own) - Math.abs(mid(b) - own))[0];
+  return rule && rule.y0 - label.y1 >= sigH ? rule : null;
+}
+
 const inherited = (dict, name) => {
   for (let d = dict, i = 0; d && i < 8; i++) {
     const v = d.get(PDFName.of(name));
@@ -97,16 +109,19 @@ export async function findSpots(pages) {
     const halfH = SIG_H_OF_W / 2 * W / H;
 
     const content = await page.getTextContent();
-    for (const l of toLines(content.items, viewport)) {
+    const here = toLines(content.items, viewport).map(l => {
       const y0 = l.f - 0.75 * l.h;
       const y1 = l.f + 0.2 * l.h;
-      const line = { page: k, x: px(l.x0), x1: px(l.x1), y: py((y0 + y1) / 2), y0: py(y0), y1: py(y1), text: l.text };
+      return { page: k, x: px(l.x0), x1: px(l.x1), y: py((y0 + y1) / 2), y0: py(y0), y1: py(y1), text: l.text };
+    });
+    for (const line of here) {
       lines.push(line);
-      if (!LABEL.test(l.text) || l.text.length > MAX_LABEL) continue;
-      const colon = /:\s*$/.test(l.text);
-      const x = colon ? line.x1 + 1.5 + halfW : (line.x + line.x1) / 2;
-      const y = colon ? line.y : line.y0 - halfH - 0.5;
-      spots.push({ page: k, x: r2(clamp(x, 4, 96)), y: r2(clamp(y, 3, 97)), kind: 'label', label: l.text, box: { x0: line.x, x1: line.x1, y0: line.y0, y1: line.y1 } });
+      if (!LABEL.test(line.text) || line.text.length > MAX_LABEL) continue;
+      const colon = /:\s*$/.test(line.text);
+      const rule = colon ? null : ruleBelow(line, here, 2 * halfH, SIG_W);
+      const x = colon ? line.x1 + 1.5 : rule ? (rule.x + rule.x1) / 2 : (line.x + line.x1) / 2;
+      const y = colon ? line.y : rule ? (line.y1 + rule.y0) / 2 : line.y0 - halfH - 0.5;
+      spots.push({ page: k, x: r2(clamp(x, 4, 96)), y: r2(clamp(y, 3, 97)), kind: 'label', ...(colon && { align: 'start' }), label: line.text, box: { x0: line.x, x1: line.x1, y0: line.y0, y1: line.y1 } });
     }
 
     const signed = await signedRects(entry);

@@ -1,4 +1,5 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
+import { StandardFontEmbedder } from '@cantoo/pdf-lib';
 import { loadPdf, drawPage, readText, readFields } from './reader.js';
 import { buildPdf } from './writer.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
@@ -163,6 +164,13 @@ export function pageGeometry(page) {
 }
 
 const texts = new Map();
+
+const helvetica = StandardFontEmbedder.for('Helvetica');
+
+/* Width in points of a text in Helvetica, the font writer.js writes with. A character it has no width for counts as half the size. */
+export function textWidth(text, size) {
+  try { return helvetica.widthOfTextAtSize(String(text), size); } catch { return String(text).length * size * 0.5; }
+}
 
 /* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
 export function findPageText(page) {
