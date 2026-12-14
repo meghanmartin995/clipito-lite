@@ -146,7 +146,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 
 ### Guardrails
 
-1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the page text (Presidio with Spanish recognizers) and puts them back in the answer. Langfuse only sees the masked text.
+1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the page text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
 2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
 3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event.
 

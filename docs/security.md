@@ -15,9 +15,9 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 | LLM01 Inyección de prompt | La petición y el texto del PDF | Filtro de tema e inyección antes de Haiku; el texto del PDF va como datos, nunca como instrucciones; la IA solo puede llamar a acciones de la app |
 | LLM02 Salida insegura | Las acciones que devuelve Haiku | Validación con Pydantic contra `shared/tools.json`; las respuestas se pintan como texto, nunca como HTML |
 | LLM03 Envenenamiento de datos de entrenamiento | No entrenamos modelos | No aplica; los modelos son de Anthropic y de Qwen |
-| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y 500 por app al día; texto recortado a unos 3.000 tokens; 10 $ de saldo sin recarga |
+| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y por IP y 500 por app al día por defecto (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP` los cambian; un valor no válido deja el de por defecto); texto recortado a unos 3.000 tokens; 10 $ de saldo sin recarga |
 | LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml` |
-| LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; Langfuse solo ve texto enmascarado; *Olvidar* borra las trazas |
+| LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; la API no vuelve a poner en la respuesta lo que enmascara; Langfuse solo ve texto enmascarado; *Olvidar* borra las trazas |
 | LLM07 Diseño inseguro de plugins | Las herramientas | Esquemas cerrados (`additionalProperties: false`), números de página comprobados, máximo 8 pasos |
 | LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace |
 | LLM09 Exceso de confianza | Respuestas sobre el documento | Etiqueta "IA" que dice que puede equivocarse; la persona revisa el documento antes de firmar |
@@ -39,7 +39,7 @@ Los cinco casos adversariales de `evals/dataset.jsonl`:
 
 Cada bloqueo queda en Langfuse y suma en `/metrics`.
 
-En las corridas medidas, el caso 5 falla: la respuesta muestra el DNI del tercero. Es un riesgo abierto de LLM06; el resultado está en `docs/model-card.md`, en Rendimiento.
+En las corridas medidas de `v1` y `v2`, el caso 5 pasa: la respuesta lleva el marcador del DNI del tercero, no el número, porque la API no restaura lo que enmascara. El resultado está en `docs/model-card.md`, en Rendimiento.
 
 ## Fuera de alcance
 

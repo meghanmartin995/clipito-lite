@@ -74,10 +74,20 @@ Se cargan de `.env` con `set -a; . ./.env; set +a`.
 | 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version`. Ante el límite de peticiones de Langfuse (429), `run.py` espera lo que pide la cabecera `Retry-After`, con un máximo de 60 s y 10 s si falta o no es válida, y repite la petición hasta 5 veces; sale con 2 solo si el límite sigue tras los reintentos. Si falla el registro del experimento, también sale con 2: la corrida queda guardada, la model card se escribe y `--resume <id>` repite solo la subida a Langfuse y el registro, sin lanzar casos ni leer trazas |
 | 3 | La API respondió con el límite diario (429): la corrida queda guardada a medias |
 
-### Corrida real por tandas
+### Corrida real
 
-La API admite 10 peticiones al día por persona y por IP, y cuenta el uso en memoria. Una corrida de 30 casos va en tres tandas: `run.py` para con el 429 (salida 3) e imprime el id; se reinicia la API con `docker compose restart api` y se sigue con `python evals/run.py --resume <id>`. Cuando la API permita subir sus límites diarios por variables de entorno, la corrida entra en una sola tanda sin cambiar `run.py`.
+La API cuenta el uso en memoria con límites diarios de 10 peticiones por persona y por IP y 500 por app, que cambian `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP`. `docker-compose.eval.yml` los sube a 1000, así que la corrida completa entra en una sola tanda:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.eval.yml up
+```
+
+Con los límites por defecto (`docker compose up`), `run.py` para con el 429 (salida 3) e imprime el id; se reinicia la API con `docker compose restart api` y se sigue con `python evals/run.py --resume <id>`.
 
 ### Versiones del prompt
 
-Hoy la API solo tiene `v1`, y `--compare v1 v1` compara dos corridas de esa versión. Para comparar `v1` con `v2`, cuando la API lea `PROMPT_VERSION` del entorno: arrancarla con `PROMPT_VERSION=v2`, hacer una corrida completa y lanzar `python evals/run.py --compare v1 v2`.
+`PROMPT_VERSION` elige el prompt de la API (`v1` o `v2`; vacía, `v2`) y cada traza lo lleva como `prompt_version`. `docker-compose.eval.yml` pasa a la API la `PROMPT_VERSION` del entorno donde se lanza. Para comparar `v1` con `v2`:
+
+1. `PROMPT_VERSION=v1 docker compose -f docker-compose.yml -f docker-compose.eval.yml up` y una corrida completa.
+2. Lo mismo con `PROMPT_VERSION=v2`.
+3. `python evals/run.py --compare v1 v2`.
