@@ -106,6 +106,20 @@ module.exports = {
       to: { path: ['^src/fill/view\\.js$', '^src/fill/index\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|prototype)/'] },
     },
     {
+      name: 'motion-imports-nothing',
+      comment: 'motion/ imports nothing from web/src/ outside itself.',
+      severity: 'error',
+      from: { path: '^src/motion/' },
+      to: { path: '^src/', pathNot: '^src/motion/' },
+    },
+    {
+      name: 'only-public-api-of-motion',
+      comment: 'Outside src/motion/ only index.js and motion.css are public.',
+      severity: 'error',
+      from: { pathNot: '^src/motion/' },
+      to: { path: '^src/motion/', pathNot: '^src/motion/index\\.js$|^src/motion/motion\\.css$' },
+    },
+    {
       name: 'only-app-imports-ask',
       comment: 'Only prototype/app.js imports the ask module.',
       severity: 'error',

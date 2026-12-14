@@ -6,11 +6,27 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live app: https://clipito-lite-demo.netlify.app (API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes)
-- Landing page: [landing.html](landing.html)
+- Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com
+- Landing page: [web/index.html](web/index.html), in Spanish and English. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
+
+## Requisitos del proyecto final
+
+Dónde está cada requisito del curso en este repositorio.
+
+| Requisito | Dónde está |
+|---|---|
+| Uso del delivery-workflow | Cada cambio es una issue con spec, plan y tasks, comentarios de ronda y de cierre, y su pull request contra `staging` ([issues](https://github.com/meghanmartin995/clipito-lite/issues?q=is%3Aissue), [pull requests](https://github.com/meghanmartin995/clipito-lite/pulls?q=is%3Apr)). Cómo se trabaja: [AGENTS.md](AGENTS.md) y [docs/build-plan.md](docs/build-plan.md) |
+| GitHub bien estructurado, normativa europea y documentación | Estructura en [Tech](#tech). Cumplimiento: [AI Act](docs/ai-act.md), [DPIA](docs/dpia.md), [model card](docs/model-card.md), [data card](docs/data-card.md), [system card](docs/system-card.md), [modelo de amenazas](docs/security.md). Páginas legales en la web (aviso legal, privacidad, cookies, condiciones). Licencia [MIT](LICENSE) |
+| Visual o frontend | App web: https://lite.clipito.app/app/ · Landing: https://lite.clipito.app · Código en [web/](web/) |
+| Métricas de uso de IA a nivel de proyecto | Cada petición es una traza de Langfuse (UE) con tokens, coste, latencia, versión del prompt y bloqueos. Informe del proyecto: [docs/ai-usage.md](docs/ai-usage.md). Métricas Prometheus en `/metrics` |
+| Set de tests | Tests de la web (Vitest), de la API y de la evaluación (pytest), pruebas de punta a punta (Playwright, tres navegadores y accesibilidad) y CI en cada pull request ([.github/workflows](.github/workflows)). Evaluación de la IA: [evals/](evals/) con `python evals/run.py` y la comparación v1/v2 en la [model card](docs/model-card.md) |
+| Guardrails, inyección de prompt y control del consumo de IA | Tres guardrails en [api/guards/](api/guards/): datos personales enmascarados (Presidio), filtro de tema e inyección (reglas y Ollama), validación de la salida (Pydantic). Control del gasto: 10 peticiones por persona y 500 por app al día, tope de 10 $ al mes en Anthropic y la opción de usar tu propia clave. Detalle en [AI ops and compliance](#ai-ops-and-compliance) y [docs/security.md](docs/security.md) |
+| Dockerización | `docker compose up` arranca web, API, Ollama y Gotenberg ([docker-compose.yml](docker-compose.yml), [web/Dockerfile](web/Dockerfile), [api/Dockerfile](api/Dockerfile)). La API se despliega como contenedor en Render ([render.yaml](render.yaml)) |
+| Presentación adjunta | [docs/presentacion.pdf](docs/presentacion.pdf) |
+| Vídeo (12 min + 3 min de preguntas) | Guion: [docs/demo.md](docs/demo.md) |
 
 ## Features
 
@@ -67,6 +83,17 @@ docker compose up
 ```
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
+
+### Two routes: landing and app
+
+The web serves two pages, built by Vite as two entries:
+
+| Route | Page | Source |
+| --- | --- | --- |
+| `/` | Landing | `web/index.html` and `web/landing/` |
+| `/app/` | App | `web/app/index.html` |
+
+The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`. Add `?lang=en` to either route for English.
 
 The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP` and `ASK_OWN_KEY_LIMIT` for the daily limits (optional), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
 

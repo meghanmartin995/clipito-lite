@@ -18,7 +18,7 @@ vi.mock('./pdf/view.js', () => ({
 vi.mock('./pdf/images.js', async importActual => ({ ...(await importActual()), pagePng: async () => new Blob(['png'], { type: 'image/png' }) }));
 vi.mock('./sign/render.js', async importActual => ({ ...(await importActual()), handPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }), textPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }) }));
 
-const indexHtml = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
 const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
 let actions;
 let downloads;
