@@ -77,6 +77,12 @@ La caja de peticiones tiene un tope de 10 $ de saldo prepago, sin recarga autom�
 
 Los dos están en **Spend limits** (`platform.claude.com/spending/spend-limits`), dentro de **Workspace limits**. El código no los fija ni los lee.
 
+La API lleva además su propio contador del gasto del mes, en memoria, con el tope de `ASK_MONTHLY_BUDGET_USD` (10 por defecto; un valor que no es un número mayor que 0 deja el de defecto y lo avisa en el log). El contador se pone a cero al reiniciar el servicio, así que el tope real sigue siendo el límite del workspace. Las peticiones con la clave propia de la persona no cuentan para este presupuesto.
+
+Con el presupuesto agotado, por el contador o porque Anthropic responde que no hay crédito o que se alcanzó el límite de gasto, la API responde 429 con `"error": "budget_exhausted"`. La caja dice entonces que la IA de la demo está en pausa y ofrece usar la clave propia.
+
+Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una vez ante un fallo pasajero (conexión, tiempo agotado, 408, 409, 429, 5xx o 529). Si el último intento acaba en 429, la API mira la cabecera `retry-after`: con ella es un límite de velocidad y la API responde 502; sin ella cuenta como presupuesto agotado y responde 429 con `"error": "budget_exhausted"`.
+
 ## Desplegar
 
 **API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`.
@@ -100,13 +106,19 @@ Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella,
 
 ## Si falla la caja de peticiones
 
+Al abrir `/app/`, la web llama a `/healthz` en segundo plano para despertar la API. Si una petición tarda más de 4 segundos y ni `/healthz` ni otra petición han confirmado todavía que la API responde, la caja cambia los puntos de espera por «Despertando…».
+
+Si una petición no llega a la API (fallo de red, intento cortado o 502, 503 o 504 sin respuesta de la API), la caja muestra «Despertando…» y la reintenta con esperas de 2, 4, 8 y 16 segundos durante 60 segundos como mucho. Cada intento se corta a los 40 segundos.
+
+Si la API no responde en esos 60 segundos, la caja dice que el asistente no está disponible y que se pruebe en un rato. La web no descuenta ese intento de las peticiones del día.
+
 Por orden:
 
 1. **API viva:** `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`. Si tarda un minuto, Render estaba dormido; si falla, los **Logs** del servicio en Render dicen por qué.
 2. **Errores:** el proyecto `api` de Sentry, y el `web` si el fallo es del navegador.
 3. **Trazas:** Langfuse, proyecto de Clipito Lite, **Tracing**: si la petición llegó, qué guardrail la paró, qué devolvió Haiku y cuánto tardó. La puntuación `user_feedback` de la traza es 0 si la persona marcó la respuesta con 👎 y 1 si la marcó con 👍; cómo leer la tasa de 👍, en [model-card.md](model-card.md).
-4. **Saldo de Anthropic:** el saldo y el límite del workspace en la Claude Console. Sin saldo o con el límite alcanzado, Haiku no responde y la API devuelve 502.
-5. **Límites diarios:** 10 peticiones por persona y 500 por app al día. Pasados, la API devuelve 429.
+4. **Saldo de Anthropic:** el saldo y el límite del workspace en la Claude Console. Sin saldo, con el límite alcanzado o con el contador mensual agotado, la API devuelve 429 con `"error": "budget_exhausted"`; ver «Gasto de Anthropic». Un 502 indica otro fallo de Haiku.
+5. **Límites diarios:** 10 peticiones por persona y 500 por app al día. Pasados, la API devuelve 429 con `"error": "limit_reached"`.
 6. **Origen permitido:** `ALLOWED_ORIGINS` en Render tiene que incluir el origen desde el que se abre la web (`https://lite.clipito.app` y la URL `*.netlify.app`). Si falta, el navegador bloquea la respuesta por CORS.
 7. **CSP:** la consola del navegador. Un error de *Content Security Policy* en la llamada a la API indica que `connect-src` no admite su origen; ver «Ajustar la CSP».
 
