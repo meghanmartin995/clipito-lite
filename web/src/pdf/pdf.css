@@ -1,0 +1,5 @@
+/* Real PDF pages and thumbnails: the box takes the proportions of the page (aspect-ratio is set inline). */
+.pdfpage, .pdfmini { position: relative; background: #fff; overflow: hidden; }
+.pdfpage { width: 100%; }
+.pdfmini { width: 100%; }
+.pdfpage canvas, .pdfmini canvas { display: block; width: 100%; height: 100%; }

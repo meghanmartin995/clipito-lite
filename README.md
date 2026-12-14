@@ -25,7 +25,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 ## Tech
 
-- Vite and plain JavaScript, with pdf.js and pdf-lib.
+- Vite and plain JavaScript:
+  - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them, and fflate zips PNG downloads;
+  - `web/src/files/` keeps open files and their originals in the browser's IndexedDB.
 - node-forge and @signpdf for certificate signing in the browser.
 - Tesseract.js reads scans and photos in the browser, so they can be filled.
 - Chrome's built-in AI (Summarizer, Prompt, Translator) answers questions and translates on the device when available; Haiku covers the rest.
@@ -73,7 +75,10 @@ cd web
 npm install
 npm run dev
 npm test
+npm run deps
 ```
+
+`npm run deps` checks the web app's module boundaries with dependency-cruiser. It needs Node 24, the version in `web/Dockerfile`; dependency-cruiser does not support Node 25.
 
 The API on its own, its tests and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
 
