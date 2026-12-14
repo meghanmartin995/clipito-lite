@@ -136,7 +136,7 @@ La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku
 - Solo español e inglés, con documentos de España.
 - En producción el filtro usa reglas, porque Ollama no cabe en el plan gratis de Render.
 - El chequeo de salida mira si la respuesta comparte palabras, números o marcadores con el documento, no si lo que dice es cierto.
-- El texto del documento se recorta a 24.000 caracteres (unos 6.000 tokens), con la página actual primero: en documentos largos no ve el final.
+- La web envía el texto de todas las páginas, cada una con su número y la actual marcada, hasta 12.000 caracteres (unos 3.000 tokens). La API acepta hasta 24.000 (unos 6.000 tokens) y los recorta con la página actual primero. En documentos largos entran la página actual y las más cercanas a ella; el resto no lo ve.
 - Puede elegir mal un hueco en PDF planos; todo se puede deshacer.
 - El dataset lo escribió la misma persona que el prompt (ver sesgos en `docs/data-card.md`).
 - La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto del documento, también cuando se pregunta por ellos.

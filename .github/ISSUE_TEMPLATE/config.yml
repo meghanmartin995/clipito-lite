@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Fallo de seguridad
+    url: https://github.com/meghanmartin995/clipito-lite/security/advisories/new
+    about: Avísalo en privado, no en una issue pública.
