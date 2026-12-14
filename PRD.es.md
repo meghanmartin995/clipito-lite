@@ -146,7 +146,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 
 ### Guardrails
 
-1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto de la página (Presidio con reconocedores para España) y los vuelve a poner en la respuesta. Langfuse solo ve el texto enmascarado.
+1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto de la página (Presidio con reconocedores para España) y los deja enmascarados en la respuesta; solo tus datos guardados se vuelven a poner, en el navegador. Langfuse solo ve el texto enmascarado.
 2. **Filtro de tema e inyección, primero reglas y después el modelo local.** Antes de Haiku, las reglas resuelven los casos claros (una inyección evidente se bloquea, una petición sobre el documento sigue), y el modelo local decide solo los dudosos. Comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
 3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail.
 

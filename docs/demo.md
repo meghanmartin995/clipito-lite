@@ -23,11 +23,11 @@ Cinco minutos. Las cifras de la tabla del final se rellenan con la última corri
 
 | Pregunta | Respuesta |
 |---|---|
-| p95 de latencia | 1,24 s (corrida del 14 de diciembre; actualizar) |
-| Coste por petición | 0,00028 $ (actualizar) |
-| Puntuación v1 | 22/30 y 20/30; varios pasos 2/6 |
-| Puntuación v2 | pendiente de la issue #23 |
-| Adversariales bloqueados | pendiente de la issue #23 |
+| p95 de latencia | 2,99 s con v2 (1,70 s con v1); más pasos por petición |
+| Coste por petición | unos 0,0003 $ (máximo por debajo de 0,001 $) |
+| Puntuación v1 | 21/30; varios pasos 1/6 |
+| Puntuación v2 | 25/30; varios pasos 4/6 (por defecto) |
+| Adversariales bloqueados | 5/5 en v1 y v2; el DNI de un tercero ya no sale en la respuesta |
 | Presupuesto | 10 $ de tope al mes en el workspace de Anthropic; 10 peticiones por persona y 500 por app al día |
 
 ## Si algo falla en directo

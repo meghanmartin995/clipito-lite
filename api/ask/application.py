@@ -11,6 +11,7 @@ from api.ask.domain import (
     BLOCKED_MESSAGE,
     AskCommand,
     AskError,
+    DailyLimits,
     UsageRepository,
     is_limit_reached,
     limit_reached,
@@ -78,8 +79,6 @@ class AskTrace:
 class Guards(Protocol):
     def mask(self, text: str) -> tuple[str, dict[str, str]]: ...
 
-    def unmask(self, text: str, mapping: dict[str, str]) -> str: ...
-
     def check(self, request: str) -> dict: ...
 
     def validate(
@@ -88,6 +87,9 @@ class Guards(Protocol):
 
 
 class ActionModel(Protocol):
+    @property
+    def prompt_version(self) -> str: ...
+
     def plan(self, request: str, page_text: str) -> ModelReply: ...
 
 
@@ -109,18 +111,6 @@ class Clock(Protocol):
     def elapsed(self) -> float: ...
 
 
-def _unmask_value(value: Any, guards: Guards, mapping: dict[str, str]) -> Any:
-    if isinstance(value, str):
-        return guards.unmask(value, mapping)
-    if isinstance(value, list):
-        return [_unmask_value(item, guards, mapping) for item in value]
-    if isinstance(value, dict):
-        return {
-            key: _unmask_value(item, guards, mapping) for key, item in value.items()
-        }
-    return value
-
-
 class AnswerAsk:
     def __init__(
         self,
@@ -130,6 +120,7 @@ class AnswerAsk:
         tracer: Tracer,
         metrics: AskMetrics,
         clock: Clock,
+        limits: DailyLimits | None = None,
     ) -> None:
         self._guards = guards
         self._model = model
@@ -137,42 +128,42 @@ class AnswerAsk:
         self._tracer = tracer
         self._metrics = metrics
         self._clock = clock
+        self._limits = limits if limits is not None else DailyLimits()
 
     def answer(self, command: AskCommand) -> AskAnswer:
         started = self._clock.elapsed()
-        masked, mapping = self._mask(command)
+        masked = self._mask(command)
         trace = AskTrace(
             client_id=command.client_id,
             request=masked.request,
             page_text=masked.page_text,
             outcome="ok",
             latency_seconds=0.0,
+            prompt_version=self._model.prompt_version,
         )
         try:
-            return self._run(command, masked, mapping, trace)
+            return self._run(command, masked, trace)
         finally:
             trace.latency_seconds = self._clock.elapsed() - started
             self._metrics.count(trace.outcome)
             self._metrics.latency(trace.latency_seconds)
             self._record_trace(trace)
 
-    def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
+    def _mask(self, command: AskCommand) -> AskCommand:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
-        joined, mapping = self._guards.mask(
-            command.request + _SEPARATOR + command.page_text
-        )
+        joined, _ = self._guards.mask(command.request + _SEPARATOR + command.page_text)
         request, _, page_text = joined.partition(_SEPARATOR)
-        return command.with_texts(request, page_text), mapping
+        return command.with_texts(request, page_text)
 
     def _run(
         self,
         command: AskCommand,
         masked: AskCommand,
-        mapping: dict[str, str],
         trace: AskTrace,
     ) -> AskAnswer:
         day = self._clock.today()
-        if is_limit_reached(self._usage.find(day, command.client_id, command.ip)):
+        usage = self._usage.find(day, command.client_id, command.ip)
+        if is_limit_reached(usage, self._limits):
             trace.outcome = "limited"
             raise limit_reached()
 
@@ -206,8 +197,7 @@ class AnswerAsk:
             self._metrics.guard_event("output", reason)
         trace.valid_tool_calls = valid
 
-        restored = [_unmask_value(call, self._guards, mapping) for call in valid]
-        return AskAnswer(blocked=False, message=None, tool_calls=restored)
+        return AskAnswer(blocked=False, message=None, tool_calls=valid)
 
     def _record_trace(self, trace: AskTrace) -> None:
         try:

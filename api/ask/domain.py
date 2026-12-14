@@ -69,11 +69,20 @@ class DailyUsage:
     app: int
 
 
-def is_limit_reached(usage: DailyUsage) -> bool:
+@dataclass(frozen=True)
+class DailyLimits:
+    """Peticiones diarias permitidas por persona, por IP y para toda la app."""
+
+    client: int = DAILY_LIMIT_PER_CLIENT
+    ip: int = DAILY_LIMIT_PER_IP
+    app: int = DAILY_LIMIT_APP
+
+
+def is_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
     return (
-        usage.client >= DAILY_LIMIT_PER_CLIENT
-        or usage.ip >= DAILY_LIMIT_PER_IP
-        or usage.app >= DAILY_LIMIT_APP
+        usage.client >= limits.client
+        or usage.ip >= limits.ip
+        or usage.app >= limits.app
     )
 
 

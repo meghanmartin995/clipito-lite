@@ -7,6 +7,7 @@ from api.ask.domain import (
     MAX_PAGE_CHARS,
     AskCommand,
     AskError,
+    DailyLimits,
     DailyUsage,
     estimate_cost,
     is_limit_reached,
@@ -25,7 +26,19 @@ from api.ask.domain import (
     ],
 )
 def test_limit_reached(usage, expected):
-    assert is_limit_reached(usage) is expected
+    assert is_limit_reached(usage, DailyLimits()) is expected
+
+
+def test_default_limits_are_ten_ten_and_five_hundred():
+    assert DailyLimits() == DailyLimits(client=10, ip=10, app=500)
+
+
+def test_limit_reached_uses_the_given_limits():
+    limits = DailyLimits(client=30, ip=40, app=50)
+    assert is_limit_reached(DailyUsage(29, 39, 49), limits) is False
+    assert is_limit_reached(DailyUsage(30, 0, 0), limits) is True
+    assert is_limit_reached(DailyUsage(0, 40, 0), limits) is True
+    assert is_limit_reached(DailyUsage(0, 0, 50), limits) is True
 
 
 @pytest.mark.parametrize(

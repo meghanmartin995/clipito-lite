@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from functools import lru_cache
 
 from api.ask.application import AnswerAsk
+from api.ask.domain import (
+    DAILY_LIMIT_APP,
+    DAILY_LIMIT_PER_CLIENT,
+    DAILY_LIMIT_PER_IP,
+    DailyLimits,
+)
 from api.ask.infrastructure.anthropic_model import HaikuModel, build_client
 from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.langfuse_tracer import build_tracer
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
+from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
+
+logger = logging.getLogger(__name__)
 
 
 class SystemClock:
@@ -23,11 +34,49 @@ class SystemClock:
         return time.perf_counter()
 
 
+def _limit_from_env(environ: Mapping[str, str], name: str, default: int) -> int:
+    raw = (environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        logger.warning("%s no es un entero mayor que 0: se usa %d", name, default)
+        return default
+    return value
+
+
+def daily_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
+    return DailyLimits(
+        client=_limit_from_env(environ, "ASK_LIMIT_PER_CLIENT", DAILY_LIMIT_PER_CLIENT),
+        ip=_limit_from_env(environ, "ASK_LIMIT_PER_IP", DAILY_LIMIT_PER_IP),
+        app=_limit_from_env(environ, "ASK_LIMIT_APP", DAILY_LIMIT_APP),
+    )
+
+
+def prompt_version_from_env(environ: Mapping[str, str]) -> str:
+    raw = (environ.get("PROMPT_VERSION") or "").strip()
+    if not raw:
+        return PROMPT_VERSION
+    if raw not in PROMPTS:
+        logger.warning(
+            "PROMPT_VERSION desconocida: se usa la versión por defecto %s",
+            PROMPT_VERSION,
+        )
+        return PROMPT_VERSION
+    return raw
+
+
 @lru_cache(maxsize=1)
 def get_answer_ask() -> AnswerAsk:
     return AnswerAsk(
         guards=GuardsAdapter(),
-        model=HaikuModel(build_client(os.environ.get("ANTHROPIC_API_KEY"))),
+        model=HaikuModel(
+            build_client(os.environ.get("ANTHROPIC_API_KEY")),
+            prompt_version=prompt_version_from_env(os.environ),
+        ),
         usage=MemoryUsage(),
         tracer=build_tracer(
             os.environ.get("LANGFUSE_PUBLIC_KEY"),
@@ -36,4 +85,5 @@ def get_answer_ask() -> AnswerAsk:
         ),
         metrics=PrometheusAskMetrics(),
         clock=SystemClock(),
+        limits=daily_limits_from_env(os.environ),
     )
