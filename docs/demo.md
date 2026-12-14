@@ -4,7 +4,7 @@ Cinco minutos. Las cifras de la tabla del final se rellenan con la última corri
 
 ## Antes de empezar
 
-- Abrir https://clipito-lite-demo.netlify.app y llamar una vez a https://clipito-lite-api.onrender.com/healthz: el plan gratis de Render se duerme tras 15 minutos y tarda un minuto en despertar.
+- Abrir https://clipito-lite-demo.netlify.app, que es la landing, y entrar en la app con «Abrir la app» (o directamente en https://clipito-lite-demo.netlify.app/app/). Llamar una vez a https://clipito-lite-api.onrender.com/healthz: el plan gratis de Render se duerme tras 15 minutos y tarda un minuto en despertar.
 - En el Mac: Docker Desktop abierto y `docker compose up` en marcha (la parte del modelo local y la evaluación se enseñan aquí).
 - Pestañas abiertas: la app, Langfuse (proyecto de Clipito Lite, Tracing), el repositorio y `docs/model-card.md`.
 - Documentos de ejemplo: `docs/samples/contrato-servicios.pdf` (PDF plano con "Fdo." y el DNI del cliente) y `docs/samples/formulario-domiciliacion.pdf` (campos de formulario e incluye "Nombre del alumno", que no se rellena).
