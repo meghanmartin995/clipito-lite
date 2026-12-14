@@ -7,7 +7,8 @@ services:
     runtime: docker
     plan: free
     region: frankfurt
-    branch: main
+    # staging despliega la demo sin esperar a la fusión staging → main.
+    branch: staging
     dockerfilePath: ./api/Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
@@ -15,5 +16,17 @@ services:
     envVars:
       - key: PORT
         value: "8000"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        sync: false
       - key: SENTRY_DSN
+        sync: false
+      # Orígenes que pueden llamar a la API, separados por comas:
+      # la URL *.netlify.app y https://lite.clipito.app.
+      - key: ALLOWED_ORIGINS
         sync: false

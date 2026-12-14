@@ -91,8 +91,8 @@ Both parts run on free plans. No key lives in the repository: secrets go into ea
 
 **API on Render** (free web service in Frankfurt, sleeps after 15 minutes without traffic, so the first request after a pause takes about a minute):
 
-1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `main` branch. Render reads [`render.yaml`](render.yaml) and builds `api/Dockerfile`.
-2. Fill in `SENTRY_DSN` when Render asks (or leave it empty). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
+1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml), builds `api/Dockerfile` and redeploys on every push to `staging`.
+2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
 3. Check it: `curl https://<service>.onrender.com/healthz` returns `{"status":"ok"}`.
 
 **Web app on Netlify:**
