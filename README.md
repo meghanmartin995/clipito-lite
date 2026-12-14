@@ -8,6 +8,9 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live app (coming): https://lite.clipito.app
 - Landing page: [landing.html](landing.html)
+- Build plan: [docs/build-plan.md](docs/build-plan.md)
+
+Final project of the AI Engineering bootcamp (Modules 7 and 8).
 
 ## Features
 
@@ -26,10 +29,20 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 - node-forge and @signpdf for certificate signing in the browser.
 - Tesseract.js reads scans and photos in the browser, so they can be filled.
 - Chrome's built-in AI (Summarizer, Prompt, Translator) answers questions and translates on the device when available; Haiku covers the rest.
-- Netlify Functions:
-  - `/api/ask` calls Claude Haiku 5.5;
-  - `/api/sign-requests` stores files with Netlify Blobs.
-  - `/api/convert` turns Word and other documents into PDF through Gotenberg on Google Cloud Run, storing nothing.
+- The web app is a static site on Netlify.
+- A Python API (FastAPI in Docker, on Railway in the EU):
+  - `/api/ask` calls Claude Haiku 5.5, behind three guardrails;
+  - `/api/guard` checks each request on a local model (Ollama);
+  - `/api/sign-requests` stores files sent for signature;
+  - `/api/convert` turns Word and other documents into PDF through Gotenberg, storing nothing;
+  - `DELETE /api/me`, `/healthz` and `/metrics`.
+- `docker compose up` starts the web app, the API, Ollama and Gotenberg.
+
+## AI ops and compliance
+
+Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard on the local model, and validation of the AI's actions. `python evals/run.py` scores it against a 30-case dataset. Answers carry an "IA" tag (AI Act art. 50). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
+
+Compliance documents (written in the build): `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`.
 
 Your details and files stay in the browser. A file is uploaded only when you send it for signature (deleted 30 days after signing), or once to turn a Word or other document into a PDF (never stored).
 
@@ -47,4 +60,4 @@ Everything in this repository is open source under the [MIT License](LICENSE): t
 
 ## Costs
 
-Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. Hosting runs on Netlify's free plan, on a subdomain of clipito.app.
+Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API runs on Railway for about $10–15 a month. Langfuse and Sentry run on their free plans.

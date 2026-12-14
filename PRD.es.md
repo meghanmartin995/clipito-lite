@@ -1,6 +1,6 @@
 # Clipito Lite: PRD
 
-Una app web que rellena, firma y envía PDF en un solo flujo. Proyecto final de clase, hecho en 7 días.
+Una app web que rellena, firma y envía PDF en un solo flujo. Proyecto final del bootcamp de AI Engineering (módulos 7 y 8), hecho en 7 días.
 
 Prototipo: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 Versión en inglés: [PRD.md](PRD.md)
@@ -11,7 +11,8 @@ Versión en inglés: [PRD.md](PRD.md)
 - **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
 - **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
-- **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, y funciona en el plan gratuito de Netlify en lite.clipito.app.
+- **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, y la API en Railway (unos 10–15 $ al mes). La app web funciona en el plan gratuito de Netlify en lite.clipito.app.
+- **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 30 casos. Un guardrail corre en un modelo local (Ollama), y `docker compose up` lo arranca todo.
 - **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
 ## Problema
@@ -115,6 +116,7 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 ### 5. Caja de peticiones
 - **Añade:** "Di lo que necesitas" abajo en la pantalla Documento.
 - **Hacer:** todo lo que haces con un botón lo puedes pedir con tus palabras, en español o inglés, y varios pasos a la vez ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 recibe cada acción de la app como herramienta: abrir y añadir archivos, editar páginas (borrar, girar, mover, añadir), rellenar, cambiar tus datos, firmar, añadir firma, iniciales (en una página o en todas), sello, texto, fecha o marca, cambiar una palabra en todo el documento, enviar, recordar, descargar en cualquier formato, traducir, y deshacer o rehacer. Planea los pasos y ves cada uno en la página, con una línea corta que dice qué hace; cada paso se puede deshacer por separado. También responde preguntas sobre el documento ("¿de qué va?", "¿dónde firmo?", "¿ha firmado Laura?"). Si necesita algo que solo tú puedes dar (la contraseña del certificado, quién firma), abre esa ventana en vez de adivinar. Tus datos guardados nunca se envían (ver Decisiones). Limitada a 10 peticiones por persona al día; una petición con varios pasos cuenta una vez.
+  - **Marcada como IA y protegida:** cada respuesta y la barra de pasos llevan una etiqueta "IA" (art. 50 del AI Act), y cada petición pasa los tres guardrails de *Operación de la IA y cumplimiento*.
   - **Primero en este dispositivo:** en Chrome en el ordenador, las preguntas sobre el documento y los resúmenes usan la IA que trae Chrome (APIs Summarizer y Prompt, en el propio dispositivo). Son gratis, nada sale del navegador y no cuentan para las 10. En otros sitios responde Haiku. Después de las 10 peticiones, las preguntas siguen funcionando.
   - **Traducir:** "tradúcelo al inglés" (o a otro idioma) muestra una copia para leer junto al original, hecha con las APIs Translator y Language Detector de Chrome en el dispositivo. El documento no cambia. Donde no existen esas APIs, traduce Haiku y cuenta como petición.
 - **Después:** acciones fuera del documento (mandarlo por correo, guardarlo en Drive).
@@ -127,12 +129,44 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
   - **Va la última:** si alguien aún tiene que firmar por enlace, la app te pide firmar con el certificado después, porque su firma rompería la tuya. Por lo mismo, si ya has firmado con certificado, *Enviar* explica por qué no puede enviarlo.
 - **Terminada cuando:** el PDF firmado se valida en Adobe Acrobat y en VALIDe.
 
+## Operación de la IA y cumplimiento (Módulo 8)
+
+El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cuánto cuesta, qué tal funciona, cómo falla sin hacer daño y qué pide la ley. Todo esto se aplica a `/api/ask`, la única parte que llama a un LLM.
+
+| Entregable | En Clipito Lite |
+|---|---|
+| Observabilidad | Cada petición es una traza de Langfuse con el prompt enmascarado, las llamadas a herramientas, la respuesta, los tokens, el coste, la latencia y la versión del prompt. La API tiene `/healthz` y `/metrics` (Prometheus), y Sentry recoge los errores de la API y de la app web. |
+| Evaluación | `evals/dataset.jsonl` tiene 30 casos: 20 normales, 5 límite y 5 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. |
+| Guardrails | Tres: enmascarado de datos personales, filtro de tema e inyección, y validación de la salida (abajo). |
+| Modelo local | El filtro de tema e inyección corre en Ollama (`qwen2.5:1.5b`) en `/api/guard`. |
+| Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app, y la API y Ollama en Railway (UE). |
+| Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md`, enlazados desde el README. |
+| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice que responde una IA (Claude Haiku 5.5) y que puede equivocarse. |
+
+### Guardrails
+
+1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto de la página (Presidio con reconocedores para España) y los vuelve a poner en la respuesta. Langfuse solo ve el texto enmascarado.
+2. **Filtro de tema e inyección, en el modelo local.** Antes de Haiku, el modelo local comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
+3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail.
+
+La caja no puede enviar un documento ni firmar con certificado por su cuenta: abre esa ventana y pulsas tú (supervisión humana). Los límites siguen en 10 peticiones por persona y 500 por app al día.
+
+### Borrar mis datos
+
+*Olvidar* en *Tus datos* limpia este navegador y llama a `DELETE /api/me`, que borra tus archivos enviados y tus trazas de Langfuse. Como no hay cuentas, los dos se encuentran con un id anónimo guardado en este navegador.
+
+### AI Act y RGPD
+
+- **AI Act:** riesgo limitado. Clipito Lite no toma ninguna de las decisiones del Anexo III (empleo, crédito, educación, servicios públicos), así que su obligación es el aviso de transparencia del art. 50. Anthropic, como proveedor del modelo, carga con las obligaciones de IA de uso general.
+- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas y los registros de errores. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Railway y Sentry guardan los datos en la UE.
+
 ## Dónde se guarda cada cosa
 
 - **Tus datos, tu firma y tu sello:** solo en este navegador.
 - **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
+- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE). *Olvidar* borra tus trazas.
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
 
@@ -140,6 +174,8 @@ Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, as�
 
 - **Los seis datos se guardan igual.** Nombre, DNI/NIE, domicilio, correo, teléfono e IBAN se guardan solo en este navegador, así que *Rellenar por mí* funciona siempre. *Tus datos* los muestra y permite olvidarlos.
 - **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto de la página a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
+- **Una API pequeña en vez de Netlify Functions.** El módulo 8 pide `docker compose up`, un modelo local, `/metrics` y una evaluación en Python. FastAPI en un contenedor lo cubre todo, y Netlify sigue sirviendo la app web estática.
+- **El filtro corre en un modelo local.** Es una comprobación de sí o no, así que basta un modelo pequeño. No cuesta nada por petición, y las peticiones bloqueadas nunca llegan a Anthropic.
 - **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador y se queda en él tras el primer uso; la contraseña no se guarda nunca.
 
 ## Pantallas
@@ -156,7 +192,10 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 ## Tecnología
 
-Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Netlify Functions ejecuta `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) y `/api/convert`, que manda los documentos a Gotenberg (LibreOffice en un contenedor) en Google Cloud Run y devuelve el PDF sin guardar nada. Cloud Run se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido.
+- **App web:** Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
+- **API:** Python y FastAPI en Docker, en Railway (UE). Sirve `/api/ask` (Haiku con herramientas, detrás de los tres guardrails), `/api/guard` (Ollama), `/api/sign-requests` (SQLite y archivos en un volumen de Railway), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
+- **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg va en Google Cloud Run, que se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día.
+- **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE).
 
 ## Costes
 
@@ -168,12 +207,17 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Tesseract.js (OCR) | Código abierto, en el navegador | 0 $ |
 | IA de Chrome (Summarizer, Prompt, Translator, Language Detector) | Gratis, en el dispositivo, Chrome en ordenador | 0 $, y ahorra peticiones a Haiku |
 | Enlace para firmar (copiado) | Gratis, sin API | 0 $ |
-| Netlify (alojamiento, funciones, Blobs) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
+| Netlify (app web estática) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
 | Google Cloud Run (conversor Gotenberg) | Capa gratuita, se apaga sin uso | Unos 0 $ con el tráfico de clase; céntimos por cada mil conversiones después |
 | Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que unos 0,0005 $ por petición. 5 $ de saldo dan para unas 10.000 peticiones |
+| Railway (API y Ollama, UE) | Sin plan gratis. Hobby cuesta 5 $ al mes con 5 $ de uso incluidos; la RAM cuesta 10 $ por GB al mes | Unos 10–15 $ al mes con el modelo de 1,5B cargado (unos 1,5 GB). Pararlo después de la defensa |
+| Ollama con `qwen2.5:1.5b` | Código abierto | 0 $ por petición |
+| Langfuse Cloud (UE) | Hobby: 50.000 unidades al mes, 30 días de datos | 0 $ |
+| Sentry | Developer: 1 usuario, 5.000 errores al mes | 0 $ |
+| Presidio | Código abierto (MIT) | 0 $ |
 | Dominio | Ya tenemos clipito.app. La app va en `lite.clipito.app` | 0 $ |
 
-**Para lanzar:** 10 $ de saldo de la API. Nada más.
+**Para lanzar:** 10 $ de saldo de la API y el plan Hobby de Railway.
 
 **Créditos de Netlify:**
 - Lo que gasta créditos: publicar en producción cuesta 15, 1 GB de tráfico cuesta 20, 10.000 peticiones cuestan 2 y 1 GB-hora de funciones cuesta 10.
@@ -183,7 +227,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 **Presupuesto de la API: 10 $ como máximo.**
 - Comprar 10 $ de saldo de Anthropic una sola vez y desactivar la recarga automática. Cuando se acaba, la API se para, así que nunca podemos pagar más.
 - Cada petición cuesta unos 0,0005 $: hasta unos 3.000 tokens de entrada (solo el texto de la página actual) y 300 de salida. 10 $ dan para unas 20.000 peticiones.
-- **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la función `/api/ask`.
+- **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la API.
 - **500 peticiones al día para toda la app**, unos 0,25 $ al día. Así 10 $ duran al menos 40 días aunque un día haya mucho uso.
 - Cuando se llega al límite, la caja de peticiones dice "Límite de hoy alcanzado". Todo lo demás sigue funcionando, porque solo la caja de peticiones usa la API.
 - Los PDF enviados se borran 30 días después de firmarse.
@@ -203,11 +247,16 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | RGPD | Guardar solo los PDF enviados, en la UE, y borrarlos a los 30 días |
 | Abuso de la API | 10 peticiones por persona y 500 para toda la app al día, y 10 $ de saldo prepago sin recarga automática |
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
+| Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto de la página va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
+| El modelo local va lento o se cae | Tiempo máximo de 2 segundos. Si no responde, se aplica una comprobación con reglas y la petición sigue |
+| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
-| 7 días es muy justo | Desarrollar en el orden de arriba y solo las listas de Hacer, para tener una demo que funcione después de cada función |
+| 7 días es muy justo | Desarrollar en el orden de arriba y solo las listas de Hacer, para tener una demo que funcione después de cada función. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
 
 ## Medidas de éxito
 
 - Rellenar y firmar en menos de 60 segundos.
 - La caja de peticiones resuelve bien 18 de cada 20 peticiones de prueba, también las de varios pasos.
+- El conjunto de evaluación saca al menos 27 de 30, los 5 casos adversariales se bloquean y una versión nueva del prompt nunca saca menos que la anterior.
+- Langfuse muestra un p95 de latencia por debajo de 5 segundos y menos de 0,001 $ por petición.
 - Todo funciona en Chrome y Safari, y la firma funciona en el móvil.

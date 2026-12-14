@@ -1,6 +1,6 @@
 # Clipito Lite: PRD
 
-A web app that fills, signs and sends PDFs in one flow. Final class project, built in 7 days.
+A web app that fills, signs and sends PDFs in one flow. Final project of the AI Engineering bootcamp (Modules 7 and 8), built in 7 days.
 
 Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 Spanish version: [PRD.es.md](PRD.es.md)
@@ -11,7 +11,8 @@ Spanish version: [PRD.es.md](PRD.es.md)
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
-- **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and it runs on Netlify's free plan at lite.clipito.app.
+- **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and the API on Railway (about $10–15 a month). The web app runs on Netlify's free plan at lite.clipito.app.
+- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 30-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
 ## Problem
@@ -115,6 +116,7 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 ### 5. Ask box
 - **Adds:** "Say what you need" at the bottom of the Document screen.
 - **Build:** anything you can do with a button, you can ask for in your own words, in Spanish or English, and several steps at once ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 gets every app action as a tool: open and add files, page edits (delete, rotate, move, add), fill, change your details, sign, add a signature, initials (on one page or all), stamp, text, date or checkmark, change wording across the document, send, remind, download in any format, translate, and undo or redo. It plans the steps and you watch each one happen on the page, with a short line saying what it's doing; each step can be undone on its own. It also answers questions about the document ("what's this about?", "where do I sign?", "has Laura signed?"). If it needs something only you can give (a certificate password, who signs), it opens that window instead of guessing. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day; a request with several steps counts once.
+  - **Marked as AI and guarded:** every answer and the steps bar carry an "IA" tag (AI Act art. 50), and each request passes the three guardrails in *AI ops and compliance*.
   - **On this device first:** in Chrome on a computer, questions about the document and summaries use Chrome's built-in AI (Summarizer and Prompt APIs, running on the device). They're free, nothing leaves the browser, and they don't count toward the 10. Elsewhere, Haiku answers. After the 10 requests, questions still work.
   - **Translate:** "translate it into English" (or another language) shows a reading copy next to the original, made with Chrome's Translator and Language Detector APIs on the device. The document itself isn't changed. Where those APIs aren't available, Haiku translates and it counts as a request.
 - **Later:** actions outside the document (emailing it, saving to Drive).
@@ -127,12 +129,44 @@ Six features, built one at a time. Each one works on top of the ones before, so 
   - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours. For the same reason, once you've signed with a certificate, *Send* explains why it can't send.
 - **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.
 
+## AI ops and compliance (Module 8)
+
+Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how well it works, how it fails safely, and what the law asks. All of this applies to `/api/ask`, the only part that calls an LLM.
+
+| Deliverable | In Clipito Lite |
+|---|---|
+| Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
+| Evals | `evals/dataset.jsonl` has 30 cases: 20 normal, 5 edge and 5 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
+| Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
+| Local model | The topic and injection guard runs on Ollama (`qwen2.5:1.5b`) at `/api/guard`. |
+| Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app, and the API and Ollama are on Railway (EU). |
+| Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`, linked from the README. |
+| Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says the answer comes from an AI (Claude Haiku 5.5) and can be wrong. |
+
+### Guardrails
+
+1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the page text (Presidio with Spanish recognizers) and puts them back in the answer. Langfuse only sees the masked text.
+2. **Topic and injection guard, on the local model.** Before Haiku, the local model checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
+3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event.
+
+The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day.
+
+### Delete my data
+
+*Forget* in *Your details* clears this browser and calls `DELETE /api/me`, which deletes your sent files and your Langfuse traces. With no accounts, both are found by an anonymous id kept in this browser.
+
+### AI Act and GDPR
+
+- **AI Act:** limited risk. Clipito Lite makes none of the Annex III decisions (hiring, credit, education, public services), so its duty is the art. 50 transparency notice. Anthropic, as the model provider, carries the general-purpose AI duties.
+- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces and error logs. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Railway and Sentry keep the data in the EU.
+
 ## Where things are stored
 
 - **Your details, signature and stamp:** only in this browser.
 - **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back. The app asks the browser to keep this storage, because Safari can otherwise clear it after a week without visits.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
+- **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU). *Forget* deletes your traces.
 - **Certificates and passwords:** never leave the browser.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
 
@@ -140,6 +174,8 @@ Six features, built one at a time. Each one works on top of the ones before, so 
 
 - **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
 - **The ask box never sends your saved details.** Before page text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
+- **A small API instead of Netlify Functions.** Module 8 needs `docker compose up`, a local model, `/metrics` and a Python eval pipeline. FastAPI in a container does all of that, and Netlify keeps serving the static web app.
+- **The guard runs on a local model.** It's a yes/no check, so a small model is enough. It costs nothing per request, and blocked requests never reach Anthropic.
 - **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser and is kept there after the first use; the password is never saved.
 
 ## Screens
@@ -156,7 +192,10 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Netlify Functions run `/api/ask` (Haiku), `/api/sign-requests` (Netlify Blobs) and `/api/convert`, which sends documents to Gotenberg (LibreOffice in a container) on Google Cloud Run and returns the PDF without storing anything. Cloud Run scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast.
+- **Web app:** Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
+- **API:** Python and FastAPI in Docker, on Railway (EU). It serves `/api/ask` (Haiku with tool use, behind the three guardrails), `/api/guard` (Ollama), `/api/sign-requests` (SQLite and files on a Railway volume), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
+- **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg runs on Google Cloud Run, which scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day.
+- **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region).
 
 ## Costs
 
@@ -168,12 +207,17 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Tesseract.js (OCR) | Open source, runs in the browser | $0 |
 | Chrome built-in AI (Summarizer, Prompt, Translator, Language Detector) | Free, on the device, Chrome on a computer | $0, and it saves Haiku requests |
 | Signing link (copied) | Free, no API needed | $0 |
-| Netlify (hosting, functions, Blobs) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
+| Netlify (static web app) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
 | Google Cloud Run (Gotenberg converter) | Free tier, scales to zero | About $0 at class traffic; a few cents per thousand conversions after the free tier |
 | Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so about $0.0005 per request. $5 of credit covers about 10,000 requests |
+| Railway (API and Ollama, EU) | No free plan. Hobby is $5 a month with $5 of usage included; RAM costs $10 per GB a month | About $10–15 a month with the 1.5B model loaded (about 1.5 GB). Stop it after the defense |
+| Ollama with `qwen2.5:1.5b` | Open source | $0 per request |
+| Langfuse Cloud (EU) | Hobby: 50,000 units a month, 30 days of data | $0 |
+| Sentry | Developer: 1 user, 5,000 errors a month | $0 |
+| Presidio | Open source (MIT) | $0 |
 | Domain | We already own clipito.app. The app runs at `lite.clipito.app` | $0 |
 
-**To launch:** $10 of API credit. Nothing else.
+**To launch:** $10 of API credit and the Railway Hobby plan.
 
 **Netlify credits:**
 - What costs credits: a production deploy costs 15, 1 GB of bandwidth costs 20, 10,000 requests cost 2, and 1 GB-hour of functions costs 10.
@@ -183,7 +227,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
 - Each request is about $0.0005: up to about 3,000 tokens in (only the text of the current page) and 300 tokens out. $10 covers about 20,000 requests.
-- **10 requests per person per day**, counted by browser and by IP address in the `/api/ask` function.
+- **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, about $0.25 a day. That way $10 lasts at least 40 days even if one day is busy.
 - When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
 - Sent PDFs are deleted 30 days after signing.
@@ -203,11 +247,16 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
+| A PDF hides instructions for the AI (prompt injection) | Page text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
+| The local model is slow or down | A 2-second timeout. If it doesn't answer, a rule-based check runs instead and the request goes on |
+| Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
-| 7 days is tight | Build in the order above and only the Build lists, so there's a working demo after every feature |
+| 7 days is tight | Build in the order above and only the Build lists, so there's a working demo after every feature. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
 
 ## Success measures
 
 - Fill and sign in under 60 seconds.
 - The ask box handles 18 of 20 test requests correctly, including multi-step ones.
+- The eval set scores at least 27 of 30, all 5 adversarial cases are blocked, and a new prompt version never scores lower than the one before.
+- Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.

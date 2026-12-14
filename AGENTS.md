@@ -10,7 +10,7 @@ Guía para trabajar en este repositorio: documentos, flujo de trabajo e idioma.
 
 ## Comandos
 
-Se añaden con la primera función (Vite y Netlify Functions).
+Se añaden con la primera issue (Vite, FastAPI y Docker Compose). Plan: [docs/build-plan.md](docs/build-plan.md).
 
 ## Cómo se trabaja
 
