@@ -30,7 +30,7 @@ Versión del prompt: se registra en cada traza de Langfuse (`prompt_version`).
 
 ## Rendimiento
 
-Medido con `python evals/run.py` sobre los 30 casos de `evals/dataset.jsonl` (ver `docs/data-card.md`). Los bloques entre marcas `evals:` los escribe `run.py` con las corridas de `evals/results/`.
+Medido con `python evals/run.py` sobre los 30 casos de `evals/dataset.jsonl` (ver `docs/data-card.md`). Los bloques entre marcas `evals:` los escribe `run.py` con las corridas de `evals/results/`. Las cifras de uso real (peticiones, tokens, coste y latencia por día) están en [docs/ai-usage.md](ai-usage.md).
 
 ### Objetivos
 

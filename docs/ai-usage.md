@@ -49,17 +49,19 @@ La latencia p50 y p95 es la de las peticiones que llegaron al modelo; las bloque
 ## Uso de IA para construir el proyecto
 
 <!-- build-usage:start -->
-Medido el 2026-12-14 en las transcripciones de Claude Code de los 26 worktrees `clipito-class-*`, sin la sesión que los coordina. El proyecto se construyó con el delivery workflow en modo equipo: unas 30 issues, hasta 12 agentes en paralelo y un worktree por issue.
+Medido el 2026-12-14 en las transcripciones de Claude Code de los 26 worktrees `clipito-class-*`, sin la sesión que los coordina. El proyecto se construyó con el delivery workflow en modo equipo, con un worktree por issue.
 
 | Métrica | Valor |
 | --- | ---: |
-| Respuestas del modelo | 7.956 |
-| Tokens de salida | 6.465.273 |
-| Tokens de entrada nuevos | 16.896 |
-| Tokens de entrada escritos en caché | 32.492.732 |
-| Tokens de entrada leídos de caché | 930.611.008 |
-| claude-opus-5-5 | 4.571 respuestas (57 %) |
-| claude-sonnet-5-5 | 3.385 respuestas (43 %), sobre todo el orquestador del delivery workflow con esfuerzo bajo |
+| Respuestas del modelo | 7956 |
+| Tokens de salida | 6465273 |
+| Tokens de entrada nuevos | 16896 |
+| Tokens de entrada escritos en caché | 32492732 |
+| Tokens de entrada leídos de caché | 930611008 |
+| claude-opus-5-5 | 4571 respuestas (57%) |
+| claude-sonnet-5-5 | 3385 respuestas (43%) |
 
-La entrada es grande y barata porque casi toda se lee de la caché: cada llamada relee el contexto ya guardado. No hay coste en euros: el plan es una suscripción, no se paga por token.
+La entrada es grande y barata porque casi toda se lee de la caché: cada llamada relee el contexto ya guardado.
+
+Según la sesión que coordina el proyecto, fueron unas 30 issues con hasta 12 agentes en paralelo, la mayoría de las respuestas de claude-sonnet-5-5 son del orquestador del delivery workflow, con esfuerzo bajo, y no hay coste en euros porque el plan es una suscripción que no se paga por token.
 <!-- build-usage:end -->

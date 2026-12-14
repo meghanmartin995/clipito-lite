@@ -30,7 +30,7 @@ Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caj
 | Conversor | `docker compose` (`gotenberg`) | Después de la demo |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
-Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia).
+Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
 
 ## Medidas de seguridad
 
