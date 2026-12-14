@@ -39,6 +39,15 @@ lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
 
+Los tests de la evaluación, desde la raíz y en el mismo entorno, porque `evals/run.py` importa de `api/`:
+
+```sh
+pip install -r evals/requirements.txt
+python -m pytest evals
+```
+
+Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md).
+
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
 
 Plan de construcción: [docs/build-plan.md](docs/build-plan.md).
