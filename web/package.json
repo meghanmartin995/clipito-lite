@@ -16,6 +16,7 @@
     "@sentry/browser": "11.27.0",
     "@signpdf/signpdf": "4.1.0",
     "@signpdf/utils": "4.1.0",
+    "buffer": "6.0.3",
     "fflate": "0.8.4",
     "node-forge": "1.4.5",
     "pdfjs-dist": "6.5.438",

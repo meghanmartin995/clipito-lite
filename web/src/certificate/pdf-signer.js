@@ -1,6 +1,7 @@
 /* Adds a PAdES signature (ETSI.CAdES.detached, SHA-256, RSA) to a PDF. Infrastructure: pdf-lib, node-forge and signpdf only.
    The placeholder follows @signpdf/placeholder-pdf-lib but is written with @cantoo/pdf-lib; the CMS is built here
    because the stock signer adds signing-time and leaves out signing-certificate-v2 (PAdES B-B keeps the time in /M). */
+import './buffer-global.js';
 import forge from 'node-forge';
 import { SignPdf } from '@signpdf/signpdf';
 import { Signer, SUBFILTER_ETSI_CADES_DETACHED, DEFAULT_BYTE_RANGE_PLACEHOLDER, SIG_FLAGS } from '@signpdf/utils';
