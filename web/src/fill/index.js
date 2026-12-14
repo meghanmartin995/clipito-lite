@@ -2,12 +2,12 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findPageText, findFormFields, pageGeometry, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { CHANGED_ALSO, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
 import {
-  DETAIL_KEYS, applyEdits, cleanDetail, detailKey, findMatches, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
+  DETAIL_KEYS, applyEdits, cleanDetail, detailKey, findMatches, fitFill, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -27,7 +27,7 @@ const realPages = doc => {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /* host: { doc(), change(mutate, message), push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
-   onDetails(details), certificate(), forgotten(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
+   onDetails(details), certificate(), savedSigning(), forgotten(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
    askUserOther(input) } */
 export function startFill(host) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
@@ -157,7 +157,7 @@ export function startFill(host) {
     const certificate = host.certificate();
     view.openDetails({
       keys: opts.keys ?? DETAIL_KEYS, edit, values, prefill: opts.prefill, certificate,
-      saved: DETAIL_KEYS.some(key => !isBlank(values[key])) || store.isPending() || Boolean(certificate),
+      saved: DETAIL_KEYS.some(key => !isBlank(values[key])) || store.isPending() || Boolean(certificate) || Boolean(host.savedSigning?.()),
       onSave(entered) {
         const old = details();
         const next = { ...old, ...entered };
@@ -259,13 +259,13 @@ export function startFill(host) {
 
   return {
     scan, needed, missing, details, openDetails,
-    marksFor: doc => toMarks(doc),
+    marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {
       const fills = doc.fills?.[page.id] ?? [];
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
       view.decorate(sheet, pageGeometry(page), {
-        fills, edits,
+        fills: fills.map(f => fitFill(f, textWidth)), edits, refit: f => fitFill(f, textWidth).size,
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);

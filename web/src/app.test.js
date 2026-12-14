@@ -1,6 +1,22 @@
+import 'fake-indexeddb/auto';
+import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { asFile } from './test-support/fixtures.js';
+
+vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { resolve: at } = await import('node:path');
+  return { default: pathToFileURL(at(process.cwd(), 'src/pdf/pdf.worker.js')).href };
+});
+// jsdom has no canvas: the view and the handwriting render are replaced
+vi.mock('./pdf/view.js', () => ({
+  mountPage: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; },
+  mountMini: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; },
+}));
+vi.mock('./pdf/images.js', async importActual => ({ ...(await importActual()), pagePng: async () => new Blob(['png'], { type: 'image/png' }) }));
+vi.mock('./sign/render.js', async importActual => ({ ...(await importActual()), handPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }), textPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }) }));
 
 const root = resolve(__dirname, '../..');
 const idsOf = html => {
@@ -13,6 +29,8 @@ const protoHtml = readFileSync(resolve(root, 'prototype.html'), 'utf8');
 const staticIds = html => idsOf(html.replace(/<script[\s\S]*?<\/script>/g, ''));
 
 let actions;
+const $ = sel => document.querySelector(sel);
+const $$ = sel => [...document.querySelectorAll(sel)];
 
 beforeAll(async () => {
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -20,6 +38,8 @@ beforeAll(async () => {
   document.body.innerHTML = doc.body.innerHTML;
   window.scrollTo = () => {};
   Element.prototype.scrollIntoView = () => {};
+  Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
+  localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
   actions = await import('./actions.js');
   const { start } = await import('./prototype/app.js');
   start();
@@ -28,6 +48,13 @@ beforeAll(async () => {
 describe('web app', () => {
   test('index has the same ids as the prototype', () => {
     expect(staticIds(indexHtml)).toEqual(staticIds(protoHtml));
+  });
+
+  test('título Clipito Lite y Archivos sin ejemplos', () => {
+    expect(new DOMParser().parseFromString(indexHtml, 'text/html').title).toBe('Clipito Lite');
+    expect($$('[data-open]')).toHaveLength(0);
+    expect($('#noFiles').hidden).toBe(false);
+    expect($('#noFiles').textContent).toContain('Aquí aparecerán los documentos que abras');
   });
 
   test('prototype registers valid tool names', () => {
@@ -72,5 +99,41 @@ describe('web app', () => {
     await vi.waitFor(() => expect(document.querySelector('#askOut .answer span')?.textContent).toBe('<b>hola</b>'), { timeout: 3000 });
     expect(document.querySelector('#askOut b')).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  describe('con un PDF real firmado', () => {
+    const contract = new Uint8Array(readFileSync(resolve(root, 'docs/samples/contrato-servicios.pdf')));
+
+    test('enviar, móvil y certificado no se ven', async () => {
+      const input = $('#fileIn');
+      Object.defineProperty(input, 'files', { value: [asFile(contract, 'contrato-servicios.pdf')], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      await vi.waitFor(() => expect($$('#rail .thumb')).toHaveLength(3), { timeout: 4000 });
+      expect(await actions.run('sign', {})).toEqual({ ok: true });
+      await vi.waitFor(() => expect($$('#pages .pl').length).toBeGreaterThan(0), { timeout: 4000 });
+      expect($('#main').textContent).toContain('Descargar');
+      expect($('#sendBtn').hidden).toBe(true);
+      expect($$('[data-act="send"], [data-act="remind"]')).toHaveLength(0);
+      expect($('[data-add="cert"]').hidden).toBe(true);
+      expect(await actions.run('send', {})).toMatchObject({ ok: false, reason: 'not_available' });
+      expect(await actions.run('remind', {})).toMatchObject({ ok: false, reason: 'not_available' });
+      expect(actions.registered()).not.toContain('send');
+      expect(actions.registered()).not.toContain('remind');
+      await actions.run('ask_user', { window: 'signature' });
+      await vi.waitFor(() => expect($('#sigBody')).not.toBeNull());
+      expect($('#layer .seg3').textContent).toContain('Escribir');
+      expect($('#layer [data-m="phone"]')).toBeNull();
+      expect($('#layer [data-m="cert"]')).toBeNull();
+      expect($('#layer').textContent).not.toMatch(/Móvil|Certificado/);
+      $('#px').click();
+    });
+
+    test('las tarjetas de Archivos llevan solo el nombre', () => {
+      const cards = $$('[data-open]').filter(c => !c.hidden);
+      expect(cards).toHaveLength(1);
+      expect(cards[0].querySelector('b').textContent).toBe('contrato-servicios');
+      expect(cards[0].querySelector('.fst')).toBeNull();
+      expect(cards[0].textContent).not.toMatch(/irmado|Esperando|falta tu firma/);
+    });
   });
 });
