@@ -71,7 +71,7 @@ Se cargan de `.env` con `set -a; . ./.env; set +a`.
 |---|---|
 | 0 | Todo bien |
 | 1 | Con `--compare`, B saca menos casos resueltos que A |
-| 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version` |
+| 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version`. Ante el límite de peticiones de Langfuse (429), `run.py` espera lo que pide la cabecera `Retry-After` y repite la petición; sale con 2 solo si el límite sigue tras los reintentos |
 | 3 | La API respondió con el límite diario (429): la corrida queda guardada a medias |
 
 ### Corrida real por tandas
