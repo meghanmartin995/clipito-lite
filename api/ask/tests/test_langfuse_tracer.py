@@ -46,7 +46,7 @@ def propagated(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 def _client() -> MagicMock:
     client = MagicMock()
-    client.start_as_current_observation.return_value = nullcontext()
+    client.start_as_current_observation.return_value = nullcontext(MagicMock(trace_id="t-1"))
     return client
 
 
