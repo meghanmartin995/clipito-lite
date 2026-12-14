@@ -1,0 +1,14 @@
+{
+  "name": "clipito-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@cantoo/pdf-lib": "2.11.1",
+    "@playwright/test": "1.66.0"
+  }
+}

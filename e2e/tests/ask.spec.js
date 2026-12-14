@@ -1,0 +1,73 @@
+import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
+import { CONTRACT } from '../fixtures/samples.js';
+import { askBox, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+
+async function ask(page, request) {
+  await askBox(page).fill(request);
+  await page.getByRole('button', { name: 'Enviar petición' }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  // Keeps the texts the step bar shows, in order, because each step lasts only until the next one starts.
+  await page.addInitScript(() => {
+    window.__steps = [];
+    new MutationObserver(() => {
+      const text = document.querySelector('.agent')?.textContent;
+      if (text && window.__steps.at(-1) !== text) window.__steps.push(text);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+});
+
+test('the box sends the request and the number of pages of the open document', async ({ page, api }) => {
+  const { pageCount } = await readPdf(CONTRACT);
+  api.replyAsk(answer('Es un contrato de servicios.'));
+  await ask(page, '¿De qué va este documento?');
+
+  await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.request).toBe('¿De qué va este documento?');
+  expect(call.body.page_count).toBe(pageCount);
+  expect(call.headers['x-client-id']).toMatch(/\S/);
+});
+
+// Today the box reads the text of the page from the DOM, and the pages of a real PDF are a canvas.
+test.fixme('#25 the box sends the text of the PDF in page_text', async ({ page, api }) => {
+  api.replyAsk(answer('Es un contrato de servicios.'));
+  await ask(page, '¿De qué va este documento?');
+
+  await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.page_text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
+});
+
+test('a request with several steps shows each step, changes the document and can be undone', async ({ page, api }) => {
+  const first = page.locator('#pages .sheet').first();
+  await expect(thumbnails(page)).toHaveCount(3);
+  api.replyAsk(actions(
+    { name: 'rotate_pages', input: { pages: [1], degrees: 90 } },
+    { name: 'delete_pages', input: { pages: [3] } },
+  ));
+  await ask(page, 'Gira la primera página y borra la tercera');
+
+  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'Hecho']);
+  await expect(thumbnails(page)).toHaveCount(2);
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(thumbnails(page)).toHaveCount(3);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('a blocked request shows the fixed message with the IA label', async ({ page, api }) => {
+  api.replyAsk(blocked());
+  await ask(page, '¿Cuál es la capital de Francia?');
+
+  const out = page.locator('#askOut');
+  await expect(out.getByText(BLOCKED_MESSAGE)).toBeVisible();
+  await expect(out.getByText('IA', { exact: true })).toBeVisible();
+  await expect(thumbnails(page)).toHaveCount(3);
+});
