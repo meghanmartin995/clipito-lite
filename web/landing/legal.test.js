@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { applyLang } from './landing.js';
+
+const PAGES = { legal: '/legal', privacidad: '/privacidad', cookies: '/cookies', condiciones: '/condiciones' };
+const read = (name) => readFileSync(resolve(__dirname, `../${name}.html`), 'utf8');
+
+function load(name) {
+  const doc = new DOMParser().parseFromString(read(name), 'text/html');
+  document.documentElement.removeAttribute('lang');
+  document.body.innerHTML = doc.body.innerHTML;
+}
+
+describe('páginas legales', () => {
+  for (const [name, route] of Object.entries(PAGES)) {
+    it(`${name}: muestra un solo idioma y el enlace de idioma apunta a la misma página`, () => {
+      load(name);
+      const es = document.querySelector('[data-lang="es"]');
+      const en = document.querySelector('[data-lang="en"]');
+      expect(en.hasAttribute('hidden')).toBe(true);
+      applyLang(document, 'en');
+      expect(document.documentElement.lang).toBe('en');
+      expect(en.hidden).toBe(false);
+      expect(es.hidden).toBe(true);
+      expect(document.querySelector('[data-lang-switch]').getAttribute('href')).toBe('/');
+      applyLang(document, 'es');
+      expect(es.hidden).toBe(false);
+      expect(en.hidden).toBe(true);
+      expect(document.querySelector('[data-lang-switch]').getAttribute('href')).toBe('/?lang=en');
+      expect(read(name)).toContain(`href="/${name}.html?lang=en"`);
+      expect(route).toBe(`/${name}`);
+    });
+
+    it(`${name}: enlaza la landing y las cuatro rutas, con ?lang=en en inglés`, () => {
+      load(name);
+      const hrefs = () => [...document.querySelectorAll('a[data-keep-lang]')].map((a) => a.getAttribute('href'));
+      applyLang(document, 'es');
+      for (const r of ['/', ...Object.values(PAGES)]) expect(hrefs()).toContain(r);
+      applyLang(document, 'en');
+      for (const r of ['/', ...Object.values(PAGES)]) expect(hrefs()).toContain(`${r}?lang=en`);
+    });
+
+    it(`${name}: carga el CSS y el JS de la landing y ningún script de terceros`, () => {
+      const html = read(name);
+      expect(html).toContain('href="/landing/landing.css"');
+      expect(html).toContain('src="/landing/landing.js"');
+      expect(html).not.toMatch(/<script[^>]+src="https?:/);
+    });
+
+    it(`${name}: no menciona funciones que el código no tiene`, () => {
+      load(name);
+      expect(document.body.textContent).not.toMatch(/supabase|gotenberg|enviar a firmar|send for signing|firma digital|digital signature/i);
+    });
+  }
+
+  it('el aviso legal deja los cuatro datos del titular como [pendiente]', () => {
+    const html = read('legal');
+    expect(html.match(/\[pendiente\]/g).length).toBeGreaterThanOrEqual(8);
+    expect(html).toMatch(/MIT/);
+  });
+
+  it('las condiciones dicen los límites, la IA y la firma simple', () => {
+    const text = read('condiciones');
+    expect(text).toMatch(/10 peticiones al día/);
+    expect(text).toMatch(/500 al día/);
+    expect(text).toMatch(/firma electrónica simple/);
+    expect(text).toMatch(/etiqueta «IA»/);
+  });
+
+  it('las cookies listan el almacenamiento real y dicen que no hay cookies', () => {
+    const text = read('cookies');
+    for (const key of ['clipito.details', 'clipito.forget-pending', 'clipito.signing', 'clipito.client-id', 'clipito.ask-usage']) {
+      expect(text).toContain(key);
+    }
+    expect(text).toMatch(/no pone cookies/);
+  });
+});
