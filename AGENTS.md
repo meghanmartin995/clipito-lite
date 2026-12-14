@@ -7,6 +7,7 @@ Guía para trabajar en este repositorio: documentos, flujo de trabajo e idioma.
 - [README.md](README.md): qué es, funciones, tecnología y uso local.
 - [PRD.md](PRD.md) y [PRD.es.md](PRD.es.md): problema, cliente, funciones, costes y riesgos. Si cambia uno, cambia el otro.
 - [prototype.html](prototype.html): prototipo de referencia para la interfaz y el movimiento.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): mapa de capas de la API y de la web, y cómo se comprueban sus fronteras.
 
 ## Comandos
 
