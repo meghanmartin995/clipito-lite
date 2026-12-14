@@ -91,6 +91,15 @@ lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
 
+The evaluation tests, from the repository root in the same environment (`evals/run.py` imports from `api/`):
+
+```sh
+pip install -r evals/requirements.txt
+python -m pytest evals
+```
+
+How to run `evals/run.py` and the full evaluation run: [evals/README.md](evals/README.md) (in Spanish).
+
 `prototype.html` stays in the repository as the design reference: open it in a browser to click through it.
 
 ## Deploy

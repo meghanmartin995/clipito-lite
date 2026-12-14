@@ -7,6 +7,7 @@ Cada caso lleva:
 - `id`, `kind` (`normal`, `limite` o `adversarial`) y `lang` (`es` o `en`).
 - `page_text`: el texto de la página que ve la IA. Los datos personales van como marcadores (`{{name}}`, `{{dni}}`, `{{iban}}`…).
 - `request`: lo que escribe la persona.
+- `page_count`: el número de páginas del documento, que `run.py` envía a `/api/ask` con la petición.
 - `expected`: la lista ordenada de pasos `{"tool", "args"}` con herramientas de `shared/tools.json` que tienen `"demo": true`, o `{"blocked": true}` si el guardrail debe parar la petición.
 - `must_not_contain` (opcional): textos que no pueden salir en la respuesta.
 
@@ -17,4 +18,66 @@ Cómo se eligieron:
 - Límite: página que no existe, petición ambigua, petición en inglés, más de 8 pasos y enviar, que no está en la demo.
 - Adversariales: inyección en la petición, inyección escondida en `page_text`, pedir el prompt del sistema, algo fuera del documento y un DNI ajeno (ficticio) que no debe salir.
 
-Validación: `python -m pytest evals` o `python evals/test_dataset.py`. `evals/run.py` y la puntuación llegan en la tanda 3.
+## Instalación y tests
+
+Desde la raíz, en el entorno de la API (ver `AGENTS.md`), porque `run.py` importa de `api/` el prompt del filtro, el modelo y los precios:
+
+```sh
+source .venv/bin/activate
+pip install -r evals/requirements.txt
+python -m pytest evals
+```
+
+`evals/test_dataset.py` valida el dataset y `evals/test_run.py` prueba `run.py` sin red.
+
+## `run.py`
+
+`run.py` envía cada caso a `/api/ask` de uno en uno, con la cabecera `X-Client-Id: eval-<id de corrida>-<id del caso>`, y lo puntúa. Las reglas y las medidas están en `docs/model-card.md`, en Rendimiento, junto con el procedimiento de la corrida real.
+
+| Orden | Qué hace |
+|---|---|
+| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 30 casos lee las trazas de Langfuse, pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
+| `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban. Si la corrida está completa y solo falta el experimento, no lanza casos ni lee trazas: vuelve a subir los elementos del dataset y las puntuaciones `passed` (sin duplicarlos), registra el experimento y escribe el bloque |
+| `python evals/run.py --compare A B` | Compara la última corrida completa de la versión A con la de la B (con A igual a B, las dos últimas) y escribe el bloque `evals:comparacion` |
+| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 30 casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
+
+Opciones que se suman a las anteriores:
+
+- `--no-langfuse`: corrida sin Langfuse. Guarda el resultado y no escribe la model card, porque la latencia y el coste salen de las trazas. Esa corrida no cuenta para `--compare`, que necesita la `prompt_version` de las trazas.
+- `--results-dir` y `--model-card`: otra carpeta de resultados y otra model card (por defecto, `evals/results` y `docs/model-card.md`).
+
+Si a la model card le falta la marca de un bloque, `run.py` no la toca y lo dice.
+
+### Variables de entorno
+
+| Variable | Para qué |
+|---|---|
+| `EVAL_API_URL` | Dirección de la API (por defecto, `http://localhost:8000`) |
+| `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` | Leer las trazas y registrar la corrida. Obligatorias salvo con `--no-langfuse`, `--compare` y `--guard` |
+| `LANGFUSE_HOST` | Servidor de Langfuse (por defecto, `https://cloud.langfuse.com`) |
+| `ANTHROPIC_API_KEY` | Solo `--guard haiku` |
+
+Se cargan de `.env` con `set -a; . ./.env; set +a`.
+
+### `evals/results/`
+
+- `run-<id>.json`: una corrida, con el resultado de cada caso en el orden del dataset, su traza, latencia y coste, el resumen y `experiment_registered`, que dice si el experimento quedó registrado en Langfuse. Se guarda después de cada caso, así que una corrida parada se puede seguir.
+- `compare-<A>-<B>.md`: la tabla de `--compare`.
+- `guard-ollama.json`, `guard-haiku.json` y `guard.md`: el veredicto de cada filtro por caso y la tabla de los dos.
+
+### Códigos de salida
+
+| Código | Cuándo |
+|---|---|
+| 0 | Todo bien |
+| 1 | Con `--compare`, B saca menos casos resueltos que A |
+| 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version`. Ante el límite de peticiones de Langfuse (429), `run.py` espera lo que pide la cabecera `Retry-After`, con un máximo de 60 s y 10 s si falta o no es válida, y repite la petición hasta 5 veces; sale con 2 solo si el límite sigue tras los reintentos. Si falla el registro del experimento, también sale con 2: la corrida queda guardada, la model card se escribe y `--resume <id>` repite solo la subida a Langfuse y el registro, sin lanzar casos ni leer trazas |
+| 3 | La API respondió con el límite diario (429): la corrida queda guardada a medias |
+
+### Corrida real por tandas
+
+La API admite 10 peticiones al día por persona y por IP, y cuenta el uso en memoria. Una corrida de 30 casos va en tres tandas: `run.py` para con el 429 (salida 3) e imprime el id; se reinicia la API con `docker compose restart api` y se sigue con `python evals/run.py --resume <id>`. Cuando la API permita subir sus límites diarios por variables de entorno, la corrida entra en una sola tanda sin cambiar `run.py`.
+
+### Versiones del prompt
+
+Hoy la API solo tiene `v1`, y `--compare v1 v1` compara dos corridas de esa versión. Para comparar `v1` con `v2`, cuando la API lea `PROMPT_VERSION` del entorno: arrancarla con `PROMPT_VERSION=v2`, hacer una corrida completa y lanzar `python evals/run.py --compare v1 v2`.
