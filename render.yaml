@@ -16,8 +16,12 @@ services:
     envVars:
       - key: PORT
         value: "8000"
+      # La demo usa la clave de Anthropic de la autora, solo como secreto de Render.
+      # Sin ella y sin Ollama en Render, /api/ask responde 502.
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-haiku-5-5
       - key: LANGFUSE_PUBLIC_KEY
         sync: false
       - key: LANGFUSE_SECRET_KEY

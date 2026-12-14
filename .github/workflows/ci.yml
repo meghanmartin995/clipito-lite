@@ -46,16 +46,19 @@ jobs:
           cache-dependency-path: |
             api/requirements*.txt
             evals/requirements.txt
+            scripts/requirements.txt
       - name: Install
-        run: pip install -r api/requirements-dev.txt -r evals/requirements.txt
+        run: pip install -r api/requirements-dev.txt -r evals/requirements.txt -r scripts/requirements.txt
       - name: Ruff
-        run: ruff check api evals
+        run: ruff check api evals scripts
       - name: Boundaries
         run: lint-imports
       - name: API tests
         run: python -m pytest api
       - name: Evals tests
         run: python -m pytest evals
+      - name: Scripts tests
+        run: python -m pytest scripts
 
   e2e:
     runs-on: ubuntu-latest

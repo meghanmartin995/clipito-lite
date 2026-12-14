@@ -6,6 +6,7 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 
 - Los datos personales del documento y de *Tus datos*.
 - El saldo de la API (10 $ como máximo).
+- La clave de Anthropic que la persona guarda en su navegador (clave propia).
 - Que el documento firmado sea el que la persona ha visto.
 
 ## OWASP Top 10 para LLM
@@ -15,13 +16,23 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 | LLM01 Inyección de prompt | La petición y el texto del PDF | Filtro de tema e inyección antes de Haiku; el texto del PDF va como datos, nunca como instrucciones; la IA solo puede llamar a acciones de la app |
 | LLM02 Salida insegura | Las acciones que devuelve Haiku | Validación con Pydantic contra `shared/tools.json`; un chequeo determinista cambia por el mensaje fijo una respuesta que no se apoya en el documento; las respuestas se pintan como texto, nunca como HTML |
 | LLM03 Envenenamiento de datos de entrenamiento | No entrenamos modelos | No aplica; los modelos son de Anthropic y de Qwen |
-| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y por IP y 500 por app al día por defecto (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP` los cambian; un valor no válido deja el de por defecto); texto del documento recortado a 24.000 caracteres (unos 6.000 tokens); 10 $ de saldo sin recarga |
+| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y por IP y 500 por app al día por defecto (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP` los cambian; un valor no válido deja el de por defecto); con clave propia, 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`), aparte de los de la app; texto del documento recortado a 24.000 caracteres (unos 6.000 tokens); 10 $ de saldo sin recarga |
 | LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml`; Dependabot propone cada semana actualizaciones de npm, pip y GitHub Actions (`.github/dependabot.yml`); el repositorio tiene activados secret scanning y push protection |
-| LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; la API no vuelve a poner en la respuesta lo que enmascara; Langfuse solo ve texto enmascarado; *Olvidar* borra las trazas |
+| LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; la API no vuelve a poner en la respuesta lo que enmascara; Langfuse solo ve texto enmascarado y las trazas no llevan el id del navegador |
 | LLM07 Diseño inseguro de plugins | Las herramientas | Esquemas cerrados (`additionalProperties: false`), números de página comprobados, máximo 8 pasos |
 | LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace |
 | LLM09 Exceso de confianza | Respuestas sobre el documento | Etiqueta "IA" que dice que puede equivocarse; la persona revisa el documento antes de firmar |
 | LLM10 Robo del modelo | Modelos de terceros | No aplica; el prompt del sistema no tiene secretos y las defensas no dependen de que sea secreto |
+
+## Clave propia
+
+La persona puede guardar su clave de Anthropic desde la caja de peticiones para que el planificador use su cuenta.
+
+- La clave queda en `localStorage` de ese navegador y solo ahí. Se quita desde el mismo panel. Si otra pestaña la quita, esta deja de enviarla sin recargar.
+- Viaja en la cabecera `X-Api-Key` de cada petición a `/api/ask`. La API la usa para crear el cliente de Anthropic de esa petición y lo cierra al terminar; no la guarda.
+- No llega a Langfuse, a los logs, a las métricas ni a las respuestas. Una clave de más de 256 caracteres o con caracteres fuera del ASCII visible da 422 sin repetir el valor; una clave que Anthropic rechaza da 401 con un mensaje fijo.
+- Con `send_default_pii=False`, `sentry-sdk` quita `X-Api-Key` de las cabeceras del evento, porque la tiene entre sus cabeceras sensibles, y su `EventScrubber` la tiene también en la lista de claves que borra (`x_api_key`). Además, la API no le envía variables locales (`include_local_variables=False` en `api/sentry.py`), porque los frames de Starlette y FastAPI llevan las cabeceras.
+- Riesgo que queda: cualquier script que corra en la página puede leer `localStorage`. La web pinta las respuestas como texto, nunca como HTML (LLM02), y la persona puede quitar la clave o revocarla en Anthropic.
 
 ## Si alguien saca el prompt del sistema
 

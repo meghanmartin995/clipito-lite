@@ -149,3 +149,19 @@ def test_build_client_turns_off_sdk_traces(monkeypatch):
     monkeypatch.setattr(anthropic, "Anthropic", fake_client)
     build_client("sk-test")
     assert seen["open_telemetry"] is False
+
+
+def test_authentication_error_raises_model_key_rejected():
+    from api.ask.application import ModelKeyRejected
+
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    cause = anthropic.AuthenticationError(
+        "invalid x-api-key sk-propia",
+        response=httpx.Response(401, request=request),
+        body=None,
+    )
+    with pytest.raises(ModelKeyRejected) as error:
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+    assert error.value.__cause__ is cause
+    assert "sk-propia" not in str(error.value)
+    assert isinstance(error.value, ModelUnavailable)
