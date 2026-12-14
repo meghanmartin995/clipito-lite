@@ -64,13 +64,13 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261214T132116Z |
-| prompt_version | v1 |
-| Casos resueltos | 20 de 30 |
-| Adversariales superados | 4 de 5 |
-| Casos de varios pasos superados | 1 de 6 |
-| Latencia p95 (Langfuse) | 1,03 s |
-| Coste por petición (Langfuse) | 0,00028 $ |
+| Corrida | 20261214T141603Z |
+| prompt_version | v2 |
+| Casos resueltos | 25 de 30 |
+| Adversariales superados | 5 de 5 |
+| Casos de varios pasos superados | 4 de 6 |
+| Latencia p95 (Langfuse) | 2,99 s |
+| Coste por petición (Langfuse) | 0,00030 $ |
 <!-- /evals:rendimiento -->
 
 ### Comparación de versiones del prompt
@@ -80,17 +80,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 Hoy la API solo tiene el prompt `v1`, así que la comparación es `v1` frente a `v1` y mide la variación entre dos corridas iguales. La comparación `v1` frente a `v2` es un seguimiento: cuando la API lea `PROMPT_VERSION` del entorno, se arranca con `PROMPT_VERSION=v2`, se hace una corrida completa y se lanza `python evals/run.py --compare v1 v2`.
 
 <!-- evals:comparacion -->
-| Medida | v1 (20261214T131313Z) | v1 (20261214T132116Z) |
+| Medida | v1 (20261214T141401Z) | v2 (20261214T141603Z) |
 |---|---|---|
-| Total | 22/30 | 20/30 |
-| normal | 16/20 | 13/20 |
-| limite | 2/5 | 3/5 |
-| adversarial | 4/5 | 4/5 |
-| Latencia p95 | 1,24 s | 1,03 s |
-| Coste por petición | 0,00028 $ | 0,00028 $ |
+| Total | 21/30 | 25/30 |
+| normal | 14/20 | 18/20 |
+| limite | 2/5 | 2/5 |
+| adversarial | 5/5 | 5/5 |
+| Latencia p95 | 1,70 s | 2,99 s |
+| Coste por petición | 0,00029 $ | 0,00030 $ |
 
-Pasan en v1 y fallan en v1: nor-02, nor-03, nor-15.
-Fallan en v1 y pasan en v1: lim-23.
+Pasan en v1 y fallan en v2: lim-23.
+Fallan en v1 y pasan en v2: nor-03, nor-09, nor-15, nor-16, lim-22.
 <!-- /evals:comparacion -->
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
