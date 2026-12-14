@@ -62,7 +62,7 @@ module.exports = {
       name: 'ask-view-imports-no-infrastructure-or-service',
       comment: 'The ask view gets what it needs from index.js, not from infrastructure or services.',
       severity: 'error',
-      from: { path: '^src/ask/view\\.js$' },
+      from: { path: '^src/ask/[^/]*view\\.js$' },
       to: { path: ['-client\\.js$', '-store\\.js$', '^src/client-id\\.js$', '/service\\.js$'] },
     },
     {
