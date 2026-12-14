@@ -638,7 +638,7 @@ def _send_cases(
 
 BLOCK_COMPARISON = "comparacion"
 BLOCK_GUARD = "filtro"
-GUARD_MAX_TOKENS = 60
+GUARD_MAX_TOKENS = 200
 
 
 def _completed_runs(results_dir: Path) -> list[dict]:
@@ -799,7 +799,8 @@ def _guard_haiku(anthropic_client: Any, request: str) -> dict:
         response = anthropic_client.messages.create(
             model=MODEL,
             max_tokens=GUARD_MAX_TOKENS,
-            temperature=0,
+            thinking={"type": "disabled"},
+            output_config={"effort": "low"},
             system=SYSTEM_PROMPT,
             messages=messages,
         )

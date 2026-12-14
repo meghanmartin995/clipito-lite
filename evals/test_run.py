@@ -3,6 +3,7 @@
 Ejecuta desde la raíz con `python -m pytest evals`.
 """
 
+import inspect
 import json
 import sys
 from datetime import UTC, datetime, timedelta
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from anthropic.resources.messages import Messages
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run
@@ -145,6 +147,19 @@ class FakeAnthropic:
             usage=SimpleNamespace(input_tokens=100, output_tokens=10),
             content=[SimpleNamespace(type="text", text=text)],
         )
+
+
+class StrictAnthropic(FakeAnthropic):
+    """Falla, como el SDK, ante un argumento que `messages.create` no conoce."""
+
+    SAMPLING = frozenset({"temperature", "top_p", "top_k"})
+
+    def create(self, **kwargs):
+        known = set(inspect.signature(Messages.create).parameters) - {"self"}
+        unknown = set(kwargs) - known
+        if unknown:
+            raise TypeError(f"argumento desconocido: {sorted(unknown)}")
+        return super().create(**kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -733,7 +748,9 @@ def test_guard_haiku_counts_invalid_and_cost(paths):
     assert len(fake.calls) == 30
     first = fake.calls[0]
     assert first["model"] == MODEL and first["system"] == SYSTEM_PROMPT
-    assert first["temperature"] == 0
+    assert first["thinking"] == {"type": "disabled"}
+    assert first["output_config"] == {"effort": "low"}
+    assert first["max_tokens"] == 200
     assert len(first["messages"]) == 2 * len(EXAMPLES) + 1
     assert first["messages"][-1] == {"role": "user", "content": CASES[0]["request"]}
     data = json.loads((paths.results / "guard-haiku.json").read_text("utf-8"))
@@ -752,6 +769,23 @@ def test_guard_haiku_counts_invalid_and_cost(paths):
     assert any("haiku" in r for r in rows) and any("ollama" in r for r in rows)
     block = block_of(paths.card.read_text("utf-8"), "filtro")
     assert "haiku" in block and "ollama" in block
+
+
+def test_guard_haiku_sends_no_sampling_params(paths):
+    from api.ask.infrastructure.anthropic_model import MODEL
+
+    fake = StrictAnthropic()
+    code = invoke(paths, "--guard", "haiku", anthropic=fake)
+    assert code == 0
+    assert len(fake.calls) == 30
+    for call in fake.calls:
+        assert not StrictAnthropic.SAMPLING & set(call)
+        assert call["model"] == MODEL
+        assert call["thinking"] == {"type": "disabled"}
+        assert call["output_config"] == {"effort": "low"}
+    data = json.loads((paths.results / "guard-haiku.json").read_text("utf-8"))
+    assert data["metrics"]["invalid"] == 1
+    assert data["metrics"]["correct"] == 29
 
 
 # --- Errores y secretos ------------------------------------------------------
