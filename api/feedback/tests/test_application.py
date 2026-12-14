@@ -17,4 +17,6 @@ def test_record_passes_the_command_to_the_port_and_returns_its_result():
     scores = FakeScores(True)
     assert RecordFeedback(scores).record(FeedbackCommand(TRACE_ID, 0)) is True
     assert scores.calls == [(TRACE_ID, 0)]
-    assert RecordFeedback(FakeScores(False)).record(FeedbackCommand(TRACE_ID, 1)) is False
+    assert (
+        RecordFeedback(FakeScores(False)).record(FeedbackCommand(TRACE_ID, 1)) is False
+    )
