@@ -39,8 +39,12 @@ def build_client(api_key: str | None) -> anthropic.Anthropic | None:
     """Cliente del SDK; sin clave no hay cliente y cada llamada falla con `ModelUnavailable`."""
     if not api_key:
         return None
+    # Sin trazas propias del SDK: la traza de Langfuse ya lleva la generación, y otra duplicaría el coste.
     return anthropic.Anthropic(
-        api_key=api_key, timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES
+        api_key=api_key,
+        timeout=TIMEOUT_SECONDS,
+        max_retries=MAX_RETRIES,
+        open_telemetry=False,
     )
 
 

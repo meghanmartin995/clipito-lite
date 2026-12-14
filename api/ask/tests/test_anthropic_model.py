@@ -95,3 +95,15 @@ def test_sdk_error_is_translated_and_keeps_cause():
 def test_build_client_without_key_returns_none():
     assert build_client(None) is None
     assert build_client("") is None
+
+
+def test_build_client_turns_off_sdk_traces(monkeypatch):
+    seen = {}
+
+    def fake_client(**kwargs):
+        seen.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(anthropic, "Anthropic", fake_client)
+    build_client("sk-test")
+    assert seen["open_telemetry"] is False
