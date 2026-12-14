@@ -1,0 +1,47 @@
+[importlinter]
+root_packages =
+    api
+include_external_packages = True
+
+[importlinter:contract:ask-layers]
+name = api.ask: presentación > aplicación > dominio
+type = layers
+layers =
+    (router)
+    application
+    domain
+containers =
+    api.ask
+
+[importlinter:contract:ask-domain-pure]
+name = api.ask.domain no importa frameworks, SDKs ni infraestructura
+type = forbidden
+source_modules =
+    api.ask.domain
+forbidden_modules =
+    fastapi
+    pydantic
+    anthropic
+    langfuse
+    prometheus_client
+    api.ask.infrastructure
+
+[importlinter:contract:ask-application-ports]
+name = api.ask.application no importa infraestructura ni SDKs (el router lo cubre el contrato de capas)
+type = forbidden
+source_modules =
+    api.ask.application
+forbidden_modules =
+    api.ask.infrastructure
+    api.ask.router
+    fastapi
+    anthropic
+    langfuse
+
+[importlinter:contract:guards-independent]
+name = api.guards no importa api.ask
+type = forbidden
+source_modules =
+    api.guards
+forbidden_modules =
+    api.ask

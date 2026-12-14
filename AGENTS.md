@@ -28,13 +28,14 @@ npm run dev
 npm test
 ```
 
-La API sola y sus tests, desde la raíz, porque el código se importa como el paquete `api`:
+La API sola, sus tests y la comprobación de capas (`lint-imports`), desde la raíz, porque el código se importa como el paquete `api`:
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r api/requirements-dev.txt
-python -m pytest api/tests
+python -m pytest api
+lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
 
