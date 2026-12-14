@@ -4,9 +4,9 @@ import forge from 'node-forge';
 const { pki, pkcs12, asn1 } = forge;
 const keys = [];
 
-/* Key pairs are slow to make: each slot is made once per test file. 1024 bits is enough to test the format. */
+/* Key pairs are slow to make: each slot is made once per test file. 2048 bits, as real certificates use. */
 function keyPair(slot) {
-  keys[slot] ??= pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 });
+  keys[slot] ??= pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 });
   return keys[slot];
 }
 
