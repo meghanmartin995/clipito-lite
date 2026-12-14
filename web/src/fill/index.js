@@ -184,6 +184,7 @@ export function startFill(host) {
       }
       if (!count) { host.toast(NOT_FOUND); return done(); }
       host.change(S => { changes.forEach(c => setEdit(S, c.page, c.item, c.text)); }, count === 1 ? '1 cambio' : `${count} cambios`);
+      view.glowEdits(changes.map(c => c.item));
       return done();
     });
   }
@@ -247,6 +248,7 @@ export function startFill(host) {
     const next = { ...old, [key]: value };
     if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500);
     afterEdit(old, next);
+    view.glowSpots([key]);
     return done();
   });
   register('replace_text', input => (typeof input?.find === 'string' && input.find && typeof input.replace === 'string' ? replace(input.find, input.replace) : invalid()));

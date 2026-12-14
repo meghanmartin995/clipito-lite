@@ -16,7 +16,7 @@ vi.mock('./pdf/view.js', () => ({
   mountMini: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; },
 }));
 
-const indexHtml = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
 const ANA = { d_name: 'Ana Pérez Ruiz', d_dni: '12345678Z', d_address: 'Calle Mayor 1, Madrid', d_email: 'ana@example.com', d_phone: '600123123', d_iban: 'ES9121000418450200051332' };
 let actions;
 let downloads;

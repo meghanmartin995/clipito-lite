@@ -18,7 +18,7 @@ vi.mock('./pdf/view.js', () => ({
 }));
 vi.mock('./pdf/images.js', async importActual => ({ ...(await importActual()), pagePng: async () => new Blob(['png'], { type: 'image/png' }) }));
 
-const indexHtml = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
 let actions;
 let downloads;
 let files;

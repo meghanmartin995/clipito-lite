@@ -18,7 +18,7 @@ cp .env.example .env
 docker compose up
 ```
 
-La web queda en `http://localhost:5173` y la API en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
+La web queda en `http://localhost:5173`, con la landing en `/` (`web/index.html` y `web/landing/`) y la app en `/app/` (`web/app/index.html`); Vite las construye como dos entradas y `netlify.toml` sirve las mismas rutas. La API queda en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
 
 La web sola, sus tests y la comprobación de fronteras (`npm run deps`, con dependency-cruiser):
 
@@ -54,7 +54,7 @@ Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md
 
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
 
-El código que lee, dibuja y escribe PDF reales va en `web/src/pdf/`; el que guarda archivos en IndexedDB, en `web/src/files/`; el de rellenar y *Tus datos*, en `web/src/fill/`, y el de firmar y añadir elementos a la página, en `web/src/sign/`. Desde fuera solo se importan `files/index.js`, `fill/index.js`; de `pdf/`, `index.js`, `view.js`, `strings.js` y `pdf.css`, y de `sign/`, `index.js`, `strings.js` y `sign.css`. La excepción es `src/test-support/`, que importa `pdf/compat.js` para los tests. `sign/` usa `pdf/` y `files/` solo por su `index.js`, y ni `pdf/` ni `files/` importan `sign/`. `npm run deps` lo comprueba.
+El código que lee, dibuja y escribe PDF reales va en `web/src/pdf/`; el que guarda archivos en IndexedDB, en `web/src/files/`; el de rellenar y *Tus datos*, en `web/src/fill/`, el de firmar y añadir elementos a la página, en `web/src/sign/`, y el de animar la interfaz, en `web/src/motion/`. Desde fuera solo se importan `files/index.js`, `fill/index.js`; de `pdf/`, `index.js`, `view.js`, `strings.js` y `pdf.css`, de `sign/`, `index.js`, `strings.js` y `sign.css`, y de `motion/`, `index.js` y `motion.css`. La excepción es `src/test-support/`, que importa `pdf/compat.js` para los tests. `sign/` usa `pdf/` y `files/` solo por su `index.js`, ni `pdf/` ni `files/` importan `sign/`, y `motion/` no importa nada de `web/src/` fuera de su carpeta. `npm run deps` lo comprueba.
 
 Plan de construcción: [docs/build-plan.md](docs/build-plan.md).
 
