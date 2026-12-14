@@ -252,7 +252,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
 | Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto de la página va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
 | El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
-| La API gratis de Render se duerme tras 15 minutos | Abrir la app un minuto antes de la demo |
+| La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos, lo que la mantiene despierta, y abre una issue si sigue caída |
 | Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |

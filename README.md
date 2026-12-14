@@ -6,9 +6,10 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live site: https://clipito-lite-demo.netlify.app (landing) and https://clipito-lite-demo.netlify.app/app/ (app). API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes
+- Live site: https://clipito-lite-demo.netlify.app (landing) and https://clipito-lite-demo.netlify.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake by a monitor that checks it every 10 minutes
 - Landing page: [web/index.html](web/index.html), in Spanish and English. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
+- Operations (monitor, alerts, deploy, rollback): [docs/operations.md](docs/operations.md), in Spanish
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
 
@@ -117,9 +118,9 @@ How to run `evals/run.py` and the full evaluation run: [evals/README.md](evals/R
 
 ## Deploy
 
-Both parts run on free plans. No key lives in the repository: secrets go into each platform's environment variables.
+Both parts run on free plans. No key lives in the repository: secrets go into each platform's environment variables. The first setup is below; production deploys, rollback, alerts, security headers and the monitor are in [docs/operations.md](docs/operations.md).
 
-**API on Render** (free web service in Frankfurt, sleeps after 15 minutes without traffic, so the first request after a pause takes about a minute):
+**API on Render** (free web service in Frankfurt; it sleeps after 15 minutes without traffic, and the monitor in [`.github/workflows/monitor.yml`](.github/workflows/monitor.yml) calls `/healthz` every 10 minutes to keep it awake):
 
 1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml), builds `api/Dockerfile` and redeploys on every push to `staging`.
 2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
