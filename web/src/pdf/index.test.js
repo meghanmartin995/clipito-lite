@@ -184,4 +184,43 @@ describe('pdf api', () => {
     await expect(again.reopenPdf({ sources: [r.srcId], pages: r.pages }, { askPassword: later })).rejects.toMatchObject({ code: 'password_cancelled' });
     expect(later).toHaveBeenCalledTimes(1);
   });
+
+  describe('with added items', () => {
+    const word = (over = {}) => ({ kind: 'text', x: 0.5, y: 0.5, lines: ['Firmado'], size: 0.05, bold: false, color: '#1f2a6b', align: 'center', minWidth: 0, ...over });
+    const textsOf = async blob => {
+      const bytes = await bytesOf(blob);
+      const { pdf } = await reader.loadPdf(bytes.slice());
+      const out = [];
+      for (let n = 0; n < pdf.numPages; n++) out.push((await (await pdf.getPage(n + 1)).getTextContent()).items.map(i => i.str).join(' '));
+      return out;
+    };
+
+    test('the pdf, one page and the extract carry the items of their own pages', async () => {
+      const r = await api.openPdf(asFile(await makePdf({ pages: 3 }), 'tres.pdf'));
+      const items = [[word({ lines: ['Uno'] })], [], [word({ lines: ['Tres'] })]];
+      await api.downloadPdf(r.pages, 'tres', { items });
+      await api.downloadPage(r.pages, 2, 'tres', { items });
+      await api.downloadSelection(r.pages, [2, 0], 'tres', { items });
+      expect((await textsOf(saved[0].blob)).map(t => /Uno|Tres/.exec(t)?.[0] ?? null)).toEqual(['Uno', null, 'Tres']);
+      expect(await textsOf(saved[1].blob)).toEqual([expect.stringContaining('Tres')]);
+      expect((await textsOf(saved[2].blob)).map(t => /Uno|Tres/.exec(t)?.[0])).toEqual(['Tres', 'Uno']);
+    });
+
+    test('without items the downloads are as before', async () => {
+      const r = await api.openPdf(asFile(await makePdf({ pages: 2 }), 'dos.pdf'));
+      await api.downloadPdf(r.pages, 'dos', { items: [[], []] });
+      expect((await textsOf(saved[0].blob)).join(' ')).not.toMatch(/Firmado/);
+    });
+
+    test('the pngs are drawn from the pdf built with the items, not from the original', async () => {
+      const r = await api.openPdf(asFile(await makePdf({ pages: 2 }), 'dos.pdf'));
+      const { pagePng } = await import('./images.js');
+      pagePng.mockClear();
+      await api.downloadPagePng(r.pages, 1, 'dos', { items: [[], [word()]] });
+      await api.downloadPngs(r.pages, 'dos', { items: [[word()], []] });
+      // the built pdf has no source id: its pages come as n 0 and 1 with no giro left, not as the original's own
+      expect(pagePng.mock.calls.map(([, n, rot]) => [n, rot])).toEqual([[0, 0], [0, 0], [1, 0]]);
+      expect(saved.map(x => x.name)).toEqual(['dos p2.png', 'dos (imágenes).zip']);
+    });
+  });
 });

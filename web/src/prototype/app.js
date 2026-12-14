@@ -5,7 +5,7 @@ import { openPdf, addPdf, reopenPdf, hasSource, pageSize, downloadPdf, downloadP
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile } from '../files/index.js';
@@ -400,12 +400,12 @@ function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toa
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
 function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(restoreFile).catch(()=>toast('No se ha podido guardar en este navegador')); }
 async function realDownload(kind,base){
-  const all=S.pages.filter(p=>p.src), i=curPage()-1;
-  if(kind==='pdf') return downloadPdf(all,base);
-  if(kind==='page') return downloadPage(S.pages,i,base);
-  if(kind==='sel') return downloadSelection(S.pages,pickedIdx(),base);
-  if(kind==='imgpage') return downloadPagePng(S.pages,i,base);
-  if(kind==='imgall') return downloadPngs(all,base);
+  const all=S.pages.filter(p=>p.src), i=curPage()-1, items=await pdfItems(kind==='pdf'||kind==='imgall'?all:S.pages);
+  if(kind==='pdf') return downloadPdf(all,base,{items});
+  if(kind==='page') return downloadPage(S.pages,i,base,{items});
+  if(kind==='sel') return downloadSelection(S.pages,pickedIdx(),base,{items});
+  if(kind==='imgpage') return downloadPagePng(S.pages,i,base,{items});
+  if(kind==='imgall') return downloadPngs(all,base,{items});
 }
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
 listFiles().then(files=>{ if(!files.length) return;
@@ -617,6 +617,7 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
   askUser:w=>{ if(w==='details') openDetails(true); else if(w==='signer') go('signer'); else if(w==='certificate'){ openSigPad({then:()=>signMine(false)}); setTimeout(()=>$('[data-m="cert"]')?.click(),0); } },
   selected:()=>{ const a=selPl&&S.pages[+selPl.dataset.p]?.adds?.[+selPl.dataset.j]; return a?{page:+selPl.dataset.p,index:+selPl.dataset.j,item:a,el:selPl}:null; },
   push, removeSelected:()=>removePl(selPl), refreshItem:(el,a)=>{ el.style.setProperty('--s',a.s||1); el.setAttribute('data-align',a.align||'left'); el.setAttribute('data-color',a.color||'blue'); el.toggleAttribute('data-bold',!!a.bold); },
+  signing:()=>({png:mySig,text:SIGTXT,ink:INK,initials:initials(),today}),
   toast, clearSigning:()=>{ mySig=null; SIGTXT=''; INK='#1f2a6b'; sigSaved=false; INI=''; STAMP={name:'',cif:'',city:''}; render(); } });
 register('send',({signer}={})=>{ openSend(signer); return done(); });
 register('remind',()=>{ S.theirs==='waiting'?toast(`Recordatorio enviado a ${WHO}`):answer(`Aún no se lo has enviado a ${WHO}.`); return done(); });

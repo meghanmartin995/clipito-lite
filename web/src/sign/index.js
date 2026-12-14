@@ -5,7 +5,8 @@ import { captureError } from '../sentry.js';
 import { findSignSpots } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { chooseSpot } from './spots.js';
-import { textFormat } from './items.js';
+import { textFormat, toDrawable } from './items.js';
+import { handPng, textPng, readPngDataUrl } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
 
@@ -23,7 +24,8 @@ const ok = () => ({ ok: true });
      openSignature(then), signProto(): sign a prototype page, placeSignature({ page, x, y }), startPlace(type, data),
      askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning(),
      selected(): { page, index, item, el } of the selected element, push(): a step for undo, refreshItem(el, item): draws the element again,
-     removeSelected(): removes it (undoable) } */
+     removeSelected(): removes it (undoable), signing(): what the download draws of the saved signature
+     ({ png, text, ink, initials, today }) } */
 export function setupSigning(given) {
   host = given;
   setupToolbar(() => host);
@@ -151,6 +153,40 @@ export function addItem({ type, page, text, all_pages: allPages } = {}) {
 
 /* A click on a placed signature that is already selected: the signature window; the new one replaces the saved one and every placed signature shows it. */
 export const changeSignature = () => host.openSignature(null);
+
+/* What the PDF download draws of each page: items[k] are the elements of pages[k] as pdf/overlay.js takes them.
+   The handwritten signature and the texts Helvetica cannot write become images made with the browser. */
+export async function pdfItems(pages) {
+  const saved = host?.signing?.() ?? {};
+  const made = new Map();
+  const once = (key, make) => (made.has(key) ? made.get(key) : made.set(key, make()).get(key));
+  const resolve = async d => {
+    if (d.kind === 'hand') {
+      const r = await once(`h:${d.text}:${d.ink}`, () => handPng(d.text, d.ink));
+      return { kind: 'image', x: d.x, y: d.y, w: d.size * r.w, h: d.size * r.h, png: r.png };
+    }
+    if (d.kind === 'textimage') {
+      const r = await textPng({ lines: d.lines, bold: d.bold, color: d.color, align: d.align, minWidth: d.minWidth / d.size });
+      return { kind: 'image', x: d.x, y: d.y, w: d.size * r.w, h: d.size * r.h, png: r.png };
+    }
+    if (d.kind === 'drawn') {
+      const { bytes, w, h } = readPngDataUrl(d.src);
+      if (!w || !h) throw new Error('the saved signature is not a PNG');
+      return { kind: 'image', x: d.x, y: d.y, w: d.h * (w / h), h: d.h, png: bytes };
+    }
+    return d;
+  };
+  const out = [];
+  for (const page of pages) {
+    const list = [];
+    for (const a of page.adds || []) {
+      const d = toDrawable(a, saved);
+      if (d) list.push(await resolve(d));
+    }
+    out.push(list);
+  }
+  return out;
+}
 
 /* The text bar follows the selection: the prototype calls this each time the selection changes. */
 export { syncTextBar };

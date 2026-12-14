@@ -90,28 +90,46 @@ function save(blob, filename) {
 
 const pdfBlob = bytes => new Blob([bytes], { type: 'application/pdf' });
 
-export async function downloadPdf(pages, name) {
-  save(pdfBlob(await buildPdf(pages, sourcesFor(pages))), `${stem(name)}.pdf`);
+/* items[k] is what is drawn on pages[k] (see overlay.js); without it, or without anything in it, the download is the document as it is. */
+const hasItems = items => Boolean(items?.some(list => list?.length));
+
+export async function downloadPdf(pages, name, { items } = {}) {
+  save(pdfBlob(await buildPdf(pages, sourcesFor(pages), items)), `${stem(name)}.pdf`);
 }
 
-export async function downloadPage(pages, i, name) {
+export async function downloadPage(pages, i, name, { items } = {}) {
   const one = [pages[i]];
-  save(pdfBlob(await buildPdf(one, sourcesFor(one))), `${stem(name)} p${i + 1}.pdf`);
+  save(pdfBlob(await buildPdf(one, sourcesFor(one), [items?.[i]])), `${stem(name)} p${i + 1}.pdf`);
 }
 
-export async function downloadSelection(pages, idx, name) {
+export async function downloadSelection(pages, idx, name, { items } = {}) {
   const chosen = idx.map(i => pages[i]);
-  save(pdfBlob(await buildPdf(chosen, sourcesFor(chosen))), `${stem(name)} (extracto).pdf`);
+  save(pdfBlob(await buildPdf(chosen, sourcesFor(chosen), idx.map(i => items?.[i]))), `${stem(name)} (extracto).pdf`);
 }
 
-const pngOf = p => pagePng(open.get(p.src).pdf, p.n, p.rot || 0);
-
-export async function downloadPagePng(pages, i, name) {
-  save(await pngOf(pages[i]), `${stem(name)} p${i + 1}.png`);
+/* The PNG of each page. With added items, the pages are drawn from the PDF built with them, so the image shows what the PDF shows. */
+async function pngsOf(pages, items) {
+  if (!hasItems(items)) {
+    const plain = [];
+    for (const p of pages) plain.push(await pagePng(open.get(p.src).pdf, p.n, p.rot || 0));
+    return plain;
+  }
+  const { pdf } = await loadPdf(await buildPdf(pages, sourcesFor(pages), items));
+  try {
+    const out = [];
+    for (let k = 0; k < pages.length; k++) out.push(await pagePng(pdf, k, 0));
+    return out;
+  } finally {
+    await pdf.loadingTask?.destroy();
+  }
 }
 
-export async function downloadPngs(pages, name) {
-  const entries = [];
-  for (let i = 0; i < pages.length; i++) entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: await pngOf(pages[i]) });
-  save(await zipPngs(entries), `${stem(name)} (imágenes).zip`);
+export async function downloadPagePng(pages, i, name, { items } = {}) {
+  const [png] = await pngsOf([pages[i]], [items?.[i]]);
+  save(png, `${stem(name)} p${i + 1}.png`);
+}
+
+export async function downloadPngs(pages, name, { items } = {}) {
+  const blobs = await pngsOf(pages, items);
+  save(await zipPngs(blobs.map((blob, i) => ({ name: `${stem(name)} p${i + 1}.png`, blob }))), `${stem(name)} (imágenes).zip`);
 }

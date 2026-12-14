@@ -1,8 +1,9 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
+import { drawItems } from './overlay.js';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, degrees } from '@cantoo/pdf-lib';
 
-/* pages: [{ src, n, rot }]; sources: { [srcId]: { bytes, password } }. Returns Uint8Array. */
-export async function buildPdf(pages, sources) {
+/* pages: [{ src, n, rot }]; sources: { [srcId]: { bytes, password } }; items: optional, items[k] is what is drawn on pages[k] (see overlay.js). Returns Uint8Array. */
+export async function buildPdf(pages, sources, items) {
   const baseId = pages[0].src;
   const docs = new Map();
   const load = async id => {
@@ -39,6 +40,7 @@ export async function buildPdf(pages, sources) {
     page.node.set(PDFName.of('Parent'), rootRef);
     kids.push(page.ref);
   }
+  for (let k = 0; k < placed.length; k++) await drawItems(out, placed[k].page, items?.[k]);
   root.set(PDFName.of('Kids'), kids);
   root.set(PDFName.of('Count'), PDFNumber.of(placed.length));
   registerCopiedFields(out, copiedAnnots);

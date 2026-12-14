@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { copyOf, formatText, textFormat, textItem } from './items.js';
+import { copyOf, formatText, textFormat, textItem, toDrawable } from './items.js';
 
 const text = { t: 'text', text: 'Hola', x: 40, y: 50, k: 1 };
 
@@ -43,5 +43,49 @@ describe('textItem', () => {
     expect(textItem('')).toBeNull();
     expect(textItem('  \n ')).toBeNull();
     expect(textItem(undefined)).toBeNull();
+  });
+});
+
+describe('toDrawable', () => {
+  const saved = { png: null, text: 'Laura Martín', ink: '#222222', initials: 'LM', today: '14 de diciembre de 2026' };
+
+  test('a text keeps its lines, size, weight, ink and alignment', () => {
+    const d = toDrawable({ t: 'text', text: 'Uno\ndos', x: 40, y: 25, s: 2, align: 'center', bold: true, color: 'black' }, saved);
+    expect(d).toMatchObject({ kind: 'text', x: 0.4, y: 0.25, lines: ['Uno', 'dos'], bold: true, align: 'center', color: '#1c1b22' });
+    expect(d.size).toBeCloseTo(0.043, 4);
+    expect(d.minWidth).toBeCloseTo(8 * 0.043, 4);
+  });
+
+  test('a text with defaults is blue, left and regular; an empty text is nothing', () => {
+    expect(toDrawable({ t: 'text', text: 'Hola', x: 1, y: 2 }, saved)).toMatchObject({ align: 'left', bold: false, color: '#1f2a6b' });
+    expect(toDrawable({ t: 'text', text: '  \n', x: 1, y: 2 }, saved)).toBeNull();
+  });
+
+  test('characters the standard font cannot write make the text an image; accents and the euro do not', () => {
+    expect(toDrawable({ t: 'text', text: 'Año 1.800 €', x: 1, y: 2 }, saved).kind).toBe('text');
+    expect(toDrawable({ t: 'text', text: 'Hola 🙂', x: 1, y: 2 }, saved).kind).toBe('textimage');
+    expect(toDrawable({ t: 'text', text: 'Привет', x: 1, y: 2 }, saved).kind).toBe('textimage');
+  });
+
+  test('the date is the saved date as a text', () => {
+    expect(toDrawable({ t: 'date', x: 50, y: 62 }, saved)).toMatchObject({ kind: 'text', lines: [saved.today], minWidth: 0 });
+  });
+
+  test('a typed signature and initials are handwriting; a drawn one is an image at the height of the prototype', () => {
+    expect(toDrawable({ t: 'sig', x: 10, y: 20 }, saved)).toMatchObject({ kind: 'hand', text: 'Laura Martín', ink: '#222222', size: 0.06 });
+    expect(toDrawable({ t: 'ini', x: 10, y: 20, s: 2 }, saved)).toMatchObject({ kind: 'hand', text: 'LM', size: 0.12 });
+    expect(toDrawable({ t: 'sig', x: 10, y: 20 }, { ...saved, png: 'data:image/png;base64,AA==' })).toMatchObject({ kind: 'drawn', h: 0.09, src: 'data:image/png;base64,AA==' });
+    expect(toDrawable({ t: 'sig', x: 10, y: 20 }, {})).toBeNull();
+  });
+
+  test('a mark is a check or a cross', () => {
+    expect(toDrawable({ t: 'check', x: 10, y: 20 }, saved)).toMatchObject({ kind: 'check', size: 0.034 });
+    expect(toDrawable({ t: 'check', cross: true, x: 10, y: 20 }, saved).kind).toBe('cross');
+  });
+
+  test('a stamp is its lines in capitals; an empty stamp and other kinds are nothing', () => {
+    expect(toDrawable({ t: 'stamp', name: 'Estudio López, S.L.', cif: 'b12345678', city: '', x: 70, y: 80 }, saved)).toMatchObject({ kind: 'stamp', lines: ['ESTUDIO LÓPEZ, S.L.', 'B12345678'] });
+    expect(toDrawable({ t: 'stamp', name: '', x: 70, y: 80 }, saved)).toBeNull();
+    expect(toDrawable({ t: 'cert', x: 1, y: 1 }, saved)).toBeNull();
   });
 });

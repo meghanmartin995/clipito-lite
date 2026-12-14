@@ -1,4 +1,4 @@
-/* Added elements: text format, copies and pasted text. Pure: imports nothing.
+/* Added elements: text format, copies, pasted text and what the download draws. Pure: imports nothing.
    An element is { t, x, y, s?, text?, align?, bold?, color? } with x and y in % of the page and s the size scale of the prototype. */
 
 export const ALIGNS = ['left', 'center', 'right'];
@@ -39,4 +39,41 @@ export function textItem(pasted, at = { x: 50, y: 62 }) {
   const text = String(pasted ?? '').replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
   if (!text.trim()) return null;
   return { t: 'text', text, x: at.x, y: at.y };
+}
+
+/* What the PDF download draws, as the prototype's CSS sizes it (see styles.css): sizes are fractions of the page width, each times the element's scale s. */
+const INK = { black: '#1c1b22', blue: '#1f2a6b' };
+const PEN = '#1f2a6b';
+const STAMP_INK = '#2a3a9a';
+const SIZE = { text: 0.0215, hand: 0.06, drawn: 0.09, check: 0.034, stamp: 0.019 };
+const MIN_WIDTH_EM = 8;
+/* What Helvetica in a PDF can write: Latin-1 and the extra Windows-1252 marks. */
+const WRITABLE = /^[\n\u0020-\u007E\u00A0-\u00FF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]*$/;
+
+/* saved: { png, text, ink, initials, today }. Returns a description of what to draw, or null when there is nothing to draw:
+   { kind: 'text' | 'textimage', x, y, lines, size, bold, color, align, minWidth }, { kind: 'hand', x, y, text, ink, size },
+   { kind: 'drawn', x, y, h, src }, { kind: 'check' | 'cross', x, y, size, color } or { kind: 'stamp', x, y, size, lines, color }.
+   x and y are the centre in fractions of the page; every size is a fraction of the page width. */
+export function toDrawable(item, saved = {}) {
+  const s = item.s || 1;
+  const at = { x: item.x / 100, y: item.y / 100 };
+  const textOf = (text, f) => {
+    const lines = String(text).replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
+    const size = SIZE.text * s;
+    return { ...at, kind: WRITABLE.test(lines.join('\n')) ? 'text' : 'textimage', lines, size, bold: f.bold, color: INK[f.color], align: f.align, minWidth: f.minWidth ? MIN_WIDTH_EM * size : 0 };
+  };
+  switch (item.t) {
+    case 'text': return String(item.text ?? '').trim() ? textOf(item.text, { ...textFormat(item), minWidth: true }) : null;
+    case 'date': return saved.today ? textOf(saved.today, { align: 'left', bold: false, color: 'blue' }) : null;
+    case 'sig':
+      if (saved.png) return { ...at, kind: 'drawn', h: SIZE.drawn * s, src: saved.png };
+      return saved.text ? { ...at, kind: 'hand', text: saved.text, ink: saved.ink || PEN, size: SIZE.hand * s } : null;
+    case 'ini': return saved.initials ? { ...at, kind: 'hand', text: saved.initials, ink: PEN, size: SIZE.hand * s } : null;
+    case 'check': return { ...at, kind: item.cross ? 'cross' : 'check', size: SIZE.check * s, color: PEN };
+    case 'stamp': {
+      const lines = [item.name, item.cif, item.city].map(v => String(v ?? '').trim().toUpperCase());
+      return lines[0] || lines[1] || lines[2] ? { ...at, kind: 'stamp', size: SIZE.stamp * s, lines: lines.filter(Boolean), color: STAMP_INK } : null;
+    }
+    default: return null;
+  }
 }
