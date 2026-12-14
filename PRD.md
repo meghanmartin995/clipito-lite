@@ -252,7 +252,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
 | The local model is slow, down, or not on the free host | A 2-second timeout, then a rule-based check and the request goes on. Production always uses the rules; Ollama runs in `docker compose` |
-| Render's free API sleeps after 15 minutes | Open the app a minute before the demo |
+| Render's free API sleeps after 15 minutes | A GitHub Actions monitor calls `/healthz` every 10 minutes, which keeps it awake, and opens an issue if it stays down |
 | Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
 | 7 days is tight | Build the web app from the prototype, build independent parts in parallel in three rounds, and keep to the Build lists, so there's a working demo after every round. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
