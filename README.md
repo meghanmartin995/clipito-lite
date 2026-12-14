@@ -45,7 +45,8 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them with the filled fields and the added items drawn on the pages, and fflate zips PNG downloads;
   - `web/src/files/` keeps open files and their originals in the browser's IndexedDB;
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
-  - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws.
+  - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
+  - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open.
 - node-forge and @signpdf for certificate signing in the browser.
 - Planned: Tesseract.js to read scans and photos in the browser, so they can be filled.
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.

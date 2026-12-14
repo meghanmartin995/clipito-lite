@@ -74,7 +74,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
   1. **Open a PDF:** drop or choose it (on a phone, just choose). If it has a password, it asks once. If it's broken, it says it can't be opened. If it already has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
   2. **Pages:** thumbnails to reorder, rotate and delete pages, and add another file as pages. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
   3. **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
-  4. **Download:** as PDF, as this page, or as images (one PNG per page, made in the browser). On a phone it opens the share sheet, so you can send it to WhatsApp or save it to Files. The opened file is kept as it was, and every download is a new file.
+  4. **Download:** as PDF or as images (one PNG per page, made in the browser), with all pages, this page or the selected ones. The window shows the real size of the PDF, and the "Downloaded" notice opens the file in a new tab. The browser decides where the file goes, on a phone too. The opened file is kept as it was, and every download is a new file.
   5. **Photos:** .jpg, .png, .heic and .webp become PDF pages in the browser.
   6. **Other documents:** Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote are turned into a PDF by `/api/convert`, then work like any PDF. Built last in this feature, so everything above works with PDFs first.
 - **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts, download as Word (a PDF can't go back to Word with its layout, and a signed document should stay a PDF).
@@ -109,7 +109,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
 - **Build:**
   1. **Send:** asks who signs and copies a link; you paste it into WhatsApp, email or anywhere.
   2. **Signer screen:** they open it on their phone and sign with a finger, with no account, or decline with a reason. They sign on the spot that isn't yours, or tap where to sign if there's none. Blanks you leave empty in their section (their DNI, for example) they fill on their phone: their screen opens at the first one, and *Done* takes them back to any that's still empty. They see everything you added, read-only.
-  3. **Coming back:** status and the signed copy come back to the browser you sent it from, since there are no accounts. Your copy shows "Waiting for …" and then their signature. Download adds the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. Undo never removes their signature or reply.
+  3. **Coming back:** status and the signed copy come back to the browser you sent it from, since there are no accounts. Your copy shows "Waiting for …" and then their signature and the signing record (who signed, when, and the document fingerprint). If you change the document after they sign, it says they haven't seen the change. Undo never removes their signature or reply.
   4. **Phone tab:** sign on your computer with a signature drawn on your phone (scan a QR code, draw, it appears on the computer). It uses the same link service and only shows on a computer.
 - **Later:** reminders, opening WhatsApp with a ready message.
 - **Done when:** someone else signs on their phone and your copy shows both signatures and the signing record.
