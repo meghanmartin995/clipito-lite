@@ -21,8 +21,7 @@ test('the landing has no serious or critical accessibility failures', async ({ p
   expect(await seriousViolations(page)).toEqual([]);
 });
 
-// sin issue: the file cards put a button inside a button (axe: nested-interactive, serious).
-test.fixme('sin issue: Archivos has no serious or critical accessibility failures', async ({ page }) => {
+test('Archivos has no serious or critical accessibility failures', async ({ page }) => {
   await openApp(page);
   expect(await seriousViolations(page)).toEqual([]);
 });

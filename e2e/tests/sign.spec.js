@@ -32,7 +32,7 @@ test('the + menu adds a date to the page where the person clicks', async ({ page
 
   await page.getByRole('button', { name: 'Añadir a la página' }).click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(
-    ['Firma', 'Iniciales', 'Firma digital', 'Sello de empresa', 'Texto', 'Fecha', 'Marca']);
+    ['Firma', 'Iniciales', 'Sello de empresa', 'Texto', 'Fecha', 'Marca']);
   await page.getByRole('menuitem', { name: 'Fecha' }).click();
   await expect(page.getByText(/(Haz clic|Toca) donde va la fecha/)).toBeVisible();
   await clickOnPage(page, 0, { x: 0.3, y: 0.5 });

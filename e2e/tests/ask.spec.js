@@ -32,8 +32,7 @@ test('the box sends the request and the number of pages of the open document', a
   expect(call.headers['x-client-id']).toMatch(/\S/);
 });
 
-// Today the box reads the text of the page from the DOM, and the pages of a real PDF are a canvas.
-test.fixme('#25 the box sends the text of the PDF in page_text', async ({ page, api }) => {
+test('the box sends the text of the PDF in page_text', async ({ page, api }) => {
   api.replyAsk(answer('Es un contrato de servicios.'));
   await ask(page, '¿De qué va este documento?');
 

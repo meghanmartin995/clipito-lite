@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const CI = Boolean(process.env.CI);
-const PORT = 4173;
+const PORT = Number(process.env.E2E_PORT) || 4173;
 const ORIGIN = `http://localhost:${PORT}`;
 
 export default defineConfig({

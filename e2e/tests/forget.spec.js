@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures/fake-api.js';
-import { DETAILS, openApp } from '../fixtures/app.js';
+import { DETAILS, fillDetails, openApp } from '../fixtures/app.js';
 
 test('Olvidar calls DELETE /api/me with the client id and empties Tus datos', async ({ page, api }) => {
   await openApp(page);
@@ -7,8 +7,7 @@ test('Olvidar calls DELETE /api/me with the client id and empties Tus datos', as
 
   await page.getByRole('button', { name: 'Tus datos' }).click();
   await expect(dialog.getByText('Aún no hay nada guardado')).toBeVisible();
-  await dialog.getByLabel('Nombre', { exact: true }).fill(DETAILS.Nombre);
-  await dialog.getByLabel('Correo').fill(DETAILS.Correo);
+  await fillDetails(page, { Nombre: DETAILS.Nombre, Correo: DETAILS.Correo });
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Datos guardados en este navegador')).toBeVisible();
 
