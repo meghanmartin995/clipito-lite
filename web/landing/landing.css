@@ -17,10 +17,11 @@ h1 { margin: 0; font-size: clamp(34px, 7vw, 56px); line-height: 1.05; letter-spa
 .features { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .features li { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .features b { flex: 0 0 110px; font-weight: 600; }
-.features span { flex: 1 1 220px; color: var(--muted); }
+.features > li > span { flex: 1 1 220px; color: var(--muted); }
 .soon { margin: 20px 0 0; font-size: 13px; color: var(--muted); }
 .data { margin-top: 56px; padding: 24px; background: var(--surface); border-radius: 14px; }
 .data h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
 .data p { margin: 0 0 10px; color: var(--muted); }
 .data p:last-child { margin-bottom: 0; }
 .foot { display: flex; gap: 20px; max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; font-size: 13px; }
+.ai { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-style: normal; font-weight: 600; letter-spacing: .04em; line-height: 16px; color: var(--accent); box-shadow: 0 0 0 1px var(--accent); vertical-align: 1px; }

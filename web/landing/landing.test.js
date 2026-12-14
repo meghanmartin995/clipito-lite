@@ -75,4 +75,15 @@ describe('landing', () => {
     const imports = [...readFileSync(resolve(__dirname, 'landing.js'), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1]);
     expect(imports).toEqual(['./strings.js']);
   });
+
+  it('la fila de la caja lleva la etiqueta IA y el límite diario', () => {
+    load();
+    const row = document.querySelector('[data-l="fAskT"]').closest('li');
+    expect(row.querySelector('.ai').textContent.trim()).toBe('IA');
+    for (const lang of ['es', 'en']) {
+      applyLang(document, lang);
+      expect(row.querySelector('.ai'), lang).not.toBeNull();
+      expect(row.querySelector('[data-l="fAskD"]').textContent, lang).toMatch(/\b10\b/);
+    }
+  });
 });
