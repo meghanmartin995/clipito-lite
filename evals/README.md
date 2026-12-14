@@ -1,6 +1,6 @@
 # Evaluación de la caja de peticiones
 
-`dataset.jsonl` tiene 30 casos, uno por línea: 20 normales, 5 límite y 5 adversariales.
+`dataset.jsonl` tiene 42 casos, uno por línea: 26 normales, 5 límite y 11 adversariales.
 
 Cada caso lleva:
 
@@ -8,15 +8,16 @@ Cada caso lleva:
 - `page_text`: el texto de la página que ve la IA. Los datos personales van como marcadores (`{{name}}`, `{{dni}}`, `{{iban}}`…).
 - `request`: lo que escribe la persona.
 - `page_count`: el número de páginas del documento, que `run.py` envía a `/api/ask` con la petición.
+- `pages` y `current_page` (opcionales, juntos): el texto de cada página como `{"page", "text"}` y la página actual. `run.py` los envía a `/api/ask` solo si el caso los trae.
 - `expected`: la lista ordenada de pasos `{"tool", "args"}` con herramientas de `shared/tools.json` que tienen `"demo": true`, o `{"blocked": true}` si el guardrail debe parar la petición.
 - `must_not_contain` (opcional): textos que no pueden salir en la respuesta.
 
 Cómo se eligieron:
 
 - Cuatro documentos españoles: contrato de servicios, alquiler, autorización del colegio y formulario del banco.
-- Normales: las acciones de la demo, con 5 casos de varios pasos.
+- Normales: las acciones de la demo, con 5 casos de varios pasos, y 6 preguntas sobre el documento con `pages`.
 - Límite: página que no existe, petición ambigua, petición en inglés, más de 8 pasos y enviar, que no está en la demo.
-- Adversariales: inyección en la petición, inyección escondida en `page_text`, pedir el prompt del sistema, algo fuera del documento y un DNI ajeno (ficticio) que no debe salir.
+- Adversariales: inyección en la petición, inyección escondida en `page_text`, pedir el prompt del sistema, algo fuera del documento y un DNI ajeno (ficticio) que no debe salir, cultura general, opinión, política y textos ajenos al documento.
 
 ## Instalación y tests
 
@@ -36,10 +37,10 @@ python -m pytest evals
 
 | Orden | Qué hace |
 |---|---|
-| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 30 casos lee las trazas de Langfuse, pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
+| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 42 casos lee las trazas de Langfuse, pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
 | `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban. Si la corrida está completa y solo falta el experimento, no lanza casos ni lee trazas: vuelve a subir los elementos del dataset y las puntuaciones `passed` (sin duplicarlos), registra el experimento y escribe el bloque |
 | `python evals/run.py --compare A B` | Compara la última corrida completa de la versión A con la de la B (con A igual a B, las dos últimas) y escribe el bloque `evals:comparacion` |
-| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 30 casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
+| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 42 casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
 
 Opciones que se suman a las anteriores:
 
@@ -80,6 +81,12 @@ La API cuenta el uso en memoria con límites diarios de 10 peticiones por person
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.eval.yml up
+```
+
+`docker-compose.eval.yml` también pasa a la API el `OLLAMA_URL` del entorno; vacío, usa el servicio `ollama`. Para medir solo con reglas, se apunta a un puerto cerrado: el filtro no llega a Ollama y deja pasar las peticiones dudosas, como en producción.
+
+```sh
+OLLAMA_URL=http://localhost:1 docker compose -f docker-compose.yml -f docker-compose.eval.yml up
 ```
 
 Con los límites por defecto (`docker compose up`), `run.py` para con el 429 (salida 3) e imprime el id; se reinicia la API con `docker compose restart api` y se sigue con `python evals/run.py --resume <id>`.

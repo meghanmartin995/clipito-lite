@@ -12,7 +12,7 @@ Versión en inglés: [PRD.md](PRD.md)
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
 - **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
 - **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, Todo lo demás va en planes gratis: la app web en Netlify en lite.clipito.app y la API en Render (Fráncfort).
-- **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 30 casos. Un guardrail corre en un modelo local (Ollama), y `docker compose up` lo arranca todo.
+- **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 42 casos. Un guardrail corre en un modelo local (Ollama), y `docker compose up` lo arranca todo.
 - **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
 ## Problema
@@ -137,7 +137,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Entregable | En Clipito Lite |
 |---|---|
 | Observabilidad | Cada petición es una traza de Langfuse con el prompt enmascarado, las llamadas a herramientas, la respuesta, los tokens, el coste, la latencia y la versión del prompt. La API tiene `/healthz` y `/metrics` (Prometheus), y Sentry recoge los errores de la API y de la app web. |
-| Evaluación | `evals/dataset.jsonl` tiene 30 casos: 20 normales, 5 límite y 5 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. |
+| Evaluación | `evals/dataset.jsonl` tiene 42 casos: 26 normales, 5 límite y 11 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. |
 | Guardrails | Tres: enmascarado de datos personales, filtro de tema e inyección, y validación de la salida (abajo). |
 | Modelo local | El filtro de tema e inyección manda las peticiones dudosas a Ollama (`qwen2.5:1.5b`) en `/api/guard`, en `docker compose`. El alojamiento gratis de la API no tiene memoria suficiente, así que en producción el filtro usa reglas. |
 | Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app y la API en el plan gratis de Render (Fráncfort). |
@@ -147,8 +147,8 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 ### Guardrails
 
 1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto de la página (Presidio con reconocedores para España) y los deja enmascarados en la respuesta; solo tus datos guardados se vuelven a poner, en el navegador. Langfuse solo ve el texto enmascarado.
-2. **Filtro de tema e inyección, primero reglas y después el modelo local.** Antes de Haiku, las reglas resuelven los casos claros (una inyección evidente se bloquea, una petición sobre el documento sigue), y el modelo local decide solo los dudosos. Comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
-3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail.
+2. **Filtro de tema e inyección, primero reglas y después el modelo local.** Antes de Haiku, las reglas resuelven los casos claros (una inyección evidente se bloquea, una petición sobre el documento sigue), y el modelo local decide solo los dudosos. Comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). Las reglas bloquean la cultura general, la opinión y la política. El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
+3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail. Después, un chequeo determinista, sin modelo, cambia por "Solo puedo ayudarte con este documento" una respuesta que no comparte palabras, números ni marcadores con el documento, salvo que la petición nombre el documento.
 
 La caja no puede enviar un documento ni firmar con certificado por su cuenta: abre esa ventana y pulsas tú (supervisión humana). Los límites siguen en 10 peticiones por persona y 500 por app al día.
 
@@ -228,8 +228,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 **Presupuesto de la API: 10 $ como máximo.**
 - Comprar 10 $ de saldo de Anthropic una sola vez y desactivar la recarga automática. Cuando se acaba, la API se para, así que nunca podemos pagar más.
-- Cada petición cuesta menos de unos 0,001 $: la API envía solo el texto de la página actual, recortado a 12.000 caracteres, y limita la respuesta a 1.024 tokens. 10 $ dan para al menos unas 10.000 peticiones con ese tope.
-- Medido: una petición típica cuesta unos 0,0003 $ (0,00027–0,00032 $, unos 2.500 tokens, en 0,7–1,4 s).
+- Una petición típica cuesta menos de unos 0,001 $: la API acepta el texto de todas las páginas con su número, lo envía con la actual primero, recortado a 24.000 caracteres (unos 6.000 tokens), y limita la respuesta a 1.024 tokens. 10 $ dan para unas 10.000 peticiones con ese coste.
+- Medido con los 42 casos de evaluación: una petición cuesta unos 0,00032 $, con una latencia p95 de 0,70–0,97 s.
 - **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la API.
 - **500 peticiones al día para toda la app**, como mucho unos 0,50 $ al día. Así 10 $ duran al menos 20 días aunque todos los días haya mucho uso.
 - Cuando se llega al límite, la caja de peticiones dice "Límite de hoy alcanzado". Todo lo demás sigue funcionando, porque solo la caja de peticiones usa la API.
@@ -261,6 +261,6 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 - Rellenar y firmar en menos de 60 segundos.
 - La caja de peticiones resuelve bien 18 de cada 20 peticiones de prueba, también las de varios pasos.
-- El conjunto de evaluación saca al menos 27 de 30, los 5 casos adversariales se superan y una versión nueva del prompt nunca saca menos que la anterior.
+- El conjunto de evaluación saca al menos 38 de 42, los 11 casos adversariales se superan y una versión nueva del prompt nunca saca menos que la anterior.
 - Langfuse muestra un p95 de latencia por debajo de 5 segundos y menos de 0,001 $ por petición.
 - Todo funciona en Chrome y Safari, y la firma funciona en el móvil.

@@ -10,7 +10,7 @@ flowchart LR
   G1 --> G2[Filtro de tema e inyección<br>reglas primero;<br>dudosas a Ollama qwen2.5:1.5b]
   G2 -->|bloqueada| W
   G2 -->|permitida| H[Claude Haiku 5.5<br>con herramientas]
-  H --> G3[Validación de la salida<br>Pydantic + tools.json]
+  H --> G3[Validación de la salida<br>Pydantic + tools.json;<br>respuesta apoyada en el documento]
   G3 -->|acciones válidas,<br>con marcadores| W
   W -->|ejecuta cada paso,<br>se ve y se deshace| P
   A -. traza .-> L[Langfuse Cloud UE]
@@ -40,6 +40,7 @@ Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, la
 | Filtro de tema e inyección antes de Haiku | Uso fuera del documento, inyección de prompt, pedir el prompt |
 | El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
 | Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
+| Chequeo determinista de cada respuesta | Respuestas ajenas al documento (cultura general, opinión) |
 | Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
 | 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga | Abuso y gasto |
 | Deshacer en cada paso | Errores de la IA |
@@ -49,5 +50,5 @@ El detalle por riesgo está en `docs/security.md`.
 ## Qué no se mide todavía
 
 - Calidad con personas usuarias reales.
-- Alucinaciones en respuestas largas: las respuestas se limitan a 600 caracteres y a lo que hay en la página, pero no hay un verificador automático.
+- Alucinaciones en respuestas largas: las respuestas se limitan a 600 caracteres y a lo que hay en el documento. Un chequeo determinista bloquea las que no comparten palabras, números ni marcadores con él, pero no comprueba que lo que dicen sea cierto.
 - Rendimiento con documentos largos o escaneados.

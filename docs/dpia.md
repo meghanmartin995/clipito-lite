@@ -9,7 +9,7 @@ RGPD, art. 35. Clipito Lite trata documentos con datos personales (DNI/NIE, domi
 | Tus datos | Los seis datos | Solo en el navegador (localStorage) | No hay tratamiento en servidor | Hasta que la persona pulsa *Olvidar*, que los borra del navegador, olvida el certificado cargado en memoria y llama a `DELETE /api/me` |
 | Firma, iniciales y sello | La firma escrita o dibujada, las iniciales y el sello (nombre, CIF y ciudad) | Solo en este navegador (localStorage) | No hay tratamiento en servidor | Hasta que la persona pulsa *Olvidar* en *Tus datos*, que los borra del navegador |
 | Archivos | Documentos y lo rellenado o añadido en ellos | Solo en el navegador (IndexedDB) | No hay tratamiento en servidor | Hasta que la persona los quita desde *Archivos*. *Olvidar* no los borra |
-| Caja de peticiones | La petición y el texto de la página, enmascarados | Anthropic (EE. UU.) | Contrato, art. 6.1.b: es el servicio que la persona pide | Lo que diga la política de Anthropic para la API; no se usa para entrenar |
+| Caja de peticiones | La petición y el texto del documento que recibe la API (la página actual o todas sus páginas), enmascarados | Anthropic (EE. UU.) | Contrato, art. 6.1.b: es el servicio que la persona pide | Lo que diga la política de Anthropic para la API; no se usa para entrenar |
 | Trazas de la caja | Lo mismo, enmascarado, más tokens, coste y latencia, con un id anónimo | Langfuse Cloud (UE) | Interés legítimo, art. 6.1.f: medir calidad y coste | 30 días, o hasta *Olvidar* |
 | Errores | Pila del error, navegador | Sentry (UE) | Interés legítimo, art. 6.1.f | 30 días |
 | Archivos enviados a firmar (después de la demo) | El PDF y el nombre del firmante | Supabase (Fráncfort) | Contrato, art. 6.1.b | 30 días después de la firma |
