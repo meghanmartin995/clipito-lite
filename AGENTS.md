@@ -8,6 +8,7 @@ Guía para trabajar en este repositorio: documentos, flujo de trabajo e idioma.
 - [PRD.md](PRD.md) y [PRD.es.md](PRD.es.md): problema, cliente, funciones, costes y riesgos. Si cambia uno, cambia el otro.
 - [prototype.html](prototype.html): prototipo de referencia para la interfaz y el movimiento.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): mapa de capas de la API y de la web, y cómo se comprueban sus fronteras.
+- [docs/operations.md](docs/operations.md): monitor, cabeceras de la web, alertas, despliegue, vuelta atrás y qué hacer ante una caída.
 
 ## Comandos
 
@@ -18,7 +19,7 @@ cp .env.example .env
 docker compose up
 ```
 
-La web queda en `http://localhost:5173`, con la landing en `/` (`web/index.html` y `web/landing/`) y la app en `/app/` (`web/app/index.html`); Vite las construye como dos entradas y `netlify.toml` sirve las mismas rutas. La API queda en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
+La web queda en `http://localhost:5173`, con la landing en `/` (`web/index.html` y `web/landing/`), la app en `/app/` (`web/app/index.html`) y las páginas legales en `/legal`, `/privacidad`, `/cookies` y `/condiciones` (`web/legal.html`, `web/privacidad.html`, `web/cookies.html` y `web/condiciones.html`); Vite las construye como seis entradas y Netlify sirve las mismas rutas (`netlify.toml` solo añade las reglas de `/app/`). La API queda en `http://localhost:8000/healthz`. El primer arranque descarga el modelo de Ollama y tarda más.
 
 La web sola, sus tests y la comprobación de fronteras (`npm run deps`, con dependency-cruiser):
 
@@ -51,6 +52,16 @@ python -m pytest evals
 ```
 
 Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md).
+
+El informe de uso de IA (`docs/ai-usage.md`), desde la raíz y en el mismo entorno; lee las claves de Langfuse del `.env`:
+
+```sh
+pip install -r scripts/requirements.txt
+python scripts/ai_usage_report.py
+python -m pytest scripts
+```
+
+La Action `.github/workflows/ai-usage.yml` lo regenera y abre una pull request contra `staging`. Se lanza a mano y necesita los secretos `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY`; sin ellos termina con un aviso y sin cambios.
 
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
 

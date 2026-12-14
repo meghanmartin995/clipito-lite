@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=allowed_origins(),
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "X-Client-Id"],
+        allow_headers=["Content-Type", "X-Client-Id", "X-Api-Key"],
     )
 
     @app.get("/healthz")

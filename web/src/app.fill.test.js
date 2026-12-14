@@ -234,6 +234,36 @@ describe('Tus datos', () => {
     vi.unstubAllGlobals();
   });
 
+  test('Tus datos enlaza la privacidad en cada idioma', async () => {
+    const link = () => $('#layer a[href^="/privacidad"]');
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#layer h2').textContent).toBe('Tus datos'));
+    expect(link().getAttribute('href')).toBe('/privacidad');
+    expect(link().textContent).toBe('Privacidad');
+    $('#dx').click();
+
+    document.documentElement.lang = 'en';
+    try {
+      $('#myData').click();
+      await vi.waitFor(() => expect(link()).not.toBeNull());
+      expect(link().getAttribute('href')).toBe('/privacidad?lang=en');
+      $('#dx').click();
+    } finally {
+      document.documentElement.lang = 'es';
+    }
+    const { FILL_EN } = await import('./fill/index.js');
+    expect(FILL_EN.Privacidad).toBe('Privacy');
+  });
+
+  test('la ventana Este documento pide N datos no lleva el enlace', async () => {
+    await open(await formPdf());
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await vi.waitFor(() => expect($('#layer h2')?.textContent).toBe('Este documento pide 4 datos'));
+    expect($('#layer a[href^="/privacidad"]')).toBeNull();
+    $('#dx').click();
+  });
+
   test('if the server cannot delete, the data is gone here, a warning shows and Olvidar stays', async () => {
     stubFetch('down');
     localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));

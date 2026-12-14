@@ -4,16 +4,16 @@ Estas rutas son la única referencia válida para ubicar archivos. La plantilla 
 
 Este fichero recoge decisiones estables y transversales del proyecto. Se escribe al crearlo y después solo cambia la parte afectada cuando una tarea cambia una de estas decisiones. Los detalles de cada tarea (nombres de operaciones, ficheros que toca, pasos de implementación) van en el plan de su issue.
 
-El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos carpetas fuera de ellas, `shared/` y `evals/`.
+El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tres carpetas fuera de ellas, `shared/`, `evals/` y `scripts/`.
 
 ## Mapa de capas: API
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `api/<módulo>/router.py` | Un `APIRouter` por módulo; valida la forma con Pydantic y traduce los errores a HTTP |
-| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy solo en `api/ask/` |
+| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy en `api/ask/` y `api/feedback/` |
 | Dominio | `api/<módulo>/domain.py` | Reglas y errores de dominio; hoy solo en `api/ask/` |
-| Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Langfuse, guardrails, contadores, métricas |
+| Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Ollama, Langfuse, guardrails, contadores, métricas |
 | Shared | Ninguna todavía | |
 | Platform | `api/metrics.py`, `api/sentry.py` | Métricas de Prometheus y Sentry de toda la API |
 | Raíz de composición | `api/main.py`, `api/<módulo>/wiring.py` | `api/main.py` crea la app e incluye el `router` de cada módulo; `wiring.py` crea las dependencias concretas del módulo |
@@ -23,24 +23,25 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/app/index.html`, `web/index.html`, `web/landing/`, `web/src/<módulo>/view.js`, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`), `web/src/motion/` (`index.js`, `motion.css`), `web/src/download/` | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento. `motion/` anima elementos que ya existen (luz de apertura, rellenado, trazo de la firma, brillo) y no anima nada con reducir movimiento. `download/` pinta la ventana de descarga y el aviso «Descargado» con Abrir; prepara y guarda el archivo a través de lo que le pasa `app.js`. La landing (`web/index.html` y `web/landing/`) es una página estática con sus textos ES/EN; `landing.js` solo importa `strings.js` y no usa `web/src/` |
+| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/app/index.html`, `web/index.html`, `web/legal.html`, `web/privacidad.html`, `web/cookies.html`, `web/condiciones.html`, `web/landing/`, `web/src/<módulo>/*view.js` y su CSS, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`), `web/src/motion/` (`index.js`, `motion.css`), `web/src/download/` | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento. `motion/` anima elementos que ya existen (luz de apertura, rellenado, trazo de la firma, brillo) y no anima nada con reducir movimiento. `download/` pinta la ventana de descarga y el aviso «Descargado» con Abrir; prepara y guarda el archivo a través de lo que le pasa `app.js`. La landing (`web/index.html` y `web/landing/`) y las páginas legales (`legal.html`, `privacidad.html`, `cookies.html` y `condiciones.html`) son páginas estáticas con sus textos ES/EN que cargan `landing.css` y `landing.js`; `landing.js` solo importa `strings.js` y no usa `web/src/` |
 | Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js`, `web/src/sign/` (`spots.js`, `items.js`) | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red. En `sign`, los servicios son `spots.js` (elegir el sitio de firma) e `items.js` (formato y paso a elementos dibujables), puros y sin imports |
 | Dominio | Ninguna | Variante ligera: las reglas viven en los servicios |
 | Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/sign/saved.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`, `spots.js`, `overlay.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
-| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
+| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea los clientes de `/api/ask` y `/api/feedback`, el contador de uso, la vista, el almacén de la clave propia (`own-key-store.js`) y su vista (`own-key-view.js`), y conecta las vistas con los servicios y el almacén; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
 | Pruebas | `web/src/**/*.test.js`, `web/landing/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
 ## Fuera de las capas
 
 - `shared/tools.json`: contrato de datos con las acciones que la caja de peticiones puede pedir. Lo leen la web, la API y la evaluación.
 - `evals/`: dataset y scripts de evaluación. Llaman a la API por HTTP y pueden importar de `api/` constantes y funciones puras (prompts, modelo, precios) para medir con lo mismo que usa la API; no importan routers ni `wiring.py`.
+- `scripts/`: herramientas que se lanzan a mano o desde una Action de GitHub. Hablan con servicios externos por HTTP y no importan `api/` ni `evals/`.
 
 ## Módulos
 
 - Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf`, `files`, `fill`, `sign`, `motion` y `download`.
-- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`. `api/ask/` usa `pii.mask`, `topic.check` y `output.validate` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
+- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check`, `topic.mentions_document`, `output.validate` y `output.check_answer`, que usa `topic.mentions_document`. `api/ask/` usa `pii.mask`, `topic.check`, `output.validate` y `output.check_answer` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
 - API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`; `sign`, `strings.js` y `sign.css`, y `download`, `strings.js` y `download.css`. `motion` expone `index.js` y `motion.css`. El `index.js` de `pdf` incluye la lectura del texto y de los campos de una página (`findPageText`, `findFormFields`) y su geometría (`pageGeometry`), que usa `fill`, y `findSignSpots`, que usa `sign`. `fill` expone solo `index.js`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
 
 ## Framework
@@ -49,12 +50,13 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 | --- | --- | --- |
 | `api/main.py` (FastAPI) | Raíz de composición | Crea la app, el CORS, las métricas y los routers; sin lógica de negocio |
 | `api/<módulo>/router.py` (FastAPI) | Presentación | Delgado: valida la forma, llama a un caso de uso y traduce el resultado |
-| `web/index.html` (landing) y `web/app/index.html` (app), las dos entradas de `web/vite.config.js`, y `web/src/main.js` (Vite) | Raíz de composición | Solo arranque |
+| `web/index.html` (landing), `web/app/index.html` (app) y las cuatro páginas legales (`web/legal.html`, `web/privacidad.html`, `web/cookies.html` y `web/condiciones.html`), las seis entradas de `web/vite.config.js`, y `web/src/main.js` (Vite) | Raíz de composición | Solo arranque |
 
 ## Intensidad y organización
 
 - Intensidad:
   - `api/ask`: completa (límites diarios y coste)
+  - `api/feedback`: ligera (valida la forma y guarda la puntuación en Langfuse, sin reglas de negocio)
   - `api/guards`: ligera
   - `api/me`: ligera
   - `web`: ligera. Los límites y los guardrails de la caja de peticiones viven en la API.
@@ -77,7 +79,7 @@ Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negoci
 - Cómo se entregan (excepciones o valores de error): excepciones.
 - Dónde vive el catálogo: en el `domain.py` de cada módulo, con fábricas por error (en `api/ask/domain.py`, `AskError` con `code`, `kind` y `message`).
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: `RATE_LIMITED`.
-- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable`) que el router entrega como 502 con un mensaje genérico. Ninguna respuesta ni log lleva claves ni detalles internos.
+- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable` en `ask`, `FeedbackUnavailable` en `feedback`) que el router entrega como 502 con un mensaje genérico. Su subclase `ModelKeyRejected` (el servicio rechaza la clave) se entrega como 401 si la petición trae clave propia en `X-Api-Key`, y como 502 si no. Ninguna respuesta ni log lleva claves ni detalles internos.
 
 Una sola forma en todos los módulos (R-ERR-05). Si no hay nada decidido, la natural del lenguaje.
 
@@ -91,7 +93,7 @@ En la web:
 
 ### API
 
-- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`.
+- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`. Sus contratos: las capas de `api.ask` (router, aplicación, dominio); el dominio de `ask` sin frameworks, SDKs ni infraestructura; la aplicación de `ask` y la de `feedback` sin infraestructura, router, FastAPI ni SDKs; y ni `api.guards` ni `api.feedback` importan `api.ask`.
 - Comando: `lint-imports`, desde la raíz.
 
 ### Web

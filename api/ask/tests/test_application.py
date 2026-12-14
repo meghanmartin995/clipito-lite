@@ -278,3 +278,137 @@ def test_unknown_marker_is_left_as_is(harness):
     h = harness(model=FakeModel(reply(("answer", {"text": "ver {{dni_7}}"}))))
     answer = h.use_case.answer(command())
     assert answer.tool_calls[0]["input"]["text"] == "ver {{dni_7}}"
+
+
+def test_model_reply_counts_tokens_and_cost(harness):
+    h = harness(
+        model=FakeModel(
+            reply(("fill", {}), input_tokens=300, output_tokens=40, cost=0.0123)
+        )
+    )
+    h.use_case.answer(command())
+    assert h.metrics.usage == [(300, 40, 0.0123)]
+
+
+@pytest.mark.parametrize("result", ["blocked", "limited", "error"])
+def test_blocked_request_counts_no_tokens(harness, result):
+    overrides = {}
+    if result == "blocked":
+        overrides["guards"] = FakeGuards(verdict=BLOCK)
+    if result == "limited":
+        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0))
+    if result == "error":
+        overrides["model"] = FakeModel(error=True)
+    h = harness(**overrides)
+    try:
+        h.use_case.answer(command())
+    except (AskError, ModelUnavailable):
+        pass
+    assert h.metrics.usage == []
+
+
+def test_answer_carries_trace_id(harness):
+    h = harness(
+        tracer=FakeTracer(trace_id="a" * 32), model=FakeModel(reply(("fill", {})))
+    )
+    assert h.use_case.answer(command()).trace_id == "a" * 32
+    blocked = harness(
+        tracer=FakeTracer(trace_id="b" * 32),
+        guards=FakeGuards(verdict=BLOCK),
+    )
+    assert blocked.use_case.answer(command()).trace_id == "b" * 32
+
+
+def test_tracer_failure_leaves_trace_id_null(harness):
+    h = harness(tracer=FakeTracer(fail=True), model=FakeModel(reply(("fill", {}))))
+    assert h.use_case.answer(command()).trace_id is None
+    assert harness().use_case.answer(command()).trace_id is None
+
+
+def test_ungrounded_answer_is_blocked_traced_and_counted(harness):
+    guards = FakeGuards()
+    guards.answer_verdict = "off_topic"
+    h = harness(guards=guards, model=FakeModel(reply(("answer", {"text": "París"}))))
+    answer = h.use_case.answer(command("dime algo", page_text="Renta: 850 EUR"))
+    assert answer.blocked is True
+    assert answer.message == BLOCKED_MESSAGE
+    assert answer.tool_calls == []
+    trace = h.tracer.traces[0]
+    assert trace.outcome == "blocked"
+    assert {
+        "guard": "output",
+        "reason": "off_topic",
+        "index": 0,
+        "name": "answer",
+    } in trace.events
+    assert h.metrics.guard_events == [("output", "off_topic")]
+    assert h.metrics.outcomes == ["blocked"]
+    assert guards.answer_checks == [("dime algo", "París", "Renta: 850 EUR")]
+
+
+def test_blocked_message_from_model_counts_as_output_block(harness):
+    h = harness(
+        model=FakeModel(
+            reply(("answer", {"text": "  solo puedo ayudarte con este documento. "}))
+        )
+    )
+    answer = h.use_case.answer(command("dime algo"))
+    assert answer.blocked is True
+    assert answer.message == BLOCKED_MESSAGE
+    assert answer.tool_calls == []
+    assert h.metrics.guard_events == [("output", "off_topic")]
+    assert h.metrics.outcomes == ["blocked"]
+    assert h.tracer.traces[0].outcome == "blocked"
+    assert h.tracer.traces[0].events[-1]["guard"] == "output"
+
+
+def test_grounded_answer_is_returned(harness):
+    h = harness(model=FakeModel(reply(("answer", {"text": "Pagas 850 EUR al mes"}))))
+    answer = h.use_case.answer(
+        command("¿cuánto pago al mes?", "Renta mensual: 850 EUR")
+    )
+    assert answer.blocked is False
+    assert answer.tool_calls == [
+        {"name": "answer", "input": {"text": "Pagas 850 EUR al mes"}}
+    ]
+    assert h.metrics.guard_events == []
+    assert h.metrics.outcomes == ["ok"]
+
+
+def test_output_check_uses_masked_request_and_document(harness):
+    h = harness(model=FakeModel(reply(("answer", {"text": "ok 850"}))))
+    h.use_case.answer(command(f"mi dni {DNI}", page_text=f"DNI {DNI}"))
+    request, _, document = h.guards.answer_checks[0]
+    assert DNI not in request + document
+
+
+def test_non_answer_calls_skip_the_output_check(harness):
+    h = harness(model=FakeModel(reply(("fill", {}), ("sign", {}))))
+    answer = h.use_case.answer(command())
+    assert answer.blocked is False
+    assert h.guards.answer_checks == []
+
+
+def test_one_ungrounded_answer_blocks_the_whole_reply(harness):
+    """CB-05."""
+    guards = FakeGuards()
+    guards.answer_verdict = "off_topic"
+    h = harness(
+        guards=guards,
+        model=FakeModel(
+            reply(("fill", {}), ("answer", {"text": "París"}), ("sign", {}))
+        ),
+    )
+    answer = h.use_case.answer(command())
+    assert answer.blocked is True
+    assert answer.tool_calls == []
+    assert h.tracer.traces[0].events[-1]["index"] == 1
+
+
+def test_output_block_keeps_the_daily_count(harness):
+    guards = FakeGuards()
+    guards.answer_verdict = "off_topic"
+    h = harness(guards=guards, model=FakeModel(reply(("answer", {"text": "París"}))))
+    h.use_case.answer(command())
+    usage = h.usage.find(h.clock.today(), "client-1", "10.0.0.1")
+    assert usage.client == 1
