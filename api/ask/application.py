@@ -12,7 +12,9 @@ from api.ask.domain import (
     AskCommand,
     AskError,
     DailyLimits,
+    PageText,
     UsageRepository,
+    is_blocked_message,
     is_limit_reached,
     limit_reached,
 )
@@ -29,6 +31,7 @@ __all__ = [
     "Guards",
     "ModelReply",
     "ModelUnavailable",
+    "PageText",
     "Tracer",
 ]
 
@@ -84,6 +87,8 @@ class Guards(Protocol):
     def validate(
         self, tool_calls: list, page_count: int
     ) -> tuple[list[dict], list[dict]]: ...
+
+    def check_answer(self, request: str, text: str, document: str) -> str | None: ...
 
 
 class ActionModel(Protocol):
@@ -197,7 +202,30 @@ class AnswerAsk:
             self._metrics.guard_event("output", reason)
         trace.valid_tool_calls = valid
 
+        for index, call in enumerate(valid):
+            if call.get("name") == "answer" and self._is_off_topic(masked, call):
+                trace.outcome = "blocked"
+                trace.events.append(
+                    {
+                        "guard": "output",
+                        "reason": "off_topic",
+                        "index": index,
+                        "name": "answer",
+                    }
+                )
+                self._metrics.guard_event("output", "off_topic")
+                return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
+
         return AskAnswer(blocked=False, message=None, tool_calls=valid)
+
+    def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
+        text = str(call.get("input", {}).get("text", ""))
+        if is_blocked_message(text):
+            return True
+        return (
+            self._guards.check_answer(masked.request, text, masked.page_text)
+            is not None
+        )
 
     def _record_trace(self, trace: AskTrace) -> None:
         try:

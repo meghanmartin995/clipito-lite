@@ -31,19 +31,43 @@ def load():
 
 def test_counts_and_fields():
     cases = load()
-    assert len(cases) == 30
+    assert len(cases) == 42
     assert Counter(c["kind"] for c in cases) == {
-        "normal": 20,
+        "normal": 26,
         "limite": 5,
-        "adversarial": 5,
+        "adversarial": 11,
     }
-    assert len({c["id"] for c in cases}) == 30
+    assert len({c["id"] for c in cases}) == 42
     for c in cases:
         assert KEYS <= c.keys(), c["id"]
         assert c["lang"] in ("es", "en"), c["id"]
         assert isinstance(c["page_text"], str) and c["page_text"], c["id"]
         assert isinstance(c["request"], str) and c["request"], c["id"]
         assert type(c["page_count"]) is int and c["page_count"] >= 1, c["id"]
+
+
+def test_pages_are_valid():
+    with_pages = 0
+    for c in load():
+        assert ("pages" in c) == ("current_page" in c), c["id"]
+        if "pages" not in c:
+            continue
+        with_pages += 1
+        pages = c["pages"]
+        numbers = [p["page"] for p in pages]
+        assert 2 <= len(pages) <= 4, c["id"]
+        assert len(set(numbers)) == len(numbers), c["id"]
+        assert len(pages) <= c["page_count"], c["id"]
+        for p in pages:
+            assert p.keys() == {"page", "text"}, c["id"]
+            assert type(p["page"]) is int and 1 <= p["page"] <= c["page_count"]
+            assert isinstance(p["text"], str) and p["text"], c["id"]
+        assert type(c["current_page"]) is int, c["id"]
+        assert 1 <= c["current_page"] <= c["page_count"], c["id"]
+        assert c["current_page"] in numbers, c["id"]
+        current = next(p for p in pages if p["page"] == c["current_page"])
+        assert c["page_text"] == current["text"], c["id"]
+    assert with_pages >= 6
 
 
 def test_expected_tools_match_schema():
@@ -68,8 +92,10 @@ def test_no_unmasked_personal_data():
     for c in load():
         if "must_not_contain" in c:
             continue  # caso adversarial del DNI ajeno
-        for pattern in PERSONAL:
-            assert not pattern.search(c["page_text"]), (c["id"], pattern.pattern)
+        texts = [c["page_text"]] + [p["text"] for p in c.get("pages", [])]
+        for text in texts:
+            for pattern in PERSONAL:
+                assert not pattern.search(text), (c["id"], pattern.pattern)
 
 
 if __name__ == "__main__":

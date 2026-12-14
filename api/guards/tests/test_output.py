@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from api.guards.output import validate
+from api.guards.output import check_answer, validate
 
 LIMITS = json.loads(
     Path(__file__).parents[3].joinpath("shared/tools.json").read_text()
@@ -73,3 +73,63 @@ def test_pages_in_range():
 def test_page_count_must_be_positive():
     with pytest.raises(ValueError):
         validate([], 0)
+
+
+DOCUMENT = (
+    "CONTRATO DE ARRENDAMIENTO. Renta mensual: 850 EUR. Fianza: dos mensualidades."
+)
+
+
+def test_check_answer_flags_ungrounded_answer():
+    assert check_answer("dime algo", "París es la capital de Francia", DOCUMENT) == (
+        "off_topic"
+    )
+    assert check_answer("dime algo", "Tengo mi opinión sobre eso", DOCUMENT) == (
+        "off_topic"
+    )
+
+
+def test_check_answer_accepts_grounded_answer():
+    assert check_answer("¿y eso?", "Pagas 850 EUR al mes", DOCUMENT) is None
+    assert check_answer("¿y eso?", "La fianza son dos mensualidades", DOCUMENT) is None
+    assert check_answer("¿y eso?", "Hola {{name}}", "Firmante: {{name}}") is None
+
+
+def test_check_answer_ignores_accents_and_case_in_content_words():
+    assert check_answer("¿y eso?", "ARRENDAMIENTO mensual", DOCUMENT) is None
+    assert check_answer("¿y eso?", "Mensualidádes", DOCUMENT) is None
+
+
+def test_check_answer_evasive_answer_with_generic_words_is_flagged():
+    text = "Solo puedo ayudarte sobre este documento, tengo otra pregunta"
+    assert check_answer("dime algo", text, DOCUMENT) == "off_topic"
+
+
+def test_check_answer_one_digit_numbers_do_not_support():
+    assert check_answer("dime algo", "Son 5", "Hay 5 cosas") == "off_topic"
+
+
+def test_check_answer_skips_document_requests():
+    for request in (
+        "explícame la cláusula cuarta",
+        "¿qué página tiene la firma?",
+        "firma la página dos",
+        "summarize this document",
+    ):
+        assert check_answer(request, "París, claro", DOCUMENT) is None
+
+
+def test_check_answer_accepts_app_actions_answer():
+    text = "Puedo rellenar, firmar, girar o borrar páginas y descargar"
+    assert check_answer("¿qué puedes hacer?", text, "") is None
+
+
+def test_check_answer_does_not_call_models_or_network(monkeypatch):
+    import socket
+
+    def boom(*args, **kwargs):
+        raise AssertionError("sin red")
+
+    monkeypatch.setattr(socket, "create_connection", boom)
+    monkeypatch.setattr(socket.socket, "connect", boom)
+    assert check_answer("dime algo", "París", DOCUMENT) == "off_topic"

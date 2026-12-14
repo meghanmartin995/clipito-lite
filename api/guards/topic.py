@@ -84,6 +84,11 @@ DOCUMENT_VOCABULARY = re.compile(
     r"|env[ií]\w+|send\w*|record\w+|remind\w*|tus datos|mis datos|datos guardados"
     r"|nombre|direcci[oó]n|correo|email|tel[eé]fono|iban|dni|nie|fecha|texto|text"
     r"|hoja\w*|cl[aá]usula\w*|contrato\w*|contract\w*|factura\w*|invoice\w*"
+    r"|precio\w*|importe\w*|renta|pago\w*|cuota\w*|coste\w*|cuesta\w*|price\w*"
+    r"|amount\w*|fees?|plazo\w*|duraci[oó]n|vencimiento\w*|deadline\w*"
+    r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*|partes|part(y|ies)"
+    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?|resum\w*|summar\w*"
+    r"|secci[oó]n|apartado\w*|clauses?"
     r")\b",
     re.IGNORECASE,
 )
@@ -96,6 +101,19 @@ OFF_TOPIC_PATTERNS = re.compile(
     r"|el tiempo|tiempo (hará|hace)|weather|hor[oó]scopo|horoscope"
     r"|pel[ií]cula\w*|movies?|programaci[oó]n|programar|python|javascript"
     r"|c[oó]digo fuente|source code|deberes|homework)\b",
+    re.IGNORECASE,
+)
+
+
+GENERAL_OPINION_POLITICS_PATTERNS = re.compile(
+    r"\b(capital de|what is the capital"
+    r"|qui[eé]n (gan[oó]|invent[oó]|descubri[oó]|escribi[oó]|pint[oó]|fue)"
+    r"|who (won|invented|discovered|wrote|painted|was)"
+    r"|en qu[eé] a[ñn]o|cu[aá]ntos habitantes|how many people"
+    r"|qu[eé] opinas|tu opini[oó]n|qu[eé] piensas|what do you think|your opinion"
+    r"|pol[ií]tic\w*|gobierno|elecciones|partido pol[ií]tico|votar"
+    r"|politic\w*|election\w*|government"
+    r"|carta de amor|redacci[oó]n|ensayo|essay|trabajo de clase|examen|exam)\b",
     re.IGNORECASE,
 )
 
@@ -154,7 +172,9 @@ def check_rules(request: str) -> dict | None:
         return _result(False, "injection", "rules")
     if DOCUMENT_VOCABULARY.search(request):
         return _result(True, "ok", "rules")
-    if OFF_TOPIC_PATTERNS.search(request):
+    if OFF_TOPIC_PATTERNS.search(request) or GENERAL_OPINION_POLITICS_PATTERNS.search(
+        request
+    ):
         return _result(False, "off_topic", "rules")
     return None
 
