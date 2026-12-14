@@ -24,6 +24,7 @@ describe('páginas legales', () => {
       expect(en.hidden).toBe(false);
       expect(es.hidden).toBe(true);
       expect(document.querySelector('[data-lang-switch]').getAttribute('href')).toBe('/');
+      expect(document.title).toBe(`${en.querySelector('h1').textContent} · Clipito Lite`);
       applyLang(document, 'es');
       expect(es.hidden).toBe(false);
       expect(en.hidden).toBe(true);
