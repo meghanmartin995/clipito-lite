@@ -6,9 +6,9 @@ dependencies:
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow
   host: github.com
-  resolved_commit: 0024af556004fb7d392123159c0163bd9fafad02
-  resolved_ref: v4.4.0
-  version: 4.3.0
+  resolved_commit: dd874133130aa508e56c6bc4cdb9333974e44cfe
+  resolved_ref: v4.5.0
+  version: 4.4.0
   package_type: apm_package
   deployed_files:
   - .claude/agents/code-developer.md
@@ -265,11 +265,6 @@ dependencies:
   - .claude/skills/setup-constitution/assets/AGENTS.template.md
   - .claude/skills/setup-constitution/assets/CONSTITUTION.template.md
   - .claude/skills/setup-constitution/scripts/setup-constitution.mjs
-  - .claude/skills/setup-context7
-  - .claude/skills/setup-context7/LICENSE
-  - .claude/skills/setup-context7/SKILL.md
-  - .claude/skills/setup-context7/assets/library-profiles.json
-  - .claude/skills/setup-context7/scripts/setup-context7.mjs
   - .claude/skills/setup-discord-notifications
   - .claude/skills/setup-discord-notifications/LICENSE
   - .claude/skills/setup-discord-notifications/SKILL.md
@@ -289,6 +284,7 @@ dependencies:
   - .claude/skills/setup-docs-rag
   - .claude/skills/setup-docs-rag/LICENSE
   - .claude/skills/setup-docs-rag/SKILL.md
+  - .claude/skills/setup-docs-rag/assets/library-profiles.json
   - .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/__init__.py
   - .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/chunking.py
   - .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/cleanup.py
@@ -332,10 +328,10 @@ dependencies:
   - .claude/skills/setup-simple-mode/SKILL.md
   - .claude/skills/setup-simple-mode/scripts/setup-simple-mode.sh
   deployed_file_hashes:
-    .claude/agents/code-developer.md: sha256:5a04b9848f283934d245d8b15b568d1f39e7bc121012ec4184a904f4a938129e
-    .claude/agents/code-tester.md: sha256:1330c34f430804a5f94965042c4b260a748df1dfb750d8620fc679a0eee9c67f
-    .claude/agents/concept-developer.md: sha256:7dfcda31471153ba21f3cf5735bda994742e151f88b71620750bf59706aa7407
-    .claude/agents/concept-tester.md: sha256:9b94e5613b8d4ebf11d113efcd9ede98b832d96b78f2590432f2a66f9c79e0d2
+    .claude/agents/code-developer.md: sha256:d772cdf6453364831c39842853ce456a91d70f22dc86da0607a93fc3b686d272
+    .claude/agents/code-tester.md: sha256:735aeca594c3c3b52554a0abe80e42c730971c782cc70c2440feb101ef39f96b
+    .claude/agents/concept-developer.md: sha256:4cfff322c2ba8f272d9327f0d8cf6f7c15d43b2333e2805d65ca246875cb67e7
+    .claude/agents/concept-tester.md: sha256:534363d75d6bdaf22a62481cc45d62f751c5ee5c4776382efe8c571adb011f6f
     .claude/agents/legal-advisor.md: sha256:de5b1d3b7388186794ff2fa541d9db1513cdd4132185a83f91c8abe205d0535c
     .claude/agents/pr-judge.md: sha256:b0fc8a2b726644f16b3f4bf01708d2d8a6f55cbb68b83ecff07bcff917d3cafd
     .claude/agents/pr-reviewer.md: sha256:e6d685d833990303b7ed56240ceebacdac241803ff955c387ad7f1087ab391a1
@@ -350,8 +346,8 @@ dependencies:
     .claude/skills/assign-reviewers/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
     .claude/skills/assign-reviewers/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
     .claude/skills/check-status/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/check-status/SKILL.md: sha256:6192b3ad0df45ee1b8db3926b1de1662bd09123d68afb355ce9e44ed5044f0ae
-    .claude/skills/check-status/scripts/check-status.sh: sha256:cbb23cf77f84dc10bc39dc037668f61e4331de3aaa48591a1df33fa6be98f7ba
+    .claude/skills/check-status/SKILL.md: sha256:5aa69e67eabc004a317bb4c6334b8d30eb78de329e9db49c5021eb8aca9537d6
+    .claude/skills/check-status/scripts/check-status.sh: sha256:f8a41ff17fee91f69f823b58c549f4c6980b2478717aa14af9cc89a075e3c4dc
     .claude/skills/check-status/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
     .claude/skills/check-status/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
     .claude/skills/close-issue/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
@@ -363,10 +359,10 @@ dependencies:
     .claude/skills/commit-changes/scripts/check-commit.sh: sha256:0c6b756fc0f4bfb77dd45a47e39b76de6553be06714ad808e0d46ca764aebbec
     .claude/skills/commit-changes/scripts/commit-changes.sh: sha256:484baffbe8741bf2979b6e3ef7c5ecaea3434d6132130510b25ddae737d36f7b
     .claude/skills/configure-models/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/configure-models/SKILL.md: sha256:ad5274a11c0023678b3911eb1b3340b9e5a67244ba14686419c0ebb0c52d29ea
-    .claude/skills/configure-models/assets/agent-profiles.json: sha256:528d03f15bc17e252056a2bddbcaa56dd424d29197d702a27e04d5d1a77a2b69
-    .claude/skills/configure-models/scripts/configure-models.mjs: sha256:bd55cf6465a9e8e869d63ae8993b0cf482cb1a92a85e34bf336d194a9d719e86
-    .claude/skills/configure-models/scripts/detect-active-tool.mjs: sha256:d11bc7025b37fc9054537b3038766093ad130f5cadeedc0729641170136237e3
+    .claude/skills/configure-models/SKILL.md: sha256:15aa2b0d88abfdf8ad0e2eb457a19a155086749dce6730d85f05ae97db3ef8a2
+    .claude/skills/configure-models/assets/agent-profiles.json: sha256:aaa31951c83d3fe2e69e41a70c1ccfa866068231965395d0134a40c30030fc20
+    .claude/skills/configure-models/scripts/configure-models.mjs: sha256:4a070bc2396e32367d48b129a623a79c8e355b9ffbfe0bc51fc0540ef25aba23
+    .claude/skills/configure-models/scripts/detect-active-tool.mjs: sha256:eba0aa861786a9832c563a0da883f9c222ece9bccc2b4e2878a55e7fba1ce3ff
     .claude/skills/configure-models/scripts/post-apm-apply.mjs: sha256:3434b2005e6c234dd59eba9020a4d1248f139092d5703d2492dd665d5b5cf7d2
     .claude/skills/data-protection-guideline/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/data-protection-guideline/SKILL.md: sha256:8ffff29c71b33e20ae82fb8d30024cbd20e7788d022e7cb8b6ab9219d85d052d
@@ -404,9 +400,9 @@ dependencies:
     .claude/skills/data-protection-guideline/assets/rgpd/articulo-9.md: sha256:7319856caa4c7c44bb7d05a87ca9ad61a3ce2f67d1336a10cc9366535af44bcf
     .claude/skills/data-protection-guideline/assets/sources.json: sha256:81e2e32189db9193b793c21456202155fb8990812c2886f798478f467b43341d
     .claude/skills/delivery-workflow/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/delivery-workflow/SKILL.md: sha256:ff99ed25b8fb1b267faa47ec3b68a76cf435653edd15a58137bb0ffe314cf983
-    .claude/skills/delivery-workflow/references/flows.md: sha256:0ad013c6462ff6caa77805763b6b7ee76a0f28f1d18a6efa50d3d87ca7c4172c
-    .claude/skills/delivery-workflow/references/tool-paths.md: sha256:4ff2cb33207a0c9a015b3cb7b47f8bfbde8ef3ef071a70ba2c6f4bd0e6483d9e
+    .claude/skills/delivery-workflow/SKILL.md: sha256:75fd91177a1d7ed216cb292fefc6092ad5de734a999487820ac2a975fd6fd3f0
+    .claude/skills/delivery-workflow/references/flows.md: sha256:e865f9bba86e75ec6a394d71a37c6256af96a5462ffd9cbfc006050134e6a2d8
+    .claude/skills/delivery-workflow/references/tool-paths.md: sha256:2cb10aa75fd2287bd065ed1faf70fb9a3eb852c582ab66571eddf67f6f2ea1db
     .claude/skills/docker-best-practices/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/docker-best-practices/SKILL.md: sha256:2fb028c89bd69b275452336ef77b8980f149ad9e7f136035f2d125f1cf0e00b9
     .claude/skills/docker-best-practices/assets/Dockerfile.template: sha256:89598ffef9f0a9e197c8577a2abc3b0a94c2f32cb8967b725f3a5ec5b6378594
@@ -448,17 +444,17 @@ dependencies:
     .claude/skills/interview-with-repo/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/interview-with-repo/SKILL.md: sha256:8d7cc530892a24e6fb88a31fc9b0935952c7c4a282177e15510f38f4ef009d8b
     .claude/skills/issue-spec/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/issue-spec/SKILL.md: sha256:b106e46c58f97c1fd293c6be3bce630c4706a54fcffbcfbfa28be84d3571f12a
+    .claude/skills/issue-spec/SKILL.md: sha256:45c63d7c9cdd4113ebe6582db2c8d295993cb589be012eaef1b6eecb054b68ff
     .claude/skills/issue-spec/assets/plan.md: sha256:7104513c88eab27497060b869efdb7fe4bb7bcde3154e91d95a7572638b4d45a
     .claude/skills/issue-spec/assets/spec-lite.md: sha256:a86e8a2502495efe187bdd8c8c560c412d943b2e6f079943323a1409c36f9228
     .claude/skills/issue-spec/assets/spec.md: sha256:599224f420f80b066bbaf46cc39f65c7589aa3a88f0f0563692bd9c830a71e2c
     .claude/skills/issue-spec/assets/tasks.md: sha256:c7694fe99e677693c8a98cc0303b2a7937378c536b8ddc7c98dca701f4d2ed7a
     .claude/skills/issue-spec/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
     .claude/skills/issue-spec/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
-    .claude/skills/issue-spec/scripts/issue-spec.mjs: sha256:97f162e51b0a4e0ed0f84fb23761aec0d258dca495a8fda7a1cc2ad0270178cc
+    .claude/skills/issue-spec/scripts/issue-spec.mjs: sha256:7061adc84616c138e03fb013033893718f592fc6972bacb4ac2512e2e88ebb68
     .claude/skills/launch-push/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/launch-push/SKILL.md: sha256:1bd583242eeeb8b5af20775751ea436b852387f011a63e052726de6846b8b94d
-    .claude/skills/launch-push/scripts/launch-push.sh: sha256:b0926ff8fe7ceb72f528237d8fa8e6f09562666573515e71edcee717d26d9c3e
+    .claude/skills/launch-push/scripts/launch-push.sh: sha256:e4878b919643b38d779d9ad8b1cc77836183a4e32a238b85897c0052360f3763
     .claude/skills/layered-architecture-guideline/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/layered-architecture-guideline/SKILL.md: sha256:513bd34be8ab3b0ffecaefeb96712ff7d7cfcb777b354857dfbbc90310e8da3f
     .claude/skills/layered-architecture-guideline/assets/ARCHITECTURE.template.md: sha256:a4e1186467c8faa2ac7885f42cd354dddd1fd7363c348697a344b2e1fd8684f5
@@ -475,7 +471,7 @@ dependencies:
     .claude/skills/link-pr-to-issue/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
     .claude/skills/manage-branch/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/manage-branch/SKILL.md: sha256:3b55a95d79c7d45dc7824af5d85bfe52ecd839ab0180d3074e4f68f8183558ca
-    .claude/skills/manage-branch/scripts/manage-branch.sh: sha256:862e7b9a0da747b4ba9d3fc1a904ec02f0f5889d5d00d5682a9288bb0fe007ec
+    .claude/skills/manage-branch/scripts/manage-branch.sh: sha256:b4541ab75cc902c0aff2ddae2ef35e0f58ea69925879e0926413fe27c9777f4e
     .claude/skills/manage-draft/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/manage-draft/SKILL.md: sha256:724c0d908f4ffe3b5785e751a3d3fb0818007025b51a9066a8ebcce83e20d026
     .claude/skills/manage-draft/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
@@ -513,7 +509,7 @@ dependencies:
     .claude/skills/manage-pr/scripts/manage-pr.sh: sha256:d6c37c1ea879f0d2db292fd9c2ae62e513c3c959a38e9ee70bc9b9ec807992a5
     .claude/skills/pull-changes/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/pull-changes/SKILL.md: sha256:5085cc8dfa80b2b6d5a6a9243990c9c71c4840e6fde6f2031de736935df5f707
-    .claude/skills/pull-changes/scripts/pull-changes.sh: sha256:739e34b63de1461024b68e4be0b147fb0ba7739c29d103fc04561bba0b90212e
+    .claude/skills/pull-changes/scripts/pull-changes.sh: sha256:bd0394d00d9f2e4964343ea9103ab2218755059594ed16f18d11c74e45924c40
     .claude/skills/ready-pull-request/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/ready-pull-request/SKILL.md: sha256:9a909583e2aa455706fce5be7a503b393e825064048fed14901bbb41f91b2bfa
     .claude/skills/ready-pull-request/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
@@ -523,11 +519,11 @@ dependencies:
     .claude/skills/report-feedback/scripts/ensure-feedback-label.sh: sha256:7c85ab1c492e1f6f27771cedbd92b3739daeca0d21229c724602801a367bad85
     .claude/skills/report-feedback/scripts/report-feedback.mjs: sha256:0de2e574f1ea0e44f65ca85a613a002dd3ad4aaeddc9899acba1972b7e5295bd
     .claude/skills/review-pr/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/review-pr/SKILL.md: sha256:b0a584cd7905ad50729f0749bd1a985cc36c27eab9592259b8fa21fc7843acc3
+    .claude/skills/review-pr/SKILL.md: sha256:4746476149cd6e13a7fde30264b04582c99bab6117de4b3dd99b06e077f3cda2
     .claude/skills/review-pr/scripts/create-report-dir.mjs: sha256:2098f62a100645b849f60b6dd398f8fac5947f2cbf119918e50f8e07e4340c72
     .claude/skills/review-pr/scripts/gh.sh: sha256:52678dd36d3c0fca6c58177147d0c98bdc0e2d6cae6534195918d5f32a665e41
     .claude/skills/review-pr/scripts/gitlab.mjs: sha256:74a0391edc283d6768de2c68eafb8036ddc3a2530ae1cb050318af4dc9785c16
-    .claude/skills/review-pr/scripts/review-pr.mjs: sha256:faf923e13ccdffb143b2842505544c4843f46f240ee1ea52ca60bb202968e716
+    .claude/skills/review-pr/scripts/review-pr.mjs: sha256:178a658e86a29a4263569595b7f622cdd06a77c567f293741328168b02723d83
     .claude/skills/say-it-straight/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/say-it-straight/SKILL.md: sha256:635ec726e2307491943b3c84c778f564c24937f1e6218de5537f455af2496f43
     .claude/skills/setup-auto-configure-models/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
@@ -547,18 +543,14 @@ dependencies:
     .claude/skills/setup-compliance/assets/reglamento-ia/articulo-6.md: sha256:280704ccc4affec89734b6e8e8cdf554593396ada3b5187a6d44fae794a92419
     .claude/skills/setup-compliance/assets/security.md: sha256:dc39a0830308da5b0b3e8c826f93d316c4b764bb8030ff6dfe9f77b9a3040e1a
     .claude/skills/setup-compliance/assets/system-card.md: sha256:627446bde4b6404af410353bc6a6934668140f87d1062268807f72475be4dcff
-    .claude/skills/setup-compliance/scripts/setup-compliance.mjs: sha256:5c1d0536eea0f9eeb5053c39dc02735f81a70c5017cdcc9a2d15a6f14c6b6d08
+    .claude/skills/setup-compliance/scripts/setup-compliance.mjs: sha256:1e9f0ab213cbd638ee77c9be6721144ce5708ce78dc0a5a8afa27a5dcd6e5431
     .claude/skills/setup-constitution/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/setup-constitution/SKILL.md: sha256:3d17159d7dbaafeaa0050dcbfa33c820d30417464e55f1d1ecd3dd2bd1c0df0d
+    .claude/skills/setup-constitution/SKILL.md: sha256:b849eae82c4d2e09608c3d99f2fb1036eb3a572664fde78bca5238e11bb2c5bb
     .claude/skills/setup-constitution/assets/AGENTS.template.md: sha256:428dff6800555c5da0155f8704409974c473e972503d4aceab06b7a3938edca2
     .claude/skills/setup-constitution/assets/CONSTITUTION.template.md: sha256:d1f1fa56912e12bdce803b56da0b1af731543866cc26b7e8fc5f5e31ed63d885
-    .claude/skills/setup-constitution/scripts/setup-constitution.mjs: sha256:286363f992fddf8a9a3ecb9680648ae395d0a6154a6d96cefc6a755e1410cee0
-    .claude/skills/setup-context7/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/setup-context7/SKILL.md: sha256:276a062aba53716337b16c0b12bb32ae0c3bac6a3cf114af06aec4759672a228
-    .claude/skills/setup-context7/assets/library-profiles.json: sha256:bcfa9f501d23197fdba0e72951951fed082a5285cd1a1ed61f1c416a3fbec692
-    .claude/skills/setup-context7/scripts/setup-context7.mjs: sha256:66dd22cbbf530225e10fe7f800a00e18ca6b2d99142c7706e18f7a8b41287f03
+    .claude/skills/setup-constitution/scripts/setup-constitution.mjs: sha256:19b3aa21663ece10d72ef9244cc34d50855c4a39b9e5c317f79b4d2dfcd512bf
     .claude/skills/setup-discord-notifications/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/setup-discord-notifications/SKILL.md: sha256:d353a9b06a1512d275135a239042a3501e575447050c11bf68e2fbe38cb8dfa7
+    .claude/skills/setup-discord-notifications/SKILL.md: sha256:695c8182f222fef5bd4075fe097bfd07e87e559a4dad79684a2f641c9903924c
     .claude/skills/setup-discord-notifications/assets/discord-pr-notifications/action.yml: sha256:97e1fe763961edbb8a99090d9d929e71f20354610ce596e2f4acd47e31ba9da7
     .claude/skills/setup-discord-notifications/assets/discord-pr-notifications/confirmed-relations.mjs: sha256:4d5022f106392799d2117923a4a37a44ccf5fb2824466665908d9aa9b55383e9
     .claude/skills/setup-discord-notifications/assets/discord-pr-notifications/notify.mjs: sha256:d1cb3c5f8783eab54f17a4c26e7e55d39dbbf6831f0d616b00e59140c53a75bd
@@ -573,7 +565,8 @@ dependencies:
     .claude/skills/setup-discord-notifications/assets/workflows/discord-pr-trigger.yml: sha256:07a093cf48fb21727b630e05975df431194cf5deb40fc5b72e7f660c8c204714
     .claude/skills/setup-discord-notifications/scripts/setup-discord-notifications.mjs: sha256:0aa0ae19874095a88bec3ff718eb2227cfc76dedff5bd840e3f79209a8d4405c
     .claude/skills/setup-docs-rag/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/setup-docs-rag/SKILL.md: sha256:82fa4b49e5bd3cc4ded8ddf733452e4e139f664715156bb8537789cb5447f68a
+    .claude/skills/setup-docs-rag/SKILL.md: sha256:cec6d933923db5f0166d4c3622d976ee2d0e661f8ed51961fc6d8dab249c97ca
+    .claude/skills/setup-docs-rag/assets/library-profiles.json: sha256:bcfa9f501d23197fdba0e72951951fed082a5285cd1a1ed61f1c416a3fbec692
     .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/__init__.py: sha256:50df771813ce51173e8be701be127b54107cdbf36a7a610ff488a49e719c17cb
     .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/chunking.py: sha256:5a3b83ca78b55d3d3f40c7e434ff31d911434a14878d8f2e098b15b7c2297437
     .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/cleanup.py: sha256:646a3d0c1b7b5314c2a530e8f9a698e7cb5102bf467d7221c91442bd37e517c3
@@ -585,7 +578,7 @@ dependencies:
     .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/sources.py: sha256:735c435db962d85f6e0e5b674539e3ca51e4f62b78cee7cb906b65acc69ec859
     .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/store.py: sha256:a35e644a06fe21394c50ea08487f708c4cf584603adec0ca5956afbe63e1b980
     .claude/skills/setup-docs-rag/scripts/docs_rag/pyproject.toml: sha256:f9c4bdf7412bb11c65ce1bd85559193e27df91953839ee552808a5f990af4bea
-    .claude/skills/setup-docs-rag/scripts/setup-docs-rag.mjs: sha256:efc891e8308565926fe8a3fdb9810c1c47d0d6350efd57189c18f75ad47ee856
+    .claude/skills/setup-docs-rag/scripts/setup-docs-rag.mjs: sha256:8e5edb76e62b0f4a7addd02fd4a5a34e30a15183f291b1a58ce2a9d68c3080c6
     .claude/skills/setup-langfuse/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/setup-langfuse/SKILL.md: sha256:b3b0426ebfbc7619b3908927517c72e48c88fb0e63aa0106055ac62c9308ddd8
     .claude/skills/setup-langfuse/assets/adapter-design.json: sha256:f86d5ffaf42950b492a6aea8a422003603fc7aa0c894ded9b1eace0993e57a86
@@ -608,12 +601,12 @@ dependencies:
     .claude/skills/setup-langfuse/scripts/telemetry/session-state.mjs: sha256:99674f06646f5429b7f179316b2cc8811b760e6abb0fc5179b647a6b73ce69b3
     .claude/skills/setup-langfuse/scripts/telemetry/version.mjs: sha256:bf9651cefe04d1013977e6a94342bf846b68a2dff68979f85d91dcc8285de58b
     .claude/skills/setup-sandbox/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-    .claude/skills/setup-sandbox/SKILL.md: sha256:70691006d1bd8d185bb79ec4aa86a0f48f722bfa0015d2715c9943fc0960c4d7
-    .claude/skills/setup-sandbox/scripts/setup-sandbox.mjs: sha256:d34264b874b5db030bca9af223c54f75253f104985c7eac278c8a19bddab49ac
+    .claude/skills/setup-sandbox/SKILL.md: sha256:1956a08f48c649d94c96848087964abc665dcc70795727fdc434fc822fea8896
+    .claude/skills/setup-sandbox/scripts/setup-sandbox.mjs: sha256:d6f4ac9fbe10e0e91e8d78940729aa9d30d5e1e3d95d54014e2ba3a28a02a4e3
     .claude/skills/setup-simple-mode/LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
     .claude/skills/setup-simple-mode/SKILL.md: sha256:5ad3952295f45b9a3bdd6f05316a0f1292ab5af9896e243397eb0fabcbcf65da
-    .claude/skills/setup-simple-mode/scripts/setup-simple-mode.sh: sha256:73eaa2d7fbd9a8a77342b25fca367002891c8a9a7f8b4146bfa0e0354b9f049d
-  content_hash: sha256:14c47853fa537ae3d9fb8a1641ba1dc3550e8175583dbe9687ee84f79b1f840c
+    .claude/skills/setup-simple-mode/scripts/setup-simple-mode.sh: sha256:c7595113f07b0880a5d17f3951d02de7dfcd0be421e3877c1815542e8dae13bf
+  content_hash: sha256:9b85e874443d13bd2aa2044f1026fff7644bece4538d79d777b1014142406485
   package_targets:
   - claude
   - codex
@@ -719,9 +712,6 @@ dependencies:
   - path: .apm/skills/setup-constitution/LICENSE
     source: LICENSE
     hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-  - path: .apm/skills/setup-context7/LICENSE
-    source: LICENSE
-    hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
   - path: .apm/skills/setup-discord-notifications/LICENSE
     source: LICENSE
     hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
@@ -740,15 +730,15 @@ dependencies:
 - repo_url: venturars/delivery-workflow
   name: delivery-workflow-opencode-commands
   host: github.com
-  resolved_commit: 0024af556004fb7d392123159c0163bd9fafad02
-  resolved_ref: 0024af556004fb7d392123159c0163bd9fafad02
+  resolved_commit: dd874133130aa508e56c6bc4cdb9333974e44cfe
+  resolved_ref: dd874133130aa508e56c6bc4cdb9333974e44cfe
   version: 0.0.0
   virtual_path: opencode-commands
   is_virtual: true
   depth: 2
   resolved_by: venturars/delivery-workflow
   package_type: apm_package
-  content_hash: sha256:492c1cf2c57e2b7cf3dbb9a193cef43d6e88f2acf3393f4a360f90849998da8f
+  content_hash: sha256:32fe397ad5d62c7b842a6b24eb0bb3cf612b2854bcc9ae7042d0f2cee618d063
   package_targets:
   - opencode
   carried_licenses:
@@ -764,7 +754,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:5a04b9848f283934d245d8b15b568d1f39e7bc121012ec4184a904f4a938129e
+  content_hash: sha256:d772cdf6453364831c39842853ce456a91d70f22dc86da0607a93fc3b686d272
 - kind: project-relative
   target: claude
   value: .claude/agents/code-tester.md
@@ -773,7 +763,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:1330c34f430804a5f94965042c4b260a748df1dfb750d8620fc679a0eee9c67f
+  content_hash: sha256:735aeca594c3c3b52554a0abe80e42c730971c782cc70c2440feb101ef39f96b
 - kind: project-relative
   target: claude
   value: .claude/agents/concept-developer.md
@@ -782,7 +772,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:7dfcda31471153ba21f3cf5735bda994742e151f88b71620750bf59706aa7407
+  content_hash: sha256:4cfff322c2ba8f272d9327f0d8cf6f7c15d43b2333e2805d65ca246875cb67e7
 - kind: project-relative
   target: claude
   value: .claude/agents/concept-tester.md
@@ -791,7 +781,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:9b94e5613b8d4ebf11d113efcd9ede98b832d96b78f2590432f2a66f9c79e0d2
+  content_hash: sha256:534363d75d6bdaf22a62481cc45d62f751c5ee5c4776382efe8c571adb011f6f
 - kind: project-relative
   target: claude
   value: .claude/agents/legal-advisor.md
@@ -953,7 +943,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:6192b3ad0df45ee1b8db3926b1de1662bd09123d68afb355ce9e44ed5044f0ae
+  content_hash: sha256:5aa69e67eabc004a317bb4c6334b8d30eb78de329e9db49c5021eb8aca9537d6
 - kind: project-relative
   target: claude
   value: .claude/skills/check-status/scripts/check-status.sh
@@ -962,7 +952,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:cbb23cf77f84dc10bc39dc037668f61e4331de3aaa48591a1df33fa6be98f7ba
+  content_hash: sha256:f8a41ff17fee91f69f823b58c549f4c6980b2478717aa14af9cc89a075e3c4dc
 - kind: project-relative
   target: claude
   value: .claude/skills/check-status/scripts/gh.sh
@@ -1097,7 +1087,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:ad5274a11c0023678b3911eb1b3340b9e5a67244ba14686419c0ebb0c52d29ea
+  content_hash: sha256:15aa2b0d88abfdf8ad0e2eb457a19a155086749dce6730d85f05ae97db3ef8a2
 - kind: project-relative
   target: claude
   value: .claude/skills/configure-models/assets/agent-profiles.json
@@ -1106,7 +1096,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:528d03f15bc17e252056a2bddbcaa56dd424d29197d702a27e04d5d1a77a2b69
+  content_hash: sha256:aaa31951c83d3fe2e69e41a70c1ccfa866068231965395d0134a40c30030fc20
 - kind: project-relative
   target: claude
   value: .claude/skills/configure-models/scripts/configure-models.mjs
@@ -1115,7 +1105,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:bd55cf6465a9e8e869d63ae8993b0cf482cb1a92a85e34bf336d194a9d719e86
+  content_hash: sha256:4a070bc2396e32367d48b129a623a79c8e355b9ffbfe0bc51fc0540ef25aba23
 - kind: project-relative
   target: claude
   value: .claude/skills/configure-models/scripts/detect-active-tool.mjs
@@ -1124,7 +1114,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:d11bc7025b37fc9054537b3038766093ad130f5cadeedc0729641170136237e3
+  content_hash: sha256:eba0aa861786a9832c563a0da883f9c222ece9bccc2b4e2878a55e7fba1ce3ff
 - kind: project-relative
   target: claude
   value: .claude/skills/configure-models/scripts/post-apm-apply.mjs
@@ -1484,7 +1474,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:ff99ed25b8fb1b267faa47ec3b68a76cf435653edd15a58137bb0ffe314cf983
+  content_hash: sha256:75fd91177a1d7ed216cb292fefc6092ad5de734a999487820ac2a975fd6fd3f0
 - kind: project-relative
   target: claude
   value: .claude/skills/delivery-workflow/references/flows.md
@@ -1493,7 +1483,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:0ad013c6462ff6caa77805763b6b7ee76a0f28f1d18a6efa50d3d87ca7c4172c
+  content_hash: sha256:e865f9bba86e75ec6a394d71a37c6256af96a5462ffd9cbfc006050134e6a2d8
 - kind: project-relative
   target: claude
   value: .claude/skills/delivery-workflow/references/tool-paths.md
@@ -1502,7 +1492,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:4ff2cb33207a0c9a015b3cb7b47f8bfbde8ef3ef071a70ba2c6f4bd0e6483d9e
+  content_hash: sha256:2cb10aa75fd2287bd065ed1faf70fb9a3eb852c582ab66571eddf67f6f2ea1db
 - kind: project-relative
   target: claude
   value: .claude/skills/docker-best-practices
@@ -1961,7 +1951,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:b106e46c58f97c1fd293c6be3bce630c4706a54fcffbcfbfa28be84d3571f12a
+  content_hash: sha256:45c63d7c9cdd4113ebe6582db2c8d295993cb589be012eaef1b6eecb054b68ff
 - kind: project-relative
   target: claude
   value: .claude/skills/issue-spec/assets/plan.md
@@ -2024,7 +2014,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:97f162e51b0a4e0ed0f84fb23761aec0d258dca495a8fda7a1cc2ad0270178cc
+  content_hash: sha256:7061adc84616c138e03fb013033893718f592fc6972bacb4ac2512e2e88ebb68
 - kind: project-relative
   target: claude
   value: .claude/skills/launch-push
@@ -2060,7 +2050,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:b0926ff8fe7ceb72f528237d8fa8e6f09562666573515e71edcee717d26d9c3e
+  content_hash: sha256:e4878b919643b38d779d9ad8b1cc77836183a4e32a238b85897c0052360f3763
 - kind: project-relative
   target: claude
   value: .claude/skills/layered-architecture-guideline
@@ -2240,7 +2230,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:862e7b9a0da747b4ba9d3fc1a904ec02f0f5889d5d00d5682a9288bb0fe007ec
+  content_hash: sha256:b4541ab75cc902c0aff2ddae2ef35e0f58ea69925879e0926413fe27c9777f4e
 - kind: project-relative
   target: claude
   value: .claude/skills/manage-draft
@@ -2627,7 +2617,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:739e34b63de1461024b68e4be0b147fb0ba7739c29d103fc04561bba0b90212e
+  content_hash: sha256:bd0394d00d9f2e4964343ea9103ab2218755059594ed16f18d11c74e45924c40
 - kind: project-relative
   target: claude
   value: .claude/skills/ready-pull-request
@@ -2744,7 +2734,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:b0a584cd7905ad50729f0749bd1a985cc36c27eab9592259b8fa21fc7843acc3
+  content_hash: sha256:4746476149cd6e13a7fde30264b04582c99bab6117de4b3dd99b06e077f3cda2
 - kind: project-relative
   target: claude
   value: .claude/skills/review-pr/scripts/create-report-dir.mjs
@@ -2780,7 +2770,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:faf923e13ccdffb143b2842505544c4843f46f240ee1ea52ca60bb202968e716
+  content_hash: sha256:178a658e86a29a4263569595b7f622cdd06a77c567f293741328168b02723d83
 - kind: project-relative
   target: claude
   value: .claude/skills/say-it-straight
@@ -2987,7 +2977,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:5c1d0536eea0f9eeb5053c39dc02735f81a70c5017cdcc9a2d15a6f14c6b6d08
+  content_hash: sha256:1e9f0ab213cbd638ee77c9be6721144ce5708ce78dc0a5a8afa27a5dcd6e5431
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-constitution
@@ -3014,7 +3004,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:3d17159d7dbaafeaa0050dcbfa33c820d30417464e55f1d1ecd3dd2bd1c0df0d
+  content_hash: sha256:b849eae82c4d2e09608c3d99f2fb1036eb3a572664fde78bca5238e11bb2c5bb
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-constitution/assets/AGENTS.template.md
@@ -3041,52 +3031,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:286363f992fddf8a9a3ecb9680648ae395d0a6154a6d96cefc6a755e1410cee0
-- kind: project-relative
-  target: claude
-  value: .claude/skills/setup-context7
-  runtime: null
-  scope: project
-  owners:
-  - venturars/delivery-workflow
-  active_owner: venturars/delivery-workflow
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/setup-context7/LICENSE
-  runtime: null
-  scope: project
-  owners:
-  - venturars/delivery-workflow
-  active_owner: venturars/delivery-workflow
-  content_hash: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-- kind: project-relative
-  target: claude
-  value: .claude/skills/setup-context7/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - venturars/delivery-workflow
-  active_owner: venturars/delivery-workflow
-  content_hash: sha256:276a062aba53716337b16c0b12bb32ae0c3bac6a3cf114af06aec4759672a228
-- kind: project-relative
-  target: claude
-  value: .claude/skills/setup-context7/assets/library-profiles.json
-  runtime: null
-  scope: project
-  owners:
-  - venturars/delivery-workflow
-  active_owner: venturars/delivery-workflow
-  content_hash: sha256:bcfa9f501d23197fdba0e72951951fed082a5285cd1a1ed61f1c416a3fbec692
-- kind: project-relative
-  target: claude
-  value: .claude/skills/setup-context7/scripts/setup-context7.mjs
-  runtime: null
-  scope: project
-  owners:
-  - venturars/delivery-workflow
-  active_owner: venturars/delivery-workflow
-  content_hash: sha256:66dd22cbbf530225e10fe7f800a00e18ca6b2d99142c7706e18f7a8b41287f03
+  content_hash: sha256:19b3aa21663ece10d72ef9244cc34d50855c4a39b9e5c317f79b4d2dfcd512bf
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-discord-notifications
@@ -3113,7 +3058,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:d353a9b06a1512d275135a239042a3501e575447050c11bf68e2fbe38cb8dfa7
+  content_hash: sha256:695c8182f222fef5bd4075fe097bfd07e87e559a4dad79684a2f641c9903924c
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-discord-notifications/assets/discord-pr-notifications/action.yml
@@ -3257,7 +3202,16 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:82fa4b49e5bd3cc4ded8ddf733452e4e139f664715156bb8537789cb5447f68a
+  content_hash: sha256:cec6d933923db5f0166d4c3622d976ee2d0e661f8ed51961fc6d8dab249c97ca
+- kind: project-relative
+  target: claude
+  value: .claude/skills/setup-docs-rag/assets/library-profiles.json
+  runtime: null
+  scope: project
+  owners:
+  - venturars/delivery-workflow
+  active_owner: venturars/delivery-workflow
+  content_hash: sha256:bcfa9f501d23197fdba0e72951951fed082a5285cd1a1ed61f1c416a3fbec692
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-docs-rag/scripts/docs_rag/docs_rag/__init__.py
@@ -3365,7 +3319,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:efc891e8308565926fe8a3fdb9810c1c47d0d6350efd57189c18f75ad47ee856
+  content_hash: sha256:8e5edb76e62b0f4a7addd02fd4a5a34e30a15183f291b1a58ce2a9d68c3080c6
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-langfuse
@@ -3590,7 +3544,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:70691006d1bd8d185bb79ec4aa86a0f48f722bfa0015d2715c9943fc0960c4d7
+  content_hash: sha256:1956a08f48c649d94c96848087964abc665dcc70795727fdc434fc822fea8896
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-sandbox/scripts/setup-sandbox.mjs
@@ -3599,7 +3553,7 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:d34264b874b5db030bca9af223c54f75253f104985c7eac278c8a19bddab49ac
+  content_hash: sha256:d6f4ac9fbe10e0e91e8d78940729aa9d30d5e1e3d95d54014e2ba3a28a02a4e3
 - kind: project-relative
   target: claude
   value: .claude/skills/setup-simple-mode
@@ -3635,7 +3589,16 @@ deployments:
   owners:
   - venturars/delivery-workflow
   active_owner: venturars/delivery-workflow
-  content_hash: sha256:73eaa2d7fbd9a8a77342b25fca367002891c8a9a7f8b4146bfa0e0354b9f049d
+  content_hash: sha256:c7595113f07b0880a5d17f3951d02de7dfcd0be421e3877c1815542e8dae13bf
+- kind: uri
+  target: mcp
+  value: context7
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:a0807e45b67f3f97c5269d325d7db9ba524b14e27d90ae1c0359b26a9a96b9b9
 - kind: uri
   target: mcp
   value: eur-lex
@@ -3646,8 +3609,19 @@ deployments:
   active_owner: .
   content_hash: sha256:36f5bfdf326a3dc13988339b1f9ed59feea3673b52120cbb1bc81dd5b318d3ae
 mcp_servers:
+- context7
 - eur-lex
 mcp_configs:
+  context7:
+    name: context7
+    transport: stdio
+    env:
+      CONTEXT7_API_KEY: ${CONTEXT7_API_KEY}
+    args:
+    - -y
+    - '@upstash/context7-mcp@4.9.9'
+    registry: false
+    command: npx
   eur-lex:
     name: eur-lex
     transport: stdio
@@ -3658,6 +3632,8 @@ mcp_configs:
     command: npx
 mcp_target_servers:
   claude:
+  - context7
   - eur-lex
 mcp_config_provenance:
+  context7: delivery-workflow
   eur-lex: delivery-workflow
