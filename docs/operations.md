@@ -1,6 +1,6 @@
 # Operación
 
-Cómo se vigila Clipito Lite en producción, qué alertas hay que crear y cómo se despliega, se vuelve atrás y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`).
+Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`).
 
 ## Monitor
 
@@ -12,7 +12,7 @@ Cómo se vigila Clipito Lite en producción, qué alertas hay que crear y cómo 
 
 Cada intento espera hasta 60 segundos, lo que cubre el minuto que tarda Render en despertar. Si un intento falla (código distinto de 200, error de red, DNS o TLS), el monitor espera 20 segundos y lo repite. Una URL está caída solo si fallan los dos intentos. El job tiene un límite de 9 minutos y dos ejecuciones no se solapan.
 
-Con alguna URL caída, el monitor abre una issue con el título `Caída` o comenta en la que ya está abierta. Cuando las tres URL vuelven a estar bien, comenta que el servicio ha vuelto y la cierra. La issue y los comentarios llevan la URL, el código o el error, la hora y el enlace a la ejecución. El resumen de cada ejecución en Actions trae la tabla de URL, estado, código e intentos, y lo que ha hecho con la issue.
+Con alguna URL caída, el monitor abre una issue con el título `Caída` o comenta en la que ya está abierta, y después la ejecución termina en fallo. Cuando las tres URL vuelven a estar bien, comenta que el servicio ha vuelto, cierra la issue y la ejecución termina en verde. La issue y los comentarios llevan la URL, el código o el error, la hora y el enlace a la ejecución. El resumen de cada ejecución en Actions trae la tabla de URL, estado, código e intentos, y lo que ha hecho con la issue. La insignia «Monitor» bajo el título del README muestra el estado de la última ejecución en `main`.
 
 Una llamada cada 10 minutos mantiene despierta la API, que en el plan gratis de Render se duerme tras 15 minutos sin tráfico. GitHub puede retrasar unos minutos las ejecuciones programadas en horas de carga; ese retraso no basta para que Render se duerma. El monitor solo usa el `GITHUB_TOKEN` del workflow, con permiso `issues: write`.
 
@@ -34,6 +34,28 @@ Desde el terminal: `gh workflow run monitor.yml -f api_url=https://clipito-lite-
 ### Reactivarlo
 
 GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad en el repositorio. Para reactivarlo: **Actions > Monitor > Enable workflow**, o `gh workflow enable monitor.yml`. Después, lanzarlo una vez a mano para comprobar que corre.
+
+## Exportación semanal de Langfuse
+
+Langfuse borra las trazas a los 30 días. [`.github/workflows/langfuse-export.yml`](../.github/workflows/langfuse-export.yml) guarda cada lunes a las 06:00 UTC los metadatos de los 7 días anteriores, sin el día en curso, como una copia descargable fuera de Langfuse.
+
+- **Qué guarda:** un JSON comprimido con gzip con las observaciones y las puntuaciones del periodo, solo con los campos de una lista blanca. De cada observación: ids (`id`, `traceId`), tipo, nombre, horas, latencia, modelo, tokens, coste y, de sus metadatos, versión del prompt, resultado, latencia de la caja (`latency_seconds`) y los bloqueos de los guardrails (cuál, por qué y dónde). De cada puntuación: su id, la traza (`traceId`), la observación (`observationId`), el nombre, el valor, el tipo de dato (`dataType`), el origen y la hora.
+- **Qué no guarda:** el texto de la petición, el del documento ni las acciones que devuelve la IA (`input` y `output`), ni `userId`, `sessionId` o el comentario de una puntuación. Ese texto se sigue borrando a los 30 días, como dicen [dpia.md](dpia.md) y `/privacidad`.
+- **Dónde:** como artefacto `langfuse-export-<since>_<until>` de la ejecución, con 30 días de retención como máximo, el mismo plazo con el que Langfuse borra las trazas ([dpia.md](dpia.md)). El resumen de la ejecución dice el periodo y cuántas observaciones y puntuaciones lleva.
+- **Sin secretos:** si faltan `LANGFUSE_PUBLIC_KEY` o `LANGFUSE_SECRET_KEY` en los secretos de Actions, termina en verde con un aviso que nombra el que falta y no exporta nada.
+- **Solo desde `main`:** como el monitor, la programación y el lanzamiento a mano corren desde la rama por defecto, y GitHub la desactiva igual tras 60 días sin actividad (`gh workflow enable langfuse-export.yml`).
+
+Para lanzarla a mano y descargarla:
+
+```sh
+gh workflow run langfuse-export.yml
+gh run list --workflow langfuse-export.yml
+gh run download <id de la ejecución>
+```
+
+`gh run download` deja el fichero `.json.gz` en una carpeta con el nombre del artefacto; `gunzip -c` lo muestra como JSON.
+
+En local, con las claves de Langfuse en el `.env` y el entorno de `scripts/` de `AGENTS.md`: `python scripts/langfuse_export.py`. `--since` y `--until` (`AAAA-MM-DD`, `until` excluido) cambian el periodo y `--output` la ruta. Sale con 0 si escribe el fichero, con 1 si Langfuse falla y con 2 si faltan claves o el periodo no es válido.
 
 ## Cabeceras de la web
 
@@ -97,6 +119,42 @@ Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella,
 **API en Render.** En **Deploys**, elegir el último deploy bueno y pulsar **Rollback**. Desde el panel, el rollback desactiva los deploys automáticos, para que el siguiente push no vuelva a meter el fallo. Con el fallo corregido, se reactivan en **Settings** del servicio. Otra vía: **Manual Deploy > Deploy a specific commit**, que también los desactiva.
 
 **Web en Netlify.** En **Deploys** del sitio `clipito-lite-demo`, abrir el último deploy bueno y pulsar **Publish deploy**. Netlify lo sirve al momento, sin construir. Otra vía: construir y desplegar con la CLI desde el commit bueno, como en «Desplegar».
+
+## Copias y recuperación
+
+### Qué hay que respaldar
+
+- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones viven en la memoria de la API y empiezan de cero cuando se reinicia.
+- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
+- **Variables y secretos:** viven en Render, Netlify y los secretos de Actions, no en el repositorio. Se apuntan dónde está cada uno (tabla de abajo) y se regeneran si se pierden; no se copian a ningún sitio.
+- **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 30 días (ver «Exportación semanal de Langfuse»).
+- **Errores:** Sentry los guarda 30 días y no se respaldan.
+
+### Variables y secretos
+
+| Variable | Dónde vive | Cómo se recupera |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Render (secreto) | Crear una clave nueva en el workspace de Clipito Lite de la Claude Console, revocar la anterior y pegarla en Render |
+| `ANTHROPIC_MODEL`, `PORT` | `render.yaml` | Están en el repositorio |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Render y secretos de Actions (`ai-usage.yml`, `langfuse-export.yml`) | Crear un par nuevo en los ajustes del proyecto de Langfuse, borrar el anterior y pegarlo en los dos sitios |
+| `LANGFUSE_HOST` | Render y secretos de Actions | Es la dirección de Langfuse Cloud en la UE, la misma de `.env.example` |
+| `SENTRY_DSN` | Render | El DSN del proyecto `api` en los ajustes de Sentry |
+| `VITE_SENTRY_DSN` | Netlify | El DSN del proyecto `web` en los ajustes de Sentry |
+| `VITE_API_URL` | Netlify | La URL del servicio en Render |
+| `ALLOWED_ORIGINS` | Render | `https://lite.clipito.app` y la URL `*.netlify.app` del sitio, separadas por comas |
+| `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
+
+El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tampoco: activa el modelo simulado y es solo para la [prueba de carga](load-test.md).
+
+### Volver a desplegar desde cero
+
+Si se pierde el servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo aproximado: sin medir todavía; se mide en el próximo despliegue desde cero y se anota aquí.
+
+1. **API:** crear el servicio en Render desde `render.yaml` y rellenar sus secretos, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
+2. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».
+3. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de Netlify y volver a construir la web, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
+4. **Si cambia la URL de la web:** ponerla en `ALLOWED_ORIGINS` de Render y en las dos URL de la web de `.github/workflows/monitor.yml`.
+5. **Actions:** comprobar que están los secretos `LANGFUSE_*` y que el monitor y la exportación están activos (ver «Reactivarlo»). Lanzar el monitor una vez a mano y comprobar que termina en verde.
 
 ## Si falla la caja de peticiones
 
