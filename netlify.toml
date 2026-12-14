@@ -21,11 +21,12 @@
 
 # Cabeceras de seguridad. La CSP admite lo que carga la web: el propio origen, la API de
 # Render, la ingesta de Sentry (UE), Google Fonts, el worker de pdf.js y las URL blob: y data:.
+# 'wasm-unsafe-eval' en script-src deja compilar el WebAssembly del OCR, sin permitir eval de JavaScript.
 # 'unsafe-inline' solo en style-src, porque la interfaz pinta atributos style.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://clipito-lite-api.onrender.com https://*.ingest.de.sentry.io; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://clipito-lite-api.onrender.com https://*.ingest.de.sentry.io; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"

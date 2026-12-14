@@ -41,7 +41,7 @@ GitHub desactiva los workflows programados de un repositorio público tras 60 d�
 
 | Cabecera | Qué hace |
 |---|---|
-| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), Google Fonts, el worker de pdf.js y las URL `blob:` y `data:`. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
+| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), Google Fonts, el worker de pdf.js y las URL `blob:` y `data:`. `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
 | `Strict-Transport-Security` | Solo HTTPS durante un año, también en los subdominios |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
@@ -52,10 +52,10 @@ GitHub desactiva los workflows programados de un repositorio público tras 60 d�
 Si la web empieza a cargar algo de otro origen (otra URL de la API, un DSN de Sentry de otra región, otra fuente), la CSP lo bloquea y la consola del navegador muestra un error de *Content Security Policy*. Para admitirlo:
 
 1. Añadir el origen a la directiva que toca en `netlify.toml`: `connect-src` para llamadas `fetch`, `style-src` para hojas de estilo, `font-src` para fuentes, `img-src` para imágenes.
-2. Construir la web y abrirla servida con las cabeceras de `netlify.toml`, por ejemplo en un deploy de borrador de Netlify (`netlify deploy` sin `--prod`, que da una URL propia). Recorrer la landing y la app: abrir un PDF, rellenarlo, firmarlo, descargarlo y usar la caja de peticiones, sin errores de CSP en la consola.
+2. Construir la web y abrirla servida con las cabeceras de `netlify.toml`, por ejemplo en un deploy de borrador de Netlify (`netlify deploy` sin `--prod`, que da una URL propia). Recorrer la landing y la app: abrir un PDF y una foto (la foto pasa por el OCR), rellenarlo, firmarlo, descargarlo y usar la caja de peticiones, sin errores de CSP en la consola.
 3. `npm test` en `web/` comprueba que las cabeceras siguen declaradas y que las redirecciones de `/app` no cambian.
 
-`script-src` no lleva nunca `'unsafe-eval'` ni `'unsafe-inline'`. Si pdf.js necesita WebAssembly, se añade `'wasm-unsafe-eval'`. `'unsafe-inline'` va solo en `style-src`, porque la interfaz pinta atributos `style`.
+`script-src` no lleva nunca `'unsafe-eval'` ni `'unsafe-inline'`. Lleva `'wasm-unsafe-eval'` porque el OCR (tesseract.js) compila WebAssembly; esa fuente no permite `eval` de JavaScript. `'unsafe-inline'` va solo en `style-src`, porque la interfaz pinta atributos `style`.
 
 ## Alertas
 

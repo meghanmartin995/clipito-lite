@@ -106,6 +106,7 @@ describe('netlify', () => {
 
     const script = directive(csp, 'script-src');
     expect(script).toContain("'self'");
+    expect(script).toContain("'wasm-unsafe-eval'");
     expect(script).not.toContain("'unsafe-eval'");
     expect(script).not.toContain("'unsafe-inline'");
     expect(csp).not.toContain("'unsafe-eval'");
