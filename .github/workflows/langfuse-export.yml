@@ -1,0 +1,80 @@
+# Exportación semanal de Langfuse: observaciones y puntuaciones, solo metadatos.
+# Langfuse borra las trazas a los 30 días; el artefacto conserva el resumen 90.
+name: Langfuse export
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    env:
+      LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+      LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+      LANGFUSE_HOST: ${{ secrets.LANGFUSE_HOST }}
+    steps:
+      - name: Comprobar los secretos de Langfuse
+        id: secrets
+        run: |
+          missing=""
+          [ -n "$LANGFUSE_PUBLIC_KEY" ] || missing="$missing LANGFUSE_PUBLIC_KEY"
+          [ -n "$LANGFUSE_SECRET_KEY" ] || missing="$missing LANGFUSE_SECRET_KEY"
+          if [ -n "$missing" ]; then
+            message="Falta el secreto:$missing. No se exporta nada."
+            echo "::notice::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7.0.1
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-python@v7.1.0
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Exportar Langfuse
+        id: export
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          pip install -r scripts/requirements.txt
+          until=$(date -u +%F)
+          since=$(date -u -d "$until -7 days" +%F)
+          python scripts/langfuse_export.py --since "$since" --until "$until" \
+            --output "$RUNNER_TEMP/langfuse-export-${since}_${until}.json.gz"
+          echo "since=$since" >> "$GITHUB_OUTPUT"
+          echo "until=$until" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          name: langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}
+          path: ${{ runner.temp }}/langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}.json.gz
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Resumen
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          SINCE: ${{ steps.export.outputs.since }}
+          UNTIL: ${{ steps.export.outputs.until }}
+        run: |
+          file="$RUNNER_TEMP/langfuse-export-${SINCE}_${UNTIL}.json.gz"
+          counts=$(python -c "import gzip,json,sys; d=json.load(gzip.open(sys.argv[1],'rt')); print(len(d['observations']), len(d['scores']))" "$file")
+          set -- $counts
+          {
+            echo "## Exportación de Langfuse"
+            echo
+            echo "Periodo: $SINCE a $UNTIL (hasta el día anterior)."
+            echo
+            echo "- Observaciones: $1"
+            echo "- Puntuaciones: $2"
+          } >> "$GITHUB_STEP_SUMMARY"

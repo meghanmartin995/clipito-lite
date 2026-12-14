@@ -20,6 +20,7 @@ from api.ask.domain import (
 )
 from api.ask.infrastructure import anthropic_model
 from api.ask.infrastructure.anthropic_model import HaikuModel, build_client
+from api.ask.infrastructure.fake_model import FakeModel
 from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.langfuse_tracer import build_tracer
 from api.ask.infrastructure.memory_usage import MemoryUsage
@@ -92,8 +93,18 @@ def anthropic_model_from_env(environ: Mapping[str, str]) -> str:
 
 
 def model_from_env(environ: Mapping[str, str]) -> ActionModel:
-    """Con `ANTHROPIC_API_KEY`, Claude; sin ella, el modelo gratis de Ollama."""
+    """Con `ASK_MODEL=fake`, el simulado; con `ANTHROPIC_API_KEY`, Claude; sin ella, Ollama."""
     prompt_version = prompt_version_from_env(environ)
+    selected = (environ.get("ASK_MODEL") or "").strip()
+    if selected == "fake":
+        logger.warning(
+            "ASK_MODEL=fake: la caja usa el modelo simulado, solo para pruebas de carga"
+        )
+        return FakeModel(prompt_version=prompt_version)
+    if selected:
+        logger.warning(
+            "ASK_MODEL no admitido: se ignora y se elige el modelo por la clave"
+        )
     api_key = (environ.get("ANTHROPIC_API_KEY") or "").strip()
     if api_key:
         return HaikuModel(
