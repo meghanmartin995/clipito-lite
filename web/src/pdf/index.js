@@ -2,6 +2,7 @@
 import { loadPdf, drawPage } from './reader.js';
 import { buildPdf } from './writer.js';
 import { pagePng, zipPngs } from './images.js';
+import { findSpots } from './spots.js';
 import { notPdf } from './errors.js';
 import { saveSource, findSource, keepStorage } from '../files/index.js';
 
@@ -63,6 +64,11 @@ export function pageSize(page) {
   if (!s) return { w: 612, h: 792 };
   const turned = ((s.rot + (page.rot || 0)) / 90) % 2 !== 0;
   return turned ? { w: s.h, h: s.w } : { w: s.w, h: s.h };
+}
+
+/* Where a signature can go in these pages: { spots, lines }, in % of each page as it is seen. page is the index in pages. */
+export function findSignSpots(pages) {
+  return findSpots(pages.map(p => ({ entry: open.get(p.src), n: p.n, rot: p.rot || 0 })));
 }
 
 export function renderPage(page, width) {

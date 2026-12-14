@@ -1,0 +1,120 @@
+/* Signing a real PDF: the saved signature, Firmar por mí and the sites where the signature goes. Public API of the sign module.
+   The prototype gives a host (see setupSigning); this module never imports prototype/. */
+import { register } from '../actions.js';
+import { captureError } from '../sentry.js';
+import { findSignSpots } from '../pdf/index.js';
+import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
+import { chooseSpot } from './spots.js';
+
+let host = null;
+let cache = null;
+let previewRun = 0;
+
+const ok = () => ({ ok: true });
+
+/* host: {
+     state(): the document ({ pages: [{ src, n, rot, adds }] }), isReal(), details(): { name, dni },
+     hasSignature(), canSign(): the main button says Firmar por mí, signatureHtml(): the signature as markup,
+     openSignature(then), signProto(): sign a prototype page, placeSignature({ page, x, y }), startPlace(type, data),
+     askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning() } */
+export function setupSigning(given) {
+  host = given;
+  register('sign', async () => { await signForMe(); return ok(); });
+  register('ask_user', async ({ window }) => {
+    if (window === 'signature') host.openSignature(host.state().stage === 'done' ? null : () => signForMe());
+    else host.askUser(window);
+    return ok();
+  });
+}
+
+/* What this browser had saved: { signature: { text, png, ink }, initials, stamp }, or null. */
+export const recallSigning = findSaved;
+
+/* Each remember* keeps the value for this visit when the browser refuses to save it, and says so. */
+function remember(save, value) {
+  try {
+    save(value);
+  } catch {
+    host?.toast('No se ha podido guardar en este navegador');
+  }
+}
+export const rememberSignature = signature => remember(saveSignature, signature);
+export const rememberInitials = initials => remember(saveInitials, initials);
+export const rememberStamp = stamp => remember(saveStamp, stamp);
+
+/* Olvidar: the signature, the initials and the stamp go from this browser and from memory. */
+export function forgetSigning() {
+  forgetSaved();
+  cache = null;
+  host?.clearSigning();
+}
+
+const textsAdded = state => state.pages.flatMap((p, k) => (p.adds || []).filter(a => a.t === 'text' && a.text).map(a => ({ page: k, x: a.x, x1: a.x, y: a.y, y0: a.y, y1: a.y, text: a.text })));
+
+/* The choice for the open document: { spot } | { ask } | { none }. Kept while the pages, the added texts and the details stay the same. */
+async function choose() {
+  const state = host.state();
+  const details = host.details();
+  const added = textsAdded(state);
+  const key = JSON.stringify([state.pages.map(p => [p.id, p.rot || 0]), added.map(l => [l.page, l.text]), details.name, details.dni]);
+  if (cache?.key === key) return cache.value;
+  let value;
+  try {
+    const found = await findSignSpots(state.pages);
+    value = chooseSpot({ spots: found.spots, lines: [...found.lines, ...added] }, details);
+  } catch (e) {
+    captureError(e);
+    value = { none: true };
+  }
+  cache = { key, value };
+  return value;
+}
+
+const sheetOf = page => document.querySelectorAll('#pages .sheet')[page]?.querySelector('.content');
+
+function clearPreview() {
+  document.querySelectorAll('#pages .signprev').forEach(el => el.remove());
+}
+
+function showPreview(spots) {
+  clearPreview();
+  let first = null;
+  for (const s of spots) {
+    const c = sheetOf(s.page);
+    if (!c) continue;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'signprev';
+    b.style.left = `${s.x}%`;
+    b.style.top = `${s.y}%`;
+    b.setAttribute('aria-label', 'Firma aquí');
+    b.title = 'Firma aquí';
+    b.innerHTML = host.signatureHtml();
+    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); host.placeSignature(s); };
+    c.appendChild(b);
+    first ||= b;
+  }
+  return first;
+}
+
+/* Firmar por mí. A prototype page is signed by the prototype; a real PDF is signed at the site that is the person's. */
+export async function signForMe() {
+  if (!host.isReal()) return host.signProto();
+  if (!host.hasSignature()) return host.openSignature(() => signForMe());
+  const choice = await choose();
+  if (choice.spot) return host.placeSignature(choice.spot);
+  if (choice.ask) {
+    showPreview(choice.ask)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
+  }
+  return host.startPlace('sig', { mine: true });
+}
+
+/* After each render: with a saved signature and one clear site, the site shows the signature as a preview; pressing it signs there. */
+export async function showSignPreview() {
+  const run = ++previewRun;
+  if (!host?.isReal() || !host.hasSignature() || !host.canSign()) return;
+  const choice = await choose();
+  if (run !== previewRun || !choice.spot || !host.canSign()) return;
+  showPreview([choice.spot]);
+}

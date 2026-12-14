@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|sign)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -16,6 +16,34 @@ module.exports = {
       severity: 'error',
       from: { pathNot: '^src/files/' },
       to: { path: '^src/files/', pathNot: '^src/files/index\\.js$' },
+    },
+    {
+      name: 'only-public-api-of-sign',
+      severity: 'error',
+      comment: 'Outside src/sign/ only index.js, strings.js and sign.css are public.',
+      from: { pathNot: '^src/sign/' },
+      to: { path: '^src/sign/', pathNot: '^src/sign/(index|strings)\\.js$|^src/sign/sign\\.css$' },
+    },
+    {
+      name: 'no-sign-from-pdf-or-files',
+      severity: 'error',
+      comment: 'pdf/ and files/ do not know sign/.',
+      from: { path: '^src/(pdf|files)/' },
+      to: { path: '^src/sign/' },
+    },
+    {
+      name: 'sign-uses-public-api-of-pdf-and-files',
+      severity: 'error',
+      comment: 'sign/ uses pdf/ and files/ only through index.js.',
+      from: { path: '^src/sign/' },
+      to: { path: '^src/(pdf|files)/', pathNot: '^src/(pdf|files)/index\\.js$' },
+    },
+    {
+      name: 'sign-services-import-nothing',
+      comment: 'sign/spots.js is a pure service: it imports nothing.',
+      severity: 'error',
+      from: { path: '^src/sign/spots\\.js$' },
+      to: { path: '^src/' },
     },
     {
       name: 'actions-only-tools-json',
