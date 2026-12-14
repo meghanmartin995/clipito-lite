@@ -48,11 +48,39 @@ Your details and files stay in the browser. A file is uploaded only when you sen
 
 ## Run locally
 
-Setup commands are added with the first feature. For now, open `prototype.html` in a browser to click through the design.
+Everything with Docker Compose (web app, API, Ollama and Gotenberg), from the repository root:
+
+```sh
+cp .env.example .env
+docker compose up
+```
+
+The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
+
+The web app on its own, and its tests:
+
+```sh
+cd web
+npm install
+npm run dev
+npm test
+```
+
+The API on its own, and its tests, from the repository root (the code is imported as the `api` package):
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r api/requirements-dev.txt
+python -m pytest api/tests
+uvicorn api.main:app --reload --port 8000
+```
+
+`prototype.html` stays in the repository as the design reference: open it in a browser to click through it.
 
 ## How we work
 
-The project uses the [delivery workflow](https://github.com/venturars/delivery-workflow) in simple mode: one task at a time on `staging`, and a pull request from `staging` to `main` for each one. See [AGENTS.md](AGENTS.md).
+The project uses the [delivery workflow](https://github.com/venturars/delivery-workflow) in team mode. Each issue gets its own branch and a pull request against `staging`. The issues in one round of the [build plan](docs/build-plan.md) run in parallel, each in its own worktree. Claude merges into `staging` with a merge commit once the tests pass, and a person merges `staging` into `main`. See [AGENTS.md](AGENTS.md).
 
 ## Open source
 
