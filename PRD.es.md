@@ -155,7 +155,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados. Como no hay cuentas, se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos y el certificado guardado, y llama a `DELETE /api/me`, que borra tus archivos enviados. Como no hay cuentas, se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
 
 ### AI Act y RGPD
 
@@ -171,7 +171,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 - **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE), sin el id anónimo del navegador; Langfuse la borra a los 30 días.
 - **Id anónimo y contador diario:** en este navegador (localStorage), solo para el límite diario y para *Olvidar*.
 - **Recuento diario de peticiones:** la API cuenta las peticiones por id anónimo y por dirección IP solo en memoria, nunca en disco ni en las trazas, y borra la cuenta con la primera petición del día siguiente (UTC) o al reiniciarse.
-- **Certificados y contraseñas:** nunca salen del navegador.
+- **Certificado y contraseña:** nunca salen del navegador. El certificado se guarda solo en este navegador (IndexedDB) tras la primera firma, hasta que *Olvidar* en *Tus datos* lo borra; la contraseña no se guarda nunca.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
 
 Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan todo esto a la persona.
@@ -247,7 +247,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | La firma dibujada desde un enlace tiene menos peso legal | Llamarla firma electrónica simple, añadir un registro de firma y ofrecer firma digital |
 | Un documento convertido se ve un poco distinto del original (fuentes, espacios) | Se ve el PDF convertido antes de firmar, así que firmas lo que ves; el conversor lleva las fuentes habituales |
 | Convertir obliga a subir el archivo | Solo documentos que no son PDF, nunca se guardan, se borran al momento, y se dice en *Dónde se guarda cada cosa* |
-| Seguridad del certificado | Nunca se sube ni se guarda |
+| Seguridad del certificado | Nunca se sube; se guarda solo en este navegador y la contraseña no se guarda nunca |
 | La IA se equivoca | Deshacer en cada acción (también Cmd/Ctrl+Z) y el archivo original nunca se sobrescribe |
 | Encontrar huecos y sitios de firma en PDF planos | Primero los campos de formulario, después las etiquetas del texto. Si no encuentra nada, clic y escribir o colocar con +. Probar con formularios reales |
 | El OCR lee mal una foto borrosa | Lo leído se ve en los huecos para revisarlo y cambiarlo; avisa cuando una foto está demasiado borrosa |
