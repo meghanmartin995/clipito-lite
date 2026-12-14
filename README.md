@@ -19,9 +19,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo, and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
 2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. Filling scans and phone photos (OCR) is planned, not built yet.
-4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
-5. **Ask box.** "Say what you need" in plain words. The web app sends it to Claude Haiku 5.5 through `/api/ask`, shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
-6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
+4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
+5. **Ask box.** "Say what you need" in plain words. The web app sends it to Claude Haiku 5.5 through `/api/ask` with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
+6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma. Not in the app yet: the certificate tab and the **+** option are hidden.
 
 ## Tech
 
