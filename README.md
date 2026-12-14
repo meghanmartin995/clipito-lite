@@ -30,9 +30,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 - Tesseract.js reads scans and photos in the browser, so they can be filled.
 - Chrome's built-in AI (Summarizer, Prompt, Translator) answers questions and translates on the device when available; Haiku covers the rest.
 - The web app is a static site on Netlify.
-- A Python API (FastAPI in Docker, on Railway in the EU):
+- A Python API (FastAPI in Docker, on Render's free plan in Frankfurt):
   - `/api/ask` calls Claude Haiku 5.5, behind three guardrails;
-  - `/api/guard` checks each request on a local model (Ollama);
+  - `/api/guard` checks each request on a local model (Ollama in `docker compose`; rules on the free host);
   - `/api/sign-requests` stores files sent for signature;
   - `/api/convert` turns Word and other documents into PDF through Gotenberg, storing nothing;
   - `DELETE /api/me`, `/healthz` and `/metrics`.
@@ -60,4 +60,4 @@ Everything in this repository is open source under the [MIT License](LICENSE): t
 
 ## Costs
 
-Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API runs on Railway for about $10–15 a month. Langfuse and Sentry run on their free plans.
+Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API on Render's free plan. Langfuse, Sentry and Supabase run on their free plans too. The $10 of AI credit is the only cost.

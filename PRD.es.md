@@ -11,7 +11,7 @@ Versión en inglés: [PRD.md](PRD.md)
 - **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
 - **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
-- **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, y la API en Railway (unos 10–15 $ al mes). La app web funciona en el plan gratuito de Netlify en lite.clipito.app.
+- **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, Todo lo demás va en planes gratis: la app web en Netlify en lite.clipito.app y la API en Render (Fráncfort).
 - **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 30 casos. Un guardrail corre en un modelo local (Ollama), y `docker compose up` lo arranca todo.
 - **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
@@ -138,8 +138,8 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Observabilidad | Cada petición es una traza de Langfuse con el prompt enmascarado, las llamadas a herramientas, la respuesta, los tokens, el coste, la latencia y la versión del prompt. La API tiene `/healthz` y `/metrics` (Prometheus), y Sentry recoge los errores de la API y de la app web. |
 | Evaluación | `evals/dataset.jsonl` tiene 30 casos: 20 normales, 5 límite y 5 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. |
 | Guardrails | Tres: enmascarado de datos personales, filtro de tema e inyección, y validación de la salida (abajo). |
-| Modelo local | El filtro de tema e inyección corre en Ollama (`qwen2.5:1.5b`) en `/api/guard`. |
-| Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app, y la API y Ollama en Railway (UE). |
+| Modelo local | El filtro de tema e inyección corre en Ollama (`qwen2.5:1.5b`) en `/api/guard`, en `docker compose`. El alojamiento gratis de la API no tiene memoria suficiente, así que en producción el filtro usa reglas. |
+| Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app y la API en el plan gratis de Render (Fráncfort). |
 | Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md`, enlazados desde el README. |
 | Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice que responde una IA (Claude Haiku 5.5) y que puede equivocarse. |
 
@@ -158,7 +158,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 ### AI Act y RGPD
 
 - **AI Act:** riesgo limitado. Clipito Lite no toma ninguna de las decisiones del Anexo III (empleo, crédito, educación, servicios públicos), así que su obligación es el aviso de transparencia del art. 50. Anthropic, como proveedor del modelo, carga con las obligaciones de IA de uso general.
-- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas y los registros de errores. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Railway y Sentry guardan los datos en la UE.
+- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas y los registros de errores. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE.
 
 ## Dónde se guarda cada cosa
 
@@ -193,9 +193,9 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 ## Tecnología
 
 - **App web:** Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
-- **API:** Python y FastAPI en Docker, en Railway (UE). Sirve `/api/ask` (Haiku con herramientas, detrás de los tres guardrails), `/api/guard` (Ollama), `/api/sign-requests` (SQLite y archivos en un volumen de Railway), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
+- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas, detrás de los tres guardrails), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
 - **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg va en Google Cloud Run, que se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día.
-- **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE).
+- **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE). Ollama solo corre aquí, y la evaluación y la demo usan este montaje.
 
 ## Costes
 
@@ -210,14 +210,15 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Netlify (app web estática) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
 | Google Cloud Run (conversor Gotenberg) | Capa gratuita, se apaga sin uso | Unos 0 $ con el tráfico de clase; céntimos por cada mil conversiones después |
 | Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que unos 0,0005 $ por petición. 5 $ de saldo dan para unas 10.000 peticiones |
-| Railway (API y Ollama, UE) | Sin plan gratis. Hobby cuesta 5 $ al mes con 5 $ de uso incluidos; la RAM cuesta 10 $ por GB al mes | Unos 10–15 $ al mes con el modelo de 1,5B cargado (unos 1,5 GB). Pararlo después de la defensa |
+| Render (API, Fráncfort) | Servicio web gratis, 750 horas al mes. Se duerme tras 15 minutos sin tráfico y tarda un minuto en despertar | 0 $ |
+| Supabase (archivos enviados, Fráncfort) | Gratis: 500 MB de base de datos y 1 GB de almacenamiento. Se pausa tras una semana sin uso | 0 $ |
 | Ollama con `qwen2.5:1.5b` | Código abierto | 0 $ por petición |
 | Langfuse Cloud (UE) | Hobby: 50.000 unidades al mes, 30 días de datos | 0 $ |
 | Sentry | Developer: 1 usuario, 5.000 errores al mes | 0 $ |
 | Presidio | Código abierto (MIT) | 0 $ |
 | Dominio | Ya tenemos clipito.app. La app va en `lite.clipito.app` | 0 $ |
 
-**Para lanzar:** 10 $ de saldo de la API y el plan Hobby de Railway.
+**Para lanzar:** 10 $ de saldo de la API. Nada más.
 
 **Créditos de Netlify:**
 - Lo que gasta créditos: publicar en producción cuesta 15, 1 GB de tráfico cuesta 20, 10.000 peticiones cuestan 2 y 1 GB-hora de funciones cuesta 10.
@@ -248,7 +249,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Abuso de la API | 10 peticiones por persona y 500 para toda la app al día, y 10 $ de saldo prepago sin recarga automática |
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
 | Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto de la página va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
-| El modelo local va lento o se cae | Tiempo máximo de 2 segundos. Si no responde, se aplica una comprobación con reglas y la petición sigue |
+| El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
+| La API gratis de Render se duerme tras 15 minutos | Abrir la app un minuto antes de la demo |
 | Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Desarrollar en el orden de arriba y solo las listas de Hacer, para tener una demo que funcione después de cada función. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |

@@ -11,7 +11,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
-- **Cost:** free for users. The only cost is a $10 cap on the AI ask box, and the API on Railway (about $10–15 a month). The web app runs on Netlify's free plan at lite.clipito.app.
+- **Cost:** free for users. The only cost is a $10 cap on the AI ask box, Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
 - **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 30-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
@@ -138,8 +138,8 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
 | Evals | `evals/dataset.jsonl` has 30 cases: 20 normal, 5 edge and 5 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
-| Local model | The topic and injection guard runs on Ollama (`qwen2.5:1.5b`) at `/api/guard`. |
-| Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app, and the API and Ollama are on Railway (EU). |
+| Local model | The topic and injection guard runs on Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
+| Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app and the API on Render's free plan (Frankfurt). |
 | Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`, linked from the README. |
 | Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says the answer comes from an AI (Claude Haiku 5.5) and can be wrong. |
 
@@ -158,7 +158,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 ### AI Act and GDPR
 
 - **AI Act:** limited risk. Clipito Lite makes none of the Annex III decisions (hiring, credit, education, public services), so its duty is the art. 50 transparency notice. Anthropic, as the model provider, carries the general-purpose AI duties.
-- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces and error logs. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Railway and Sentry keep the data in the EU.
+- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces and error logs. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render, Supabase and Sentry keep the data in the EU.
 
 ## Where things are stored
 
@@ -193,9 +193,9 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 ## Tech
 
 - **Web app:** Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
-- **API:** Python and FastAPI in Docker, on Railway (EU). It serves `/api/ask` (Haiku with tool use, behind the three guardrails), `/api/guard` (Ollama), `/api/sign-requests` (SQLite and files on a Railway volume), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
+- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use, behind the three guardrails), `/api/guard` (Ollama), `/api/sign-requests` (Supabase free plan in Frankfurt, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
 - **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg runs on Google Cloud Run, which scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day.
-- **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region).
+- **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region). Ollama runs only here, and the evals and the demo use this setup.
 
 ## Costs
 
@@ -210,14 +210,15 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Netlify (static web app) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
 | Google Cloud Run (Gotenberg converter) | Free tier, scales to zero | About $0 at class traffic; a few cents per thousand conversions after the free tier |
 | Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so about $0.0005 per request. $5 of credit covers about 10,000 requests |
-| Railway (API and Ollama, EU) | No free plan. Hobby is $5 a month with $5 of usage included; RAM costs $10 per GB a month | About $10–15 a month with the 1.5B model loaded (about 1.5 GB). Stop it after the defense |
+| Render (API, Frankfurt) | Free web service, 750 hours a month. Sleeps after 15 minutes without traffic and takes about a minute to wake | $0 |
+| Supabase (sent files, Frankfurt) | Free: 500 MB database, 1 GB storage. Pauses after a week without use | $0 |
 | Ollama with `qwen2.5:1.5b` | Open source | $0 per request |
 | Langfuse Cloud (EU) | Hobby: 50,000 units a month, 30 days of data | $0 |
 | Sentry | Developer: 1 user, 5,000 errors a month | $0 |
 | Presidio | Open source (MIT) | $0 |
 | Domain | We already own clipito.app. The app runs at `lite.clipito.app` | $0 |
 
-**To launch:** $10 of API credit and the Railway Hobby plan.
+**To launch:** $10 of API credit. Nothing else.
 
 **Netlify credits:**
 - What costs credits: a production deploy costs 15, 1 GB of bandwidth costs 20, 10,000 requests cost 2, and 1 GB-hour of functions costs 10.
@@ -248,7 +249,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | A PDF hides instructions for the AI (prompt injection) | Page text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
-| The local model is slow or down | A 2-second timeout. If it doesn't answer, a rule-based check runs instead and the request goes on |
+| The local model is slow, down, or not on the free host | A 2-second timeout, then a rule-based check and the request goes on. Production always uses the rules; Ollama runs in `docker compose` |
+| Render's free API sleeps after 15 minutes | Open the app a minute before the demo |
 | Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
 | 7 days is tight | Build in the order above and only the Build lists, so there's a working demo after every feature. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
