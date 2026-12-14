@@ -11,10 +11,13 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 | Pieza | Modelo o librería | Dónde corre | Para qué |
 |---|---|---|---|
 | Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic, con `ANTHROPIC_API_KEY` (la demo usa la clave de la autora) | Elegir las acciones y sus argumentos, o responder |
+| Planificador con clave propia | El mismo modelo de `ANTHROPIC_MODEL` y las mismas herramientas | API de Anthropic, con la clave que la persona guarda en su navegador y envía en `X-Api-Key` en cada petición; la API no la guarda | Lo mismo, con la cuenta de la persona y un límite propio de 100 peticiones por persona y por IP al día (`ASK_OWN_KEY_LIMIT`) |
 | Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos: 3 de 30 casos frente a 25 de 30 de Haiku (prompt v2, 14 de diciembre de 2026) |
 | Filtro de tema e inyección | Reglas para los casos claros y `qwen2.5:1.5b` en Ollama para los dudosos | `docker compose` (en producción, solo reglas) | Bloquear lo que no trata del documento o intenta cambiar las reglas |
 | Enmascarado | Presidio con reconocedores para España | API | Quitar DNI, NIE, IBAN, correo y teléfono antes de Haiku |
 | Validación de la salida | Pydantic contra `shared/tools.json` | API | Descartar acciones desconocidas o con argumentos inválidos |
+
+Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más barato, a 0,10 $ por millón de tokens de entrada y 0,50 $ de salida, y es el de la demo. Sonnet 5.5 y Opus 5.5 no se admiten en `ANTHROPIC_MODEL`: rechazan `tool_choice: any` y `thinking: disabled`, que usa la petición. Un valor no admitido deja `claude-haiku-5-5`.
 
 Versión del prompt: se registra en cada traza de Langfuse (`prompt_version`).
 

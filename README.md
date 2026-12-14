@@ -20,7 +20,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. Filling scans and phone photos (OCR) is planned, not built yet.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
-5. **Ask box.** "Say what you need" in plain words. The web app sends it to Claude Haiku 5.5 through `/api/ask`, shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
+5. **Ask box.** "Say what you need" in plain words. The web app sends it through `/api/ask` to the planner: the local Ollama model without a key, or Claude Haiku 5.5 with the server key or your own (see [Choose the AI model](#choose-the-ai-model)). It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
 6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
 
 ## Tech
@@ -68,19 +68,23 @@ docker compose up
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
 
-The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP` and `ASK_OWN_KEY_LIMIT` for the daily limits (optional), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
 
 ### Choose the AI model
 
 The ask box works out of the box with no key and no cost: without `ANTHROPIC_API_KEY`, `/api/ask` uses the local Ollama model (`qwen2.5:1.5b`) that `docker compose` downloads. It is free but small: it solved 3 of the 30 eval cases, against 25 of 30 for Claude Haiku 5.5.
 
-For better answers, bring your own Anthropic key:
+For better answers, bring your own Anthropic key, on the server or from the browser.
+
+On the server:
 
 1. Create a key at [platform.claude.com](https://platform.claude.com) and add some credit.
 2. Put it in `.env`: `ANTHROPIC_API_KEY=sk-ant-...`. Never commit `.env`.
 3. Restart the API (`docker compose up`). The ask box now uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`, default `claude-haiku-5-5`), the cheapest Claude model: $0.10 per million tokens in and $0.50 out, under $0.001 per request.
 
 The daily limits (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP`: 10, 10 and 500) cap what your key can spend.
+
+From the browser: the key button in the ask box (*Your Anthropic key*) saves your key in that browser only, and you remove it from the same panel. Each request sends it to the API in the `X-Api-Key` header; the API uses it for that request with the same `ANTHROPIC_MODEL` and never stores it. These requests don't spend the server key or count toward the app limits above. They have their own daily limit per person and per IP, `ASK_OWN_KEY_LIMIT` (default 100). A key Anthropic rejects answers 401, and the ask box says Anthropic does not accept the key. How the key is protected: `docs/security.md`.
 
 The web app on its own, and its tests:
 

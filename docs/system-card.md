@@ -9,8 +9,12 @@ flowchart LR
   A --> G1[Presidio<br>enmascara DNI, NIE,<br>IBAN, correo, teléfono]
   G1 --> G2[Filtro de tema e inyección<br>reglas primero;<br>dudosas a Ollama qwen2.5:1.5b]
   G2 -->|bloqueada| W
-  G2 -->|permitida| H[Claude Haiku 5.5<br>con herramientas]
-  H --> G3[Validación de la salida<br>Pydantic + tools.json]
+  G2 -->|permitida| H{Planificador<br>con herramientas}
+  H -->|sin clave| O[Ollama qwen2.5:1.5b]
+  H -->|ANTHROPIC_API_KEY<br>del servidor| C[Claude Haiku 5.5]
+  H -->|clave propia<br>en X-Api-Key| C
+  O --> G3
+  C --> G3[Validación de la salida<br>Pydantic + tools.json]
   G3 -->|acciones válidas,<br>con marcadores| W
   W -->|ejecuta cada paso,<br>se ve y se deshace| P
   A -. traza .-> L[Langfuse Cloud UE]
@@ -27,6 +31,7 @@ Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caj
 | App web | `docker compose` (`web`) | Netlify, lite.clipito.app |
 | API | `docker compose` (`api`) | Render, plan gratis, Fráncfort |
 | Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
+| Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
 | Conversor | `docker compose` (`gotenberg`) | Después de la demo |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
@@ -41,7 +46,7 @@ Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, la
 | El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
 | Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
 | Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
-| 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga | Abuso y gasto |
+| 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
 | Deshacer en cada paso | Errores de la IA |
 
 El detalle por riesgo está en `docs/security.md`.
