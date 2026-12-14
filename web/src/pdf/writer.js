@@ -1,4 +1,5 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
+import { drawItems } from './overlay.js';
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, StandardFonts, rgb, degrees } from '@cantoo/pdf-lib';
 
 /* Characters of text that the standard Helvetica (WinAnsi) can write; the rest is counted in skipped. */
@@ -37,7 +38,8 @@ function drawMarks(page, list, font, tally) {
 }
 
 /* pages: [{ id, src, n, rot }]; sources: { [srcId]: { bytes, password } }.
-   marks (optional): { fields: { [srcId]: { [name]: value } }, pages: { [pageId]: [{ kind: 'text', x, y, size, text } | { kind: 'cover', x, y, w, h }] } }.
+   marks (optional): { fields: { [srcId]: { [name]: value } }, pages: { [pageId]: [{ kind: 'text', x, y, size, text } | { kind: 'cover', x, y, w, h }] },
+     items: added items, items[k] is what is drawn on pages[k] (see overlay.js) }.
    Returns Uint8Array; report.skipped counts the characters that could not be written. */
 export async function buildPdf(pages, sources, marks, report = {}) {
   const baseId = pages[0].src;
@@ -94,6 +96,7 @@ export async function buildPdf(pages, sources, marks, report = {}) {
     kids.push(page.ref);
   }
   root.set(PDFName.of('Kids'), kids);
+  for (let k = 0; k < placed.length; k++) await drawItems(out, placed[k].page, marks?.items?.[k]);
   root.set(PDFName.of('Count'), PDFNumber.of(placed.length));
   registerCopiedFields(out, copiedAnnots);
   // Rewrite instead of appending an incremental update: that update would keep the original

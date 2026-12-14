@@ -1,0 +1,22 @@
+/* Signing a real PDF: the preview of the signature at the site where it goes (the signature itself is drawn by the prototype's .sig.ghost). */
+.signprev { position: absolute; transform: translate(-50%, -50%); z-index: 2; padding: .5cqw .8cqw; border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit; }
+.signprev:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); border-radius: 4px; }
+.signprev .sig { margin: 0; }
+
+/* Text format: alignment, weight and ink of an added text. */
+.pl-text .pltext { white-space: pre-wrap; }
+.pl-text[data-align="center"] .pltext { text-align: center; }
+.pl-text[data-align="right"] .pltext { text-align: right; }
+.pl-text[data-bold] .pltext { font-weight: 700; }
+.pl-text[data-color="black"] .pltext { color: var(--ink); }
+/* The bar of icons over the selected text. */
+.textbar { position: absolute; z-index: 4; transform: translate(-50%, -100%) translateY(-8px); display: flex; gap: 2px; padding: 3px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); font-size: 14px; animation: textbarIn .18s var(--spring, ease-out); }
+.textbar button { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+.textbar button:hover { background: var(--hover); color: var(--text); }
+.textbar button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.textbar button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.textbar .dot { width: 12px; height: 12px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.textbar .dot.black { background: var(--ink); }
+.textbar .dot.blue { background: var(--pen); }
+.textbar button[aria-pressed="true"] .dot { box-shadow: 0 0 0 2px var(--accent); }
+@keyframes textbarIn { from { opacity: 0; transform: translate(-50%, -100%) translateY(-2px); } }
