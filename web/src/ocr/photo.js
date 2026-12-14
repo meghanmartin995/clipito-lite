@@ -1,7 +1,8 @@
-/* Photo decoding and photo to PDF conversion. Infrastructure: pdf-lib, createImageBitmap, canvas and heic2any. */
+/* Photo decoding and photo to PDF conversion. Infrastructure: pdf-lib, createImageBitmap, canvas. */
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { fitPage, jpegOrientation } from './service.js';
 
+export const HEIC_UNSUPPORTED = 'heic_unsupported';
 const BIG_PHOTO_PIXELS = 1_500_000;
 
 const isHeic = file => /\.(heic|heif)$/i.test(file.name || '') || /^image\/hei[cf]/i.test(file.type || '');
@@ -16,16 +17,31 @@ function newCanvas(width, height) {
   return canvas;
 }
 
-/* The browser decodes the photo and applies its EXIF orientation. A .heic the browser cannot read goes through heic2any. */
+/* <img> decoding of a .heic that createImageBitmap rejects (Safari reads it). The blob URL is revoked when done. */
+async function decodeWithImg(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/* The browser decodes the photo and applies its EXIF orientation. A .heic the browser cannot read throws HEIC_UNSUPPORTED. */
 export async function decodePhoto(file) {
   try {
     return await createImageBitmap(file);
   } catch (e) {
     if (!isHeic(file)) throw e;
+    try {
+      return await decodeWithImg(file);
+    } catch {
+      throw Object.assign(new Error('this browser cannot decode .heic', { cause: e }), { code: HEIC_UNSUPPORTED });
+    }
   }
-  const { default: heic2any } = await import('heic2any');
-  const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
-  return createImageBitmap(Array.isArray(converted) ? converted[0] : converted);
 }
 
 const toBlob = (canvas, type, quality) =>

@@ -2,6 +2,7 @@
 
 const LANGS = ['spa', 'eng'];
 const LSTM_ONLY = 1;
+const PSM_AUTO = '3'; // automatic page segmentation, reads the labels next to the boxes
 
 let workerPromise = null;
 
@@ -13,11 +14,13 @@ function getWorker() {
     workerPromise = (async () => {
       const mod = await import('tesseract.js');
       const createWorker = mod.createWorker ?? mod.default.createWorker;
-      return createWorker(LANGS, LSTM_ONLY, {
+      const worker = await createWorker(LANGS, LSTM_ONLY, {
         workerPath: ownUrl('/ocr/worker.min.js'),
         corePath: ownUrl('/ocr'),
         langPath: ownUrl('/ocr/lang'),
       });
+      await worker.setParameters({ tessedit_pageseg_mode: mod.PSM?.AUTO ?? mod.default?.PSM?.AUTO ?? PSM_AUTO });
+      return worker;
     })();
     workerPromise.catch(() => { workerPromise = null; });
   }

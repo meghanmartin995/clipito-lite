@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { MIN_CONFIDENCE, MIN_SHARPNESS, fitPage, isBlurry, isPhoto, jpegOrientation, measureSharpness, toPageItems } from './service.js';
 
 describe('isPhoto', () => {
@@ -105,5 +106,12 @@ describe('toPageItems con giro 0 y 90', () => {
   test('sin baselineY usa el borde inferior de la caja', () => {
     const [it] = toPageItems([{ text: 'a', bbox: { x0: 0, y0: 10, x1: 10, y1: 30 } }], { scale: 1, rot: 0, w: 100, h: 100 });
     expect(it.y).toBe(70);
+  });
+});
+
+describe('dependencias', () => {
+  test('package.json no tiene heic2any', () => {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect({ ...pkg.dependencies, ...pkg.devDependencies }).not.toHaveProperty('heic2any');
   });
 });

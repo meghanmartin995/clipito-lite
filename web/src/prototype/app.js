@@ -4,7 +4,7 @@ import { startAsk, pageLines, documentText } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, BAD_IMAGE, openPdf, addPdf, reopenPdf, hasSource, pageSize, preparePdf, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, findPageReading, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, pageSize, preparePdf, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -352,7 +352,7 @@ async function noticeReading(page){
   if(r.failed){ captureError(r.error); return toast('No se ha podido leer el texto. Escribe a mano en los huecos.'); }
   toast(r.blurry?'La foto está demasiado borrosa para leerla. Escribe a mano en los huecos.':'Texto leído. Ya se puede rellenar.');
 }
-function pdfFail(e,adding){ const c=e?.code; if(c===PASSWORD_CANCELLED) return; if(c===BAD_IMAGE) return toast(adding?'Esta foto no se puede añadir':'Esta foto no se puede abrir'); if(c===DAMAGED||c===NOT_PDF) return toast(adding?'No se puede añadir este archivo':'No se puede abrir este PDF'); captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); }
+function pdfFail(e,adding){ const c=e?.code; if(c===PASSWORD_CANCELLED) return; if(c===HEIC_UNSUPPORTED) return toast(adding?'Este navegador no abre fotos .heic. Añádela como JPG o PNG.':'Este navegador no abre fotos .heic. Ábrela como JPG o PNG.'); if(c===BAD_IMAGE) return toast(adding?'Esta foto no se puede añadir':'Esta foto no se puede abrir'); if(c===DAMAGED||c===NOT_PDF) return toast(adding?'No se puede añadir este archivo':'No se puede abrir este PDF'); captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); }
 async function openReal(f){
   let r; try{ r=await openPdf(f,{askPassword}); }catch(e){ return pdfFail(e); }
   const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages}; if(r.saved) FILES[key]=r.srcId; addCard(key); openDoc(key);

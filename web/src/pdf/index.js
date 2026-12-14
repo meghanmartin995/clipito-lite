@@ -4,8 +4,8 @@ import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js'
 import { buildPdf } from './writer.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
-import { notPdf, damaged, badImage } from './errors.js';
-import { isPhoto, convertPhoto, findImageText } from '../ocr/index.js';
+import { notPdf, damaged, badImage, heicUnsupported } from './errors.js';
+import { isPhoto, convertPhoto, findImageText, HEIC_UNSUPPORTED } from '../ocr/index.js';
 import { saveSource, findSource, keepStorage } from '../files/index.js';
 
 export * from './errors.js';
@@ -24,7 +24,7 @@ async function readFile(file) {
     try {
       return await convertPhoto(file);
     } catch (e) {
-      throw badImage(e);
+      throw e?.code === HEIC_UNSUPPORTED ? heicUnsupported(e) : badImage(e);
     }
   }
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw notPdf();

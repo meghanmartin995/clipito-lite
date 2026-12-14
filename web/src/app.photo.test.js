@@ -57,6 +57,14 @@ describe('fotos', () => {
   });
 });
 
+describe('heic', () => {
+  test('una .heic que el navegador no decodifica falla con heic_unsupported y no se guarda nada', async () => {
+    const heic = () => new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], 'iphone.heic', { type: 'image/heic' });
+    await expect(api.openPdf(heic())).rejects.toMatchObject({ code: api.HEIC_UNSUPPORTED });
+    await expect(api.addPdf(heic())).rejects.toMatchObject({ code: api.HEIC_UNSUPPORTED });
+  });
+});
+
 describe('findPageReading', () => {
   const scan = async () => {
     const r = await api.openPdf(new File([fixture('./pdf/__fixtures__/escaneado.pdf')], 'escaneado.pdf', { type: 'application/pdf' }));

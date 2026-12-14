@@ -63,6 +63,11 @@ describe('ocr con las fixtures reales', () => {
     for (const label of ['nombre y apellidos', 'dni/nie', 'domicilio', 'correo', 'teléfono']) expect(text, label).toContain(label.split(' ')[0]);
     expect(items.every(i => i.x >= 0 && i.y >= 0 && i.y <= height / scale)).toBe(true);
     const spots = findSpots({ fields: [], text: items, size: { w: width / scale, h: height / scale } });
-    expect([...new Set(spots.map(s => s.key))].sort()).toEqual(['address', 'dni', 'email', 'name', 'phone'].sort());
+    // the form also has an IBAN blank, which findSpots rightly finds; the person has no IBAN in Tus datos
+    expect([...new Set(spots.map(s => s.key))].sort()).toEqual(['address', 'dni', 'email', 'iban', 'name', 'phone'].sort());
+    // «Nombre del gato» is not a detail the person has: no spot sits on its line, so it stays empty
+    const cat = items.find(i => /gato/i.test(i.str));
+    expect(cat).toBeTruthy();
+    expect(spots.some(s => Math.abs(s.y + s.h - cat.y) < 6 && s.x >= cat.x)).toBe(false);
   }, 120000);
 });
