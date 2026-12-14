@@ -1,9 +1,10 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
-import { loadPdf, drawPage, readText, readFields } from './reader.js';
+import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js';
 import { buildPdf } from './writer.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
-import { notPdf, damaged } from './errors.js';
+import { notPdf, damaged, badImage } from './errors.js';
+import { isPhoto, convertPhoto, findImageText } from '../ocr/index.js';
 import { saveSource, findSource, keepStorage } from '../files/index.js';
 
 export * from './errors.js';
@@ -11,30 +12,41 @@ export * from './errors.js';
 /* srcId -> { pdf, bytes, password, sizes, name }. Memory only: the password is never stored anywhere else. */
 const open = new Map();
 
+const MAX_OCR_PIXELS = 3000;
 const localId = () => `local-${globalThis.crypto?.randomUUID?.() ?? Date.now() + Math.random().toString(36).slice(2)}`;
 const pagesOf = (src, count) => Array.from({ length: count }, (_, n) => ({ id: `${src}:${n}`, rot: 0, src, n }));
 const stem = name => String(name || 'document').replace(/\.pdf$/i, '');
 
+/* { bytes, name } of a PDF, or of the one-page PDF made from a photo. */
 async function readFile(file) {
+  if (isPhoto(file)) {
+    try {
+      return await convertPhoto(file);
+    } catch (e) {
+      throw badImage(e);
+    }
+  }
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw notPdf();
-  return new Uint8Array(await file.arrayBuffer());
+  return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
 }
 
-/* Opens a PDF and saves its original. saved is false when IndexedDB failed: the PDF still opens for this visit. */
+/* Opens a PDF or a photo and saves its original. saved is false when IndexedDB failed: it still opens for this visit.
+   scanned: the first page has no text layer and has an image, so its text needs OCR. */
 export async function openPdf(file, { askPassword } = {}) {
-  const bytes = await readFile(file);
+  const { bytes, name } = await readFile(file);
   const loaded = await loadPdf(bytes, { askPassword });
   let srcId;
   let saved = true;
   try {
-    srcId = await saveSource(file.name, bytes);
+    srcId = await saveSource(name, bytes);
     keepStorage();
   } catch {
     srcId = localId();
     saved = false;
   }
-  open.set(srcId, { pdf: loaded.pdf, bytes, password: loaded.password, sizes: loaded.sizes, name: file.name });
-  return { srcId, name: stem(file.name), pages: pagesOf(srcId, loaded.pageCount), signed: loaded.signed, saved };
+  open.set(srcId, { pdf: loaded.pdf, bytes, password: loaded.password, sizes: loaded.sizes, name });
+  const pages = pagesOf(srcId, loaded.pageCount);
+  return { srcId, name: stem(name), pages, signed: loaded.signed, saved, scanned: await needsOcr(pages[0]) };
 }
 
 /* Opens another PDF to add its pages to the open document. */
@@ -151,16 +163,63 @@ export function pageGeometry(page) {
   return { w: s?.w ?? 612, h: s?.h ?? 792, rot: (((s?.rot ?? 0) + (page.rot || 0)) % 360 + 360) % 360 };
 }
 
-const texts = new Map();
+const readings = new Map();
+const OCR_PPI = 300;
+
+/* True when the page has no text and paints an image, so its text can only come from OCR. */
+async function needsOcr(page) {
+  const entry = open.get(page.src);
+  try {
+    const items = await readText(entry.pdf, page.n);
+    return !items.some(t => t.str.trim()) && await hasImages(entry.pdf, page.n);
+  } catch {
+    return false;
+  }
+}
+
+/* Draws the page with its own rotation and no more pixels than the OCR reads. */
+function drawForOcr(entry, page) {
+  const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+  const turned = (rot / 90) % 2 !== 0;
+  const [tw, th] = turned ? [h, w] : [w, h];
+  const k = Math.min(OCR_PPI / 72, MAX_OCR_PIXELS / Math.max(tw, th));
+  return drawPage(entry.pdf, page.n, (tw * k) / (globalThis.devicePixelRatio || 1), 0);
+}
+
+async function readPage(entry, page) {
+  let items;
+  try {
+    items = await readText(entry.pdf, page.n);
+  } catch (e) {
+    throw damaged(e);
+  }
+  if (items.some(t => t.str.trim()) || !(await hasImages(entry.pdf, page.n).catch(() => false))) {
+    return { items, ocr: false, blurry: false, failed: false };
+  }
+  try {
+    const canvas = await drawForOcr(entry, page);
+    const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+    const r = await findImageText(canvas, { w, h, rot });
+    return { items: r.items, ocr: true, blurry: r.blurry, failed: false };
+  } catch (error) {
+    return { items: [], ocr: true, blurry: false, failed: true, error };
+  }
+}
+
+/* Reading of a page: { items, ocr, blurry, failed, error }. Once per visit; a failed OCR is not kept, so it is tried again. */
+export function findPageReading(page) {
+  const key = `${page.src}:${page.n}`;
+  if (!readings.has(key)) {
+    const entry = open.get(page.src);
+    const reading = readPage(entry, page).then(r => { if (r.failed) readings.delete(key); return r; }, e => { readings.delete(key); throw e; });
+    readings.set(key, reading);
+  }
+  return readings.get(key);
+}
 
 /* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
 export function findPageText(page) {
-  const key = `${page.src}:${page.n}`;
-  if (!texts.has(key)) {
-    const entry = open.get(page.src);
-    texts.set(key, readText(entry.pdf, page.n).catch(e => { texts.delete(key); throw damaged(e); }));
-  }
-  return texts.get(key);
+  return findPageReading(page).then(r => r.items);
 }
 
 /* Form fields with a widget: [{ name, n, x, y, w, h, kind, value, readOnly }]; kind is text, check, choice, sign or other. */

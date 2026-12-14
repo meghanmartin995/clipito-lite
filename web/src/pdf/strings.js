@@ -9,4 +9,8 @@ export const PDF_EN = {
   'No se ha podido guardar en este navegador': 'It could not be saved in this browser',
   'No se puede añadir este archivo': 'This file cannot be added',
   'Algunos caracteres no se han podido escribir en el PDF': 'Some characters could not be written to the PDF',
+  'Esta foto no se puede abrir': 'This photo cannot be opened',
+  'Esta foto no se puede añadir': 'This photo cannot be added',
+  'La foto está demasiado borrosa para leerla. Escribe a mano en los huecos.': 'The photo is too blurry to read. Type in the blanks by hand.',
+  'No se ha podido leer el texto. Escribe a mano en los huecos.': 'The text could not be read. Type in the blanks by hand.',
 };
