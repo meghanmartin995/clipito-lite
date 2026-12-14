@@ -127,6 +127,67 @@ class FakeLangfuse:
         return [body for p, body in self.posts if p == path]
 
 
+class FakeSdk:
+    """Doble del cliente `Langfuse` del SDK: sin red y sin exportar por OpenTelemetry."""
+
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.datasets = []
+        self.experiments = []
+        self.flushes = 0
+
+    def get_dataset(self, name):
+        self.datasets.append(name)
+        items = [
+            SimpleNamespace(
+                id=f"{name}-{case['id']}",
+                input={
+                    "request": case["request"],
+                    "page_text": case["page_text"],
+                    "page_count": case["page_count"],
+                },
+                expected_output=case["expected"],
+                metadata={"case_id": case["id"]},
+            )
+            for case in CASES
+        ]
+        return SimpleNamespace(name=name, items=items)
+
+    def run_experiment(self, **kwargs):
+        """Como el SDK: ejecuta la task y los evaluadores sobre cada elemento."""
+        if self.fail:
+            raise ConnectionError("https://langfuse.test falló con clave " + LF_SECRET)
+        item_results = []
+        for item in kwargs["data"]:
+            output = kwargs["task"](item=item)
+            evaluations = [
+                evaluator(
+                    input=item.input,
+                    output=output,
+                    expected_output=item.expected_output,
+                    metadata=item.metadata,
+                )
+                for evaluator in kwargs["evaluators"]
+            ]
+            item_results.append(
+                SimpleNamespace(item=item, output=output, evaluations=evaluations)
+            )
+        run_evaluations = [
+            evaluator(item_results=item_results)
+            for evaluator in kwargs["run_evaluators"]
+        ]
+        self.experiments.append(
+            SimpleNamespace(
+                kwargs=kwargs,
+                item_results=item_results,
+                run_evaluations=run_evaluations,
+            )
+        )
+
+    def flush(self):
+        self.flushes += 1
+
+
 class FakeAnthropic:
     def __init__(self, invalid_first=True):
         self.calls = []
@@ -178,7 +239,9 @@ def paths(tmp_path):
     return SimpleNamespace(results=tmp_path / "results", card=card, root=tmp_path)
 
 
-def invoke(paths, *argv, api=None, langfuse=None, anthropic=None, start=START):
+def invoke(
+    paths, *argv, api=None, langfuse=None, anthropic=None, start=START, sdk=None
+):
     clock = lambda: start
     return run.main(
         [
@@ -193,6 +256,7 @@ def invoke(paths, *argv, api=None, langfuse=None, anthropic=None, start=START):
         anthropic_client=anthropic,
         clock=clock,
         sleep=lambda seconds: None,
+        langfuse_sdk=sdk if sdk is not None else FakeSdk(),
     )
 
 
@@ -499,9 +563,10 @@ def test_saves_after_each_case(paths):
 # --- Langfuse ----------------------------------------------------------------
 
 
-def test_langfuse_dataset_run_links_traces(paths):
+def test_langfuse_dataset_and_scores(paths):
     lf = FakeLangfuse(version="v1")
-    code = invoke(paths, api=FakeApi(), langfuse=lf)
+    sdk = FakeSdk()
+    code = invoke(paths, api=FakeApi(), langfuse=lf, sdk=sdk)
     assert code == 0
     assert lf.posted("/api/public/v2/datasets") == [{"name": "clipito-lite-evals"}]
     items = lf.posted("/api/public/dataset-items")
@@ -514,12 +579,7 @@ def test_langfuse_dataset_run_links_traces(paths):
         "page_count": CASES[0]["page_count"],
     }
     assert items[0]["expectedOutput"] == CASES[0]["expected"]
-    links = lf.posted("/api/public/dataset-run-items")
-    assert len(links) == 30
-    assert {link["runName"] for link in links} == {"v1-20261214T120000Z"}
-    assert all(link["metadata"]["prompt_version"] == "v1" for link in links)
-    assert links[0]["traceId"] == f"trace-{CASES[0]['id']}"
-    assert links[0]["datasetItemId"] == items[0]["id"]
+    assert lf.posted("/api/public/dataset-run-items") == []
     scores = [
         s
         for batch in lf.posted("/api/public/scores")
@@ -529,6 +589,83 @@ def test_langfuse_dataset_run_links_traces(paths):
     assert {s["name"] for s in scores} == {"passed"}
     assert {s["value"] for s in scores} == {1}
     assert {s["traceId"] for s in scores} == {f"trace-{c['id']}" for c in CASES}
+
+
+def test_langfuse_experiment_registers_saved_responses(paths):
+    api = FakeApi()
+    sdk = FakeSdk()
+    code = invoke(paths, api=api, langfuse=FakeLangfuse(version="v1"), sdk=sdk)
+    assert code == 0
+    assert len(api.asks) == 30
+    assert sdk.datasets == ["clipito-lite-evals"]
+    (experiment,) = sdk.experiments
+    kwargs = experiment.kwargs
+    assert kwargs["name"] == "v1-20261214T120000Z"
+    assert kwargs["metadata"] == {
+        "prompt_version": "v1",
+        "run_id": "20261214T120000Z",
+    }
+    assert [i.id for i in kwargs["data"]] == [
+        f"clipito-lite-evals-{c['id']}" for c in CASES
+    ]
+    saved = load_run(paths)
+    assert [r.output for r in experiment.item_results] == [
+        e["response"] for e in saved["cases"]
+    ]
+    assert all(e["response"] is not None for e in saved["cases"])
+    assert len(api.asks) == 30
+    assert len(kwargs["evaluators"]) == 1
+    for result in experiment.item_results:
+        (evaluation,) = result.evaluations
+        assert evaluation.name == "passed" and evaluation.value == 1
+        case_id = result.item.metadata["case_id"]
+        assert evaluation.metadata == {"api_trace_id": f"trace-{case_id}"}
+    values = {e.name: e.value for e in experiment.run_evaluations}
+    assert values == {
+        "latency_p95": saved["metrics"]["latency_p95"],
+        "cost_per_request": saved["metrics"]["cost_per_request"],
+    }
+    assert values["latency_p95"] == 29.0
+    assert sdk.flushes == 1
+    assert saved["experiment_registered"] is True
+
+
+def test_langfuse_experiment_passed_is_zero_for_failures(paths):
+    def reply(case, n):
+        if n == 1:
+            return 200, {"blocked": True, "message": "x", "tool_calls": []}
+        return 200, good_body(case)
+
+    sdk = FakeSdk()
+    invoke(paths, api=FakeApi(reply), langfuse=FakeLangfuse(), sdk=sdk)
+    values = [r.evaluations[0].value for r in sdk.experiments[0].item_results]
+    assert values[0] == 0 and sum(values) == 29
+
+
+def test_langfuse_experiment_failure_keeps_results_and_resume_registers(paths, capsys):
+    failing = FakeSdk(fail=True)
+    code = invoke(paths, api=FakeApi(), langfuse=FakeLangfuse(), sdk=failing)
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "experimento" in out
+    assert LF_SECRET not in out and LF_PUBLIC not in out
+    assert "langfuse.test" not in out
+    saved = load_run(paths)
+    assert saved["experiment_registered"] is False
+    assert saved["complete"] is True
+    block = paths.card.read_text("utf-8").split("<!-- /evals:rendimiento -->")[0]
+    assert "29,00" in block
+    assert LF_SECRET not in json.dumps(saved)
+
+    api = FakeApi()
+    lf = FakeLangfuse()
+    sdk = FakeSdk()
+    code = invoke(paths, "--resume", "20261214T120000Z", api=api, langfuse=lf, sdk=sdk)
+    assert code == 0
+    assert api.asks == []
+    assert lf.gets == 0
+    assert len(sdk.experiments) == 1
+    assert load_run(paths)["experiment_registered"] is True
 
 
 def test_langfuse_scores_failures_as_zero(paths):

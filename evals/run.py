@@ -335,7 +335,7 @@ class LangfuseApi:
     def ensure_dataset(self, name: str) -> None:
         self._call("POST", "/api/public/v2/datasets", body={"name": name})
 
-    def upsert_item(self, item_id: str, case: dict) -> None:
+    def upsert_item(self, item_id: str, case: dict, metadata: dict) -> None:
         self._call(
             "POST",
             "/api/public/dataset-items",
@@ -348,19 +348,6 @@ class LangfuseApi:
                     "page_count": case["page_count"],
                 },
                 "expectedOutput": case["expected"],
-            },
-        )
-
-    def link_run_item(
-        self, run_name: str, item_id: str, trace_id: str, metadata: dict
-    ) -> None:
-        self._call(
-            "POST",
-            "/api/public/dataset-run-items",
-            body={
-                "runName": run_name,
-                "datasetItemId": item_id,
-                "traceId": trace_id,
                 "metadata": metadata,
             },
         )
@@ -419,23 +406,23 @@ def _read_traces(
 
 
 def _upload_run(lf: LangfuseApi, run: dict, cases: list[dict]) -> None:
-    """Dataset, elementos, dataset run y puntuaciones `passed`."""
+    """Dataset, elementos y puntuaciones `passed` en las trazas de la API."""
     by_id = {case["id"]: case for case in cases}
     version = run["prompt_version"] or "sin-version"
     run_name = f"{version}-{run['id']}"
     lf.ensure_dataset(LANGFUSE_DATASET)
+    entries = {entry["id"]: entry for entry in run["cases"]}
     for case in cases:
-        lf.upsert_item(f"{LANGFUSE_DATASET}-{case['id']}", case)
+        entry = entries.get(case["id"], {})
+        lf.upsert_item(
+            f"{LANGFUSE_DATASET}-{case['id']}",
+            case,
+            {"case_id": case["id"], "api_trace_id": entry.get("trace_id")},
+        )
     scores = []
     for entry in run["cases"]:
         if entry["id"] not in by_id:
             continue
-        lf.link_run_item(
-            run_name,
-            f"{LANGFUSE_DATASET}-{entry['id']}",
-            entry["trace_id"],
-            {"prompt_version": run["prompt_version"], "run_id": run["id"]},
-        )
         scores.append(
             {
                 "id": f"{run_name}-{entry['id']}",
@@ -446,6 +433,59 @@ def _upload_run(lf: LangfuseApi, run: dict, cases: list[dict]) -> None:
             }
         )
     lf.post_scores(scores)
+
+
+def _field(item: Any, name: str) -> Any:
+    return item.get(name) if isinstance(item, dict) else getattr(item, name, None)
+
+
+def register_experiment(sdk: Any, run: dict, metrics: dict) -> None:
+    """Registra la corrida como experimento con `run_experiment()` del SDK.
+
+    La `task` devuelve la respuesta ya guardada: no se vuelve a llamar a la API.
+    La latencia y el coste salen de las trazas de la API (`metrics`).
+    """
+    from langfuse import Evaluation
+
+    version = run["prompt_version"] or "sin-version"
+    name = f"{version}-{run['id']}"
+    entries = {f"{LANGFUSE_DATASET}-{e['id']}": e for e in run["cases"]}
+    by_case = {e["id"]: e for e in run["cases"]}
+
+    def task(*, item: Any, **kwargs: Any) -> Any:
+        return entries[_field(item, "id")]["response"]
+
+    def passed(*, output: Any, metadata: Any = None, **kwargs: Any) -> Evaluation:
+        entry = by_case[(metadata or {})["case_id"]]
+        return Evaluation(
+            name="passed",
+            value=1 if entry["status"] == PASSED else 0,
+            metadata={"api_trace_id": entry["trace_id"]},
+        )
+
+    def latency_p95(*, item_results: Any, **kwargs: Any) -> Evaluation:
+        return Evaluation(name="latency_p95", value=metrics["latency_p95"])
+
+    def cost_per_request_evaluator(*, item_results: Any, **kwargs: Any) -> Evaluation:
+        return Evaluation(name="cost_per_request", value=metrics["cost_per_request"])
+
+    try:
+        dataset = sdk.get_dataset(LANGFUSE_DATASET)
+        sdk.run_experiment(
+            name=name,
+            run_name=name,
+            description=f"Corrida {run['id']} de evals/run.py",
+            data=dataset.items,
+            task=task,
+            evaluators=[passed],
+            run_evaluators=[latency_p95, cost_per_request_evaluator],
+            metadata={"prompt_version": version, "run_id": run["id"]},
+        )
+        sdk.flush()
+    except Exception as error:
+        raise LangfuseError(
+            f"No se pudo registrar el experimento ({type(error).__name__})"
+        ) from error
 
 
 def _write_model_card(path: Path, run: dict) -> bool:
@@ -467,8 +507,13 @@ def _finish_with_langfuse(
     results_dir: Path,
     model_card: Path,
     sleep: Callable[[float], None],
+    sdk: Any,
 ) -> int:
     """Lee las trazas, sube la corrida a Langfuse y escribe la model card."""
+    if run.get("experiment_registered") is False and all(
+        e["trace_id"] for e in run["cases"]
+    ):
+        return _upload_and_finish(run, cases, lf, results_dir, model_card, sdk)
     since = datetime.strptime(run["date"], "%Y-%m-%dT%H:%M:%SZ").replace(
         tzinfo=UTC
     ) - timedelta(hours=1)
@@ -508,6 +553,20 @@ def _finish_with_langfuse(
         return EXIT_ERROR
     run["prompt_version"] = versions[0] if versions else None
 
+    return _upload_and_finish(run, cases, lf, results_dir, model_card, sdk)
+
+
+def _upload_and_finish(
+    run: dict,
+    cases: list[dict],
+    lf: LangfuseApi,
+    results_dir: Path,
+    model_card: Path,
+    sdk: Any,
+) -> int:
+    """Sube dataset y puntuaciones, registra el experimento y escribe la model card."""
+    run["metrics"] = _metrics(run)
+    run["experiment_registered"] = False
     _save_run(results_dir, run)
     try:
         _upload_run(lf, run, cases)
@@ -515,7 +574,15 @@ def _finish_with_langfuse(
         print(f"{error}. Corrida {run['id']} guardada; no se subió a Langfuse.")
         return EXIT_ERROR
 
-    run["metrics"] = _metrics(run)
+    code = EXIT_OK
+    try:
+        register_experiment(sdk, run, run["metrics"])
+        run["experiment_registered"] = True
+    except LangfuseError as error:
+        print(
+            f"{error}. Corrida {run['id']} guardada con el experimento sin registrar."
+        )
+        code = EXIT_ERROR
     _save_run(results_dir, run)
     if not _write_model_card(model_card, run):
         print(
@@ -523,7 +590,7 @@ def _finish_with_langfuse(
             "o no existe: no se escribe la model card."
         )
         return EXIT_ERROR
-    return EXIT_OK
+    return code
 
 
 def _new_run(run_id: str, now: datetime, cases: list[dict]) -> dict:
@@ -931,6 +998,17 @@ def _guard(
     return EXIT_OK
 
 
+def _sdk_client() -> Any:
+    """Cliente del SDK de Langfuse con las claves del entorno."""
+    from langfuse import Langfuse
+
+    return Langfuse(
+        public_key=os.environ["LANGFUSE_PUBLIC_KEY"],
+        secret_key=os.environ["LANGFUSE_SECRET_KEY"],
+        host=os.environ.get("LANGFUSE_HOST") or DEFAULT_LANGFUSE_HOST,
+    )
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="run.py", description="Evalúa la caja de peticiones contra /api/ask."
@@ -955,6 +1033,7 @@ def main(
     anthropic_client: Any = None,
     clock: Callable[[], datetime] | None = None,
     sleep: Callable[[float], None] | None = None,
+    langfuse_sdk: Any = None,
 ) -> int:
     try:
         args = _parser().parse_args(argv)
@@ -1004,7 +1083,13 @@ def main(
                 sleep or time.sleep,
             )
             code = _finish_with_langfuse(
-                run, cases, lf, results_dir, Path(args.model_card), sleep or time.sleep
+                run,
+                cases,
+                lf,
+                results_dir,
+                Path(args.model_card),
+                sleep or time.sleep,
+                langfuse_sdk or _sdk_client(),
             )
     if code != EXIT_RATE_LIMITED:
         _print_report(run)
