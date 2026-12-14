@@ -11,7 +11,7 @@ flowchart LR
   G2 -->|bloqueada| W
   G2 -->|permitida| H[Claude Haiku 5.5<br>con herramientas]
   H --> G3[Validación de la salida<br>Pydantic + tools.json]
-  G3 -->|acciones válidas,<br>datos devueltos| W
+  G3 -->|acciones válidas,<br>con marcadores| W
   W -->|ejecuta cada paso,<br>se ve y se deshace| P
   A -. traza .-> L[Langfuse Cloud UE]
   A -. errores .-> S[Sentry UE]
