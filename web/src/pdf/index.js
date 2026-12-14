@@ -98,6 +98,17 @@ async function build(pages, marks) {
   return { bytes, skipped: report.skipped ?? 0 };
 }
 
+/* The PDF of these pages and marks as bytes, without saving it: { bytes, skipped }. */
+export const buildPdfBytes = (pages, marks) => build(pages, marks);
+
+/* Saves bytes that are already a PDF, as they are: a signed PDF must not be written again. */
+export function downloadPdfBytes(bytes, name) {
+  save(pdfBlob(bytes), `${stem(name)}.pdf`);
+}
+
+/* A download of bytes that are already a PDF, as they are: { blob, filename, skipped }. */
+export const preparePdfBytes = (bytes, name) => ({ blob: pdfBlob(bytes), filename: `${stem(name)}.pdf`, skipped: 0 });
+
 /* The prepare* functions build a download without saving it: { blob, filename, skipped }. */
 export async function preparePdf(pages, name, marks) {
   const { bytes, skipped } = await build(pages, marks);
