@@ -1,6 +1,5 @@
 import sys
 import textwrap
-import types
 from unittest import mock
 
 import pytest
@@ -87,12 +86,11 @@ def test_include_parts(tmp_path, monkeypatch):
         },
     )
     app = FastAPI()
-    before = len(app.routes)
     include_parts(app, pkg)
-    paths = {r.path for r in app.routes}
+    paths = set(app.openapi()["paths"])
     assert {"/one", "/two"} <= paths
     assert "/hidden" not in paths and "/tst" not in paths
-    assert len(app.routes) - before == 2
+    assert len(paths) == 2
     client = TestClient(app)
     assert client.get("/one").status_code == 200
     assert client.get("/two").status_code == 200
@@ -106,3 +104,28 @@ def test_include_parts_propagates_import_errors(tmp_path, monkeypatch):
     )
     with pytest.raises(RuntimeError, match="boom"):
         include_parts(FastAPI(), pkg)
+
+
+def _preflight(origin: str):
+    client = TestClient(create_app())
+    return client.options(
+        "/healthz",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "X-Client-Id",
+        },
+    )
+
+
+def test_cors_allows_default_origin(monkeypatch):
+    monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
+    response = _preflight("http://localhost:5173")
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "x-client-id" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_cors_uses_allowed_origins_and_rejects_others(monkeypatch):
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://app.example, https://web.example")
+    assert _preflight("https://web.example").headers["access-control-allow-origin"] == "https://web.example"
+    assert "access-control-allow-origin" not in _preflight("https://evil.example").headers
