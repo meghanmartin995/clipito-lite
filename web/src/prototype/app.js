@@ -99,8 +99,7 @@ function needNow(){ return curDoc!=='nda'&&pageOf(1)?NEED:[]; }
 function missingN(){ return S.photo?0:needNow().filter(([k])=>!S.fields[k]).length; }
 function setMain(){
   const done=S.stage==='done', n=missingN();
-  const canSend=S.theirs==='none'&&!S.noChip&&pageOf(3)&&curDoc!=='nda'&&!hasCert();
-  mainMode=S.photo?'download':done?(canSend?'send':'download'):S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
+  mainMode=S.photo?'download':done?'download':S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
   const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[`Enviar a ${WHO}`,IC.send],download:['Descargar',IC.dl]}[mainMode];
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pon tu firma donde toca',missing:'Ir al primer hueco vacío',send:'Enviar para que firme',download:'Elige cómo descargarlo'}[mainMode];
   if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }

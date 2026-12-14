@@ -50,8 +50,8 @@ afterEach(() => {
   $('.agent')?.remove();
 });
 
-// After signing the prototype offers to send the document before downloading it.
-const SIGNED_LABEL = 'Enviar a Juan';
+// After signing the main button offers to download the document; sending stays in the document pill.
+const SIGNED_LABEL = 'Descargar';
 const mainLabel = () => $('#main').textContent.trim();
 
 // The real registry of the prototype, before any test replaces an action with a double.
