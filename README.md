@@ -85,6 +85,29 @@ uvicorn api.main:app --reload --port 8000
 
 `prototype.html` stays in the repository as the design reference: open it in a browser to click through it.
 
+## Deploy
+
+Both parts run on free plans. No key lives in the repository: secrets go into each platform's environment variables.
+
+**API on Render** (free web service in Frankfurt, sleeps after 15 minutes without traffic, so the first request after a pause takes about a minute):
+
+1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml), builds `api/Dockerfile` and redeploys on every push to `staging`.
+2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
+3. Check it: `curl https://<service>.onrender.com/healthz` returns `{"status":"ok"}`.
+
+**Web app on Netlify:**
+
+1. In Netlify, choose **Add new site > Import an existing project** and pick this repository. Netlify reads [`netlify.toml`](netlify.toml): it builds `web/` with Vite and publishes `web/dist`.
+2. In **Site configuration > Environment variables**, set `VITE_API_URL` to the Render URL (and `VITE_SENTRY_DSN` if used). Vite bakes them in at build time, so redeploy after changing them.
+3. In **Domain management**, add `lite.clipito.app` and point a `CNAME` record at the Netlify site. Until then, the `*.netlify.app` URL works.
+
+A manual preview from the terminal, with the [Netlify CLI](https://docs.netlify.com/cli/get-started/):
+
+```sh
+cd web && npm run build && cd ..
+npx netlify-cli deploy --dir web/dist
+```
+
 ## How we work
 
 The project uses the [delivery workflow](https://github.com/venturars/delivery-workflow) in team mode. Each issue gets its own branch and a pull request against `staging`. The issues in one round of the [build plan](docs/build-plan.md) run in parallel, each in its own worktree. Claude merges into `staging` with a merge commit once the tests pass, and a person merges `staging` into `main`. See [AGENTS.md](AGENTS.md).

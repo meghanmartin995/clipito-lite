@@ -1,0 +1,32 @@
+# API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico.
+# Las claves se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
+# Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
+services:
+  - type: web
+    name: clipito-lite-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    # staging despliega la demo sin esperar a la fusión staging → main.
+    branch: staging
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      # Orígenes que pueden llamar a la API, separados por comas:
+      # la URL *.netlify.app y https://lite.clipito.app.
+      - key: ALLOWED_ORIGINS
+        sync: false
