@@ -1,0 +1,25 @@
+/* Subtle motion: accent tokens and the ease-out curve of styles.css only. */
+.mo-sweep { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.mo-sweep::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 35%;
+  background: linear-gradient(to bottom, transparent, var(--accent-soft) 60%, var(--accent-soft));
+  animation: mo-sweep 800ms cubic-bezier(.4,0,.2,1) both;
+}
+@keyframes mo-sweep { from { transform: translateY(-100%); opacity: 0; } 15% { opacity: 1; } 80% { opacity: 1; } to { transform: translateY(290%); opacity: 0; } }
+
+.mo-fill { animation: mo-fill 500ms var(--ease-out) both; }
+@keyframes mo-fill {
+  from { opacity: 0; box-shadow: 0 0 0 3px var(--accent-ring), 0 0 14px 2px var(--accent-soft); }
+  40% { opacity: 1; }
+  to { opacity: 1; box-shadow: 0 0 0 0 var(--accent-ring), 0 0 0 0 var(--accent-soft); }
+}
+
+.mo-glow { animation: mo-glow 600ms var(--ease-out) both !important; }
+@keyframes mo-glow {
+  from { box-shadow: 0 0 0 3px var(--accent-ring), 0 0 16px 2px var(--accent-soft); }
+  to { box-shadow: 0 0 0 0 var(--accent-ring), 0 0 0 0 var(--accent-soft); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

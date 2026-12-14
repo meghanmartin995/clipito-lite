@@ -35,7 +35,7 @@ beforeAll(async () => {
   Element.prototype.scrollIntoView = () => {};
   Element.prototype.scrollTo = () => {};
   Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
-  URL.createObjectURL = blob => { downloads.push({ blob }); return 'blob:x'; };
+  URL.createObjectURL = blob => { if (!downloads.some(d => d.blob === blob)) downloads.push({ blob }); return 'blob:x'; }; // the download module makes a second address of the same file for Abrir
   URL.revokeObjectURL = () => {};
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { downloads[downloads.length - 1].name = this.download; });
   actions = await import('./actions.js');
@@ -196,8 +196,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await press();
     await vi.waitFor(() => expect(spots()).toHaveLength(4));
     await actions.run('download', { format: 'pdf' });
-    $('[data-dl="pdf"]').click();
-    $('#dd').click();
+    document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
     const fields = await readFields(new Uint8Array(await downloads[0].blob.arrayBuffer()));
     expect(Object.fromEntries(fields.map(f => [f.name, f.value]))).toEqual({ nombre: 'Ana', dni: ANA.d_dni, domicilio: 'Calle 1', correo: 'a@b.es', alumno: undefined });
@@ -260,6 +259,23 @@ describe('Tus datos', () => {
     await fillWindow({ ...ANA, d_name: 'Ana Pérez' });
     await vi.waitFor(() => expect(Object.fromEntries(spots()).name).toBe('Ana Pérez'));
     expect(toast()).toContain('Datos cambiados también en este documento');
+  });
+
+  test('Olvidar aparece con solo una firma y la borra', async () => {
+    stubFetch(204);
+    localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' } }));
+    try {
+      $('#myData').click();
+      await vi.waitFor(() => expect($('#layer h2').textContent).toBe('Tus datos'));
+      expect(localStorage.getItem('clipito.details')).toBeNull();
+      expect($('#dForget')).not.toBeNull();
+      $('#dForget').click();
+      await vi.waitFor(() => expect(localStorage.getItem('clipito.signing')).toBeNull());
+      await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
+    } finally {
+      localStorage.removeItem('clipito.signing');
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -346,8 +362,7 @@ describe('real sample documents and downloads', () => {
   const pageCount = async bytes => (await (await import('./pdf/reader.js')).loadPdf(bytes.slice(), {})).pdf.numPages;
   const download = async () => {
     await actions.run('download', { format: 'pdf' });
-    $('[data-dl="pdf"]').click();
-    $('#dd').click();
+    document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
     return new Uint8Array(await downloads[0].blob.arrayBuffer());
   };
@@ -384,6 +399,25 @@ describe('real sample documents and downloads', () => {
     await actions.run('replace_text', { find: 'mundo', replace: 'amigos' });
     await vi.waitFor(() => expect($$('#pages .filllayer .edited')).toHaveLength(1));
     expect(await textOfPdf(await download())).toContain('Hola amigos');
+  });
+
+  test('un domicilio largo baja de tamaño hasta caber', async () => {
+    const LONG = 'Calle del Pez 14, 28004 Madrid';
+    localStorage.setItem('clipito.details', JSON.stringify({ ...SAVED, address: LONG }));
+    const bytes = sample('contrato-servicios.pdf');
+    await open(bytes, await pageCount(bytes));
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
+    const size = k => parseFloat($$('#pages .fillspot').find(b => b.dataset.k === k).style.fontSize);
+    expect(Object.fromEntries(spots()).address).toBe(LONG);
+    expect(size('address')).toBeLessThan(size('name'));
+    const { loadPdf, readText } = await import('./pdf/reader.js');
+    const { pdf } = await loadPdf(await download(), {});
+    const items = await readText(pdf, 0);
+    const sizeOf = text => items.find(i => i.str.includes(text)).size;
+    expect(sizeOf('Calle del Pez')).toBeLessThan(sizeOf(SAVED.name));
+    expect(sizeOf('Calle del Pez')).toBeGreaterThanOrEqual(5);
   });
 
   test('without usable localStorage the fill still works for the visit', async () => {
