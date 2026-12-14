@@ -11,6 +11,8 @@ import '../pdf/pdf.css';
 import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
+import { sweepPage, fillIn, drawSignature, glow, animate } from '../motion/index.js';
+import '../motion/motion.css';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile } from '../files/index.js';
 
 /* The prototype script, moved as is into one module. The state and the functions stay in this closure;
@@ -125,7 +127,7 @@ function clearPicks(){ if(!SELP.size) return; SELP.clear(); lastPick=null; paint
 function pickPage(i,range){ const id=String(S.pages[i].id); if(range&&lastPick!==null){ const a=Math.min(lastPick,i), b=Math.max(lastPick,i); for(let k=a;k<=b;k++) SELP.add(String(S.pages[k].id)); } else { SELP.has(id)?SELP.delete(id):SELP.add(id); } lastPick=i; paintPicks(); }
 function pickedIdx(){ return S.pages.map((p,i)=>SELP.has(String(p.id))?i:-1).filter(i=>i>=0); }
 function rotIdx(idx,deg=90){ if(idx.length<2) return rotate(idx[0]??0,deg); push(); idx.forEach(i=>S.pages[i].rot=(S.pages[i].rot+deg)%360); render();
-  idx.forEach(i=>document.querySelectorAll('#pages .sheet')[i]?.firstElementChild.animate([{rotate:`-${deg}deg`,scale:.85,opacity:.5},{rotate:'0deg',scale:1,opacity:1}],{duration:380,easing:EO,composite:'add'}));
+  idx.forEach(i=>animate(document.querySelectorAll('#pages .sheet')[i]?.firstElementChild,[{rotate:`-${deg}deg`,scale:.85,opacity:.5},{rotate:'0deg',scale:1,opacity:1}],{duration:380,easing:EO,composite:'add'}));
   chg(`${idx.length} páginas giradas`); }
 function delIdx(idx){ idx=idx.filter(i=>S.pages[i]); if(!idx.length) return; if(idx.length===1) return del(idx[0]); if(idx.length>=S.pages.length) return toast('Un PDF necesita al menos una página');
   push(); const n=idx.length; S.pages=S.pages.filter((p,i)=>!idx.includes(i)); SELP.clear(); lastPick=null; render(); chg(`${n} páginas borradas`); }
@@ -156,7 +158,7 @@ function render(opts={}){
   bindDrag();
   [...SELP].forEach(id=>{ if(!S.pages.some(p=>String(p.id)===id)) SELP.delete(id); }); paintPicks();
   setMain();
-  if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) t.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
+  if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) animate(t,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   if(selPl){ const k=selPl.dataset; selPl=null; const el=document.querySelector(`#pages .pl[data-p="${k.p}"][data-j="${k.j}"]`); if(el&&S.pages[+k.p]?.adds?.[+k.j]) select(el); }
   JUST=null; if(!opts.keepAns) $('#askOut').innerHTML='';
   $('#sendBtn').hidden=S.theirs==='signed'||mainMode==='send';
@@ -200,18 +202,18 @@ document.addEventListener('click',e=>{
 });
 const EO='cubic-bezier(.16,1,.3,1)';
 function rotate(i,deg=90){ if(!S.pages[i]) return toast(`No hay página ${i+1}`); push(); S.pages[i].rot=(S.pages[i].rot+deg)%360; render();
-  document.querySelectorAll('#pages .sheet')[i]?.firstElementChild.animate([{rotate:`-${deg}deg`,scale:.85,opacity:.5},{rotate:'0deg',scale:1,opacity:1}],{duration:380,easing:EO,composite:'add'});
-  document.querySelectorAll('#rail .thumb .mini')[i]?.animate([{rotate:`-${deg}deg`},{rotate:'0deg'}],{duration:380,easing:EO,composite:'add'});
+  animate(document.querySelectorAll('#pages .sheet')[i]?.firstElementChild,[{rotate:`-${deg}deg`,scale:.85,opacity:.5},{rotate:'0deg',scale:1,opacity:1}],{duration:380,easing:EO,composite:'add'});
+  animate(document.querySelectorAll('#rail .thumb .mini')[i],[{rotate:`-${deg}deg`},{rotate:'0deg'}],{duration:380,easing:EO,composite:'add'});
   chg(`Página ${i+1} girada`); }
 function del(i){ if(!S.pages[i]) return toast(`No hay página ${i+1}`); if(S.pages.length===1) return toast('Un PDF necesita al menos una página');
   const out=[document.querySelectorAll('#pages .sheet')[i],document.querySelectorAll('#rail .thumb')[i]].filter(Boolean);
   if(del.busy) return; del.busy=true; const go2=()=>{ del.busy=false; if(S.pages.length<2) return; push(); S.pages.splice(i,1); render(); chg(`Página ${i+1} borrada`); };
   if(mm('(prefers-reduced-motion: reduce)').matches||!out.length) return go2();
-  out.forEach(el=>el.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.92)'}],{duration:180,easing:'ease-in',fill:'forwards'}));
+  out.forEach(el=>animate(el,[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.92)'}],{duration:180,easing:'ease-in',fill:'forwards'}));
   setTimeout(go2,170); }
 function merge(name='Anexo I.pdf'){ push(); S.pages.push({id:'annex'+Date.now(),rot:0}); S.annex=true; render();
   const sh=[...document.querySelectorAll('#pages .sheet')].pop(), th=[...document.querySelectorAll('#rail .thumb')].pop();
-  [sh,th].forEach(el=>el?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
+  [sh,th].forEach(el=>animate(el,[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
   th?.scrollIntoView({behavior:'smooth',block:'nearest'});
   chg(`${name} añadido`); }
 
@@ -225,7 +227,7 @@ function fill(){
   NEED.forEach(([k])=>S.fields[k]=S.fields[k]||ME[k]||''); if(!S.fields.date) S.fields.date=today;
   const signed=S.mine==='sig'||S.mine==='cert'; if(!signed){ S.stage='sign'; S.mine='ghost'; } render();
   $('#pages').scrollTo({top:0,behavior:'smooth'});
-  document.querySelectorAll('#pages .blank[contenteditable]').forEach((b,n)=>{ b.style.animationDelay=(n*110)+'ms'; b.classList.add('typein'); b.addEventListener('animationend',()=>{b.classList.remove('typein');b.style.animationDelay='';},{once:true}); });
+  fillIn(document.querySelectorAll('#pages .blank[contenteditable]'));
   const n=missingN(); signed||S.theirs==='signed'?chg('Rellenado'):toast(n?'Rellenado':'Rellenado con tus datos',true); if(n) setTimeout(toMissing,500);
 }
 function signMine(withCert){
@@ -233,7 +235,7 @@ function signMine(withCert){
   if(!withCert&&!sigSaved) return openSigPad({then:()=>signMine(false)});
   if(!pageOf(3)) return startPlace(withCert?'cert':'sig',{mine:true}); // no signature line left: place it by hand
   push();
-  S.mine=withCert?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); JUST='mine'; render(); toSig();
+  S.mine=withCert?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); JUST='mine'; render(); drawSignature(document.querySelector('#pages .sig.write')); toSig();
   toast(S.theirs==='signed'?'¡Listo! Ya están las dos firmas.':withCert?'Firmado con certificado':'Firmado',true); if(S.theirs==='signed') setTimeout(()=>celebrate($('#pages .sigrow')),450);
 }
 let mainClickAt=0;
@@ -355,7 +357,7 @@ function addFile(f){
   if(!/\.pdf$/i.test(f.name)) return toast('No se puede añadir este archivo');
   const k=curDoc;
   addPdf(f,{askPassword}).then(pages=>{ if(k!==curDoc) return; push(); S.pages.push(...pages); render();
-    [[...document.querySelectorAll('#pages .sheet')].pop(),[...document.querySelectorAll('#rail .thumb')].pop()].forEach(el=>el?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
+    [[...document.querySelectorAll('#pages .sheet')].pop(),[...document.querySelectorAll('#rail .thumb')].pop()].forEach(el=>animate(el,[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
     document.querySelectorAll('#rail .thumb')[S.pages.length-1]?.scrollIntoView({behavior:'smooth',block:'nearest'}); chg(`${f.name} añadido`); },e=>pdfFail(e,true));
 }
 /* a saved file needs its originals in memory (and its passwords) before it opens */
@@ -420,7 +422,7 @@ addMenu.onclick=e=>{ const b=e.target.closest?.('[data-add]'); if(!b) return; se
 function addKind(t){
   if(t==='edit') return startEditText();
   if(t==='page'){ const at=curPage(); push(); S.pages.splice(at,0,{id:'blank'+Date.now(),rot:0}); render();
-    const sh=document.querySelectorAll('#pages .sheet')[at]; sh?.animate([{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}); sh?.scrollIntoView({behavior:'smooth',block:'center'});
+    const sh=document.querySelectorAll('#pages .sheet')[at]; animate(sh,[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}); sh?.scrollIntoView({behavior:'smooth',block:'center'});
     return chg(`Página en blanco añadida tras la página ${at}`); }
   if(t==='cert') return openCert(()=>startPlace('cert'));
   if(t==='stamp') return openStamp();
@@ -474,7 +476,7 @@ $('#pages').addEventListener('click',e=>{
   const x=Math.max(4,Math.min(96,px)), y=Math.max(3,Math.min(97,py));
   const placing0=placing, a={...placing,x:isFinite(x)?+x.toFixed(2):50,y:isFinite(y)?+y.toFixed(2):50,k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
   push(); delete a.mine; (S.pages[i].adds||=[]).push(a); const signs=placing0.mine||a.t==='cert'||(a.t==='sig'&&!pageOf(3)); if(signs){ S.mine=a.t==='cert'?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); } JUSTADD=a.k; render(); JUSTADD=null;
-  const el=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(el);
+  const el=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(el); a.t==='sig'?drawSignature(el):glow(el);
   if(a.t==='text') setTimeout(()=>el?.querySelector('.pltext')?.focus(),50); else if(signs&&a.t==='sig') toast('Firmado',true); else if(a.t==='cert') toast('Firmado con certificado',true); else chg('Añadido');
 },true);
 function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; const n=p.adds.length; p.adds=p.adds.filter(a=>a.t!=='text'||(a.text||'').trim()); if(p.adds.length!==n) ch=true; }); if(ch) render(); }
@@ -482,7 +484,7 @@ function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; co
 function localPct(c,X,Y){ const r=c.getBoundingClientRect(), dx=X-(r.left+r.width/2), dy=Y-(r.top+r.height/2), rot=+(c.parentElement.className.match(/\br(90|180|270)\b/)?.[1]||0), W=c.offsetWidth||r.width, H=c.offsetHeight||r.height;
   const [lx,ly]=rot===90?[dy,-dx]:rot===180?[-dx,-dy]:rot===270?[-dy,dx]:[dx,dy]; return [(lx+W/2)/W*100,(ly+H/2)/H*100]; }
 function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
-function removePl(el){ if(removePl.busy||!el?.isConnected) return; removePl.busy=true; const i=+el.dataset.p, j=+el.dataset.j; push(); el.animate([{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ removePl.busy=false; const [gone]=S.pages[i].adds.splice(j,1); selPl=null; if((gone.t==='sig'||gone.t==='cert')&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(gone.t==='cert'&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
+function removePl(el){ if(removePl.busy||!el?.isConnected) return; removePl.busy=true; const i=+el.dataset.p, j=+el.dataset.j; push(); animate(el,[{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ removePl.busy=false; const [gone]=S.pages[i].adds.splice(j,1); selPl=null; if((gone.t==='sig'||gone.t==='cert')&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(gone.t==='cert'&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
 document.addEventListener('pointerdown',e=>{
   const hz=e.target.closest?.('.plsize');
   if(hz){ e.preventDefault(); e.stopPropagation(); const el=hz.closest('.pl'), a=S.pages[+el.dataset.p].adds[+el.dataset.j], s0=a.s||1, sx=e.clientX; push();
@@ -539,8 +541,8 @@ function act(name,input){
 const done=()=>({ok:true});
 /* an element at the page i (0-based): the text and the date stay on the page, selected so they can be moved */
 function putItem(i,a){ push(); (S.pages[i].adds||=[]).push({...a,k:Date.now()}); JUSTADD=S.pages[i].adds.at(-1).k; render(); JUSTADD=null;
-  select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); chg('Añadido. Arrástralo a su sitio.'); }
-function addInitialsEverywhere(){ const go3=()=>{ push(); const k=Date.now(); S.pages.forEach((p,i)=>(p.adds||=[]).push({t:'ini',x:92,y:95,k:k+i})); render(); chg(`Iniciales en ${S.pages.length} páginas`); }; return initials()?go3():openInitials(go3); }
+  const added=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(added); glow(added); chg('Añadido. Arrástralo a su sitio.'); }
+function addInitialsEverywhere(){ const go3=()=>{ push(); const k=Date.now(); S.pages.forEach((p,i)=>(p.adds||=[]).push({t:'ini',x:92,y:95,k:k+i})); render(); glow(document.querySelectorAll('#pages .pl-ini')); chg(`Iniciales en ${S.pages.length} páginas`); }; return initials()?go3():openInitials(go3); }
 function movePage(from,to){ const i=from-1, j=to-1; if(!S.pages[i]) return toast(`No hay página ${from}`); if(!S.pages[j]) return toast(`No hay página ${to}`); if(i===j) return; push(); const [pg]=S.pages.splice(i,1); S.pages.splice(j,0,pg); render(); chg(`Página ${from} movida`); }
 function badPage(pages){ const bad=pages.find(x=>!S.pages[x-1]); if(bad===undefined) return false; toast(`No hay página ${bad}`); return true; }
 const invalid=()=>({ok:false,reason:'invalid_input'});
@@ -549,14 +551,15 @@ const invalid=()=>({ok:false,reason:'invalid_input'});
 /* Firmar por mí on a real PDF: the signature goes at page i (0-based), x and y in % of the page */
 function putSignature(i,x,y){ if(!S.pages[i]) return; push(); const a={t:'sig',x,y,k:Date.now()}; (S.pages[i].adds||=[]).push(a);
   S.mine='sig'; S.stage='done'; S.signedAt=Date.now(); JUSTADD=a.k; render(); JUSTADD=null;
-  select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); toast('Firmado',true); }
+  const placed=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(placed); drawSignature(placed); toast('Firmado',true); }
 /* the actions of the prototype, with the names of shared/tools.json; the input follows each input_schema */
 register('answer',({text})=>{ answer(text); return done(); });
 register('open_file',({mode})=>{ if(mode==='open'){ $('#fileIn').value=''; $('#fileIn').click(); } else { $('#pdfIn').value=''; $('#pdfIn').click(); } return done(); });
 register('delete_pages',({pages})=>{ if(badPage(pages)) return invalid(); delIdx(pages.map(x=>x-1)); return done(); });
-register('rotate_pages',({pages,degrees})=>{ if(badPage(pages)) return invalid(); rotIdx(pages.map(x=>x-1),degrees); return done(); });
-register('move_page',({from,to})=>{ if(badPage([from,to])) return invalid(); movePage(from,to); return done(); });
-register('download',({format}={})=>{ if(format==='page') dl.downloadNow({format:'pdf',pages:'current'}); else openDownload(format==='images'?'png':'pdf'); return done(); });
+const glowPages=idx=>glow(idx.flatMap(i=>[document.querySelectorAll('#pages .sheet')[i],document.querySelectorAll('#rail .thumb .mini')[i]]));
+register('rotate_pages',({pages,degrees})=>{ if(badPage(pages)) return invalid(); rotIdx(pages.map(x=>x-1),degrees); glowPages(pages.map(x=>x-1)); return done(); });
+register('move_page',({from,to})=>{ if(badPage([from,to])) return invalid(); movePage(from,to); glowPages([to-1]); return done(); });
+register('download',({format}={})=>{ if(format==='page') dl.downloadNow({format:'pdf',pages:'current'}); else openDownload(format==='images'?'png':format==='pdf'?'pdf':undefined); return done(); });
 register('undo',()=>{ undo(); return done(); });
 register('redo',()=>{ redo(); return done(); });
 setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
@@ -743,8 +746,8 @@ function pad(root,onInk,onClear,color){
 }
 const juanPad=pad($('#juanPad'),()=>{ $('#juanPad .hint').hidden=true; $('#juanDone').disabled=false; },()=>$('#juanDone').disabled=true);
 $('#juanDone').onclick=()=>{
-  const empty=[...document.querySelectorAll('#signerScroll .signerfill')].find(b=>!b.textContent.trim()); if(empty){ empty.scrollIntoView({behavior:'smooth',block:'center'}); empty.focus(); empty.animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
-  if(!juanPad.inked){ $('#juanPad').animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
+  const empty=[...document.querySelectorAll('#signerScroll .signerfill')].find(b=>!b.textContent.trim()); if(empty){ empty.scrollIntoView({behavior:'smooth',block:'center'}); empty.focus(); animate(empty,[{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
+  if(!juanPad.inked){ animate($('#juanPad'),[{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
   document.querySelectorAll('#signerScroll [data-c]').forEach(b=>{ const v=b.textContent.trim(); if(v){ S.fields[b.dataset.c]=v; (S.theirFields||={})[b.dataset.c]=v; } });
   S.theirSig=juanPad.data(); S.theirs='signed'; S.theirAt=Date.now(); S.news='signed';
   $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>¡Firmado!</b><span class="muted">'+(S.inPerson?'Ya puedes devolver el dispositivo.':esc(sender().first)+' recibe el PDF firmado.')+'</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Descargar tu copia</button></div>';
@@ -777,13 +780,14 @@ $('#drop').onclick=()=>{ $('#fileIn').value=''; $('#fileIn').click(); };
 ['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ openFiles(e.dataTransfer.files); }}));
 const views=['start','doc','signer'];
 function go(v){ show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
+const sweepFirst=()=>sweepPage(document.querySelector('#pages .sheet'));
 function show(v){
   if(!views.includes(v)) v='start';
   close(); cancelPlace(true); setAddMenu(false); endEditText();
   views.forEach(x=>$('#'+x).classList.toggle('on',x===v));
   if(v==='start') minis();
-  if(v==='doc'&&S.news==='declined'){ S.news=false; render({enter:true}); setTimeout(()=>toast(`${WHO} no va a firmar${S.declineReason?': «'+S.declineReason+'»':''}`,false,{label:'Enviar de nuevo',fn:openSend}),250); return; }
-  if(v==='doc'){ if(S.news) JUST='theirs'; render({enter:true}); if(S.news){ S.news=false; setTimeout(()=>{toSig(); toast(S.stage==='done'?`${WHO} ha firmado. Ya están las dos firmas.`:`${WHO} ha firmado. Te toca a ti.`); if(S.stage==='done') setTimeout(()=>celebrate($('#pages .sigrow')),500);},250);} }
+  if(v==='doc'&&S.news==='declined'){ S.news=false; render({enter:true}); sweepFirst(); setTimeout(()=>toast(`${WHO} no va a firmar${S.declineReason?': «'+S.declineReason+'»':''}`,false,{label:'Enviar de nuevo',fn:openSend}),250); return; }
+  if(v==='doc'){ if(S.news) JUST='theirs'; render({enter:true}); sweepFirst(); if(S.news){ S.news=false; setTimeout(()=>{toSig(); toast(S.stage==='done'?`${WHO} ha firmado. Ya están las dos firmas.`:`${WHO} ha firmado. Te toca a ti.`); if(S.stage==='done') setTimeout(()=>celebrate($('#pages .sigrow')),500);},250);} }
   if(v==='signer') renderSigner();
 }
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
