@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
+import subprocess
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -436,3 +438,59 @@ def test_workflow_skips_without_secrets():
     steps = re.split(r"\n      - ", later)
     assert all("steps.secrets.outputs.ready == 'true'" in step for step in steps[1:])
     assert "steps.secrets.outputs.ready == 'true'" in later.split("\n      - ")[0]
+
+
+def _run_pr_step(tmp_path, new_text):
+    step = WORKFLOW.split("- name: Open the pull request")[1]
+    script = step.split("run: |\n")[1].replace("${{ github.run_id }}", "7")
+    script = "\n".join(line[10:] for line in script.splitlines())
+    tmp_path.mkdir(parents=True)
+    remote = tmp_path / "remote.git"
+    repo = tmp_path / "repo"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    (repo / "docs").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "remote", "add", "origin", str(remote)], cwd=repo, check=True
+    )
+    report = repo / "docs/ai-usage.md"
+    report.write_text("Generado el 2026-12-01 (A)\nfila 1\n", encoding="utf-8")
+    subprocess.run([*git, "add", "."], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], cwd=repo, check=True)
+    report.write_text(new_text, encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(f'#!/bin/sh\necho "$@" >> {tmp_path}/gh.log\n', encoding="utf-8")
+    gh.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "GH_TOKEN": "x"}
+    env["GITHUB_STEP_SUMMARY"] = str(tmp_path / "summary.md")
+    env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t")
+    env.update(GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    subprocess.run(["bash", "-c", script], cwd=repo, env=env, check=True)
+    opened = (tmp_path / "gh.log").exists()
+    pushed = subprocess.run(
+        ["git", "branch", "--list", "ai-usage/*"],
+        cwd=remote,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    commits = subprocess.run(
+        ["git", "rev-list", "--count", "--all"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    return opened, bool(pushed), commits, (tmp_path / "summary.md").exists()
+
+
+def test_workflow_ignores_generated_line(tmp_path):
+    only_date = "Generado el 2026-12-14 (B)\nfila 1\n"
+    opened, pushed, commits, said = _run_pr_step(tmp_path / "a", only_date)
+    assert (opened, pushed, commits, said) == (False, False, "1", True)
+    other_line = "Generado el 2026-12-14 (B)\nfila 2\n"
+    opened, pushed, commits, said = _run_pr_step(tmp_path / "b", other_line)
+    assert (opened, pushed, commits) == (True, True, "2")

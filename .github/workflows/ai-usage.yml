@@ -51,7 +51,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- docs/ai-usage.md; then
+          # La línea «Generado el …» (fecha y periodo) no cuenta como cambio.
+          if git cat-file -e HEAD:docs/ai-usage.md 2>/dev/null \
+            && diff -q <(git show HEAD:docs/ai-usage.md | grep -v '^Generado el') \
+                       <(grep -v '^Generado el' docs/ai-usage.md) > /dev/null; then
             echo "El informe no ha cambiado: no se abre ninguna pull request."
             echo "El informe no ha cambiado: no se abre ninguna pull request." >> "$GITHUB_STEP_SUMMARY"
             exit 0
