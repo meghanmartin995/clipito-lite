@@ -276,3 +276,16 @@ describe('pdf api', () => {
     expect(await api.downloadPdf(r.pages, 'n')).toEqual({ skipped: 0 });
   });
 });
+
+describe('pdf api: bytes', () => {
+  test('buildPdfBytes returns the bytes without saving; downloadPdfBytes saves them as they are', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 2 }), 'dos.pdf'));
+    const { bytes, skipped } = await api.buildPdfBytes(r.pages);
+    expect(skipped).toBe(0);
+    expect(saved).toHaveLength(0);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+    api.downloadPdfBytes(bytes, 'dos.pdf');
+    expect(saved[0].name).toBe('dos.pdf');
+    expect(await bytesOf(saved[0].blob)).toEqual(bytes);
+  });
+});

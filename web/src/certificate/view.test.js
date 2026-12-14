@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { createPanelView } from './view.js';
+import { exportSteps } from './service.js';
+import { NEED_P12, ON_MAC, ON_WINDOWS, STORED } from './strings.js';
+
+let root;
+let ready;
+const make = (platform = 'mac') => createPanelView(root, { platform, onReady: ok => ready(ok) });
+const p12 = (name = 'ada.p12') => new File([new Uint8Array([1, 2, 3])], name);
+const type = value => { const input = root.querySelector('#p12pw'); input.value = value; input.dispatchEvent(new Event('input')); };
+const choose = file => {
+  const input = root.querySelector('#p12');
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  input.dispatchEvent(new Event('change'));
+};
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="root"></div>';
+  root = document.querySelector('#root');
+  ready = vi.fn();
+});
+
+describe('certificate panel view', () => {
+  test('asks for a file and a password, and is not ready until it has both', () => {
+    const view = make();
+    view.show();
+    expect(root.querySelector('#p12')).not.toBeNull();
+    expect(root.querySelector('#p12pw').type).toBe('password');
+    expect(ready).toHaveBeenLastCalledWith(false);
+    choose(p12());
+    expect(ready).toHaveBeenLastCalledWith(false);
+    type('abc');
+    expect(ready).toHaveBeenLastCalledWith(true);
+    type('');
+    expect(ready).toHaveBeenLastCalledWith(false);
+    expect(view.current().file.name).toBe('ada.p12');
+  });
+
+  test('asks for a .p12 or .pfx when the name has another extension', () => {
+    const view = make();
+    view.show();
+    choose(p12('foto.png'));
+    expect(root.querySelector('#p12name b').textContent).toBe(NEED_P12);
+    expect(view.current().file).toBeNull();
+    type('abc');
+    expect(ready).toHaveBeenLastCalledWith(false);
+  });
+
+  test('a .pfx is accepted and a dropped file is chosen', () => {
+    const view = make();
+    view.show();
+    const box = root.querySelector('label.filebox');
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    drop.dataTransfer = { files: [p12('mio.pfx')] };
+    box.dispatchEvent(drop);
+    expect(view.current().file.name).toBe('mio.pfx');
+  });
+
+  test('a file given on open is already chosen', () => {
+    const view = make();
+    view.show({ file: p12('dropped.p12') });
+    expect(root.textContent).toContain('dropped.p12');
+    expect(view.current().file.name).toBe('dropped.p12');
+  });
+
+  test('with a saved certificate it shows it with Cambiar and only the password', () => {
+    const view = make();
+    view.show({ stored: { fileName: 'ada.p12', holder: 'Ada Prueba' } });
+    expect(root.textContent).toContain('Ada Prueba');
+    expect(root.textContent).toContain(STORED);
+    expect(root.querySelector('#p12')).toBeNull();
+    expect(root.querySelector('.certchg')).not.toBeNull();
+    expect(ready).toHaveBeenLastCalledWith(false);
+    type('abc');
+    expect(ready).toHaveBeenLastCalledWith(true);
+    expect(view.current()).toEqual({ file: null, password: 'abc' });
+  });
+
+  test('Cambiar lets the person choose another file', () => {
+    const view = make();
+    view.show({ stored: { fileName: 'ada.p12', holder: 'Ada Prueba' } });
+    root.querySelector('.certchg').click();
+    expect(root.querySelector('#p12')).not.toBeNull();
+    choose(p12('otro.p12'));
+    expect(view.current().file.name).toBe('otro.p12');
+  });
+
+  test('shows the export steps of the platform first, and both', () => {
+    for (const [platform, first, second] of [['mac', ON_MAC, ON_WINDOWS], ['windows', ON_WINDOWS, ON_MAC]]) {
+      make(platform).show();
+      const steps = root.querySelector('.certsteps');
+      expect(steps.hidden).toBe(true);
+      root.querySelector('.certhelp').click();
+      expect(steps.hidden).toBe(false);
+      expect(steps.textContent.indexOf(first)).toBeLessThan(steps.textContent.indexOf(second));
+      for (const text of [...exportSteps('mac'), ...exportSteps('windows')]) expect(steps.textContent).toContain(text);
+      root.querySelector('.certhelp').click();
+      expect(steps.hidden).toBe(true);
+    }
+  });
+
+  test('shows and clears an error line with a detail, and clears the password', () => {
+    const view = make();
+    view.show({ file: p12() });
+    type('abc');
+    view.showError('El certificado ha caducado', '2026-01-01');
+    const line = root.querySelector('.certerr');
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toContain('El certificado ha caducado');
+    expect(line.textContent).toContain('2026-01-01');
+    view.clearError();
+    expect(line.hidden).toBe(true);
+    view.clearPassword();
+    expect(root.querySelector('#p12pw').value).toBe('');
+  });
+
+  test('the text of the file name is not injected as HTML', () => {
+    const view = make();
+    view.show({ file: p12('<img src=x onerror=alert(1)>.p12') });
+    expect(root.querySelector('img')).toBeNull();
+  });
+});

@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -139,6 +139,41 @@ module.exports = {
       severity: 'error',
       from: { pathNot: ['^src/prototype/app\\.js$', '^src/ask/'] },
       to: { path: '^src/ask/' },
+    },
+    {
+      name: 'only-public-api-of-certificate',
+      comment: 'Outside src/certificate/ only index.js and strings.js are public.',
+      severity: 'error',
+      from: { pathNot: '^src/certificate/' },
+      to: { path: '^src/certificate/', pathNot: '^src/certificate/(index|strings)\\.js$' },
+    },
+    {
+      name: 'only-app-imports-certificate',
+      comment: 'Only prototype/app.js imports the certificate module.',
+      severity: 'error',
+      from: { pathNot: ['^src/prototype/app\\.js$', '^src/certificate/'] },
+      to: { path: '^src/certificate/' },
+    },
+    {
+      name: 'certificate-service-imports-nothing',
+      comment: 'The certificate service has no DOM and no network: it imports nothing from web/src/ except errors.js.',
+      severity: 'error',
+      from: { path: '^src/certificate/(service|errors)\\.js$' },
+      to: { path: '^src/', pathNot: ['^src/certificate/errors\\.js$'] },
+    },
+    {
+      name: 'certificate-view-imports-no-infrastructure',
+      comment: 'The certificate view gets what it needs from index.js, not from infrastructure, pdf/ or files/.',
+      severity: 'error',
+      from: { path: '^src/certificate/view\\.js$' },
+      to: { path: ['^src/certificate/(p12-reader|pdf-signer|certificate-store)\\.js$', '^src/(pdf|files|sign|fill|ask)/', '^src/sentry\\.js$'] },
+    },
+    {
+      name: 'certificate-infrastructure-imports-no-upper-layers',
+      comment: 'Certificate infrastructure imports no view, service, module root, prototype or other module.',
+      severity: 'error',
+      from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store)\\.js$' },
+      to: { path: ['^src/certificate/(view|service|index|strings)\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|fill|sign|prototype)/'] },
     },
   ],
   options: {
