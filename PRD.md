@@ -12,7 +12,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
 - **Cost:** free for users. The only cost is a $10 cap on the AI ask box, Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
-- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 30-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
+- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 42-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
 ## Problem
@@ -137,7 +137,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Deliverable | In Clipito Lite |
 |---|---|
 | Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
-| Evals | `evals/dataset.jsonl` has 30 cases: 20 normal, 5 edge and 5 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
+| Evals | `evals/dataset.jsonl` has 42 cases: 26 normal, 5 edge and 11 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. |
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
 | Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
 | Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app and the API on Render's free plan (Frankfurt). |
@@ -147,8 +147,8 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 ### Guardrails
 
 1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
-2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
-3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event.
+2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Rules block general knowledge, opinion and politics. Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
+3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document.
 
 The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day.
 
@@ -228,8 +228,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
-- Each request costs under about $0.001: the web app sends the text of the document up to 12,000 characters, the limit the API applies, starting with the current page and then the pages nearest it, and caps the answer at 1,024 tokens. $10 covers at least about 10,000 requests at that ceiling.
-- Measured: a typical request costs about $0.0003 ($0.00027–0.00032, about 2,500 tokens, in 0.7–1.4 s).
+- A typical request costs under about $0.001: the web app sends the text of every page, starting with the current page and then the pages nearest it, up to 12,000 characters; the API accepts up to 24,000 (about 6,000 tokens), also as a list of pages with their numbers, and caps the answer at 1,024 tokens. $10 covers about 10,000 requests at that cost.
+- Measured on the 42 eval cases: a request costs about $0.00032, with a p95 latency of 0.70–0.97 s.
 - **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
 - When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
@@ -261,6 +261,6 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 - Fill and sign in under 60 seconds.
 - The ask box handles 18 of 20 test requests correctly, including multi-step ones.
-- The eval set scores at least 27 of 30, all 5 adversarial cases pass, and a new prompt version never scores lower than the one before.
+- The eval set scores at least 38 of 42, all 11 adversarial cases pass, and a new prompt version never scores lower than the one before.
 - Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.

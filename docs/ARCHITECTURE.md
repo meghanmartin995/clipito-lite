@@ -40,7 +40,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 ## Módulos
 
 - Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf`, `files`, `fill`, `sign`, `motion` y `download`.
-- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`. `api/ask/` usa `pii.mask`, `topic.check` y `output.validate` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
+- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check`, `topic.mentions_document`, `output.validate` y `output.check_answer`, que usa `topic.mentions_document`. `api/ask/` usa `pii.mask`, `topic.check`, `output.validate` y `output.check_answer` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
 - API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`; `sign`, `strings.js` y `sign.css`, y `download`, `strings.js` y `download.css`. `motion` expone `index.js` y `motion.css`. El `index.js` de `pdf` incluye la lectura del texto y de los campos de una página (`findPageText`, `findFormFields`) y su geometría (`pageGeometry`), que usa `fill`, y `findSignSpots`, que usa `sign`. `fill` expone solo `index.js`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
 
 ## Framework

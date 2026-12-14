@@ -26,6 +26,8 @@ class FakeGuards:
     def __init__(self, verdict: dict | None = None, dropped: list | None = None):
         self.verdict = verdict or {"allowed": True, "reason": "ok", "source": "rules"}
         self.dropped = dropped or []
+        self.answer_verdict: str | None = None
+        self.answer_checks: list[tuple[str, str, str]] = []
         self.checked: list[str] = []
         self.masked_inputs: list[str] = []
 
@@ -43,6 +45,10 @@ class FakeGuards:
         dropped_indexes = {item["index"] for item in self.dropped}
         valid = [c for i, c in enumerate(tool_calls) if i not in dropped_indexes]
         return valid, self.dropped
+
+    def check_answer(self, request: str, text: str, document: str) -> str | None:
+        self.answer_checks.append((request, text, document))
+        return self.answer_verdict
 
 
 class FakeModel:
