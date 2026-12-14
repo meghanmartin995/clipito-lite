@@ -80,6 +80,7 @@ class FakeMetrics:
         self.outcomes: list[str] = []
         self.guard_events: list[tuple[str, str]] = []
         self.latencies: list[float] = []
+        self.usage: list[tuple[int, int, float]] = []
 
     def count(self, outcome: str) -> None:
         self.outcomes.append(outcome)
@@ -89,6 +90,11 @@ class FakeMetrics:
 
     def latency(self, seconds: float) -> None:
         self.latencies.append(seconds)
+
+    def tokens_and_cost(
+        self, input_tokens: int, output_tokens: int, cost: float
+    ) -> None:
+        self.usage.append((input_tokens, output_tokens, cost))
 
 
 class FakeClock:
