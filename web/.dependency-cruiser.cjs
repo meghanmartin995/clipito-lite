@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate|ocr)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -106,6 +106,32 @@ module.exports = {
       to: { path: ['^src/fill/view\\.js$', '^src/fill/index\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|prototype)/'] },
     },
     {
+      name: 'only-public-api-of-ocr',
+      severity: 'error',
+      from: { pathNot: '^src/ocr/' },
+      to: { path: '^src/ocr/', pathNot: '^src/ocr/index\\.js$' },
+    },
+    {
+      name: 'only-pdf-imports-ocr',
+      comment: 'Only pdf/ imports the ocr module.',
+      severity: 'error',
+      from: { pathNot: '^src/(ocr|pdf)/' },
+      to: { path: '^src/ocr/' },
+    },
+    {
+      name: 'ocr-imports-no-other-modules',
+      severity: 'error',
+      from: { path: '^src/ocr/' },
+      to: { path: ['^src/(pdf|files|fill|ask|sign|prototype)/', '^src/(actions|sentry|client-id|main)\\.js$'] },
+    },
+    {
+      name: 'ocr-service-imports-nothing',
+      comment: 'The ocr service is pure: it imports nothing from web/src/.',
+      severity: 'error',
+      from: { path: '^src/ocr/service\\.js$' },
+      to: { path: '^src/' },
+    },
+    {
       name: 'only-public-api-of-download',
       severity: 'error',
       comment: 'Outside src/download/ only index.js, strings.js and download.css are public.',
@@ -139,6 +165,41 @@ module.exports = {
       severity: 'error',
       from: { pathNot: ['^src/prototype/app\\.js$', '^src/ask/'] },
       to: { path: '^src/ask/' },
+    },
+    {
+      name: 'only-public-api-of-certificate',
+      comment: 'Outside src/certificate/ only index.js and strings.js are public.',
+      severity: 'error',
+      from: { pathNot: '^src/certificate/' },
+      to: { path: '^src/certificate/', pathNot: '^src/certificate/(index|strings)\\.js$' },
+    },
+    {
+      name: 'only-app-imports-certificate',
+      comment: 'Only prototype/app.js imports the certificate module.',
+      severity: 'error',
+      from: { pathNot: ['^src/prototype/app\\.js$', '^src/certificate/'] },
+      to: { path: '^src/certificate/' },
+    },
+    {
+      name: 'certificate-service-imports-nothing',
+      comment: 'The certificate service has no DOM and no network: it imports nothing from web/src/ except errors.js.',
+      severity: 'error',
+      from: { path: '^src/certificate/(service|errors)\\.js$' },
+      to: { path: '^src/', pathNot: ['^src/certificate/errors\\.js$'] },
+    },
+    {
+      name: 'certificate-view-imports-no-infrastructure',
+      comment: 'The certificate view gets what it needs from index.js, not from infrastructure, pdf/ or files/.',
+      severity: 'error',
+      from: { path: '^src/certificate/view\\.js$' },
+      to: { path: ['^src/certificate/(p12-reader|pdf-signer|certificate-store)\\.js$', '^src/(pdf|files|sign|fill|ask)/', '^src/sentry\\.js$'] },
+    },
+    {
+      name: 'certificate-infrastructure-imports-no-upper-layers',
+      comment: 'Certificate infrastructure imports no view, service, module root, prototype or other module.',
+      severity: 'error',
+      from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store)\\.js$' },
+      to: { path: ['^src/certificate/(view|service|index|strings)\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|fill|sign|prototype)/'] },
     },
   ],
   options: {

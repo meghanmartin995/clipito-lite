@@ -35,14 +35,43 @@ describe('ask client', () => {
   });
 
   test('502 counts, 422 and other codes do not', async () => {
-    expect(await make(reply(502, {})).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: true });
+    expect(await make(reply(502, { detail: 'x' })).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: true });
+    expect(await make(reply(503, { detail: 'x' })).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
     expect(await make(reply(422, {})).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
     expect(await make(reply(500, {})).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
   });
 
-  test('network failure and unreadable JSON do not count', async () => {
+  test('network failure and a 502-504 without the API body are asleep and do not count', async () => {
+    const asleep = { ok: false, reason: 'asleep', counted: false };
     const down = vi.fn(async () => { throw new TypeError('fetch failed'); });
-    expect(await make(down).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
+    expect(await make(down).ask(input)).toEqual(asleep);
+    for (const status of [502, 503, 504]) {
+      expect(await make(reply(status, {})).ask(input)).toEqual(asleep);
+      expect(await make(reply(status, { detail: 5 })).ask(input)).toEqual(asleep);
+      const html = vi.fn(async () => ({ status, json: async () => { throw new SyntaxError('html'); } }));
+      expect(await make(html).ask(input)).toEqual(asleep);
+    }
+  });
+
+  test('an attempt past its time limit is cut and counts as asleep', async () => {
+    vi.useFakeTimers();
+    const hang = vi.fn((url, init) => new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    const pending = make(hang).ask(input, { timeoutMs: 1000 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pending).toEqual({ ok: false, reason: 'asleep', counted: false });
+    vi.useRealTimers();
+  });
+
+  test('429 with error budget_exhausted is its own result and does not count', async () => {
+    expect(await make(reply(429, { detail: 'Pausa', error: 'budget_exhausted' })).ask(input))
+      .toEqual({ ok: false, reason: 'budget_exhausted', counted: false });
+    expect(await make(reply(429, { detail: 'Límite', error: 'limit_reached' })).ask(input))
+      .toEqual({ ok: false, reason: 'limited', message: 'Límite' });
+  });
+
+  test('unreadable JSON does not count', async () => {
     const bad = vi.fn(async () => ({ status: 200, json: async () => { throw new SyntaxError('x'); } }));
     expect(await make(bad).ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
   });
@@ -100,7 +129,7 @@ describe('ask client with an own key', () => {
   });
 
   test('other codes keep their meaning with a key', async () => {
-    expect(await withKey(reply(502, {}), 'sk-ant-123').ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: true });
+    expect(await withKey(reply(502, { detail: 'x' }), 'sk-ant-123').ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: true });
     expect(await withKey(reply(429, { detail: 'Límite' }), 'sk-ant-123').ask(input))
       .toEqual({ ok: false, reason: 'limited', message: 'Límite' });
     expect(await withKey(reply(422, {}), 'sk-ant-123').ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });

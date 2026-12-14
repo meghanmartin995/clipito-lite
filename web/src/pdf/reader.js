@@ -88,6 +88,16 @@ export async function readText(pdf, n) {
     }));
 }
 
+const IMAGE_OPS = ['paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject', 'paintImageXObjectRepeat', 'paintImageMaskXObjectRepeat', 'paintImageMaskXObjectGroup', 'paintJpegXObject']
+  .map(name => pdfjs.OPS?.[name]).filter(op => op !== undefined);
+
+/* True when page n (0-based) paints at least one image. */
+export async function hasImages(pdf, n) {
+  const page = await pdf.getPage(n + 1);
+  const { fnArray } = await page.getOperatorList();
+  return fnArray.some(op => IMAGE_OPS.includes(op));
+}
+
 const kindOf = a => {
   if (a.fieldType === 'Tx') return 'text';
   if (a.fieldType === 'Ch') return 'choice';

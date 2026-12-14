@@ -162,7 +162,7 @@ describe('ask box in the app', () => {
   test('shows the generic warning when the API fails and the box stays usable', async () => {
     const spy = vi.fn(() => ({ ok: true }));
     actions.register('download', spy);
-    stubApi(new Error('network down'), ok([{ name: 'answer', input: { text: 'de nuevo' } }]));
+    stubApi(reply(502, { detail: 'fallo' }), ok([{ name: 'answer', input: { text: 'de nuevo' } }]));
     send('descárgalo');
     await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Algo ha fallado'));
     expect(spy).not.toHaveBeenCalled();

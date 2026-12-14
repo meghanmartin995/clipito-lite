@@ -416,3 +416,5 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 
 .phone .scroll{display:flex;flex-direction:column}
 .phone .scroll > .sheet{flex:none}
+.answer.waking{color:var(--muted)}
+.answer.notice .notice-btn{margin-left:10px}

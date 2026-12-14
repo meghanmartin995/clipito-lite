@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import sys
 import time
@@ -16,6 +17,7 @@ from api.ask.domain import (
     DAILY_LIMIT_APP,
     DAILY_LIMIT_PER_CLIENT,
     DAILY_LIMIT_PER_IP,
+    MONTHLY_BUDGET_USD,
     DailyLimits,
 )
 from api.ask.infrastructure import anthropic_model
@@ -23,6 +25,7 @@ from api.ask.infrastructure.anthropic_model import HaikuModel, build_client
 from api.ask.infrastructure.fake_model import FakeModel
 from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.langfuse_tracer import build_tracer
+from api.ask.infrastructure.memory_spend import MemorySpend
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
 from api.ask.infrastructure.ollama_model import OllamaModel
@@ -67,6 +70,23 @@ def own_key_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
     """Límite de la clave propia por persona y por IP; la app no tiene tope propio."""
     limit = _limit_from_env(environ, "ASK_OWN_KEY_LIMIT", OWN_KEY_LIMIT)
     return DailyLimits(client=limit, ip=limit, app=sys.maxsize)
+
+
+def monthly_budget_from_env(environ: Mapping[str, str]) -> float:
+    raw = (environ.get("ASK_MONTHLY_BUDGET_USD") or "").strip()
+    if not raw:
+        return MONTHLY_BUDGET_USD
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0.0
+    if not math.isfinite(value) or value <= 0:
+        logger.warning(
+            "ASK_MONTHLY_BUDGET_USD no es un número mayor que 0: se usa %s",
+            MONTHLY_BUDGET_USD,
+        )
+        return MONTHLY_BUDGET_USD
+    return value
 
 
 def prompt_version_from_env(environ: Mapping[str, str]) -> str:
@@ -136,11 +156,18 @@ def _own_key_usage() -> MemoryUsage:
 
 
 @lru_cache(maxsize=1)
+def _spend() -> MemorySpend:
+    return MemorySpend()
+
+
+@lru_cache(maxsize=1)
 def get_answer_ask() -> AnswerAsk:
     return AnswerAsk(
         model=model_from_env(os.environ),
         usage=MemoryUsage(),
         limits=daily_limits_from_env(os.environ),
+        spend=_spend(),
+        budget=monthly_budget_from_env(os.environ),
         **_shared_parts(),
     )
 

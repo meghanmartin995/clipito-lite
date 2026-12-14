@@ -34,6 +34,11 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 - Con `send_default_pii=False`, `sentry-sdk` quita `X-Api-Key` de las cabeceras del evento, porque la tiene entre sus cabeceras sensibles, y su `EventScrubber` la tiene también en la lista de claves que borra (`x_api_key`). Además, la API no le envía variables locales (`include_local_variables=False` en `api/sentry.py`), porque los frames de Starlette y FastAPI llevan las cabeceras.
 - Riesgo que queda: cualquier script que corra en la página puede leer `localStorage`. La web pinta las respuestas como texto, nunca como HTML (LLM02), y la persona puede quitar la clave o revocarla en Anthropic.
 
+## Fotos y escaneos
+
+- El OCR corre en el navegador con tesseract.js. El worker, el núcleo WebAssembly y los datos de idioma se sirven desde `/ocr/` del propio origen. La foto y el texto leído no salen del navegador; el texto leído llega a la caja de peticiones solo si la persona la usa, igual que el de cualquier PDF.
+- La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar el WebAssembly del OCR, y no admite `'unsafe-eval'` ni `'unsafe-inline'`. Por eso las fotos .heic las decodifica el propio navegador, sin librería: si no puede, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
+
 ## Si alguien saca el prompt del sistema
 
 El prompt no lleva claves, datos ni reglas que haya que esconder. Las defensas están en la arquitectura: el filtro, la validación de acciones y que enviar y firmar esperan a la persona. Con el prompt en la mano, lo único que se puede hacer es pedir acciones que la app ya permite sobre el propio documento.

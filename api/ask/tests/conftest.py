@@ -55,7 +55,7 @@ class FakeModel:
     def __init__(
         self,
         reply: ModelReply | None = None,
-        error: bool = False,
+        error: bool | Exception = False,
         prompt_version: str = "v1",
     ):
         self.prompt_version = prompt_version
@@ -65,6 +65,8 @@ class FakeModel:
 
     def plan(self, request: str, page_text: str) -> ModelReply:
         self.calls.append((request, page_text))
+        if isinstance(self.error, Exception):
+            raise self.error
         if self.error:
             raise ModelUnavailable("fallo")
         return self.reply
@@ -150,6 +152,8 @@ class Harness:
             self.metrics,
             self.clock,
             limits=overrides.get("limits"),
+            spend=overrides.get("spend"),
+            budget=overrides.get("budget"),
         )
 
 

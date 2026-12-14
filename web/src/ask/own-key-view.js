@@ -86,15 +86,16 @@ export function createOwnKeyView(root = document, { lang = 'es', hasKey = () => 
     field.value = '';
   }
 
+  function open() {
+    panel.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    refresh();
+    field.focus();
+  }
+
   function toggle() {
-    if (panel.hidden) {
-      panel.hidden = false;
-      button.setAttribute('aria-expanded', 'true');
-      refresh();
-      field.focus();
-    } else {
-      close();
-    }
+    if (panel.hidden) open();
+    else close();
   }
 
   function save() {
@@ -128,5 +129,5 @@ export function createOwnKeyView(root = document, { lang = 'es', hasKey = () => 
   });
   refresh();
 
-  return { button, panel, field, refresh, close, texts: text, keyRejectedMessage: text.rejected };
+  return { button, panel, field, refresh, open, close, texts: text, keyRejectedMessage: text.rejected };
 }
