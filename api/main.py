@@ -17,6 +17,9 @@ _EXCLUDED = {"tests"}
 
 def _router_of(part: ModuleType) -> APIRouter | None:
     router = getattr(part, "router", None)
+    if isinstance(router, ModuleType):
+        # `part.router` is the already-imported `router.py` submodule, not the APIRouter.
+        router = getattr(router, "router", None)
     if router is None:
         try:
             module = importlib.import_module(f"{part.__name__}.router")

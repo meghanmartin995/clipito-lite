@@ -86,6 +86,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
   1. **Your signature:** typed or drawn once and saved in this browser. Click your signature on the page to change it.
   2. **Sign for me:** looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, it asks you to click where to sign.
   3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+  4. **Text and copy-paste:** a selected text item shows a small icon bar: align (left, centre, right), size, bold and colour (black or blue). Cmd/Ctrl+C, X and V copy, cut and paste added items within the document and between pages, and text from other apps pastes in as a new text item. Typing anywhere supports normal copy and paste.
 - **Later:** images, a stamp image, duplicating an item.
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 

@@ -86,6 +86,7 @@ Seis funciones, en este orden. Las partes que no dependen unas de otras las hace
   1. **Tu firma:** se escribe o se dibuja una vez y se guarda en este navegador. Haz clic en tu firma para cambiarla.
   2. **Firmar por mí:** busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si hay varios ("Fdo. El cliente" y "Fdo. El profesional"), elige el de la parte donde están tus datos, y solo pregunta si no lo sabe. Si no encuentra ninguno, te pide que hagas clic donde va.
   3. **+:** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
+  4. **Texto y copiar y pegar:** un texto seleccionado muestra una barra pequeña de iconos: alinear (izquierda, centro, derecha), tamaño, negrita y color (negro o azul). Cmd/Ctrl+C, X y V copian, cortan y pegan lo añadido dentro del documento y entre páginas, y el texto de otras apps se pega como un texto nuevo. Al escribir en cualquier sitio, copiar y pegar funcionan con normalidad.
 - **Después:** imágenes, imagen del sello, duplicar lo añadido.
 - **Terminada cuando:** puedes firmar un PDF real con un solo toque, o colocar una firma en cualquier sitio con **+**.
 
