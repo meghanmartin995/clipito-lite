@@ -8,7 +8,23 @@ const RATINGS = [
   [0, 'Respuesta no útil', '<path d="M7 13V4H4v9z"/><path d="M7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.7 15H19a2 2 0 0 0 2-2.3l-1.2-7A2 2 0 0 0 17.9 4H7"/>'],
 ];
 
-export function createAskView(root = document, { onTip = () => {} } = {}) {
+const TEXTS = {
+  es: {
+    waking: 'Despertando…',
+    asleep: 'El asistente no está disponible ahora. Prueba de nuevo en un rato.',
+    paused: 'La IA de la demo está en pausa. Puedes usar tu propia clave de Anthropic.',
+    useOwnKey: 'Usar mi clave',
+  },
+  en: {
+    waking: 'Waking up…',
+    asleep: 'The assistant is not available right now. Try again in a while.',
+    paused: 'The demo AI is paused. You can use your own Anthropic key.',
+    useOwnKey: 'Use my key',
+  },
+};
+
+export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
+  const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   const input = root.querySelector('#askIn');
   const out = root.querySelector('#askOut');
   const send = root.querySelector('#askForm .go');
@@ -28,8 +44,37 @@ export function createAskView(root = document, { onTip = () => {} } = {}) {
     out.innerHTML = '<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
   }
 
+  /* Swaps the dots for the calm «Waking up…» line while the API wakes. */
+  function showWaking() {
+    if (out.querySelector('.waking')) return;
+    const line = root.createElement('div');
+    line.className = 'answer glass waking';
+    line.setAttribute('role', 'status');
+    line.textContent = texts.waking;
+    out.replaceChildren(line);
+  }
+
+  /* One calm line in the box, with an optional button: action is { label, onClick }. */
+  function showNotice(text, action = null) {
+    const line = root.createElement('div');
+    line.className = 'answer glass notice';
+    const message = root.createElement('span');
+    message.textContent = text;
+    line.append(message);
+    if (action) {
+      const button = root.createElement('button');
+      button.type = 'button';
+      button.className = 'btn g notice-btn';
+      button.textContent = action.label;
+      button.addEventListener('click', action.onClick);
+      line.append(button);
+    }
+    out.replaceChildren(line);
+    syncSend();
+  }
+
   function stopWaiting() {
-    if (out.querySelector('.dots')) out.innerHTML = '';
+    if (out.querySelector('.dots, .waking')) out.innerHTML = '';
     syncSend();
   }
 
@@ -125,5 +170,5 @@ export function createAskView(root = document, { onTip = () => {} } = {}) {
     syncSend();
   }
 
-  return { input, form: root.querySelector('#askForm'), startWaiting, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  return { input, texts, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
 }

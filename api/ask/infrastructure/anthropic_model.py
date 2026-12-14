@@ -8,7 +8,12 @@ from typing import Any
 
 import anthropic
 
-from api.ask.application import ModelKeyRejected, ModelReply, ModelUnavailable
+from api.ask.application import (
+    ModelBudgetExhausted,
+    ModelKeyRejected,
+    ModelReply,
+    ModelUnavailable,
+)
 from api.ask.domain import estimate_cost
 from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 
@@ -24,6 +29,8 @@ MAX_OUTPUT_TOKENS = 1024
 TIMEOUT_SECONDS = 15.0
 MAX_RETRIES = 1
 
+_SPEND_MARKERS = ("credit balance", "usage limit", "spend limit", "spending limit")
+
 DEFAULT_TOOLS_PATH = Path(__file__).resolve().parents[3] / "shared" / "tools.json"
 
 
@@ -38,6 +45,23 @@ def load_demo_tools(path: Path) -> list[dict[str, Any]]:
         for tool in data["tools"]
         if tool.get("demo") is True
     ]
+
+
+def is_spend_limit_message(message: str) -> bool:
+    """Dice si el mensaje de un 400 habla de saldo de crédito o de límite de uso o de gasto."""
+    lowered = message.lower()
+    return any(marker in lowered for marker in _SPEND_MARKERS)
+
+
+def _is_budget_error(error: anthropic.APIError) -> bool:
+    if isinstance(error, anthropic.APIStatusError):
+        if error.status_code == 402:
+            return True
+        if isinstance(error, anthropic.BadRequestError):
+            return is_spend_limit_message(str(error.message))
+        if isinstance(error, anthropic.RateLimitError):
+            return "retry-after" not in error.response.headers
+    return False
 
 
 def build_client(api_key: str | None) -> anthropic.Anthropic | None:
@@ -99,6 +123,8 @@ class HaikuModel:
         except anthropic.AuthenticationError as error:
             raise ModelKeyRejected("El modelo ha rechazado la clave") from error
         except anthropic.APIError as error:
+            if _is_budget_error(error):
+                raise ModelBudgetExhausted("El modelo no tiene crédito") from error
             raise ModelUnavailable("El modelo no ha respondido") from error
 
         tool_calls: list[dict[str, Any]] = []

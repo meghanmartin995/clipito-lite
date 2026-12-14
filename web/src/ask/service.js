@@ -1,6 +1,10 @@
 import { NOT_AVAILABLE_MESSAGE } from '../actions.js';
 
 export const DAILY_LIMIT = 10;
+export const WAKE_DELAYS_MS = [2000, 4000, 8000, 16000];
+export const WAKE_WINDOW_MS = 60000;
+export const ATTEMPT_TIMEOUT_MS = 40000;
+export const WAKING_AFTER_MS = 4000;
 export const DETAIL_KEYS = ['name', 'dni', 'address', 'email', 'phone', 'iban'];
 
 const hasValue = (details, key) => typeof details?.[key] === 'string' && details[key] !== '';
@@ -77,6 +81,21 @@ export function rate(feedback, value) {
   return { ...feedback, value };
 }
 
+/* Asks again while the API is asleep: waits 2, 4, 8 and then 16 s, inside a 60 s window from the first send.
+   Each attempt is cut at 40 s or at what is left of the window. Returns the first answer that is not asleep, or the last one. */
+export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {} }) {
+  const start = now();
+  for (let attempt = 0; ; attempt++) {
+    const left = WAKE_WINDOW_MS - (now() - start);
+    const result = await ask(args, { timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, left) });
+    if (result.reason !== 'asleep') return result;
+    onWaking();
+    const delay = WAKE_DELAYS_MS[Math.min(attempt, WAKE_DELAYS_MS.length - 1)];
+    if (now() - start + delay >= WAKE_WINDOW_MS) return result;
+    await sleep(delay);
+  }
+}
+
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
@@ -86,6 +105,8 @@ export async function runAsk(request, deps) {
     pageCount: pageCount(),
   });
   if (!result.ok) {
+    if (result.reason === 'budget_exhausted') return { kind: 'paused', result };
+    if (result.reason === 'asleep') return { kind: 'asleep', result };
     return result.reason === 'limited'
       ? { kind: 'limited', message: result.message, result }
       : { kind: 'error', result };

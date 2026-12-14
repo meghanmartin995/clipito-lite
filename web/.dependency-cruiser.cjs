@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate|ocr)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -104,6 +104,32 @@ module.exports = {
       severity: 'error',
       from: { path: ['^src/fill/[^/]+-client\\.js$', '^src/fill/[^/]+-store\\.js$'] },
       to: { path: ['^src/fill/view\\.js$', '^src/fill/index\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|prototype)/'] },
+    },
+    {
+      name: 'only-public-api-of-ocr',
+      severity: 'error',
+      from: { pathNot: '^src/ocr/' },
+      to: { path: '^src/ocr/', pathNot: '^src/ocr/index\\.js$' },
+    },
+    {
+      name: 'only-pdf-imports-ocr',
+      comment: 'Only pdf/ imports the ocr module.',
+      severity: 'error',
+      from: { pathNot: '^src/(ocr|pdf)/' },
+      to: { path: '^src/ocr/' },
+    },
+    {
+      name: 'ocr-imports-no-other-modules',
+      severity: 'error',
+      from: { path: '^src/ocr/' },
+      to: { path: ['^src/(pdf|files|fill|ask|sign|prototype)/', '^src/(actions|sentry|client-id|main)\\.js$'] },
+    },
+    {
+      name: 'ocr-service-imports-nothing',
+      comment: 'The ocr service is pure: it imports nothing from web/src/.',
+      severity: 'error',
+      from: { path: '^src/ocr/service\\.js$' },
+      to: { path: '^src/' },
     },
     {
       name: 'only-public-api-of-download',

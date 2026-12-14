@@ -3,11 +3,12 @@ import { run } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
 import { createAskClient } from './ask-client.js';
+import { createHealthClient } from './health-client.js';
 import { createOwnKeyStore } from './own-key-store.js';
 import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createUsageStore } from './usage-store.js';
-import { countAnswer, rate, remaining, runAsk } from './service.js';
+import { WAKING_AFTER_MS, askUntilAwake, countAnswer, rate, remaining, runAsk } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
@@ -24,9 +25,10 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
   const feedbackClient = createFeedbackClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
+  const healthClient = createHealthClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
   const store = createUsageStore();
-  const view = createAskView(document, { onTip: toast });
   const lang = document.documentElement.lang === 'en' ? 'en' : 'es';
+  const view = createAskView(document, { onTip: toast, lang });
   const keyView = createOwnKeyView(document, {
     lang,
     hasKey: () => ownKeys.find() !== '',
@@ -62,10 +64,20 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
   }
 
   // Counts the answer and drops the waiting dots as soon as the API replies.
+  // The API is taken as awake once /healthz or any request got an answer from it.
+  let awake = false;
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const countingClient = {
     async ask(args) {
       const usedOwnKey = ownKeys.find() !== '';
-      const result = await client.ask(args);
+      const wakingTimer = awake ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
+      let result;
+      try {
+        result = await askUntilAwake(client.ask, args, { now: Date.now, sleep, onWaking: view.showWaking });
+      } finally {
+        clearTimeout(wakingTimer);
+      }
+      if (result.reason !== 'asleep') awake = true;
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
       showRemaining();
@@ -87,6 +99,8 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
     try {
       const outcome = await runAsk(request, deps);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
+      else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
+      else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
       else if (outcome.kind === 'error') toast(outcome.result?.reason === 'key_rejected' ? keyView.keyRejectedMessage : GENERIC_WARNING);
       view.showAnswerFeedback();
       if (outcome.kind === 'done') view.finishSteps();
@@ -103,4 +117,5 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
 
   view.form.addEventListener('submit', submit);
   showRemaining();
+  healthClient.wake().then(ok => { if (ok) awake = true; });
 }

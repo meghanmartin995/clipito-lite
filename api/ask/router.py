@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from api.ask.application import (
@@ -73,7 +74,7 @@ def ask(
     ],
     answer_ask: Annotated[AnswerAsk, Depends(get_answer_ask)],
     x_api_key: Annotated[str | None, Header(alias="X-Api-Key")] = None,
-) -> AskResponse:
+) -> AskResponse | JSONResponse:
     ip = http_request.client.host if http_request.client else "unknown"
     own_key = _own_key(x_api_key)
     try:
@@ -92,9 +93,10 @@ def ask(
         else:
             answer = answer_ask.answer(command)
     except AskError as error:
-        raise HTTPException(
-            _STATUS_BY_KIND.get(error.kind, 400), detail=error.message
-        ) from error
+        return JSONResponse(
+            status_code=_STATUS_BY_KIND.get(error.kind, 400),
+            content={"detail": error.message, "error": error.code.lower()},
+        )
     except ModelKeyRejected as error:
         if not own_key:
             raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error

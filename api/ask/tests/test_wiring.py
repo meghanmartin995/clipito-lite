@@ -278,3 +278,16 @@ def test_app_usage_is_not_the_own_key_usage(monkeypatch):
         assert wiring.get_answer_ask()._usage is not wiring._own_key_usage()
     finally:
         wiring.get_answer_ask.cache_clear()
+
+
+def test_monthly_budget_default_and_valid_value():
+    assert wiring.monthly_budget_from_env({}) == 10.0
+    assert wiring.monthly_budget_from_env({"ASK_MONTHLY_BUDGET_USD": ""}) == 10.0
+    assert wiring.monthly_budget_from_env({"ASK_MONTHLY_BUDGET_USD": " 25.5 "}) == 25.5
+
+
+@pytest.mark.parametrize("value", ["0", "-3", "abc", "nan", "inf"])
+def test_monthly_budget_invalid_value_warns_and_uses_default(value, caplog):
+    with caplog.at_level("WARNING"):
+        assert wiring.monthly_budget_from_env({"ASK_MONTHLY_BUDGET_USD": value}) == 10.0
+    assert "ASK_MONTHLY_BUDGET_USD" in caplog.text
