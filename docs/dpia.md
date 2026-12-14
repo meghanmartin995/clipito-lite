@@ -6,7 +6,8 @@ RGPD, art. 35. Clipito Lite trata documentos con datos personales (DNI/NIE, domi
 
 | Tratamiento | Datos | Dónde | Base legal | Plazo |
 |---|---|---|---|---|
-| Tus datos, firma, sello y archivos | Los seis datos, firma, documentos | Solo en el navegador (localStorage e IndexedDB) | No hay tratamiento en servidor | Hasta que la persona pulsa *Olvidar* |
+| Tus datos y archivos | Los seis datos, documentos | Solo en el navegador (localStorage e IndexedDB) | No hay tratamiento en servidor | Hasta que la persona pulsa *Olvidar* |
+| Firma, iniciales y sello | La firma escrita o dibujada, las iniciales y el sello (nombre, CIF y ciudad) | Solo en este navegador (localStorage) | No hay tratamiento en servidor | Hasta que la persona pulsa *Olvidar* en *Tus datos*, que los borra del navegador |
 | Caja de peticiones | La petición y el texto de la página, enmascarados | Anthropic (EE. UU.) | Contrato, art. 6.1.b: es el servicio que la persona pide | Lo que diga la política de Anthropic para la API; no se usa para entrenar |
 | Trazas de la caja | Lo mismo, enmascarado, más tokens, coste y latencia, con un id anónimo | Langfuse Cloud (UE) | Interés legítimo, art. 6.1.f: medir calidad y coste | 30 días, o hasta *Olvidar* |
 | Errores | Pila del error, navegador | Sentry (UE) | Interés legítimo, art. 6.1.f | 30 días |

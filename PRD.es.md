@@ -83,9 +83,9 @@ Seis funciones, en este orden. Las partes que no dependen unas de otras las hace
 ### 2. Firmar y añadir
 - **Añade:** *Firmar por mí* como botón principal, el botón **+** y la ventana de firma con *Escribir* y *Dibujar*.
 - **Hacer:**
-  1. **Tu firma:** se escribe o se dibuja una vez y se guarda en este navegador. Haz clic en tu firma para cambiarla.
+  1. **Tu firma:** se escribe o se dibuja una vez y se guarda en este navegador, con tus iniciales y tu sello, hasta que *Olvidar* en *Tus datos* los borra. Haz clic en tu firma para cambiarla.
   2. **Firmar por mí:** busca los sitios de firma (campos de firma, o "Fdo." y "Firma" en el texto), muestra una vista previa y firma al pulsar. Si hay varios ("Fdo. El cliente" y "Fdo. El profesional"), elige el de la parte donde están tus datos, y solo pregunta si no lo sabe. Si no encuentra ninguno, te pide que hagas clic donde va.
-  3. **+:** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar.
+  3. **+:** añade una firma, iniciales, un sello de empresa (nombre, CIF y ciudad), texto, una fecha o una marca. Lo añadido se puede mover y quitar, y va en todas las descargas: dibujado dentro del PDF y también en las imágenes.
   4. **Texto y copiar y pegar:** un texto seleccionado muestra una barra pequeña de iconos: alinear (izquierda, centro, derecha), tamaño, negrita y color (negro o azul). Cmd/Ctrl+C, X y V copian, cortan y pegan lo añadido dentro del documento y entre páginas, y el texto de otras apps se pega como un texto nuevo. Al escribir en cualquier sitio, copiar y pegar funcionan con normalidad.
 - **Después:** imágenes, imagen del sello, duplicar lo añadido.
 - **Terminada cuando:** puedes firmar un PDF real con un solo toque, o colocar una firma en cualquier sitio con **+**.
@@ -163,7 +163,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ## Dónde se guarda cada cosa
 
-- **Tus datos, tu firma y tu sello:** solo en este navegador.
+- **Tus datos, tu firma, tus iniciales y tu sello:** solo en este navegador. *Olvidar* en *Tus datos* los borra.
 - **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.

@@ -83,9 +83,9 @@ Six features, in this order. Parts that don't depend on each other are built at 
 ### 2. Sign and add
 - **Adds:** *Sign for me* as the main button, the **+** button, and the signature window with *Type* and *Draw*.
 - **Build:**
-  1. **Your signature:** typed or drawn once and saved in this browser. Click your signature on the page to change it.
+  1. **Your signature:** typed or drawn once and saved in this browser, with your initials and stamp, until *Forget* in *Your details* deletes them. Click your signature on the page to change it.
   2. **Sign for me:** looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, it asks you to click where to sign.
-  3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed.
+  3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed, and they go into every download: drawn into the PDF, and on the images too.
   4. **Text and copy-paste:** a selected text item shows a small icon bar: align (left, centre, right), size, bold and colour (black or blue). Cmd/Ctrl+C, X and V copy, cut and paste added items within the document and between pages, and text from other apps pastes in as a new text item. Typing anywhere supports normal copy and paste.
 - **Later:** images, a stamp image, duplicating an item.
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
@@ -163,7 +163,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ## Where things are stored
 
-- **Your details, signature and stamp:** only in this browser.
+- **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
 - **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back. The app asks the browser to keep this storage, because Safari can otherwise clear it after a week without visits.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.

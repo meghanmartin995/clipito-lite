@@ -23,10 +23,10 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/index.html`, `web/src/<módulo>/view.js` | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada |
-| Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js` | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red |
-| Dominio | Ninguna | Variante ligera |
-| Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
+| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/index.html`, `web/src/<módulo>/view.js`, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`) | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento |
+| Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js`, `web/src/sign/` (`spots.js`, `items.js`) | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red. En `sign`, los servicios son `spots.js` (elegir el sitio de firma) e `items.js` (formato y paso a elementos dibujables), puros y sin imports |
+| Dominio | Ninguna | Variante ligera: las reglas viven en los servicios |
+| Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/sign/saved.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`, `spots.js`, `overlay.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
 | Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `app.js` registra las acciones y arranca la caja |
@@ -39,9 +39,9 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 ## Módulos
 
-- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf` y `files`.
+- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf`, `files` y `sign`.
 - API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`, que `api/ask/` usa a través de su adaptador de infraestructura.
-- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
+- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`, y `sign`, `strings.js` y `sign.css`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
 
 ## Framework
 
@@ -96,7 +96,7 @@ En la web:
 
 ### Web
 
-- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files` y `ask` solo se usa su API pública; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo.
+- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files`, `sign` y `ask` solo se usa su API pública; `pdf` y `files` no importan `sign`, y `sign` usa `pdf` y `files` solo por su `index.js`; `sign/spots.js` y `sign/items.js` no importan nada; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo.
 - Comando: `npm run lint:deps` (o `npm run deps`, que hace lo mismo), desde `web/`, con Node 24.
 
 **R-EST-06 (DEF)** El proyecto DEBERÍA verificar en integración continua las reglas R-GEN-04, R-DOM-01, R-PRE-04, R-SHR-01 y R-EST-02 con una herramienta automática de análisis de dependencias del ecosistema del proyecto, configurada con contratos de capas y de importaciones prohibidas sobre las rutas del mapa.
