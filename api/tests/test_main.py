@@ -155,3 +155,8 @@ def test_cors_rejects_other_origin(monkeypatch):
     monkeypatch.setenv("ALLOWED_ORIGINS", "https://web.example")
     response = _ask_preflight("https://evil.example")
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_feedback_router_included():
+    paths = TestClient(create_app()).get("/openapi.json").json()["paths"]
+    assert "post" in paths["/api/feedback"]
