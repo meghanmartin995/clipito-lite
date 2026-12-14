@@ -10,7 +10,8 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 
 | Pieza | Modelo o librería | Dónde corre | Para qué |
 |---|---|---|---|
-| Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic | Elegir las acciones y sus argumentos, o responder |
+| Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic, con `ANTHROPIC_API_KEY` (la demo usa la clave de la autora) | Elegir las acciones y sus argumentos, o responder |
+| Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos: 3 de 30 casos frente a 25 de 30 de Haiku (prompt v2, 14 de diciembre de 2026) |
 | Filtro de tema e inyección | Reglas para los casos claros y `qwen2.5:1.5b` en Ollama para los dudosos | `docker compose` (en producción, solo reglas) | Bloquear lo que no trata del documento o intenta cambiar las reglas |
 | Enmascarado | Presidio con reconocedores para España | API | Quitar DNI, NIE, IBAN, correo y teléfono antes de Haiku |
 | Validación de la salida | Pydantic contra `shared/tools.json` | API | Descartar acciones desconocidas o con argumentos inválidos |

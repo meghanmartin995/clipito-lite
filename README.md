@@ -35,7 +35,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.
 - The web app is a static site on Netlify.
 - A Python API (FastAPI in Docker, on Render's free plan in Frankfurt):
-  - `/api/ask` calls Claude Haiku 5.5, behind three guardrails;
+  - `/api/ask` plans the steps with an AI model behind three guardrails: the free local model (Ollama) by default, or Claude Haiku 5.5 with your own Anthropic key (see [Choose the AI model](#choose-the-ai-model));
   - `/api/guard` checks each request with rules first and sends doubtful ones to a local model (Ollama in `docker compose`; rules only on the free host);
   - `/api/sign-requests` stores files sent for signature;
   - `/api/convert` turns Word and other documents into PDF through Gotenberg, storing nothing;
@@ -68,7 +68,19 @@ docker compose up
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
 
-The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Haiku, `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+
+### Choose the AI model
+
+The ask box works out of the box with no key and no cost: without `ANTHROPIC_API_KEY`, `/api/ask` uses the local Ollama model (`qwen2.5:1.5b`) that `docker compose` downloads. It is free but small: it solved 3 of the 30 eval cases, against 25 of 30 for Claude Haiku 5.5.
+
+For better answers, bring your own Anthropic key:
+
+1. Create a key at [platform.claude.com](https://platform.claude.com) and add some credit.
+2. Put it in `.env`: `ANTHROPIC_API_KEY=sk-ant-...`. Never commit `.env`.
+3. Restart the API (`docker compose up`). The ask box now uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`, default `claude-haiku-5-5`), the cheapest Claude model: $0.10 per million tokens in and $0.50 out, under $0.001 per request.
+
+The daily limits (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP`: 10, 10 and 500) cap what your key can spend.
 
 The web app on its own, and its tests:
 
@@ -111,7 +123,7 @@ Both parts run on free plans. No key lives in the repository: secrets go into ea
 **API on Render** (free web service in Frankfurt, sleeps after 15 minutes without traffic, so the first request after a pause takes about a minute):
 
 1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml), builds `api/Dockerfile` and redeploys on every push to `staging`.
-2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
+2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY` (the demo owner's key, so the demo uses Claude Haiku 5.5; Render has no Ollama, so without a key `/api/ask` answers 502), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
 3. Check it: `curl https://<service>.onrender.com/healthz` returns `{"status":"ok"}`.
 
 **Web app on Netlify:**
