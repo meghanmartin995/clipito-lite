@@ -126,8 +126,8 @@ La tabla da por filtro los aciertos, los bloqueos de más, los bloqueos que falt
 
 - Solo español e inglés, con documentos de España.
 - En producción el filtro usa reglas, porque Ollama no cabe en el plan gratis de Render.
-- El texto de la página se recorta a unos 3.000 tokens: en documentos largos no ve todo.
+- La web envía el texto de todas las páginas, cada una con su número y la actual marcada, hasta 12.000 caracteres (unos 3.000 tokens), el límite que aplica la API. En documentos largos entran la página actual y las más cercanas a ella; el resto no lo ve.
 - Puede elegir mal un hueco en PDF planos; todo se puede deshacer.
 - El dataset lo escribió la misma persona que el prompt (ver sesgos en `docs/data-card.md`).
-- La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto de la página, también cuando se pregunta por ellos.
+- La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto del documento, también cuando se pregunta por ellos.
 - En las peticiones de varios pasos, `v2` resuelve 4 de 6: a veces devuelve solo el primer paso o deja un argumento sin poner.

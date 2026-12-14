@@ -15,6 +15,18 @@ export const LABELS = {
 /* Complements that name the person who fills in: «Nombre del solicitante». Any other complement names someone else. */
 export const OTHERS_OK = ['solicitante', 'interesado/a', 'interesado', 'interesada', 'titular', 'declarante', 'firmante'];
 
+export const MIN_FILL_SIZE = 5;
+
+/* Font size at which text fits in width: the spot's size if it fits, else the size that fits (to 0.1 down, not under MIN_FILL_SIZE). */
+export function fitSize(text, size, width, measure) {
+  const wide = measure(text, size);
+  if (!(wide > width)) return size;
+  return Math.max(MIN_FILL_SIZE, Math.floor((size * width / wide) * 10) / 10);
+}
+
+/* A fill of a gap with the size its value fits at; fields and spots without a value keep theirs. */
+export const fitFill = (fill, measure) => (fill.kind === 'gap' && !isBlank(fill.value) ? { ...fill, size: fitSize(fill.value, fill.full ?? fill.size, fill.w - 2, measure), full: fill.full ?? fill.size } : fill);
+
 const OTHER = 'other';
 const MIN_GAP = 50;
 const MAX_GAP = 250;
@@ -197,7 +209,7 @@ export function placeOnSheet(rect, size, rot = 0) {
 export const itemBox = item => ({ x: item.x, y: item.y - DESCENT * item.size, w: item.w, h: (ASCENT + DESCENT) * item.size });
 
 /* The marks pdf/ writes: form values by source and name, and text and covers by page. */
-export function toMarks(doc) {
+export function toMarks(doc, measure) {
   const marks = { fields: {}, pages: {} };
   const add = (pageId, mark) => (marks.pages[pageId] ||= []).push(mark);
   for (const page of doc.pages ?? []) {
@@ -205,7 +217,7 @@ export function toMarks(doc) {
     for (const fill of doc.fills?.[page.id] ?? []) {
       if (isBlank(fill.value)) continue;
       if (fill.kind === 'field') (marks.fields[page.src] ||= {})[fill.name] = fill.value;
-      else add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base, size: fill.size, text: fill.value });
+      else add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base, size: measure ? fitFill(fill, measure).size : fill.size, text: fill.value });
     }
     for (const edit of doc.pdfEdits?.[page.id] ?? []) {
       const box = itemBox(edit);

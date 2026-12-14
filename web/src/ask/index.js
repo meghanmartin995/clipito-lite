@@ -7,6 +7,8 @@ import { createOwnKeyStore } from './own-key-store.js';
 import { createOwnKeyView } from './own-key-view.js';
 import { createUsageStore } from './usage-store.js';
 import { countAnswer, remaining, runAsk } from './service.js';
+
+export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
