@@ -6,7 +6,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live app (coming): https://lite.clipito.app
+- Live app: https://clipito-lite-demo.netlify.app (API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes)
 - Landing page: [landing.html](landing.html)
 - Build plan: [docs/build-plan.md](docs/build-plan.md)
 
