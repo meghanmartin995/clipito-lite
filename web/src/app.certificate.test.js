@@ -20,6 +20,17 @@ vi.mock('./pdf/view.js', () => ({
 vi.mock('./pdf/images.js', async importActual => ({ ...(await importActual()), pagePng: async () => new Blob(['png'], { type: 'image/png' }) }));
 vi.mock('./sign/render.js', async importActual => ({ ...(await importActual()), handPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }), textPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }) }));
 
+const control = vi.hoisted(() => ({ failSigning: false, host: null }));
+vi.mock('./certificate/pdf-signer.js', async importActual => {
+  const actual = await importActual();
+  return { ...actual, signPdf: (...args) => (control.failSigning ? Promise.reject(new Error('boom: unexpected signer failure')) : actual.signPdf(...args)) };
+});
+vi.mock('./certificate/index.js', async importActual => {
+  const actual = await importActual();
+  return { ...actual, setupCertificate: given => { control.host = given; return actual.setupCertificate(given); } };
+});
+vi.mock('./sentry.js', () => ({ captureError: vi.fn(), initSentry: vi.fn() }));
+
 const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
 const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
 const made = makeTestCertificate();
@@ -28,6 +39,7 @@ let actions;
 let store;
 let downloads;
 let fetchSpy;
+let captureError;
 
 beforeAll(async () => {
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -44,12 +56,15 @@ beforeAll(async () => {
   localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
   actions = await import('./actions.js');
   store = await import('./certificate/certificate-store.js');
+  ({ captureError } = await import('./sentry.js'));
   const { start } = await import('./prototype/app.js');
   start();
 });
 
 beforeEach(async () => {
   downloads = [];
+  control.failSigning = false;
+  captureError.mockClear();
   document.querySelectorAll('.toast').forEach(e => e.remove());
   document.querySelector('#layer').innerHTML = '';
   await store.forgetCertificate();
@@ -382,5 +397,59 @@ describe('signing with a certificate in the app', () => {
     await vi.waitFor(() => expect(panel()?.querySelector('#p12')).toBeTruthy());
     expect(panel().querySelector('.certchg')).toBeNull();
     document.querySelector('#cx').click();
+  });
+
+  test('signs even when the browser cannot store the certificate (CB-01)', async () => {
+    await openPdfFile(contract, 'contrato-sin-guardar.pdf', 3);
+    const original = IDBDatabase.prototype.transaction;
+    const toasts = watchToasts();
+    IDBDatabase.prototype.transaction = function (name, mode) {
+      if (mode === 'readwrite') throw new Error('QuotaExceededError');
+      return original.call(this, name, mode);
+    };
+    try {
+      await signAndWait();
+    } finally {
+      IDBDatabase.prototype.transaction = original;
+      toasts.stop();
+    }
+    expect(toasts.seen.join(' | ')).toMatch(/no se ha guardado en este navegador/i);
+    expect(await store.findStoredCertificate()).toBeNull();
+    const info = inspectSignature(await download(), made.certificate);
+    expect(info.signatureValid).toBe(true);
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  test('an unexpected failure reports without secrets and leaves no stamp (CB-03)', async () => {
+    await openPdfFile(contract, 'contrato-fallo.pdf', 3);
+    control.failSigning = true;
+    await sign();
+    await vi.waitFor(() => expect(panel().querySelector('.certerr').hidden).toBe(false), { timeout: 15000 });
+    expect(panel().querySelector('.certerr').textContent).toMatch(/algo ha fallado/i);
+    expect(captureError).toHaveBeenCalledTimes(1);
+    const reported = captureError.mock.calls[0][0];
+    const dump = `${reported?.message}\n${reported?.stack}\n${JSON.stringify(reported, Object.getOwnPropertyNames(reported ?? {}))}`;
+    expect(dump).not.toContain(made.password);
+    expect(dump).not.toContain(Buffer.from(made.bytes).toString('latin1').slice(0, 40));
+    for (const i of [0, 1, 2]) expect(placed(i)).toHaveLength(0);
+    expect(await store.findStoredCertificate()).toBeNull();
+    document.querySelector('#cx').click();
+    const out = await download();
+    expect(hasSignature(out)).toBe(false);
+    expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
+  });
+
+  test('after a reload the download has no signature and asks to sign again (CB-04)', async () => {
+    await openPdfFile(contract, 'contrato-recarga.pdf', 3);
+    await signAndWait();
+    expect(hasSignature(await download())).toBe(true);
+    // a new visit: the module starts again and the signed PDF is no longer in memory
+    await (await import('./certificate/index.js')).setupCertificate(control.host);
+    const toasts = watchToasts();
+    const out = await download();
+    toasts.stop();
+    expect(hasSignature(out)).toBe(false);
+    expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
+    expect(toasts.seen.join(' | ')).toMatch(/volver a firmar con el certificado/i);
   });
 });
