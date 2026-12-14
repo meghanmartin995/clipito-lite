@@ -53,7 +53,8 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.
 - The web app is a static site on Netlify.
 - A Python API (FastAPI in Docker, on Render's free plan in Frankfurt):
-  - `/api/ask` calls Claude Haiku 5.5, behind three guardrails;
+  - `/api/ask` calls Claude Haiku 5.5, behind three guardrails, and returns the id of its Langfuse trace;
+  - `POST /api/feedback` stores a 👍 or 👎 on that trace;
   - `/api/guard` checks each request with rules first and sends doubtful ones to a local model (Ollama in `docker compose`; rules only on the free host);
   - `/api/sign-requests` stores files sent for signature;
   - `/api/convert` turns Word and other documents into PDF through Gotenberg, storing nothing;
@@ -62,7 +63,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 ## AI ops and compliance
 
-Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard (rules, then a local model for doubtful requests), and validation of the AI's actions. `python evals/run.py` scores it against a 30-case dataset. Answers carry an "IA" tag (AI Act art. 50). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
+Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard (rules, then a local model for doubtful requests), and validation of the AI's actions. `python evals/run.py` scores it against a 30-case dataset. Answers carry an "IA" tag (AI Act art. 50), with 👍 and 👎 icons next to it; each click is stored in Langfuse as the `user_feedback` score of that request's trace, and the average of `user_feedback` is the 👍 rate (see [docs/model-card.md](docs/model-card.md)). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
 
 Compliance documents (in Spanish):
 

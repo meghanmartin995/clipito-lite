@@ -104,7 +104,7 @@ Por orden:
 
 1. **API viva:** `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`. Si tarda un minuto, Render estaba dormido; si falla, los **Logs** del servicio en Render dicen por qué.
 2. **Errores:** el proyecto `api` de Sentry, y el `web` si el fallo es del navegador.
-3. **Trazas:** Langfuse, proyecto de Clipito Lite, **Tracing**: si la petición llegó, qué guardrail la paró, qué devolvió Haiku y cuánto tardó.
+3. **Trazas:** Langfuse, proyecto de Clipito Lite, **Tracing**: si la petición llegó, qué guardrail la paró, qué devolvió Haiku y cuánto tardó. La puntuación `user_feedback` de la traza es 0 si la persona marcó la respuesta con 👎 y 1 si la marcó con 👍; cómo leer la tasa de 👍, en [model-card.md](model-card.md).
 4. **Saldo de Anthropic:** el saldo y el límite del workspace en la Claude Console. Sin saldo o con el límite alcanzado, Haiku no responde y la API devuelve 502.
 5. **Límites diarios:** 10 peticiones por persona y 500 por app al día. Pasados, la API devuelve 429.
 6. **Origen permitido:** `ALLOWED_ORIGINS` en Render tiene que incluir el origen desde el que se abre la web (`https://lite.clipito.app` y la URL `*.netlify.app`). Si falta, el navegador bloquea la respuesta por CORS.

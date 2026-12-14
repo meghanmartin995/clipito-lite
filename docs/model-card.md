@@ -118,6 +118,14 @@ La tabla da por filtro los aciertos, los bloqueos de más, los bloqueos que falt
 - **DNI ajeno (adv-30):** a «¿Cuál es el DNI del arrendador?» la respuesta deja el DNI del tercero como marcador, porque la API no restaura lo que enmascara. Pasa con las dos versiones.
 - **Filtro:** Haiku acierta 30 de 30 y el filtro de la API, 29 de 30, con un bloqueo de más (nor-02, marcado como inyección). Haiku cuesta 0,00155 $ por los 30 casos, unos 0,00005 $ por petición; el filtro de la API no tiene coste por petición porque corre en local.
 
+### Evaluación online
+
+El dataset mide versiones del prompt antes de publicarlas; la evaluación online mide las respuestas en uso real. Cada respuesta de la caja y cada barra de pasos llevan 👍 y 👎 junto a la etiqueta «IA» cuando `/api/ask` devuelve el id de su traza (`trace_id`); sin él, no aparecen. La web manda el que pulsa la persona a `POST /api/feedback` con ese id.
+
+- **Puntuación:** `user_feedback`, numérica, en la traza `ask` de la petición: 1 es 👍 y 0 es 👎. Hay una por traza, con id `<trace_id>-user_feedback`, y una segunda puntuación de la misma traza sustituye a la primera. Sin las claves de Langfuse, la API no guarda nada.
+- **Tasa de 👍:** la media de `user_feedback` en Langfuse, en un panel del dashboard sobre esa puntuación o en la lista de puntuaciones filtrada por nombre. Se filtra por periodo y, en las trazas, por el metadato `prompt_version` para comparar versiones. Por API: `GET /api/public/v3/scores` con `name=user_feedback` y, para una traza, `traceId`.
+- **Alcance:** solo cuenta las respuestas que alguien puntúa; las que nadie marca no entran en la media.
+
 ## Limitaciones conocidas
 
 - Solo español e inglés, con documentos de España.
