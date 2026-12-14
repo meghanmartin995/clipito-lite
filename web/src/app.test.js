@@ -104,7 +104,7 @@ describe('web app', () => {
   describe('con un PDF real firmado', () => {
     const contract = new Uint8Array(readFileSync(resolve(root, 'docs/samples/contrato-servicios.pdf')));
 
-    test('enviar, móvil y certificado no se ven', async () => {
+    test('enviar y móvil no se ven; el certificado sí', async () => {
       const input = $('#fileIn');
       Object.defineProperty(input, 'files', { value: [asFile(contract, 'contrato-servicios.pdf')], configurable: true });
       input.dispatchEvent(new Event('change'));
@@ -114,7 +114,7 @@ describe('web app', () => {
       expect($('#main').textContent).toContain('Descargar');
       expect($('#sendBtn').hidden).toBe(true);
       expect($$('[data-act="send"], [data-act="remind"]')).toHaveLength(0);
-      expect($('[data-add="cert"]').hidden).toBe(true);
+      expect($('[data-add="cert"]').hidden).toBe(false);
       expect(await actions.run('send', {})).toMatchObject({ ok: false, reason: 'not_available' });
       expect(await actions.run('remind', {})).toMatchObject({ ok: false, reason: 'not_available' });
       expect(actions.registered()).not.toContain('send');

@@ -155,7 +155,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details from this browser, forgets the certificate loaded in memory and calls `DELETE /api/me`, which deletes your sent files. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 
@@ -171,7 +171,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
 - **Anonymous id and daily counter:** in this browser (localStorage), used only for the daily limit and for *Forget*.
 - **Daily request count:** the API counts requests per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
-- **Certificates and passwords:** never leave the browser.
+- **Certificate and password:** never leave the browser. The certificate is saved only in this browser (IndexedDB) after the first signature, until *Forget* in *Your details* deletes it; the password is never saved.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
 
 The privacy (`/privacidad`) and cookies (`/cookies`) pages tell people all of this.
@@ -247,7 +247,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Signatures drawn from a link carry less legal weight | Call it a simple electronic signature, add a signing record, and offer firma digital |
 | A converted document looks slightly different from the original (fonts, spacing) | Show the converted PDF before signing, so what you sign is what you see; embed common fonts in the converter |
 | Converting means uploading a file | Only non-PDF documents, never stored, deleted right away, and said in *Where things are stored* |
-| Certificate safety | Never uploaded or stored |
+| Certificate safety | Never uploaded; saved only in this browser, and the password is never saved |
 | The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
 | Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
 | OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |

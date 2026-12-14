@@ -7,7 +7,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake by a monitor that checks it every 10 minutes
-- Landing page: [web/index.html](web/index.html), in Spanish and English. [landing.html](landing.html) is the landing of the paid Clipito.
+- Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It presents every feature, including firma digital with an FNMT certificate and photos and scans with OCR, both in the browser, and your own AI key. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 - Operations (monitor, alerts, deploy, rollback): [docs/operations.md](docs/operations.md), in Spanish
 
@@ -38,7 +38,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. Filling scans and phone photos (OCR) is planned, not built yet.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
 5. **Ask box.** "Say what you need" in plain words. The web app sends it through `/api/ask` to the planner (the local Ollama model without a key, or Claude Haiku 5.5 with the server key or your own; see [Choose the AI model](#choose-the-ai-model)) with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
-6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma. Not in the app yet: the certificate tab and the **+** option are hidden.
+6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma, from the *Certificate* tab of the signature window or the **+** button. The signature is PAdES and covers the visible stamp. The certificate is saved in this browser after the first signature; the password never is. Editing a signed document warns that the signature is no longer valid, and *Forget* in *Your details* deletes the saved certificate.
 
 ## Tech
 
@@ -47,8 +47,8 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `web/src/files/` keeps open files and their originals in the browser's IndexedDB;
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
   - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
-  - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open.
-- node-forge and @signpdf for certificate signing in the browser.
+  - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open;
+  - `web/src/certificate/` reads the .p12/.pfx file with node-forge, signs the PDF in the browser (PAdES, `ETSI.CAdES.detached` subfilter with `signing-certificate-v2`) with @signpdf, and keeps the certificate file in the browser's IndexedDB, without the password; the `buffer` package provides `Buffer` for @signpdf. The rest of the app imports only `certificate/index.js` and `certificate/strings.js`.
 - Planned: Tesseract.js to read scans and photos in the browser, so they can be filled.
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.
 - The web app is a static site on Netlify.
