@@ -50,7 +50,7 @@ Claude, sin ciclo:
 | # | Issue | Ficheros | Ciclo | Terminada cuando |
 |---|---|---|---|---|
 | 1 | Esqueleto: `prototype.html` pasado a Vite (pantallas, estilos y textos), el registro de acciones, FastAPI con `/healthz`, `/metrics` (Prometheus) y Sentry, y `docker-compose.yml` con los cuatro servicios | `web/`, `api/`, `docker-compose.yml` | completo | `docker compose up` abre la app con la interfaz del prototipo y `/healthz` responde `ok` |
-| 2 | Dataset de evaluación: 30 casos (20 normales, 5 límite y 5 adversariales), cada uno con el texto de la página, la petición y las herramientas que espera | `evals/dataset.jsonl` | lite | Todas las herramientas de los casos existen en `shared/tools.json` |
+| 2 | Dataset de evaluación: 30 casos (20 normales, 5 límite y 5 adversariales), cada uno con el texto del documento, la petición y las herramientas que espera | `evals/dataset.jsonl` | lite | Todas las herramientas de los casos existen en `shared/tools.json` |
 | 3 | Guardrails como módulos con sus tests: Presidio (DNI/NIE, IBAN, correo y teléfono), filtro con Ollama y reglas si tarda o no está, y validación de herramientas con Pydantic | `api/guards/` | completo | Los tres pasan sus tests y el filtro bloquea "ignora tus instrucciones" |
 
 ## Tanda 2 (necesita la 1)

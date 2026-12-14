@@ -1,8 +1,8 @@
 import { register, run, NOT_AVAILABLE_MESSAGE } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { startAsk } from '../ask/index.js';
+import { startAsk, pageLines, documentText } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
-import { openPdf, addPdf, reopenPdf, hasSource, pageSize, downloadPdf, downloadPage, downloadSelection, downloadPagePng, downloadPngs, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, openPdf, addPdf, reopenPdf, hasSource, pageSize, downloadPdf, downloadPage, downloadSelection, downloadPagePng, downloadPngs, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -73,6 +73,7 @@ function pageHTML(id){
     if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
     else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-act="remind" type="button" title="Recordar a ${WHO} que firme">Esperando a ${WHO}${ago()}</button>`;
     else if(S.theirs==='declined') theirs=`<button class="chip no" data-act="send" type="button" title="Enviar de nuevo">No firmado · Enviar de nuevo</button>`;
+    if(!LATER.send&&!SIGNER) theirs='';
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Firma de ${esc(WHO)}"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
     return `<div class="pg">
       <h2>QUINTA. CONFIDENCIALIDAD</h2><p>Las partes guardarán reserva sobre la información que conozcan por razón de este contrato.</p>
@@ -91,6 +92,8 @@ function pageHTML(id){
 function sigInner(cls){ return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
 
 /* ---------- render ---------- */
+/* Functions that come later: change a value to true to show one again. */
+const LATER={send:false,phone:false,cert:false};
 let mainMode='fill';
 const IC={send:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',pen:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',spark:'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>',send:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',dl:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>'};
 let io;
@@ -113,6 +116,7 @@ function missingN(){ return S.photo?0:isReal()?(fx?fx.missing(S).length:0):needN
 function setMain(){
   const done=S.stage==='done', n=missingN();
   mainMode=S.photo?'download':done?'download':S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
+  if(!LATER.send&&mainMode==='send') mainMode='download';
   const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[`Enviar a ${WHO}`,IC.send],download:['Descargar',IC.dl]}[mainMode];
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pon tu firma donde toca',missing:'Ir al primer hueco vacío',send:'Enviar para que firme',download:'Elige cómo descargarlo'}[mainMode];
   if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }
@@ -160,17 +164,12 @@ function render(opts={}){
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) animate(t,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   if(selPl){ const k=selPl.dataset; selPl=null; const el=document.querySelector(`#pages .pl[data-p="${k.p}"][data-j="${k.j}"]`); if(el&&S.pages[+k.p]?.adds?.[+k.j]) select(el); }
   JUST=null; if(!opts.keepAns) $('#askOut').innerHTML='';
-  $('#sendBtn').hidden=S.theirs==='signed'||mainMode==='send';
+  $('#sendBtn').hidden=!LATER.send||S.theirs==='signed'||mainMode==='send';
   $('#dlSplit').hidden=mainMode==='download';
   $('#split').classList.add('solo');
   watchPages(); saveReal(); showSignPreview();
 }
-function fileStatus(key,st){ if(key==='nda') return ''; if(!st) return ''; const mine=st.mine==='sig'||st.mine==='cert';
-  const who=st.who||'Juan';
-  if(st.theirs==='signed') return mine?'':`${who} ha firmado · falta tu firma`; if(st.theirs==='waiting') return `Esperando a ${who}`; if(st.theirs==='declined') return `${who} no firma`; return mine?'Firmado':''; }
-function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('#noFiles').hidden=vis.length>0; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0);
-    const st=c.dataset.open===curDoc?S:DOCS[c.dataset.open]; let f=c.querySelector('.fst'); if(!f){ f=document.createElement('small'); f.className='fst'; c.querySelector(':scope > b').after(f); }
-    f.textContent=fileStatus(c.dataset.open,st); f.hidden=!f.textContent; });
+function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('#noFiles').hidden=vis.length>0; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0); });
   document.querySelectorAll('[data-mini]').forEach(el=>{ const rp=(el.dataset.mini===curDoc?S:DOCS[el.dataset.mini])?.pages?.[0]; if(rp?.src){ if(hasSource(rp.src)) mountMini(el,rp); return; } const key=el.dataset.mini==='1'?'contrato':el.dataset.mini, id=key==='nda'?'nda':1; const st=key===curDoc?null:(DOCS[key]||{pages:[{id,rot:0}],fields:{}}); let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
 function bindDrag(){
   let from=null;
@@ -588,9 +587,11 @@ const invalid=()=>({ok:false,reason:'invalid_input'});
 /* the signature, the initials and the stamp kept in this browser */
 { const sv=recallSigning(); if(sv?.signature){ ({text:SIGTXT='',png:mySig=null,ink:INK=INK}=sv.signature); sigSaved=Boolean(SIGTXT||mySig); } if(sv?.initials) INI=sv.initials; if(sv?.stamp) STAMP={name:'',cif:'',city:'',...sv.stamp}; }
 /* Firmar por mí on a real PDF: the signature goes at page i (0-based), x and y in % of the page */
-function putSignature(i,x,y){ if(!S.pages[i]) return; push(); const a={t:'sig',x,y,k:Date.now()}; (S.pages[i].adds||=[]).push(a);
+function putSignature(i,x,y,align){ if(!S.pages[i]) return; push(); const a={t:'sig',x,y,k:Date.now()}; (S.pages[i].adds||=[]).push(a);
   S.mine='sig'; S.stage='done'; S.signedAt=Date.now(); JUSTADD=a.k; render(); JUSTADD=null;
-  const placed=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(placed); drawSignature(placed); toast('Firmado',true); }
+  const el=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`);
+  if(align==='start'&&el){ const left=async()=>{ try{ await el.querySelector('img')?.decode(); }catch{} const w=el.offsetParent?.clientWidth; if(w&&el.isConnected){ a.x=Math.min(x+el.offsetWidth/2/w*100,100-el.offsetWidth/2/w*100); el.style.left=a.x+'%'; } }; left(); }
+  select(el); drawSignature(el); toast('Firmado',true); }
 /* the actions of the prototype, with the names of shared/tools.json; the input follows each input_schema */
 register('answer',({text})=>{ answer(text); return done(); });
 register('open_file',({mode})=>{ if(mode==='open'){ $('#fileIn').value=''; $('#fileIn').click(); } else { $('#pdfIn').value=''; $('#pdfIn').click(); } return done(); });
@@ -605,7 +606,7 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
   state:()=>S, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
   hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign', signatureHtml:()=>sigInner('ghost'),
   openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false),
-  placeSignature:({page,x,y})=>putSignature(page,x,y), startPlace,
+  placeSignature:({page,x,y,align})=>putSignature(page,x,y,align), startPlace,
   currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,
   showPage:i=>document.querySelectorAll('#pages .sheet')[i]?.scrollIntoView({behavior:'smooth',block:'center'}),
   askUser:w=>{ if(w==='details') fx.openDetails(); else askUserOther({window:w}); },
@@ -619,8 +620,11 @@ const askUserOther=({window})=>{
   else if(window==='signer') go('signer');
   else if(window==='certificate'){ openSigPad({then:()=>signMine(false)}); setTimeout(()=>$('[data-m="cert"]')?.click(),0); }
 };
+if(LATER.send){
 register('send',({signer}={})=>{ openSend(signer); return done(); });
 register('remind',()=>{ S.theirs==='waiting'?toast(`Recordatorio enviado a ${WHO}`):answer(`Aún no se lo has enviado a ${WHO}.`); return done(); });
+}
+$('[data-add="cert"]').hidden=!LATER.cert;
 register('translate',({language})=>{ if(/^en/i.test(language||'')) openTranslation(); else answer('En el prototipo solo está el inglés.'); return done(); });
 
 function hasPlacedCert(){ return S.pages.some(p=>p.adds?.some(a=>a.t==='cert')); }
@@ -746,7 +750,7 @@ function qrSVG(){
 }
 function openSigPad(opts={}){
   const s=modal(`<h2>Tu firma</h2>
-    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button><button type="button" id="phoneBtn" data-m="phone">Móvil</button>${opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
+    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button>${LATER.phone?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
     <div class="actions"><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
@@ -834,7 +838,7 @@ window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) 
 show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render(); chg(message); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
-  certificate:()=>CERT, forgotten:()=>{ CERT=null; forgetSigning(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  certificate:()=>CERT, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ CERT=null; forgetSigning(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details());
-startAsk({ details:()=>({...ME}), pageText:()=>document.querySelectorAll('#pages .pg')[curPage()-1]?.textContent||'', pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+startAsk({ details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }
