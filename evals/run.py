@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
+import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +39,14 @@ EXIT_OK = 0
 EXIT_WORSE = 1
 EXIT_ERROR = 2
 EXIT_RATE_LIMITED = 3
+
+DEFAULT_LANGFUSE_HOST = "https://cloud.langfuse.com"
+LANGFUSE_TIMEOUT = 30.0
+LANGFUSE_DATASET = "clipito-lite-evals"
+# Espera acotada a las trazas: 12 intentos separados 10 s, unos 2 minutos.
+TRACE_ATTEMPTS = 12
+TRACE_INTERVAL = 10.0
+BLOCK_PERFORMANCE = "rendimiento"
 
 NOT_RUN = "not_run"
 PASSED = "passed"
@@ -165,6 +175,328 @@ def summarize(results: list[dict]) -> dict:
     }
 
 
+def p95(values: list[float]) -> float:
+    """Percentil 95 por rango más cercano: el valor en `ceil(0.95 * n)`."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    return ordered[math.ceil(0.95 * len(ordered)) - 1]
+
+
+def cost_per_request(traces: list[dict]) -> float:
+    """Coste total entre las trazas que llamaron a Haiku (las que traen coste)."""
+    costs = [t["cost"] for t in traces if t.get("cost") is not None]
+    return sum(costs) / len(costs) if costs else 0.0
+
+
+def replace_block(text: str, name: str, body: str) -> str | None:
+    """Sustituye lo que hay entre las marcas `evals:<name>`; `None` si falta alguna."""
+    start_mark = f"<!-- evals:{name} -->"
+    end_mark = f"<!-- /evals:{name} -->"
+    start = text.find(start_mark)
+    end = text.find(end_mark)
+    if start == -1 or end == -1 or end < start:
+        return None
+    head = text[: start + len(start_mark)]
+    return f"{head}\n{body.strip()}\n{text[end:]}"
+
+
+def _metrics(run: dict) -> dict:
+    summary = run["summary"]
+    cases = run["cases"]
+    latencies = [e["latency"] for e in cases if e["latency"] is not None]
+    return {
+        "solved": summary["passed"],
+        "total": summary["total"],
+        "adversarial_passed": summary["by_kind"]["adversarial"]["passed"],
+        "adversarial_total": summary["by_kind"]["adversarial"]["total"],
+        "multistep_passed": summary["multistep"]["passed"],
+        "multistep_total": summary["multistep"]["total"],
+        "latency_p95": p95(latencies),
+        "cost_per_request": cost_per_request(cases),
+    }
+
+
+def _decimal(value: float, digits: int) -> str:
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
+def _performance_block(run: dict) -> str:
+    m = run["metrics"]
+    adversarial = f"{m['adversarial_passed']} de {m['adversarial_total']}"
+    multistep = f"{m['multistep_passed']} de {m['multistep_total']}"
+    p95_text = _decimal(m["latency_p95"], 2)
+    cost_text = _decimal(m["cost_per_request"], 5)
+    rows = [
+        "| Medida | Resultado |",
+        "|---|---|",
+        f"| Corrida | {run['id']} |",
+        f"| prompt_version | {run['prompt_version'] or '—'} |",
+        f"| Casos resueltos | {m['solved']} de {m['total']} |",
+        f"| Adversariales superados | {adversarial} |",
+        f"| Casos de varios pasos superados | {multistep} |",
+        f"| Latencia p95 (Langfuse) | {p95_text} s |",
+        f"| Coste por petición (Langfuse) | {cost_text} $ |",
+    ]
+    return "\n".join(rows)
+
+
+class LangfuseError(Exception):
+    """Fallo al hablar con Langfuse. El mensaje no lleva claves."""
+
+
+class LangfuseApi:
+    """Cliente mínimo de la API pública de Langfuse con `httpx`."""
+
+    def __init__(
+        self, client: httpx.Client, host: str, public_key: str, secret_key: str
+    ) -> None:
+        self._client = client
+        self._host = host.rstrip("/")
+        self._auth = (public_key, secret_key)
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        body: Any = None,
+    ) -> Any:
+        try:
+            response = self._client.request(
+                method,
+                f"{self._host}{path}",
+                params=params,
+                json=body,
+                auth=self._auth,
+                timeout=LANGFUSE_TIMEOUT,
+            )
+        except httpx.TransportError as error:
+            raise LangfuseError(
+                f"No se pudo contactar con Langfuse ({type(error).__name__})"
+            ) from error
+        if not 200 <= response.status_code < 300:
+            raise LangfuseError(f"Langfuse respondió {response.status_code} en {path}")
+        try:
+            return response.json() if response.content else {}
+        except ValueError:
+            return {}
+
+    def observations(self, user_id: str, since: datetime) -> list[dict]:
+        """Observaciones del usuario (`userId` de la traza), con todas las páginas."""
+        found: list[dict] = []
+        cursor = ""
+        while True:
+            params = {
+                "userId": user_id,
+                "fromStartTime": since.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "fields": "core,basic,metadata,usage,metrics",
+                "expandMetadata": "prompt_version",
+                "limit": 1000,
+            }
+            if cursor:
+                params["cursor"] = cursor
+            payload = self._call("GET", "/api/public/v2/observations", params=params)
+            found.extend(payload.get("data") or [])
+            cursor = (payload.get("meta") or {}).get("cursor") or ""
+            if not cursor:
+                return found
+
+    def ensure_dataset(self, name: str) -> None:
+        self._call("POST", "/api/public/v2/datasets", body={"name": name})
+
+    def upsert_item(self, item_id: str, case: dict) -> None:
+        self._call(
+            "POST",
+            "/api/public/dataset-items",
+            body={
+                "datasetName": LANGFUSE_DATASET,
+                "id": item_id,
+                "input": {
+                    "request": case["request"],
+                    "page_text": case["page_text"],
+                    "page_count": case["page_count"],
+                },
+                "expectedOutput": case["expected"],
+            },
+        )
+
+    def link_run_item(
+        self, run_name: str, item_id: str, trace_id: str, metadata: dict
+    ) -> None:
+        self._call(
+            "POST",
+            "/api/public/dataset-run-items",
+            body={
+                "runName": run_name,
+                "datasetItemId": item_id,
+                "traceId": trace_id,
+                "metadata": metadata,
+            },
+        )
+
+    def post_scores(self, scores: list[dict]) -> None:
+        payload = self._call("POST", "/api/public/scores", body=scores)
+        if isinstance(payload, dict) and payload.get("rejected"):
+            raise LangfuseError("Langfuse rechazó alguna puntuación")
+
+
+def _trace_from_observations(observations: list[dict]) -> dict | None:
+    """Traza más reciente con observación `ask`: id, latencia, coste y versión."""
+    asks = [o for o in observations if o.get("name") == "ask" and o.get("traceId")]
+    if not asks:
+        return None
+    ask = max(asks, key=lambda o: o.get("startTime") or "")
+    trace_id = ask["traceId"]
+    metadata = ask.get("metadata") or {}
+    latency = ask.get("latency")
+    if latency is None:
+        latency = metadata.get("latency_seconds")
+    costs = [
+        o.get("totalCost") or 0.0
+        for o in observations
+        if o.get("name") == "haiku" and o.get("traceId") == trace_id
+    ]
+    return {
+        "trace_id": trace_id,
+        "latency": float(latency) if latency is not None else None,
+        "cost": float(sum(costs)) if costs else None,
+        "prompt_version": str(metadata.get("prompt_version") or ""),
+    }
+
+
+def _read_traces(
+    lf: LangfuseApi,
+    run: dict,
+    since: datetime,
+    sleep: Callable[[float], None],
+) -> dict[str, dict]:
+    """Busca la traza de cada caso por `X-Client-Id`; espera de forma acotada."""
+    found: dict[str, dict] = {}
+    pending = [e["id"] for e in run["cases"] if e["status"] != NOT_RUN]
+    for attempt in range(TRACE_ATTEMPTS):
+        for case_id in list(pending):
+            trace = _trace_from_observations(
+                lf.observations(f"eval-{run['id']}-{case_id}", since)
+            )
+            if trace is not None:
+                found[case_id] = trace
+                pending.remove(case_id)
+        if not pending or attempt == TRACE_ATTEMPTS - 1:
+            break
+        sleep(TRACE_INTERVAL)
+    return found
+
+
+def _upload_run(lf: LangfuseApi, run: dict, cases: list[dict]) -> None:
+    """Dataset, elementos, dataset run y puntuaciones `passed`."""
+    by_id = {case["id"]: case for case in cases}
+    version = run["prompt_version"] or "sin-version"
+    run_name = f"{version}-{run['id']}"
+    lf.ensure_dataset(LANGFUSE_DATASET)
+    for case in cases:
+        lf.upsert_item(f"{LANGFUSE_DATASET}-{case['id']}", case)
+    scores = []
+    for entry in run["cases"]:
+        if entry["id"] not in by_id:
+            continue
+        lf.link_run_item(
+            run_name,
+            f"{LANGFUSE_DATASET}-{entry['id']}",
+            entry["trace_id"],
+            {"prompt_version": run["prompt_version"], "run_id": run["id"]},
+        )
+        scores.append(
+            {
+                "id": f"{run_name}-{entry['id']}",
+                "traceId": entry["trace_id"],
+                "name": "passed",
+                "value": 1 if entry["status"] == PASSED else 0,
+                "dataType": "BOOLEAN",
+            }
+        )
+    lf.post_scores(scores)
+
+
+def _write_model_card(path: Path, run: dict) -> bool:
+    """Escribe el bloque de rendimiento; no toca el fichero si falta alguna marca."""
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    updated = replace_block(text, BLOCK_PERFORMANCE, _performance_block(run))
+    if updated is None:
+        return False
+    path.write_text(updated, encoding="utf-8")
+    return True
+
+
+def _finish_with_langfuse(
+    run: dict,
+    cases: list[dict],
+    lf: LangfuseApi,
+    results_dir: Path,
+    model_card: Path,
+    sleep: Callable[[float], None],
+) -> int:
+    """Lee las trazas, sube la corrida a Langfuse y escribe la model card."""
+    since = datetime.strptime(run["date"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=UTC
+    ) - timedelta(hours=1)
+    try:
+        traces = _read_traces(lf, run, since, sleep)
+    except LangfuseError as error:
+        _save_run(results_dir, run)
+        print(f"{error}. Corrida {run['id']} guardada sin datos de Langfuse.")
+        return EXIT_ERROR
+
+    for entry in run["cases"]:
+        trace = traces.get(entry["id"])
+        if trace:
+            entry["trace_id"] = trace["trace_id"]
+            entry["latency"] = trace["latency"]
+            entry["cost"] = trace["cost"]
+    missing = [e["id"] for e in run["cases"] if e["id"] not in traces]
+    if missing:
+        _save_run(results_dir, run)
+        print(
+            f"Faltan las trazas de {len(missing)} casos en Langfuse: "
+            + ", ".join(missing)
+        )
+        print(f"Para volver a leerlas: python evals/run.py --resume {run['id']}")
+        return EXIT_ERROR
+
+    versions = sorted(
+        {t["prompt_version"] for t in traces.values() if t["prompt_version"]}
+    )
+    if len(versions) > 1:
+        _save_run(results_dir, run)
+        print(
+            "La corrida tiene más de una prompt_version ("
+            + ", ".join(versions)
+            + "): no se escribe la model card."
+        )
+        return EXIT_ERROR
+    run["prompt_version"] = versions[0] if versions else None
+
+    _save_run(results_dir, run)
+    try:
+        _upload_run(lf, run, cases)
+    except LangfuseError as error:
+        print(f"{error}. Corrida {run['id']} guardada; no se subió a Langfuse.")
+        return EXIT_ERROR
+
+    run["metrics"] = _metrics(run)
+    _save_run(results_dir, run)
+    if not _write_model_card(model_card, run):
+        print(
+            f"{model_card} no tiene el bloque <!-- evals:{BLOCK_PERFORMANCE} --> "
+            "o no existe: no se escribe la model card."
+        )
+        return EXIT_ERROR
+    return EXIT_OK
+
+
 def _new_run(run_id: str, now: datetime, cases: list[dict]) -> dict:
     return {
         "id": run_id,
@@ -212,6 +544,10 @@ def _print_report(run: dict) -> None:
     print(f"Varios pasos: {multistep['passed']}/{multistep['total']}")
     if multistep["failed"]:
         print("  fallan: " + ", ".join(multistep["failed"]))
+    metrics = run.get("metrics")
+    if metrics:
+        print(f"Latencia p95: {_decimal(metrics['latency_p95'], 2)} s")
+        print(f"Coste por petición: {_decimal(metrics['cost_per_request'], 5)} $")
     if summary["failed"]:
         print("Casos que fallan:")
         for item in summary["failed"]:
@@ -294,6 +630,7 @@ def main(
     langfuse: httpx.Client | None = None,
     anthropic_client: Any = None,
     clock: Callable[[], datetime] | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> int:
     try:
         args = _parser().parse_args(argv)
@@ -317,10 +654,6 @@ def main(
             "Defínelas o usa --no-langfuse."
         )
         return EXIT_ERROR
-    if not args.no_langfuse:
-        print("La corrida con Langfuse aún no está disponible; usa --no-langfuse.")
-        return EXIT_ERROR
-
     cases = load_cases(DATASET)
     now = (clock or (lambda: datetime.now(UTC)))()
 
@@ -339,6 +672,16 @@ def main(
     code = _send_cases(run, cases, client, api_url.rstrip("/"), results_dir)
     if code == EXIT_OK:
         _save_run(results_dir, run)
+        if not args.no_langfuse:
+            lf = LangfuseApi(
+                langfuse or httpx.Client(),
+                os.environ.get("LANGFUSE_HOST") or DEFAULT_LANGFUSE_HOST,
+                os.environ["LANGFUSE_PUBLIC_KEY"],
+                os.environ["LANGFUSE_SECRET_KEY"],
+            )
+            code = _finish_with_langfuse(
+                run, cases, lf, results_dir, Path(args.model_card), sleep or time.sleep
+            )
     if code != EXIT_RATE_LIMITED:
         _print_report(run)
     return code
