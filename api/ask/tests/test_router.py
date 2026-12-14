@@ -8,6 +8,7 @@ from api.ask.infrastructure.anthropic_model import HaikuModel
 from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
+from api.ask.infrastructure.prompts import PROMPTS
 from api.ask.tests.conftest import (
     DNI,
     FakeAnthropic,
@@ -16,7 +17,11 @@ from api.ask.tests.conftest import (
     text_block,
     tool_use,
 )
-from api.ask.wiring import get_answer_ask
+from api.ask.wiring import (
+    daily_limits_from_env,
+    get_answer_ask,
+    prompt_version_from_env,
+)
 from api.main import create_app
 from api.metrics import registry
 
@@ -24,17 +29,19 @@ HEADERS = {"X-Client-Id": "client-1"}
 
 
 class Setup:
-    def __init__(self, content=None, error=None):
+    def __init__(self, content=None, error=None, environ=None):
+        environ = environ or {}
         self.anthropic = FakeAnthropic(content, error)
         self.tracer = FakeTracer()
         self.usage = MemoryUsage()
         self.use_case = AnswerAsk(
             GuardsAdapter(),
-            HaikuModel(self.anthropic),
+            HaikuModel(self.anthropic, prompt_version=prompt_version_from_env(environ)),
             self.usage,
             self.tracer,
             PrometheusAskMetrics(),
             FakeClock(),
+            limits=daily_limits_from_env(environ),
         )
         self.app = create_app()
         self.app.dependency_overrides[get_answer_ask] = lambda: self.use_case
@@ -98,11 +105,12 @@ def test_injection_is_blocked_without_calling_haiku(setup):
     assert s.usage.find(s.use_case._clock.today(), "client-1", "testclient").client == 0
 
 
-def test_dni_is_masked_for_haiku_and_trace_and_restored_in_answer(setup):
+def test_dni_is_masked_for_haiku_and_trace_and_not_restored_in_answer(setup):
     s = setup([tool_use("answer", {"text": "Tu DNI es {{dni_1}}"})])
     response = s.post("dime el dni del documento", page_text=f"Titular DNI {DNI}")
     assert response.status_code == 200
-    assert response.json()["tool_calls"][0]["input"]["text"] == f"Tu DNI es {DNI}"
+    assert response.json()["tool_calls"][0]["input"]["text"] == "Tu DNI es {{dni_1}}"
+    assert DNI not in response.text
     sent = repr(s.anthropic.kwargs["messages"])
     assert DNI not in sent
     assert "{{dni_1}}" in sent
@@ -119,6 +127,38 @@ def test_eleventh_request_of_a_client_is_limited(setup):
     assert response.json() == {"detail": "Límite de hoy alcanzado"}
     assert s.anthropic.kwargs is None
     assert s.tracer.traces[-1].outcome == "limited"
+
+
+def test_default_limits_answer_429_on_the_eleventh(setup):
+    s = setup([tool_use("fill", {})], environ={})
+    statuses = [s.post().status_code for _ in range(11)]
+    assert statuses == [200] * 10 + [429]
+    assert s.post().json() == {"detail": "Límite de hoy alcanzado"}
+
+
+def test_raised_limits_let_thirty_requests_pass(setup):
+    environ = {
+        "ASK_LIMIT_PER_CLIENT": "30",
+        "ASK_LIMIT_PER_IP": "30",
+        "ASK_LIMIT_APP": "30",
+    }
+    s = setup([tool_use("fill", {})], environ=environ)
+    assert [s.post().status_code for _ in range(30)] == [200] * 30
+
+
+def test_prompt_version_reaches_the_trace_and_the_model(setup):
+    s = setup([tool_use("fill", {})], environ={"PROMPT_VERSION": "v2"})
+    s.post()
+    assert s.anthropic.kwargs["system"] == PROMPTS["v2"]
+    assert s.tracer.traces[0].prompt_version == "v2"
+
+
+def test_browser_markers_pass_through_the_api_unchanged(setup):
+    s = setup([tool_use("set_detail", {"key": "phone", "value": "{{phone}}"})])
+    response = s.post("pon {{phone}} como teléfono", page_text="Tel {{phone}}")
+    assert response.json()["tool_calls"] == [
+        {"name": "set_detail", "input": {"key": "phone", "value": "{{phone}}"}}
+    ]
 
 
 def test_metrics_count_requests_and_blocks(setup):

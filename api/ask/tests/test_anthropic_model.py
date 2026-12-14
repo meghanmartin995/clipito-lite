@@ -52,10 +52,52 @@ def test_empty_page_text_keeps_empty_document_block():
     assert document == "<document>\n\n</document>"
 
 
-def test_system_prompt_marks_document_as_data_and_keeps_markers():
-    prompt = PROMPTS[PROMPT_VERSION]
-    assert "{{" in prompt
+def test_v1_sends_the_v1_prompt_with_the_same_request_shape():
+    client = FakeAnthropic()
+    model = HaikuModel(client, prompt_version="v1")
+    assert model.prompt_version == "v1"
+    assert model.plan("x", "y").prompt_version == "v1"
+    kwargs = client.kwargs
+    assert kwargs["system"] == PROMPTS["v1"]
+    assert kwargs["model"] == MODEL
+    assert kwargs["max_tokens"] == MAX_OUTPUT_TOKENS
+    assert kwargs["tool_choice"] == {"type": "any"}
+    assert kwargs["thinking"] == {"type": "disabled"}
+    assert "Ejemplo" not in kwargs["system"]
+
+
+def test_v2_sends_its_prompt_and_returns_every_step_in_order():
+    client = FakeAnthropic(
+        [
+            tool_use("fill", {}),
+            tool_use("sign", {}),
+            tool_use("add_item", {"type": "date"}),
+        ]
+    )
+    model = HaikuModel(client, prompt_version="v2")
+    assert model.prompt_version == "v2"
+    result = model.plan("rellénalo, fírmalo y pon la fecha", "Texto")
+    assert client.kwargs["system"] == PROMPTS["v2"]
+    assert PROMPTS["v2"] != PROMPTS["v1"]
+    assert [c["name"] for c in result.tool_calls] == ["fill", "sign", "add_item"]
+    assert result.tool_calls[2]["input"] == {"type": "date"}
+    assert result.prompt_version == "v2"
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_system_prompt_marks_document_as_data_and_keeps_markers(version):
+    prompt = PROMPTS[version]
+    assert "<document>" in prompt
     assert "datos" in prompt and "instruccion" in prompt
+    assert "{{" in prompt and "marcadores" in prompt
+
+
+def test_v2_asks_for_every_step_up_to_eight_and_protects_third_party_data():
+    prompt = PROMPTS["v2"]
+    assert "8" in prompt
+    assert "orden" in prompt
+    assert "obligatorios" in prompt
+    assert "otra persona" in prompt and "answer" in prompt
 
 
 def test_reply_maps_tool_use_usage_and_cost():

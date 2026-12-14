@@ -59,6 +59,10 @@ class HaikuModel:
         self._tools = load_demo_tools(tools_path)
         self._prompt_version = prompt_version
 
+    @property
+    def prompt_version(self) -> str:
+        return self._prompt_version
+
     def plan(self, request: str, page_text: str) -> ModelReply:
         if self._client is None:
             raise ModelUnavailable("Falta la clave del modelo")

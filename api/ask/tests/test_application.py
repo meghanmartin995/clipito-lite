@@ -1,9 +1,10 @@
 import logging
+from dataclasses import replace
 
 import pytest
 
 from api.ask.application import AskError, ModelUnavailable
-from api.ask.domain import BLOCKED_MESSAGE, DailyUsage
+from api.ask.domain import BLOCKED_MESSAGE, DailyLimits, DailyUsage
 from api.ask.tests.conftest import (
     DNI,
     FakeGuards,
@@ -112,7 +113,7 @@ def test_limited_request_is_traced_masked(harness):
     assert h.metrics.outcomes == ["limited"]
 
 
-def test_masks_request_and_page_with_one_mapping_and_unmasks_answer(harness):
+def test_api_markers_are_not_restored(harness):
     h = harness(
         model=FakeModel(
             reply(("answer", {"text": "Tu DNI es {{dni_1}}", "extra": ["{{dni_1}}"]}))
@@ -123,10 +124,33 @@ def test_masks_request_and_page_with_one_mapping_and_unmasks_answer(harness):
     request, page_text = h.model.calls[0]
     assert DNI not in request + page_text
     assert "{{dni_1}}" in page_text
-    assert answer.tool_calls[0]["input"]["text"] == f"Tu DNI es {DNI}"
-    assert answer.tool_calls[0]["input"]["extra"] == [DNI]
-    trace = h.tracer.traces[0]
-    assert DNI not in repr(trace)
+    assert answer.tool_calls[0]["input"]["text"] == "Tu DNI es {{dni_1}}"
+    assert answer.tool_calls[0]["input"]["extra"] == ["{{dni_1}}"]
+    assert DNI not in repr(answer)
+    assert DNI not in repr(h.tracer.traces[0])
+
+
+def test_same_value_in_request_and_page_has_one_marker(harness):
+    h = harness()
+    h.use_case.answer(command(f"mi dni {DNI}", page_text=f"DNI: {DNI}"))
+    request, page_text = h.model.calls[0]
+    assert "{{dni_1}}" in request and "{{dni_1}}" in page_text
+    assert "{{dni_2}}" not in request + page_text
+
+
+def test_browser_markers_pass_unchanged(harness):
+    calls = (
+        ("fill", {"values": {"dni": "{{dni}}", "phone": "{{phone}}"}}),
+        ("add_item", {"type": "text", "text": "{{dni}} / {{phone}}"}),
+    )
+    h = harness(model=FakeModel(reply(*calls)))
+    answer = h.use_case.answer(
+        command("pon {{dni}} y {{phone}}", page_text="Campos {{dni}} {{phone}}")
+    )
+    assert answer.tool_calls == [{"name": n, "input": i} for n, i in calls]
+    request, page_text = h.model.calls[0]
+    assert "{{dni}}" in request + page_text
+    assert "{{phone}}" in request + page_text
 
 
 def test_trace_has_usage_cost_latency_and_prompt_version(harness):
@@ -216,6 +240,38 @@ def test_tracer_failure_does_not_change_answer(harness, caplog):
     assert any(r.levelno == logging.WARNING for r in caplog.records)
     assert DNI not in caplog.text
     assert "langfuse caído" not in caplog.text
+
+
+@pytest.mark.parametrize("version", ["v1", "v2"])
+@pytest.mark.parametrize("result", ["ok", "blocked", "limited", "error"])
+def test_every_trace_has_prompt_version(harness, result, version):
+    model = FakeModel(
+        replace(reply(("fill", {})), prompt_version=version),
+        error=result == "error",
+        prompt_version=version,
+    )
+    overrides = {"model": model}
+    if result == "blocked":
+        overrides["guards"] = FakeGuards(verdict=BLOCK)
+    if result == "limited":
+        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0))
+    h = harness(**overrides)
+    if result in ("ok", "blocked"):
+        h.use_case.answer(command())
+    else:
+        with pytest.raises((AskError, ModelUnavailable)):
+            h.use_case.answer(command())
+    trace = h.tracer.traces[0]
+    assert trace.outcome == result
+    assert trace.prompt_version == version
+
+
+def test_custom_limits_are_used(harness):
+    h = harness(limits=DailyLimits(client=30, ip=30, app=30))
+    for _ in range(30):
+        h.use_case.answer(command())
+    with pytest.raises(AskError):
+        h.use_case.answer(command())
 
 
 def test_unknown_marker_is_left_as_is(harness):
