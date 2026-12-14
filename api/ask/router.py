@@ -13,6 +13,7 @@ from api.ask.application import (
     AskError,
     ModelKeyRejected,
     ModelUnavailable,
+    PageText,
 )
 from api.ask.wiring import get_answer_ask, own_key_answer_ask
 
@@ -38,10 +39,17 @@ def _own_key(raw: str | None) -> str:
     return key
 
 
+class PageIn(BaseModel):
+    page: int = Field(ge=1)
+    text: str = ""
+
+
 class AskBody(BaseModel):
     request: str = Field(min_length=1, max_length=1000)
     page_text: str = ""
     page_count: int = Field(ge=1)
+    pages: list[PageIn] | None = None
+    current_page: int | None = Field(default=None, ge=1)
 
 
 class ToolCall(BaseModel):
@@ -53,6 +61,7 @@ class AskResponse(BaseModel):
     blocked: bool
     message: str | None = None
     tool_calls: list[ToolCall]
+    trace_id: str | None = None
 
 
 @router.post("/api/ask", response_model=AskResponse)
@@ -69,7 +78,13 @@ def ask(
     own_key = _own_key(x_api_key)
     try:
         command = AskCommand.create(
-            body.request, body.page_text, body.page_count, x_client_id, ip
+            body.request,
+            body.page_text,
+            body.page_count,
+            x_client_id,
+            ip,
+            pages=[PageText(p.page, p.text) for p in body.pages or []],
+            current_page=body.current_page,
         )
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:
@@ -87,5 +102,8 @@ def ask(
     except ModelUnavailable as error:
         raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error
     return AskResponse(
-        blocked=answer.blocked, message=answer.message, tool_calls=answer.tool_calls
+        blocked=answer.blocked,
+        message=answer.message,
+        tool_calls=answer.tool_calls,
+        trace_id=answer.trace_id,
     )

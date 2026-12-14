@@ -14,7 +14,14 @@ describe('ask client', () => {
     expect(init.method).toBe('POST');
     expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Client-Id': 'id-1' });
     expect(JSON.parse(init.body)).toEqual({ request: 'fill it', page_text: 'Hola {{name}}', page_count: 2 });
-    expect(result).toEqual({ ok: true, blocked: false, message: undefined, toolCalls: [{ name: 'fill', input: {} }] });
+    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }] });
+  });
+
+  test('maps trace_id to traceId, null when absent or not a string', async () => {
+    const id = '0123456789abcdef0123456789abcdef';
+    expect((await make(reply(200, { blocked: false, tool_calls: [], trace_id: id })).ask(input)).traceId).toBe(id);
+    expect((await make(reply(200, { blocked: false, tool_calls: [], trace_id: null })).ask(input)).traceId).toBeNull();
+    expect((await make(reply(200, { blocked: false, tool_calls: [], trace_id: 5 })).ask(input)).traceId).toBeNull();
   });
 
   test('returns the blocked message', async () => {

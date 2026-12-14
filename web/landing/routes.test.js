@@ -12,6 +12,13 @@ describe('rutas', () => {
     expect(cfg).toMatch(/app:\s*resolve\(__dirname,\s*'app\/index\.html'\)/);
   });
 
+  it('vite declara las cuatro páginas legales como entradas', () => {
+    const cfg = readFileSync(resolve(root, 'web/vite.config.js'), 'utf8');
+    for (const name of ['legal', 'privacidad', 'cookies', 'condiciones']) {
+      expect(cfg).toMatch(new RegExp(`${name}:\\s*resolve\\(__dirname,\\s*'${name}\\.html'\\)`));
+    }
+  });
+
   it('netlify reescribe /app y usa Node 24', () => {
     const toml = readFileSync(resolve(root, 'netlify.toml'), 'utf8');
     const rules = [...toml.matchAll(/\[\[redirects\]\]([\s\S]*?)(?=\[\[|$)/g)].map((m) => ({

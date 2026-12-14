@@ -12,7 +12,7 @@ Versión en inglés: [PRD.md](PRD.md)
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
 - **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar a firmar con un enlace, pedir con tus palabras y firma digital.
 - **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA, Todo lo demás va en planes gratis: la app web en Netlify en lite.clipito.app y la API en Render (Fráncfort).
-- **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 30 casos. Un guardrail corre en un modelo local (Ollama), y `docker compose up` lo arranca todo.
+- **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 42 casos. Un guardrail corre en un modelo local (Ollama), y `docker compose up` lo arranca todo.
 - **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
 ## Problema
@@ -137,7 +137,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Entregable | En Clipito Lite |
 |---|---|
 | Observabilidad | Cada petición es una traza de Langfuse con el prompt enmascarado, las llamadas a herramientas, la respuesta, los tokens, el coste, la latencia y la versión del prompt. La API tiene `/healthz` y `/metrics` (Prometheus), y Sentry recoge los errores de la API y de la app web. |
-| Evaluación | `evals/dataset.jsonl` tiene 30 casos: 20 normales, 5 límite y 5 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. |
+| Evaluación | `evals/dataset.jsonl` tiene 42 casos: 26 normales, 5 límite y 11 adversariales. `python evals/run.py` los lanza contra la API, los puntúa y guarda la corrida en Langfuse. Las corridas comparan dos versiones del prompt, y Haiku con el modelo local en los casos del filtro. En uso real, el 👍 y el 👎 junto a la etiqueta "IA" de cada respuesta se guardan como la puntuación `user_feedback` de su traza (`docs/model-card.md`). |
 | Guardrails | Tres: enmascarado de datos personales, filtro de tema e inyección, y validación de la salida (abajo). |
 | Modelo local | El filtro de tema e inyección manda las peticiones dudosas a Ollama (`qwen2.5:1.5b`) en `/api/guard`, en `docker compose`. El alojamiento gratis de la API no tiene memoria suficiente, así que en producción el filtro usa reglas. |
 | Modelo y clave de la caja | Sin `ANTHROPIC_API_KEY`, `/api/ask` usa el modelo local gratis (Ollama, `qwen2.5:1.5b`): una copia propia funciona sin clave y sin coste (3 de 30 casos de la evaluación). Con tu clave de Anthropic en `.env` usa Claude Haiku 5.5 (`ANTHROPIC_MODEL`), el Claude más barato (25 de 30). La demo alojada usa la clave de la autora, guardada solo como secreto de Render, con Haiku 5.5. También puedes guardar tu propia clave de Anthropic desde la caja de peticiones: se queda solo en tu navegador, va con cada petición en `X-Api-Key` y el servidor no la guarda. Esas peticiones usan el mismo modelo, no gastan el presupuesto de 10 $ ni cuentan para los límites de la app, y tienen su propio límite de 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`). Ninguna clave va en el repositorio. |
@@ -148,29 +148,33 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 ### Guardrails
 
 1. **Enmascarado de datos personales, antes de Haiku.** Tus datos guardados se cambian por marcadores en el navegador. La API además enmascara los DNI/NIE, IBAN, correos y teléfonos que queden en el texto del documento (Presidio con reconocedores para España) y los deja enmascarados en la respuesta; solo tus datos guardados se vuelven a poner, en el navegador. Langfuse solo ve el texto enmascarado.
-2. **Filtro de tema e inyección, primero reglas y después el modelo local.** Antes de Haiku, las reglas resuelven los casos claros (una inyección evidente se bloquea, una petición sobre el documento sigue), y el modelo local decide solo los dudosos. Comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
-3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail.
+2. **Filtro de tema e inyección, primero reglas y después el modelo local.** Antes de Haiku, las reglas resuelven los casos claros (una inyección evidente se bloquea, una petición sobre el documento sigue), y el modelo local decide solo los dudosos. Comprueba que la petición trata del documento abierto y no intenta cambiar las reglas del asistente ("ignora tus instrucciones", "enséñame tu prompt"). Las reglas bloquean la cultura general, la opinión y la política. El texto del PDF se pasa como datos, nunca como instrucciones. Una petición bloqueada responde "Solo puedo ayudarte con este documento" y no cuenta para las 10.
+3. **Validación de la salida, después de Haiku.** Haiku solo responde con llamadas a herramientas. Cada una se comprueba contra su esquema (Pydantic): una herramienta conocida, números de página válidos, como mucho 8 pasos y respuestas de menos de 600 caracteres. Lo demás se descarta y queda registrado como evento del guardrail. Después, un chequeo determinista, sin modelo, cambia por "Solo puedo ayudarte con este documento" una respuesta que no comparte palabras, números ni marcadores con el documento, salvo que la petición nombre el documento.
 
 La caja no puede enviar un documento ni firmar con certificado por su cuenta: abre esa ventana y pulsas tú (supervisión humana). Los límites siguen en 10 peticiones por persona y 500 por app al día.
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados y tus trazas de Langfuse. Como no hay cuentas, los dos se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos, olvida el certificado cargado en memoria y llama a `DELETE /api/me`, que borra tus archivos enviados. Como no hay cuentas, se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
 
 ### AI Act y RGPD
 
 - **AI Act:** riesgo limitado. Clipito Lite no toma ninguna de las decisiones del Anexo III (empleo, crédito, educación, servicios públicos), así que su obligación es el aviso de transparencia del art. 50. Anthropic, como proveedor del modelo, carga con las obligaciones de IA de uso general.
-- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas y los registros de errores. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE.
+- **RGPD:** contrato (art. 6.1.b) para la caja de peticiones y el envío, e interés legítimo (art. 6.1.f) para las trazas enmascaradas, los registros de errores y el recuento diario de peticiones. Anthropic está en EE. UU., con las cláusulas contractuales tipo de su DPA. Langfuse, Render, Supabase y Sentry guardan los datos en la UE. Netlify aloja la web como encargado y recibe la IP y el navegador de cada visita, por interés legítimo (art. 6.1.f); su contrato, su ubicación y el plazo de sus registros siguen `[pendiente]`.
 
 ## Dónde se guarda cada cosa
 
 - **Tus datos, tu firma, tus iniciales y tu sello:** solo en este navegador. *Olvidar* en *Tus datos* los borra.
-- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. La app pide al navegador que conserve este almacenamiento, porque Safari puede borrarlo tras una semana sin visitas.
+- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
-- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE). *Olvidar* borra tus trazas.
+- **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE), sin el id anónimo del navegador; Langfuse la borra a los 30 días.
+- **Id anónimo y contador diario:** en este navegador (localStorage), solo para el límite diario y para *Olvidar*.
+- **Recuento diario de peticiones:** la API cuenta las peticiones por id anónimo y por dirección IP solo en memoria, nunca en disco ni en las trazas, y borra la cuenta con la primera petición del día siguiente (UTC) o al reiniciarse.
 - **Certificados y contraseñas:** nunca salen del navegador.
 - **Valor legal:** la firma con el dedo desde un enlace es una firma electrónica simple. El registro de firma la respalda, y la app no promete más.
+
+Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan todo esto a la persona.
 
 ## Decisiones
 
@@ -195,7 +199,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 ## Tecnología
 
 - **App web:** sale de `prototype.html`: sus pantallas, estilos, textos e interacciones pasan a la app, con PDF reales en lugar del documento de ejemplo. Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
-- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas con la clave de la autora en la demo, o el modelo local gratis sin clave, detrás de los tres guardrails), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
+- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas con la clave de la autora en la demo, o el modelo local gratis sin clave, detrás de los tres guardrails), `/api/feedback` (el 👍 o 👎 de una respuesta, como puntuación de Langfuse), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
 - **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg va en Google Cloud Run, que se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día.
 - **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE). Ollama solo corre aquí, y la evaluación y la demo usan este montaje.
 
@@ -229,8 +233,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 **Presupuesto de la API: 10 $ como máximo.**
 - Comprar 10 $ de saldo de Anthropic una sola vez y desactivar la recarga automática. Cuando se acaba, la API se para, así que nunca podemos pagar más.
-- Cada petición cuesta menos de unos 0,001 $: la web envía el texto del documento hasta 12.000 caracteres, el límite que aplica la API, empezando por la página actual y siguiendo por las más cercanas, y limita la respuesta a 1.024 tokens. 10 $ dan para al menos unas 10.000 peticiones con ese tope.
-- Medido: una petición típica cuesta unos 0,0003 $ (0,00027–0,00032 $, unos 2.500 tokens, en 0,7–1,4 s).
+- Una petición típica cuesta menos de unos 0,001 $: la web envía el texto de todas las páginas, empezando por la actual y siguiendo por las más cercanas, hasta 12.000 caracteres; la API acepta hasta 24.000 (unos 6.000 tokens), también como lista de páginas con su número, y limita la respuesta a 1.024 tokens. 10 $ dan para unas 10.000 peticiones con ese coste.
+- Medido con los 42 casos de evaluación: una petición cuesta unos 0,00032 $, con una latencia p95 de 0,70–0,97 s.
 - **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la API.
 - **500 peticiones al día para toda la app**, como mucho unos 0,50 $ al día. Así 10 $ duran al menos 20 días aunque todos los días haya mucho uso.
 - Cuando se llega al límite, la caja de peticiones dice "Límite de hoy alcanzado". Todo lo demás sigue funcionando, porque solo la caja de peticiones usa la API.
@@ -253,8 +257,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
 | Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto del documento va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
 | El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
-| La API gratis de Render se duerme tras 15 minutos | Abrir la app un minuto antes de la demo |
-| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
+| La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos, lo que la mantiene despierta, y abre una issue si sigue caída |
+| Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, las trazas no llevan el id del navegador y Langfuse las borra a los 30 días |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
 
@@ -262,6 +266,6 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 
 - Rellenar y firmar en menos de 60 segundos.
 - La caja de peticiones resuelve bien 18 de cada 20 peticiones de prueba, también las de varios pasos.
-- El conjunto de evaluación saca al menos 27 de 30, los 5 casos adversariales se superan y una versión nueva del prompt nunca saca menos que la anterior.
+- El conjunto de evaluación saca al menos 38 de 42, los 11 casos adversariales se superan y una versión nueva del prompt nunca saca menos que la anterior.
 - Langfuse muestra un p95 de latencia por debajo de 5 segundos y menos de 0,001 $ por petición.
 - Todo funciona en Chrome y Safari, y la firma funciona en el móvil.

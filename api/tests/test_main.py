@@ -212,3 +212,8 @@ def test_sentry_event_hides_api_key_header(monkeypatch):
         sentry_sdk.get_client().close()
     assert events, "Sentry no ha enviado el evento"
     assert secret not in repr(events)
+
+
+def test_feedback_router_included():
+    paths = TestClient(create_app()).get("/openapi.json").json()["paths"]
+    assert "post" in paths["/api/feedback"]
