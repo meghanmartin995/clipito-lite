@@ -342,11 +342,7 @@ class LangfuseApi:
             body={
                 "datasetName": LANGFUSE_DATASET,
                 "id": item_id,
-                "input": {
-                    "request": case["request"],
-                    "page_text": case["page_text"],
-                    "page_count": case["page_count"],
-                },
+                "input": _case_input(case),
                 "expectedOutput": case["expected"],
                 "metadata": metadata,
             },
@@ -356,6 +352,19 @@ class LangfuseApi:
         payload = self._call("POST", "/api/public/scores", body=scores)
         if isinstance(payload, dict) and payload.get("rejected"):
             raise LangfuseError("Langfuse rechazó alguna puntuación")
+
+
+def _case_input(case: dict) -> dict:
+    """Cuerpo de `/api/ask` de un caso; `pages` y `current_page` solo si los trae."""
+    body = {
+        "request": case["request"],
+        "page_text": case["page_text"],
+        "page_count": case["page_count"],
+    }
+    for key in ("pages", "current_page"):
+        if key in case:
+            body[key] = case[key]
+    return body
 
 
 def _trace_from_observations(observations: list[dict]) -> dict | None:
@@ -665,11 +674,7 @@ def _send_cases(
         case = by_id.get(entry["id"])
         if case is None:
             continue
-        payload = {
-            "request": case["request"],
-            "page_text": case["page_text"],
-            "page_count": case["page_count"],
-        }
+        payload = _case_input(case)
         headers = {"X-Client-Id": f"eval-{run['id']}-{case['id']}"}
         try:
             response = api.post(

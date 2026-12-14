@@ -11,10 +11,23 @@ RGPD, art. 35. Clipito Lite trata documentos con datos personales (DNI/NIE, domi
 | Certificado digital | El fichero `.p12`/`.pfx` con la clave privada, su nombre, el titular, el emisor y la caducidad. La contraseña no se guarda | Solo en este navegador (IndexedDB), tras la primera firma con certificado | No hay tratamiento en servidor | Hasta que la persona pulsa *Olvidar* en *Tus datos* o elige otro certificado, que lo sustituye |
 | Archivos | Documentos y lo rellenado o añadido en ellos | Solo en el navegador (IndexedDB) | No hay tratamiento en servidor | Hasta que la persona los quita desde *Archivos*. *Olvidar* no los borra |
 | Caja de peticiones | La petición y el texto del documento, de todas sus páginas, enmascarados | Anthropic (EE. UU.) | Contrato, art. 6.1.b: es el servicio que la persona pide | Lo que diga la política de Anthropic para la API; no se usa para entrenar |
-| Trazas de la caja | Lo mismo, enmascarado, más tokens, coste y latencia, con un id anónimo | Langfuse Cloud (UE) | Interés legítimo, art. 6.1.f: medir calidad y coste | 30 días, o hasta *Olvidar* |
+| Trazas de la caja | Lo mismo, enmascarado, más tokens, coste y latencia, sin el id anónimo del navegador, y la puntuación 0 o 1 (👎 o 👍) si la persona la da; la puntuación solo lleva el id de la traza y el valor | Langfuse Cloud (UE) | Interés legítimo, art. 6.1.f: medir calidad y coste | 30 días. *Olvidar* no las borra: nada las une al navegador |
+| Recuento diario | Peticiones de cada id anónimo y de cada dirección IP | Solo en memoria de la API (Render, Fráncfort), sin disco ni trazas | Interés legítimo, art. 6.1.f: repartir el presupuesto de la caja y frenar abusos (ponderación abajo) | Hasta la primera petición del día siguiente (UTC) o hasta que la API se reinicia |
 | Errores | Pila del error, navegador | Sentry (UE) | Interés legítimo, art. 6.1.f | 30 días |
+| Visitas a la web | IP y navegador de cada visita | Netlify, encargado del alojamiento de la web; contrato y ubicación `[pendiente]` | Interés legítimo, art. 6.1.f: servir la web y protegerla de abusos y ataques (considerando 49) | Plazo de los registros `[pendiente]` |
 | Archivos enviados a firmar (después de la demo) | El PDF y el nombre del firmante | Supabase (Fráncfort) | Contrato, art. 6.1.b | 30 días después de la firma |
 | Conversión a PDF (después de la demo) | El documento | Gotenberg, sin guardar | Contrato, art. 6.1.b | Se borra al devolver el PDF |
+
+## Ponderación del recuento diario
+
+- **Interés:** que la caja no gaste más de 10 $ y que nadie la acapare o abuse de ella (art. 6.1.f, considerando 49).
+- **Necesidad:** sin cuentas, el id anónimo y la IP son lo único que permite aplicar el límite por persona.
+- **Equilibrio:** solo se guardan contadores, en memoria, sin escribirlos en disco ni en las trazas ni cruzarlos con otros datos, y se borran cada día (art. 5.1.c y 5.1.e).
+- **Oposición:** la persona puede oponerse por el correo de contacto, `[pendiente]` (art. 21).
+
+## Encargados
+
+Anthropic (EE. UU., cláusulas contractuales tipo de su DPA), Render (Fráncfort), Langfuse Cloud (UE), Sentry (UE) y Netlify (alojamiento de la web). Queda `[pendiente]`: el contrato y los registros de Render; el contrato de Langfuse y el de Sentry; y de Netlify, el contrato, la ubicación, el plazo de los registros y la garantía de transferencia (marco de privacidad de datos, Decisión 2023/1795, o cláusulas contractuales tipo, Decisión 2021/914).
 
 ## Riesgos y medidas
 
@@ -24,13 +37,14 @@ RGPD, art. 35. Clipito Lite trata documentos con datos personales (DNI/NIE, domi
 | Transferencia a EE. UU. | Segura | Medio | Cláusulas contractuales tipo del DPA de Anthropic; solo viaja texto enmascarado |
 | Un PDF esconde instrucciones para sacar datos | Baja | Alto | El texto del PDF va como datos, el filtro local revisa la petición y la IA solo puede llamar a acciones de la app |
 | La persona no sabe que responde una IA | Baja | Medio | Etiqueta "IA" en cada respuesta (art. 50 del AI Act) |
-| No se pueden borrar los datos sin cuenta | Media | Medio | Un id anónimo por navegador; *Olvidar* llama a `DELETE /api/me`, que borra sus trazas (y sus archivos enviados, después de la demo) |
+| No se pueden borrar los datos sin cuenta | Media | Medio | Un id anónimo por navegador; *Olvidar* llama a `DELETE /api/me`, que borra sus archivos enviados (después de la demo). Las trazas no llevan ese id: no se asocian a nadie y se borran a los 30 días |
 | Decisiones automatizadas (art. 22) | No aplica | — | La IA no decide nada sobre la persona: propone pasos que se ven y se deshacen |
 
 ## Derechos
 
-- **Acceso y borrado:** *Tus datos* muestra lo guardado en el navegador; *Olvidar* lo borra allí y en el servidor.
-- **Información:** el README y *Dónde se guarda cada cosa* del PRD dicen qué sale del navegador y por qué.
+- **Acceso y borrado:** *Tus datos* muestra lo guardado en el navegador; *Olvidar* lo borra allí y llama a `DELETE /api/me`. *Olvidar* no borra las trazas, porque no llevan el id del navegador; Langfuse las borra a los 30 días.
+- **Oposición:** al recuento diario, por el correo de contacto (art. 21).
+- **Información:** `/privacidad` y `/cookies` se lo cuentan a la persona; el README y *Dónde se guarda cada cosa* del PRD dicen qué sale del navegador y por qué.
 
 ## Conclusión
 

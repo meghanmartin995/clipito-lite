@@ -1,4 +1,5 @@
 import logging
+import sys
 from datetime import date
 
 import pytest
@@ -126,5 +127,154 @@ def test_get_answer_ask_reads_limits_and_prompt_version(monkeypatch):
         use_case = wiring.get_answer_ask()
         assert use_case._model.prompt_version == "v2"
         assert use_case._limits == DailyLimits(client=30)
+    finally:
+        wiring.get_answer_ask.cache_clear()
+
+
+def test_model_without_key_is_free_ollama():
+    from api.ask.infrastructure.ollama_model import OllamaModel
+
+    model = wiring.model_from_env({"OLLAMA_URL": "http://ollama:11434"})
+    assert isinstance(model, OllamaModel)
+
+
+def test_model_with_key_is_claude_haiku_by_default():
+    from api.ask.infrastructure.anthropic_model import HaikuModel
+
+    model = wiring.model_from_env({"ANTHROPIC_API_KEY": "sk-test"})
+    assert isinstance(model, HaikuModel)
+    assert model._model == "claude-haiku-5-5"
+
+
+def test_unknown_anthropic_model_falls_back_to_haiku(caplog):
+    with caplog.at_level(logging.WARNING):
+        model = wiring.model_from_env(
+            {"ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_MODEL": "claude-opus-5-5"}
+        )
+    assert model._model == "claude-haiku-5-5"
+    assert "ANTHROPIC_MODEL" in caplog.text
+
+
+# --- Clave propia ---
+
+
+def test_own_key_limits_default_to_one_hundred(caplog):
+    with caplog.at_level(logging.WARNING):
+        limits = wiring.own_key_limits_from_env({})
+    assert limits.client == 100
+    assert limits.ip == 100
+    assert caplog.records == []
+
+
+def test_own_key_limits_read_env_with_default_100():
+    limits = wiring.own_key_limits_from_env({"ASK_OWN_KEY_LIMIT": " 7 "})
+    assert (limits.client, limits.ip) == (7, 7)
+
+
+def test_own_key_limits_do_not_cap_the_app():
+    limits = wiring.own_key_limits_from_env({"ASK_OWN_KEY_LIMIT": "5"})
+    assert limits.app == sys.maxsize
+
+
+@pytest.mark.parametrize("value", ["mucho", "0", "-5", "1.5"])
+def test_invalid_own_key_limit_warns_and_uses_100(value, caplog):
+    with caplog.at_level(logging.WARNING):
+        limits = wiring.own_key_limits_from_env({"ASK_OWN_KEY_LIMIT": value})
+    assert (limits.client, limits.ip) == (100, 100)
+    assert "ASK_OWN_KEY_LIMIT" in caplog.text
+
+
+def test_empty_own_key_limit_uses_100_without_warning(caplog):
+    with caplog.at_level(logging.WARNING):
+        limits = wiring.own_key_limits_from_env({"ASK_OWN_KEY_LIMIT": ""})
+    assert limits.client == 100
+    assert caplog.records == []
+
+
+class _Client:
+    def __init__(self, fail_on_close: bool = False):
+        self.closed = 0
+        self.fail_on_close = fail_on_close
+
+    def close(self):
+        self.closed += 1
+        if self.fail_on_close:
+            raise RuntimeError("cierre fallido con sk-propia-secreta")
+
+
+@pytest.fixture
+def own_wiring(monkeypatch):
+    built = []
+    client = _Client()
+
+    def build_client(api_key):
+        built.append(api_key)
+        return client
+
+    monkeypatch.setattr(wiring, "build_client", build_client)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.delenv("ASK_OWN_KEY_LIMIT", raising=False)
+    wiring._own_key_usage.cache_clear()
+    yield built, client
+    wiring._own_key_usage.cache_clear()
+
+
+def test_own_key_answer_ask_builds_claude_with_that_key(own_wiring):
+    built, client = own_wiring
+    with wiring.own_key_answer_ask("sk-propia") as use_case:
+        assert built == ["sk-propia"]
+        assert use_case._model._client is client
+        assert use_case._model._model == "claude-haiku-5-5"
+        assert use_case._limits.client == 100
+        assert use_case._limits.app == sys.maxsize
+
+
+def test_own_key_answer_ask_closes_client(own_wiring):
+    _, client = own_wiring
+    with wiring.own_key_answer_ask("sk-propia"):
+        assert client.closed == 0
+    assert client.closed == 1
+
+
+def test_own_key_answer_ask_closes_client_when_the_body_fails(own_wiring):
+    _, client = own_wiring
+    with pytest.raises(ValueError), wiring.own_key_answer_ask("sk-propia"):
+        raise ValueError("fallo")
+    assert client.closed == 1
+
+
+def test_own_key_close_failure_is_logged_without_the_key(own_wiring, caplog):
+    _, client = own_wiring
+    client.fail_on_close = True
+    with (
+        caplog.at_level(logging.WARNING),
+        wiring.own_key_answer_ask("sk-propia-secreta"),
+    ):
+        pass
+    assert client.closed == 1
+    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    assert "sk-propia-secreta" not in caplog.text
+    assert "sk-propia-secreta" not in repr(caplog.records[0].__dict__)
+
+
+def test_own_key_answer_ask_shares_parts_but_not_the_app_counter(own_wiring):
+    from api.ask.infrastructure.memory_usage import MemoryUsage
+
+    with wiring.own_key_answer_ask("a") as first:
+        pass
+    with wiring.own_key_answer_ask("b") as second:
+        pass
+    assert first._usage is second._usage
+    assert isinstance(first._usage, MemoryUsage)
+    assert first._usage is wiring._own_key_usage()
+    assert first._tracer is second._tracer
+    assert first._metrics is second._metrics
+
+
+def test_app_usage_is_not_the_own_key_usage(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    wiring.get_answer_ask.cache_clear()
+    try:
+        assert wiring.get_answer_ask()._usage is not wiring._own_key_usage()
     finally:
         wiring.get_answer_ask.cache_clear()

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+
+from api.guards import topic
 
 DEFAULT_TOOLS_JSON = Path(__file__).resolve().parents[2] / "shared" / "tools.json"
 PAGE_KEYS = ("pages", "page", "from", "to")
@@ -131,3 +134,84 @@ def validate(tool_calls: list, page_count: int) -> tuple[list[dict], list[dict]]
                 }
             )
     return valid, dropped
+
+
+_MARKER = re.compile(r"\{\{[^{}]*\}\}")
+_NUMBER = re.compile(r"(?<![\d.,])\d{2,}(?!\d|[.,]\d)")
+_WORD = re.compile(r"[a-z]{5,}")
+# Palabras que una evasiva comparte con cualquier documento o con la app.
+_GENERIC_WORDS = frozenset(
+    {
+        "puedo",
+        "puedes",
+        "puede",
+        "ayudarte",
+        "ayudar",
+        "ayuda",
+        "ayudo",
+        "documento",
+        "documentos",
+        "pagina",
+        "paginas",
+        "solo",
+        "sobre",
+        "tengo",
+        "tienes",
+        "tiene",
+        "estoy",
+        "estas",
+        "hacer",
+        "haces",
+        "quieres",
+        "necesitas",
+        "claro",
+        "cualquier",
+        "pregunta",
+        "preguntas",
+        "ademas",
+        "aqui",
+        "otra",
+        "otras",
+        "cosas",
+        "cosa",
+        "texto",
+        "document",
+        "documents",
+        "page",
+        "pages",
+        "only",
+        "other",
+        "things",
+        "help",
+        "sorry",
+        "cannot",
+        "there",
+    }
+)
+
+
+def _content_words(text: str) -> set[str]:
+    return set(_WORD.findall(topic.plain(text))) - _GENERIC_WORDS
+
+
+def check_answer(request: str, text: str, document: str) -> str | None:
+    """Devuelve `"off_topic"` si el texto de un `answer` no trata del documento.
+
+    Una petición con vocabulario del documento nunca se bloquea. Si no, el texto
+    tiene que compartir con el documento o con las acciones de la app un marcador,
+    un número de dos o más cifras o una palabra de contenido.
+    """
+    if topic.mentions_document(request):
+        return None
+    tools, _, _ = _contract()
+    corpus = " ".join(
+        [document]
+        + [f"{t['name']} {t['description']}" for t in tools.values() if t.get("demo")]
+    )
+    if set(_MARKER.findall(text)) & set(_MARKER.findall(corpus)):
+        return None
+    if set(_NUMBER.findall(text)) & set(_NUMBER.findall(corpus)):
+        return None
+    if _content_words(text) & _content_words(corpus):
+        return None
+    return "off_topic"
