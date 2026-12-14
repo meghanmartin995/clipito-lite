@@ -63,11 +63,30 @@ describe('ocr con las fixtures reales', () => {
     for (const label of ['nombre y apellidos', 'dni/nie', 'domicilio', 'correo', 'teléfono']) expect(text, label).toContain(label.split(' ')[0]);
     expect(items.every(i => i.x >= 0 && i.y >= 0 && i.y <= height / scale)).toBe(true);
     const spots = findSpots({ fields: [], text: items, size: { w: width / scale, h: height / scale } });
-    // the form also has an IBAN blank, which findSpots rightly finds; the person has no IBAN in Tus datos
-    expect([...new Set(spots.map(s => s.key))].sort()).toEqual(['address', 'dni', 'email', 'iban', 'name', 'phone'].sort());
+    // same five blanks that Rellenar por mí finds on the original PDF (its text layer); the IBAN label stays out
+    expect([...new Set(spots.map(s => s.key))].sort()).toEqual(['address', 'dni', 'email', 'name', 'phone'].sort());
     // «Nombre del gato» is not a detail the person has: no spot sits on its line, so it stays empty
     const cat = items.find(i => /gato/i.test(i.str));
     expect(cat).toBeTruthy();
     expect(spots.some(s => Math.abs(s.y + s.h - cat.y) < 6 && s.x >= cat.x)).toBe(false);
+  }, 120000);
+
+  test('con la foto nítida el nombre va a «Nombre y apellidos» y no a «Nombre del gato»', async () => {
+    const buf = fixture('formulario-nitido.png');
+    const { width, height } = gray(buf);
+    const scale = 170 / 72;
+    const { words } = await recognizeWords(buf);
+    const items = toPageItems(words, { scale, rot: 0, w: width / scale, h: height / scale });
+    const label = items.find(i => /nombre y apellidos/i.test(i.str));
+    const cat = items.find(i => /nombre del gato/i.test(i.str));
+    expect(label, 'etiqueta en un solo elemento').toBeTruthy();
+    expect(cat).toBeTruthy();
+    const spots = findSpots({ fields: [], text: items, size: { w: width / scale, h: height / scale } });
+    const names = spots.filter(s => s.key === 'name');
+    expect(names).toHaveLength(1);
+    // the blank sits on the label's line and right of its end, as in the PDF (base 683.5, x 156.8); none sits on the cat's line
+    expect(Math.abs(names[0].base - 683.5)).toBeLessThan(3);
+    expect(Math.abs(names[0].x - 156.8)).toBeLessThan(3);
+    expect(spots.some(s => Math.abs(s.y + s.h - cat.y) < 6)).toBe(false);
   }, 120000);
 });

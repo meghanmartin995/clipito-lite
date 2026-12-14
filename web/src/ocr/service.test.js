@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MIN_CONFIDENCE, MIN_SHARPNESS, fitPage, isBlurry, isPhoto, jpegOrientation, measureSharpness, toPageItems } from './service.js';
+import { BASELINE_TOLERANCE, MIN_CONFIDENCE, MIN_SHARPNESS, fitPage, isBlurry, isPhoto, jpegOrientation, measureSharpness, toPageItems } from './service.js';
 
 describe('isPhoto', () => {
   test('reconoce las extensiones y los tipos de imagen', () => {
@@ -106,6 +106,35 @@ describe('toPageItems con giro 0 y 90', () => {
   test('sin baselineY usa el borde inferior de la caja', () => {
     const [it] = toPageItems([{ text: 'a', bbox: { x0: 0, y0: 10, x1: 10, y1: 30 } }], { scale: 1, rot: 0, w: 100, h: 100 });
     expect(it.y).toBe(70);
+  });
+});
+
+describe('toPageItems con palabras de una línea desfasadas', () => {
+  const opts = { scale: 1, rot: 0, w: 600, h: 800 };
+  const w = (text, x0, x1, base, extra = {}) => ({ text, bbox: { x0, y0: base - 12, x1, y1: base + 3 }, baselineY: base, lineHeight: 16, line: 1, ...extra });
+  const label = [w('Nombre', 60, 110, 100), w('y', 116, 124, 106), w('apellidos:', 130, 190, 100)];
+  test('une las palabras de «Nombre y apellidos:» con la «y» 6 px más abajo en un solo elemento', () => {
+    const items = toPageItems(label, opts);
+    expect(items).toHaveLength(1);
+    expect(items[0].str).toBe('Nombre y apellidos:');
+    expect(items[0].x).toBe(60);
+    expect(items[0].w).toBe(130);
+  });
+  test('su línea base es la mediana de las de sus palabras', () => {
+    expect(toPageItems(label, opts)[0].y).toBe(800 - 100);
+  });
+  test('una palabra lejana de la misma línea da otro elemento', () => {
+    const items = toPageItems([...label, w('IBAN', 400, 440, 100)], opts);
+    expect(items.map(i => i.str)).toEqual(['Nombre y apellidos:', 'IBAN']);
+  });
+  test('una palabra con la línea base desfasada más de BASELINE_TOLERANCE alturas da otro elemento', () => {
+    const off = w('y', 116, 124, 100 + BASELINE_TOLERANCE * 16 + 1);
+    const items = toPageItems([label[0], off, label[2]], opts);
+    expect(items.map(i => i.str).sort()).toEqual(['Nombre', 'apellidos:', 'y'].sort());
+  });
+  test('otra línea no se junta', () => {
+    const items = toPageItems([...label, w('Nombre', 60, 110, 140, { line: 2 })], opts);
+    expect(items).toHaveLength(2);
   });
 });
 

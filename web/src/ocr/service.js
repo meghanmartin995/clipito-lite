@@ -93,31 +93,76 @@ export function isBlurry({ sharpness, confidence }) {
 
 const turn = rot => (((Math.round(rot / 90) * 90) % 360) + 360) % 360;
 
+/* Largest gap between two words of one run, and largest baseline difference inside it, both in line heights. */
+export const MAX_RUN_GAP = 1;
+export const BASELINE_TOLERANCE = 0.5;
+
+const median = values => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+const heightOf = word => word.lineHeight ?? (word.bbox.y1 - word.bbox.y0);
+const baselineOf = word => word.baselineY ?? word.bbox.y1;
+
+/* Words of one line, ordered by x0, split into runs of contiguous words on a single baseline. */
+function runsOf(lineWords) {
+  const runs = [];
+  let run = null;
+  for (const word of [...lineWords].sort((a, b) => a.bbox.x0 - b.bbox.x0)) {
+    const height = heightOf(word);
+    const joins = run
+      && word.bbox.x0 - run.x1 <= MAX_RUN_GAP * height
+      && Math.abs(baselineOf(word) - median(run.baselines)) < BASELINE_TOLERANCE * height;
+    if (!joins) {
+      run = { words: [], baselines: [], x1: -Infinity };
+      runs.push(run);
+    }
+    run.words.push(word);
+    run.baselines.push(baselineOf(word));
+    run.x1 = Math.max(run.x1, word.bbox.x1);
+  }
+  return runs;
+}
+
 /*
  Words read on a canvas that shows the page as seen (with its own rotation) become text items in points, in the
  unrotated page space with the origin at the bottom left and y on the baseline.
- words: [{ text, bbox: { x0, y0, x1, y1 }, baselineY?, lineHeight? }] in canvas pixels, origin top left.
+ words: [{ text, bbox: { x0, y0, x1, y1 }, baselineY?, lineHeight?, line? }] in canvas pixels, origin top left.
+ Words of the same line become one item per run of contiguous words on one baseline; a word without line is its own run.
  scale: canvas pixels per point. rot: own rotation of the page. w, h: unrotated page size in points.
 */
 export function toPageItems(words, { scale, rot = 0, w, h }) {
   const r = turn(rot);
   const vh = r === 90 || r === 270 ? w : h;
-  const items = [];
+  const lines = new Map();
+  let alone = 0;
   for (const word of words) {
-    const str = (word.text || '').trim();
-    if (!str) continue;
-    const { x0, y0, x1, y1 } = word.bbox;
-    const vx = x0 / scale;
-    const vy = vh - (word.baselineY ?? y1) / scale;
-    const [x, y] = r === 90 ? [w - vy, vx] : r === 180 ? [w - vx, h - vy] : r === 270 ? [vy, h - vx] : [vx, vy];
-    items.push({
-      str,
-      x,
-      y,
-      w: (x1 - x0) / scale,
-      h: (y1 - y0) / scale,
-      size: (word.lineHeight ?? (y1 - y0)) / scale,
-    });
+    if (!(word.text || '').trim()) continue;
+    const key = word.line ?? `alone-${alone++}`;
+    if (!lines.has(key)) lines.set(key, []);
+    lines.get(key).push(word);
+  }
+  const items = [];
+  for (const lineWords of lines.values()) {
+    for (const run of runsOf(lineWords)) {
+      const x0 = Math.min(...run.words.map(v => v.bbox.x0));
+      const y0 = Math.min(...run.words.map(v => v.bbox.y0));
+      const x1 = Math.max(...run.words.map(v => v.bbox.x1));
+      const y1 = Math.max(...run.words.map(v => v.bbox.y1));
+      const vx = x0 / scale;
+      const vy = vh - median(run.baselines) / scale;
+      const [x, y] = r === 90 ? [w - vy, vx] : r === 180 ? [w - vx, h - vy] : r === 270 ? [vy, h - vx] : [vx, vy];
+      items.push({
+        str: run.words.map(v => v.text.trim()).join(' '),
+        x,
+        y,
+        w: (x1 - x0) / scale,
+        h: (y1 - y0) / scale,
+        size: Math.max(...run.words.map(heightOf)) / scale,
+      });
+    }
   }
   return items;
 }

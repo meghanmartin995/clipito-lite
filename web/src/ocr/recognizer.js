@@ -40,9 +40,11 @@ export async function recognizeWords(canvas) {
   const worker = await getWorker();
   const { data } = await worker.recognize(canvas, {}, { blocks: true });
   const words = [];
+  let lineIndex = 0;
   for (const block of data.blocks || []) {
     for (const paragraph of block.paragraphs || []) {
       for (const line of paragraph.lines || []) {
+        const index = lineIndex++;
         for (const word of line.words || []) {
           if (!word.text || !word.text.trim()) continue;
           words.push({
@@ -51,6 +53,7 @@ export async function recognizeWords(canvas) {
             confidence: word.confidence,
             baselineY: baselineAt(line.baseline, word.bbox.x0),
             lineHeight: line.bbox.y1 - line.bbox.y0,
+            line: index,
           });
         }
       }
