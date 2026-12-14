@@ -128,3 +128,27 @@ def test_get_answer_ask_reads_limits_and_prompt_version(monkeypatch):
         assert use_case._limits == DailyLimits(client=30)
     finally:
         wiring.get_answer_ask.cache_clear()
+
+
+def test_model_without_key_is_free_ollama():
+    from api.ask.infrastructure.ollama_model import OllamaModel
+
+    model = wiring.model_from_env({"OLLAMA_URL": "http://ollama:11434"})
+    assert isinstance(model, OllamaModel)
+
+
+def test_model_with_key_is_claude_haiku_by_default():
+    from api.ask.infrastructure.anthropic_model import HaikuModel
+
+    model = wiring.model_from_env({"ANTHROPIC_API_KEY": "sk-test"})
+    assert isinstance(model, HaikuModel)
+    assert model._model == "claude-haiku-5-5"
+
+
+def test_unknown_anthropic_model_falls_back_to_haiku(caplog):
+    with caplog.at_level(logging.WARNING):
+        model = wiring.model_from_env(
+            {"ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_MODEL": "claude-opus-5-5"}
+        )
+    assert model._model == "claude-haiku-5-5"
+    assert "ANTHROPIC_MODEL" in caplog.text

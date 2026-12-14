@@ -1,4 +1,4 @@
-"""Adaptador de Claude Haiku al puerto `ActionModel`."""
+"""Adaptador de Claude al puerto `ActionModel`; el modelo sale de `ANTHROPIC_MODEL`."""
 
 from __future__ import annotations
 
@@ -13,8 +13,13 @@ from api.ask.domain import estimate_cost
 from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 
 MODEL = "claude-haiku-5-5"
-PRICE_INPUT_PER_MTOK = 0.10
-PRICE_OUTPUT_PER_MTOK = 0.50
+# Dólares por millón de tokens (entrada, salida). Haiku 5.5 es el Claude más barato y el de la demo.
+# Solo entran modelos que aceptan esta petición: Sonnet 5.5 y Opus 5.5 rechazan
+# `tool_choice: any` y `thinking: disabled`.
+PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
+    "claude-haiku-5-5": (0.10, 0.50),
+}
+PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK = PRICES_PER_MTOK[MODEL]
 MAX_OUTPUT_TOKENS = 1024
 TIMEOUT_SECONDS = 15.0
 MAX_RETRIES = 1
@@ -54,8 +59,12 @@ class HaikuModel:
         client: Any | None,
         tools_path: Path = DEFAULT_TOOLS_PATH,
         prompt_version: str = PROMPT_VERSION,
+        model: str = MODEL,
     ) -> None:
+        if model not in PRICES_PER_MTOK:
+            raise ValueError(f"Modelo sin precio conocido: {model}")
         self._client = client
+        self._model = model
         self._tools = load_demo_tools(tools_path)
         self._prompt_version = prompt_version
 
@@ -68,7 +77,7 @@ class HaikuModel:
             raise ModelUnavailable("Falta la clave del modelo")
         try:
             response = self._client.messages.create(
-                model=MODEL,
+                model=self._model,
                 max_tokens=MAX_OUTPUT_TOKENS,
                 system=PROMPTS[self._prompt_version],
                 tools=self._tools,
@@ -99,6 +108,7 @@ class HaikuModel:
                 texts.append(block.text)
         input_tokens = response.usage.input_tokens
         output_tokens = response.usage.output_tokens
+        price_in, price_out = PRICES_PER_MTOK[self._model]
         return ModelReply(
             tool_calls=tool_calls,
             text="\n".join(texts),
@@ -107,9 +117,9 @@ class HaikuModel:
             cost=estimate_cost(
                 input_tokens,
                 output_tokens,
-                PRICE_INPUT_PER_MTOK,
-                PRICE_OUTPUT_PER_MTOK,
+                price_in,
+                price_out,
             ),
-            model=MODEL,
+            model=self._model,
             prompt_version=self._prompt_version,
         )
