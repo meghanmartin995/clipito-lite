@@ -1,0 +1,130 @@
+import { describe, expect, test, vi } from 'vitest';
+import { countAnswer, DAILY_LIMIT, maskDetails, remaining, runAsk, unmaskDetails } from './service.js';
+
+const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
+
+describe('masking', () => {
+  test('masks saved details and skips empty ones', () => {
+    expect(maskDetails('Ana Pérez, 12345678Z, ana@x.es, calle', details)).toBe('{{name}}, {{dni}}, {{email}}, calle');
+    expect(maskDetails('texto', { name: '' })).toBe('texto');
+  });
+
+  test('masks the longest value first', () => {
+    expect(maskDetails('ana@x.es', { name: 'ana', email: 'ana@x.es' })).toBe('{{email}}');
+  });
+
+  test('unmasks deeply without changing the input', () => {
+    const input = { text: 'Hola {{name}}', list: ['{{dni}}', 3], other: '{{address}} {{iban}} {{nope}}' };
+    const copy = JSON.parse(JSON.stringify(input));
+    expect(unmaskDetails(input, details)).toEqual({
+      text: 'Hola Ana Pérez', list: ['12345678Z', 3], other: '{{address}} {{iban}} {{nope}}',
+    });
+    expect(input).toEqual(copy);
+  });
+});
+
+describe('counter', () => {
+  test('remaining resets on a new day', () => {
+    expect(remaining({ day: 'a', used: 7 }, 'a')).toBe(3);
+    expect(remaining({ day: 'a', used: 7 }, 'b')).toBe(DAILY_LIMIT);
+    expect(remaining({ day: 'a', used: 12 }, 'a')).toBe(0);
+  });
+
+  test('counts 200 not blocked and 502 only', () => {
+    const usage = { day: 'a', used: 7 };
+    expect(countAnswer(usage, 'a', { ok: true, blocked: false })).toEqual({ day: 'a', used: 8 });
+    expect(countAnswer(usage, 'a', { ok: true, blocked: true })).toEqual({ day: 'a', used: 7 });
+    expect(countAnswer(usage, 'a', { ok: false, reason: 'unavailable', counted: true })).toEqual({ day: 'a', used: 8 });
+    expect(countAnswer(usage, 'a', { ok: false, reason: 'unavailable', counted: false })).toEqual({ day: 'a', used: 7 });
+    expect(countAnswer(usage, 'b', { ok: true, blocked: false })).toEqual({ day: 'b', used: 1 });
+  });
+
+  test('limited fills the day', () => {
+    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'limited' })).toEqual({ day: 'a', used: 10 });
+  });
+});
+
+function setup(result, runImpl) {
+  const order = [];
+  const deps = {
+    client: { ask: vi.fn(async () => result) },
+    run: vi.fn(async (name, input) => { order.push(name); return runImpl ? runImpl(name, input) : { ok: true }; }),
+    details: () => details,
+    pageText: () => 'Ana Pérez vive aquí',
+    pageCount: () => 2,
+    isIdle: () => true,
+    wait: vi.fn(async () => {}),
+    onStep: vi.fn(),
+    captureError: vi.fn(),
+  };
+  return { deps, order };
+}
+const ok = toolCalls => ({ ok: true, blocked: false, toolCalls });
+
+describe('runAsk', () => {
+  test('sends masked page text and runs the calls in order with unmasked input', async () => {
+    const { deps, order } = setup(ok([
+      { name: 'fill', input: {} },
+      { name: 'add_item', input: { type: 'text', text: '{{name}}' } },
+      { name: 'answer', input: { text: 'hecho' } },
+    ]));
+    const out = await runAsk('hazlo', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith({ request: 'hazlo', pageText: '{{name}} vive aquí', pageCount: 2 });
+    expect(order).toEqual(['fill', 'add_item', 'answer']);
+    expect(deps.run).toHaveBeenNthCalledWith(2, 'add_item', { type: 'text', text: 'Ana Pérez' });
+    expect(deps.onStep.mock.calls).toEqual([[1, 2], [2, 2]]);
+    expect(out).toMatchObject({ kind: 'done', steps: 2 });
+  });
+
+  test('waits until nothing is open', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }]));
+    let busy = 2;
+    deps.isIdle = () => busy-- <= 0;
+    await runAsk('x', deps);
+    expect(deps.wait).toHaveBeenCalledTimes(2);
+  });
+
+  test('blocked shows the message and runs nothing else', async () => {
+    const { deps, order } = setup({ ok: true, blocked: true, message: 'Solo puedo', toolCalls: [] });
+    expect((await runAsk('x', deps)).kind).toBe('blocked');
+    expect(order).toEqual(['answer']);
+    expect(deps.run).toHaveBeenCalledWith('answer', { text: 'Solo puedo' });
+  });
+
+  test('empty tool calls answer not available', async () => {
+    const { deps } = setup(ok([]));
+    await runAsk('x', deps);
+    expect(deps.run).toHaveBeenCalledWith('answer', { text: 'Aún no sé hacer eso' });
+  });
+
+  test('errors and limits run nothing', async () => {
+    const limited = setup({ ok: false, reason: 'limited', message: 'Límite' });
+    expect(await runAsk('x', limited.deps)).toMatchObject({ kind: 'limited', message: 'Límite' });
+    const down = setup({ ok: false, reason: 'unavailable', counted: false });
+    expect((await runAsk('x', down.deps)).kind).toBe('error');
+    expect(limited.deps.run).not.toHaveBeenCalled();
+    expect(down.deps.run).not.toHaveBeenCalled();
+  });
+
+  test('a call that is not available shows the message and stops', async () => {
+    const { deps, order } = setup(ok([{ name: 'translate', input: {} }, { name: 'fill', input: {} }]),
+      name => (name === 'translate' ? { ok: false, reason: 'not_available', message: 'Aún no sé hacer eso' } : { ok: true }));
+    expect((await runAsk('x', deps)).kind).toBe('stopped');
+    expect(order).toEqual(['translate', 'answer']);
+  });
+
+  test('invalid_input stops without extra answer', async () => {
+    const { deps, order } = setup(ok([{ name: 'go_to_page', input: {} }, { name: 'fill', input: {} }]),
+      () => ({ ok: false, reason: 'invalid_input' }));
+    expect((await runAsk('x', deps)).kind).toBe('stopped');
+    expect(order).toEqual(['go_to_page']);
+  });
+
+  test('an exception goes to captureError and stops', async () => {
+    const boom = new Error('boom');
+    const { deps, order } = setup(ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }]), () => { throw boom; });
+    expect((await runAsk('x', deps)).kind).toBe('error');
+    expect(deps.captureError).toHaveBeenCalledWith(boom);
+    expect(order).toEqual(['fill']);
+  });
+});
