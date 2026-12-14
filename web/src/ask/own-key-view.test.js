@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createOwnKeyView, isValidKey } from './own-key-view.js';
 
-const indexHtml = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
+const indexHtml = readFileSync(resolve(__dirname, '../../app/index.html'), 'utf8');
 const $ = selector => document.querySelector(selector);
 
 function resetDom() {
