@@ -35,7 +35,7 @@ beforeAll(async () => {
   Element.prototype.scrollIntoView = () => {};
   Element.prototype.scrollTo = () => {};
   Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
-  URL.createObjectURL = blob => { downloads.push({ blob }); return 'blob:x'; };
+  URL.createObjectURL = blob => { if (!downloads.some(d => d.blob === blob)) downloads.push({ blob }); return 'blob:x'; }; // the download module makes a second address of the same file for Abrir
   URL.revokeObjectURL = () => {};
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { downloads[downloads.length - 1].name = this.download; });
   actions = await import('./actions.js');
@@ -196,8 +196,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await press();
     await vi.waitFor(() => expect(spots()).toHaveLength(4));
     await actions.run('download', { format: 'pdf' });
-    $('[data-dl="pdf"]').click();
-    $('#dd').click();
+    document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
     const fields = await readFields(new Uint8Array(await downloads[0].blob.arrayBuffer()));
     expect(Object.fromEntries(fields.map(f => [f.name, f.value]))).toEqual({ nombre: 'Ana', dni: ANA.d_dni, domicilio: 'Calle 1', correo: 'a@b.es', alumno: undefined });
@@ -346,8 +345,7 @@ describe('real sample documents and downloads', () => {
   const pageCount = async bytes => (await (await import('./pdf/reader.js')).loadPdf(bytes.slice(), {})).pdf.numPages;
   const download = async () => {
     await actions.run('download', { format: 'pdf' });
-    $('[data-dl="pdf"]').click();
-    $('#dd').click();
+    document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
     return new Uint8Array(await downloads[0].blob.arrayBuffer());
   };

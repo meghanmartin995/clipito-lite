@@ -30,7 +30,7 @@ beforeAll(async () => {
   window.scrollTo = () => {};
   Element.prototype.scrollIntoView = () => {};
   Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
-  URL.createObjectURL = blob => { downloads.push({ blob }); return 'blob:x'; };
+  URL.createObjectURL = blob => { if (!downloads.some(d => d.blob === blob)) downloads.push({ blob }); return 'blob:x'; }; // the download module makes a second address of the same file for Abrir
   URL.revokeObjectURL = () => {};
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { downloads[downloads.length - 1].name = this.download; });
   localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
@@ -133,8 +133,7 @@ describe('signing a real pdf in the app', () => {
     await actions.run('add_item', { type: 'text', text: 'Hola mundo' });
     await actions.run('add_item', { type: 'date' });
     await actions.run('download', { format: 'pdf' });
-    document.querySelector('[data-dl="pdf"]').click();
-    document.querySelector('#dd').click();
+    document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 4000 });
     const out = new Uint8Array(await downloads[0].blob.arrayBuffer());
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
