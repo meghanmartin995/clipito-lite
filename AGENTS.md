@@ -14,7 +14,7 @@ Se añaden con la primera issue (Vite, FastAPI y Docker Compose). Plan: [docs/bu
 
 ## Cómo se trabaja
 
-Simple mode. Rama base `staging`. Una tarea cada vez en `staging`. PR `staging` → `main` sin draft; la persona fusiona con merge commit. Las funciones se hacen en el orden del PRD. Commits en inglés, conventional commits. Spec, issue y PR en español.
+Team mode. Rama base `staging`. Una rama y una pull request por issue contra `staging`; las issues de una tanda de [docs/build-plan.md](docs/build-plan.md) se hacen a la vez, cada una en su worktree. Claude fusiona en `staging` con merge commit cuando pasan los tests; la persona fusiona `staging` en `main`. Commits en inglés, conventional commits. Spec, issue y PR en español.
 
 ## Reglas de producto
 
