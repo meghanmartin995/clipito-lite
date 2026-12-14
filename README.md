@@ -8,7 +8,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live app: https://clipito-lite-demo.netlify.app (API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes)
 - Landing page: [landing.html](landing.html)
-- Build plan: [docs/build-plan.md](docs/build-plan.md)
+- Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
 
