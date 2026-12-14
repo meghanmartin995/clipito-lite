@@ -41,6 +41,7 @@ class AskResponse(BaseModel):
     blocked: bool
     message: str | None = None
     tool_calls: list[ToolCall]
+    trace_id: str | None = None
 
 
 @router.post("/api/ask", response_model=AskResponse)
@@ -65,5 +66,8 @@ def ask(
     except ModelUnavailable as error:
         raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error
     return AskResponse(
-        blocked=answer.blocked, message=answer.message, tool_calls=answer.tool_calls
+        blocked=answer.blocked,
+        message=answer.message,
+        tool_calls=answer.tool_calls,
+        trace_id=answer.trace_id,
     )

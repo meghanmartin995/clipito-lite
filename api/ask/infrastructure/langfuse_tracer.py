@@ -10,7 +10,7 @@ from api.ask.application import AskTrace
 
 
 class NullTracer:
-    def record(self, trace: AskTrace) -> None:
+    def record(self, trace: AskTrace) -> str | None:
         return None
 
 
@@ -18,7 +18,7 @@ class LangfuseTracer:
     def __init__(self, client: Langfuse) -> None:
         self._client = client
 
-    def record(self, trace: AskTrace) -> None:
+    def record(self, trace: AskTrace) -> str | None:
         with (
             propagate_attributes(user_id=trace.client_id, trace_name="ask"),
             self._client.start_as_current_observation(
@@ -31,14 +31,16 @@ class LangfuseTracer:
                     "latency_seconds": trace.latency_seconds,
                     "events": trace.events,
                 },
-            ),
+            ) as root,
         ):
+            trace_id = root.trace_id
             if trace.model:
                 self._generation(trace)
             for event in trace.events:
                 self._client.create_event(
                     name=f"guard_{event.get('guard', '')}", metadata=event
                 )
+        return trace_id
 
     def _generation(self, trace: AskTrace) -> None:
         usage: dict[str, int] = {

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { countAnswer, DAILY_LIMIT, maskDetails, remaining, runAsk, unmaskDetails } from './service.js';
+import { countAnswer, DAILY_LIMIT, maskDetails, rate, remaining, runAsk, unmaskDetails } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -126,5 +126,20 @@ describe('runAsk', () => {
     expect((await runAsk('x', deps)).kind).toBe('error');
     expect(deps.captureError).toHaveBeenCalledWith(boom);
     expect(order).toEqual(['fill']);
+  });
+});
+
+describe('rate', () => {
+  const fresh = { traceId: 'a'.repeat(32), value: null };
+
+  test('rate keeps the first value', () => {
+    const first = rate(fresh, 0);
+    expect(first).toEqual({ traceId: 'a'.repeat(32), value: 0 });
+    expect(rate(first, 1)).toBe(first);
+    expect(fresh.value).toBeNull();
+  });
+
+  test('without feedback nothing changes', () => {
+    expect(rate(null, 1)).toBeNull();
   });
 });

@@ -37,6 +37,12 @@ export function countAnswer(usage, today, result) {
   return { day: today, used: counts ? used + 1 : used };
 }
 
+/* One rating per request: the first value sticks, later ones and a missing feedback change nothing. */
+export function rate(feedback, value) {
+  if (!feedback || feedback.value !== null) return feedback;
+  return { ...feedback, value };
+}
+
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;

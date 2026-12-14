@@ -45,3 +45,22 @@ source_modules =
     api.guards
 forbidden_modules =
     api.ask
+
+[importlinter:contract:feedback-independent]
+name = api.feedback no importa api.ask
+type = forbidden
+source_modules =
+    api.feedback
+forbidden_modules =
+    api.ask
+
+[importlinter:contract:feedback-application-ports]
+name = api.feedback.application no importa infraestructura ni SDKs
+type = forbidden
+source_modules =
+    api.feedback.application
+forbidden_modules =
+    api.feedback.infrastructure
+    api.feedback.router
+    fastapi
+    langfuse

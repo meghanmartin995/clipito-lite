@@ -278,3 +278,21 @@ def test_unknown_marker_is_left_as_is(harness):
     h = harness(model=FakeModel(reply(("answer", {"text": "ver {{dni_7}}"}))))
     answer = h.use_case.answer(command())
     assert answer.tool_calls[0]["input"]["text"] == "ver {{dni_7}}"
+
+
+def test_answer_carries_trace_id(harness):
+    h = harness(
+        tracer=FakeTracer(trace_id="a" * 32), model=FakeModel(reply(("fill", {})))
+    )
+    assert h.use_case.answer(command()).trace_id == "a" * 32
+    blocked = harness(
+        tracer=FakeTracer(trace_id="b" * 32),
+        guards=FakeGuards(verdict=BLOCK),
+    )
+    assert blocked.use_case.answer(command()).trace_id == "b" * 32
+
+
+def test_tracer_failure_leaves_trace_id_null(harness):
+    h = harness(tracer=FakeTracer(fail=True), model=FakeModel(reply(("fill", {}))))
+    assert h.use_case.answer(command()).trace_id is None
+    assert harness().use_case.answer(command()).trace_id is None
