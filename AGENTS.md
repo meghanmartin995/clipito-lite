@@ -33,13 +33,14 @@ npm run deps
 
 `npm run deps` necesita Node 24, el de `web/Dockerfile`; dependency-cruiser no admite Node 25.
 
-La API sola, sus tests y la comprobación de capas (`lint-imports`), desde la raíz, porque el código se importa como el paquete `api`:
+La API sola, sus tests, el linter (`ruff`) y la comprobación de capas (`lint-imports`), desde la raíz, porque el código se importa como el paquete `api`:
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r api/requirements-dev.txt
 python -m pytest api
+ruff check api evals
 lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
@@ -52,6 +53,17 @@ python -m pytest evals
 ```
 
 Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md).
+
+Las pruebas de punta a punta, con Playwright en Chromium, Firefox, WebKit y un móvil. Construyen `web/`, la sirven con `vite preview` en el puerto 4173 (`E2E_PORT` lo cambia) y falsean la API con `page.route`, así que no necesitan la API ni Ollama. Las comprobaciones de accesibilidad (axe) corren solo en Chromium. Antes, `npm install` en `web/`:
+
+```sh
+cd e2e
+npm ci
+npx playwright install --with-deps
+npx playwright test
+```
+
+El CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada pull request y en cada push a `staging` y `main`, con tres jobs: `web` (`npm test`, `npm run deps` y el build), `api` (`ruff check api evals`, `lint-imports`, `python -m pytest api` y `python -m pytest evals`) y `e2e` (las pruebas de punta a punta; si fallan, sube el informe). Una pull request pasa el CI antes de fusionarse. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) abre cada semana pull requests de actualización contra `staging` para npm, pip y GitHub Actions.
 
 Una parte de la API es un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` la incluye sola al arrancar. Cada acción de la web se registra con `register` de `web/src/actions.js` con un nombre de `shared/tools.json`; una acción sin registrar responde que aún no está disponible.
 

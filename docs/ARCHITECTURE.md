@@ -36,6 +36,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 - `shared/tools.json`: contrato de datos con las acciones que la caja de peticiones puede pedir. Lo leen la web, la API y la evaluación.
 - `evals/`: dataset y scripts de evaluación. Llaman a la API por HTTP y pueden importar de `api/` constantes y funciones puras (prompts, modelo, precios) para medir con lo mismo que usa la API; no importan routers ni `wiring.py`.
+- `e2e/`: pruebas de punta a punta con Playwright. Usan la web construida y una API falsa con `page.route`; no importan `web/src/` ni `api/`.
 
 ## Módulos
 
@@ -98,6 +99,8 @@ En la web:
 
 - Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files`, `ask`, `fill`, `sign`, `motion` y `download` solo se usa su API pública; ni `motion` ni `download` importan nada de `web/src/` fuera de su carpeta; `pdf` y `files` no importan `sign`, y `sign` usa `pdf` y `files` solo por su `index.js`; `sign/spots.js` y `sign/items.js` no importan nada; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo. En `fill`, el servicio no importa nada de `web/src/`, la vista no importa infraestructura, `pdf` ni `files`, y la infraestructura no importa la vista, `index.js`, las piezas comunes ni otros módulos.
 - Comando: `npm run lint:deps` (o `npm run deps`, que hace lo mismo), desde `web/`, con Node 24.
+
+El CI (`.github/workflows/ci.yml`) ejecuta los dos comandos en cada pull request: `lint-imports` en el job `api` y `npm run deps` en el job `web`.
 
 **R-EST-06 (DEF)** El proyecto DEBERÍA verificar en integración continua las reglas R-GEN-04, R-DOM-01, R-PRE-04, R-SHR-01 y R-EST-02 con una herramienta automática de análisis de dependencias del ecosistema del proyecto, configurada con contratos de capas y de importaciones prohibidas sobre las rutas del mapa.
 
