@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Protocol
 
@@ -12,7 +12,9 @@ from api.ask.domain import (
     AskCommand,
     AskError,
     DailyLimits,
+    PageText,
     UsageRepository,
+    is_blocked_message,
     is_limit_reached,
     limit_reached,
 )
@@ -29,6 +31,7 @@ __all__ = [
     "Guards",
     "ModelReply",
     "ModelUnavailable",
+    "PageText",
     "Tracer",
 ]
 
@@ -57,6 +60,7 @@ class AskAnswer:
     blocked: bool
     message: str | None
     tool_calls: list[dict[str, Any]]
+    trace_id: str | None = None
 
 
 @dataclass
@@ -85,6 +89,8 @@ class Guards(Protocol):
         self, tool_calls: list, page_count: int
     ) -> tuple[list[dict], list[dict]]: ...
 
+    def check_answer(self, request: str, text: str, document: str) -> str | None: ...
+
 
 class ActionModel(Protocol):
     @property
@@ -94,7 +100,7 @@ class ActionModel(Protocol):
 
 
 class Tracer(Protocol):
-    def record(self, trace: AskTrace) -> None: ...
+    def record(self, trace: AskTrace) -> str | None: ...
 
 
 class AskMetrics(Protocol):
@@ -146,12 +152,13 @@ class AnswerAsk:
             prompt_version=self._model.prompt_version,
         )
         try:
-            return self._run(command, masked, trace)
+            answer = self._run(command, masked, trace)
         finally:
             trace.latency_seconds = self._clock.elapsed() - started
             self._metrics.count(trace.outcome)
             self._metrics.latency(trace.latency_seconds)
-            self._record_trace(trace)
+            trace_id = self._record_trace(trace)
+        return replace(answer, trace_id=trace_id)
 
     def _mask(self, command: AskCommand) -> AskCommand:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
@@ -204,10 +211,34 @@ class AnswerAsk:
             self._metrics.guard_event("output", reason)
         trace.valid_tool_calls = valid
 
+        for index, call in enumerate(valid):
+            if call.get("name") == "answer" and self._is_off_topic(masked, call):
+                trace.outcome = "blocked"
+                trace.events.append(
+                    {
+                        "guard": "output",
+                        "reason": "off_topic",
+                        "index": index,
+                        "name": "answer",
+                    }
+                )
+                self._metrics.guard_event("output", "off_topic")
+                return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
+
         return AskAnswer(blocked=False, message=None, tool_calls=valid)
 
-    def _record_trace(self, trace: AskTrace) -> None:
+    def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
+        text = str(call.get("input", {}).get("text", ""))
+        if is_blocked_message(text):
+            return True
+        return (
+            self._guards.check_answer(masked.request, text, masked.page_text)
+            is not None
+        )
+
+    def _record_trace(self, trace: AskTrace) -> str | None:
         try:
-            self._tracer.record(trace)
+            return self._tracer.record(trace)
         except Exception:  # noqa: BLE001 - un fallo del trazador no cambia la respuesta
             logger.warning("No se pudo registrar la traza", exc_info=False)
+            return None

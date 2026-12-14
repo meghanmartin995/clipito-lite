@@ -67,7 +67,7 @@ export function createFillView(host, root = document) {
   };
 
   /* Draws the fills and the edits of one page over its sheet. geo: { w, h, rot }. hooks.input(fill, value) tells a typed value. */
-  function decorate(sheet, geo, { fills, edits, hooks }) {
+  function decorate(sheet, geo, { fills, edits, hooks, refit }) {
     const layer = layerOf(sheet);
     for (const edit of edits) {
       const box = itemBox(edit);
@@ -95,6 +95,7 @@ export function createFillView(host, root = document) {
         const value = span.textContent.trim();
         span.classList.toggle('missing', !value);
         hooks.input(fill, value);
+        if (refit && fill.kind === 'gap') span.style.fontSize = boxStyle(fill, geo, refit({ ...fill, value })).fontSize;
       });
       span.addEventListener('blur', () => { span._pushed = false; });
       span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });

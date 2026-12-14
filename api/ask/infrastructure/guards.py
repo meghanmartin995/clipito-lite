@@ -16,3 +16,6 @@ class GuardsAdapter:
         self, tool_calls: list, page_count: int
     ) -> tuple[list[dict], list[dict]]:
         return output.validate(tool_calls, page_count)
+
+    def check_answer(self, request: str, text: str, document: str) -> str | None:
+        return output.check_answer(request, text, document)

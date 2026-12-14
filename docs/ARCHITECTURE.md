@@ -11,7 +11,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tre
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `api/<módulo>/router.py` | Un `APIRouter` por módulo; valida la forma con Pydantic y traduce los errores a HTTP |
-| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy solo en `api/ask/` |
+| Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy en `api/ask/` y `api/feedback/` |
 | Dominio | `api/<módulo>/domain.py` | Reglas y errores de dominio; hoy solo en `api/ask/` |
 | Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Langfuse, guardrails, contadores, métricas |
 | Shared | Ninguna todavía | |
@@ -23,13 +23,13 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tre
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/app/index.html`, `web/index.html`, `web/landing/`, `web/src/<módulo>/view.js`, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`), `web/src/motion/` (`index.js`, `motion.css`) | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento. `motion/` anima elementos que ya existen (luz de apertura, rellenado, trazo de la firma, brillo) y no anima nada con reducir movimiento. La landing (`web/index.html` y `web/landing/`) es una página estática con sus textos ES/EN; `landing.js` solo importa `strings.js` y no usa `web/src/` |
+| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/app/index.html`, `web/index.html`, `web/landing/`, `web/src/<módulo>/view.js`, `web/src/sign/` (`index.js`, `render.js`, `toolbar.js`, `clipboard.js`), `web/src/motion/` (`index.js`, `motion.css`), `web/src/download/` | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada. `sign/index.js` registra las acciones de firmar y añadir y escucha la barra de texto y el portapapeles del documento. `motion/` anima elementos que ya existen (luz de apertura, rellenado, trazo de la firma, brillo) y no anima nada con reducir movimiento. `download/` pinta la ventana de descarga y el aviso «Descargado» con Abrir; prepara y guarda el archivo a través de lo que le pasa `app.js`. La landing (`web/index.html` y `web/landing/`) es una página estática con sus textos ES/EN; `landing.js` solo importa `strings.js` y no usa `web/src/` |
 | Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js`, `web/src/sign/` (`spots.js`, `items.js`) | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red. En `sign`, los servicios son `spots.js` (elegir el sitio de firma) e `items.js` (formato y paso a elementos dibujables), puros y sin imports |
 | Dominio | Ninguna | Variante ligera: las reglas viven en los servicios |
 | Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/sign/saved.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`, `spots.js`, `overlay.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
-| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
+| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/fill/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea los clientes de `/api/ask` y `/api/feedback`, el contador de uso y la vista, y conecta la vista con los servicios; `fill/index.js` crea el almacén de *Tus datos*, el cliente de `/api/me` y la vista, y registra sus acciones; `app.js` registra las acciones y arranca la caja y `fill` |
 | Pruebas | `web/src/**/*.test.js`, `web/landing/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
 ## Fuera de las capas
@@ -40,9 +40,9 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tre
 
 ## Módulos
 
-- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf`, `files`, `fill`, `sign` y `motion`.
-- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`. `api/ask/` usa `pii.mask`, `topic.check` y `output.validate` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
-- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`, y `sign`, `strings.js` y `sign.css`. `motion` expone `index.js` y `motion.css`. El `index.js` de `pdf` incluye la lectura del texto y de los campos de una página (`findPageText`, `findFormFields`) y su geometría (`pageGeometry`), que usa `fill`, y `findSignSpots`, que usa `sign`. `fill` expone solo `index.js`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
+- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf`, `files`, `fill`, `sign`, `motion` y `download`.
+- API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check`, `topic.mentions_document`, `output.validate` y `output.check_answer`, que usa `topic.mentions_document`. `api/ask/` usa `pii.mask`, `topic.check`, `output.validate` y `output.check_answer` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
+- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`; `sign`, `strings.js` y `sign.css`, y `download`, `strings.js` y `download.css`. `motion` expone `index.js` y `motion.css`. El `index.js` de `pdf` incluye la lectura del texto y de los campos de una página (`findPageText`, `findFormFields`) y su geometría (`pageGeometry`), que usa `fill`, y `findSignSpots`, que usa `sign`. `fill` expone solo `index.js`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
 
 ## Framework
 
@@ -56,6 +56,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tre
 
 - Intensidad:
   - `api/ask`: completa (límites diarios y coste)
+  - `api/feedback`: ligera (valida la forma y guarda la puntuación en Langfuse, sin reglas de negocio)
   - `api/guards`: ligera
   - `api/me`: ligera
   - `web`: ligera. Los límites y los guardrails de la caja de peticiones viven en la API.
@@ -78,7 +79,7 @@ Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negoci
 - Cómo se entregan (excepciones o valores de error): excepciones.
 - Dónde vive el catálogo: en el `domain.py` de cada módulo, con fábricas por error (en `api/ask/domain.py`, `AskError` con `code`, `kind` y `message`).
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: `RATE_LIMITED`.
-- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable`) que el router entrega como 502 con un mensaje genérico. Ninguna respuesta ni log lleva claves ni detalles internos.
+- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): el router traduce cada `kind` a un código HTTP (VALIDATION 422, NOT_FOUND 404, CONFLICT 409, RATE_LIMITED 429). Un fallo de un servicio externo es un error técnico de aplicación (`ModelUnavailable` en `ask`, `FeedbackUnavailable` en `feedback`) que el router entrega como 502 con un mensaje genérico. Ninguna respuesta ni log lleva claves ni detalles internos.
 
 Una sola forma en todos los módulos (R-ERR-05). Si no hay nada decidido, la natural del lenguaje.
 
@@ -92,12 +93,12 @@ En la web:
 
 ### API
 
-- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`.
+- Herramienta: import-linter, configurado en `.importlinter` e instalado con `api/requirements-dev.txt`. Sus contratos: las capas de `api.ask` (router, aplicación, dominio); el dominio de `ask` sin frameworks, SDKs ni infraestructura; la aplicación de `ask` y la de `feedback` sin infraestructura, router, FastAPI ni SDKs; y ni `api.guards` ni `api.feedback` importan `api.ask`.
 - Comando: `lint-imports`, desde la raíz.
 
 ### Web
 
-- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files`, `ask`, `fill`, `sign` y `motion` solo se usa su API pública; `motion` no importa nada de `web/src/` fuera de su carpeta; `pdf` y `files` no importan `sign`, y `sign` usa `pdf` y `files` solo por su `index.js`; `sign/spots.js` y `sign/items.js` no importan nada; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo. En `fill`, el servicio no importa nada de `web/src/`, la vista no importa infraestructura, `pdf` ni `files`, y la infraestructura no importa la vista, `index.js`, las piezas comunes ni otros módulos.
+- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files`, `ask`, `fill`, `sign`, `motion` y `download` solo se usa su API pública; ni `motion` ni `download` importan nada de `web/src/` fuera de su carpeta; `pdf` y `files` no importan `sign`, y `sign` usa `pdf` y `files` solo por su `index.js`; `sign/spots.js` y `sign/items.js` no importan nada; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo. En `fill`, el servicio no importa nada de `web/src/`, la vista no importa infraestructura, `pdf` ni `files`, y la infraestructura no importa la vista, `index.js`, las piezas comunes ni otros módulos.
 - Comando: `npm run lint:deps` (o `npm run deps`, que hace lo mismo), desde `web/`, con Node 24.
 
 **R-EST-06 (DEF)** El proyecto DEBERÍA verificar en integración continua las reglas R-GEN-04, R-DOM-01, R-PRE-04, R-SHR-01 y R-EST-02 con una herramienta automática de análisis de dependencias del ecosistema del proyecto, configurada con contratos de capas y de importaciones prohibidas sobre las rutas del mapa.

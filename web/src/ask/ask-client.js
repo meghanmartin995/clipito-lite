@@ -19,6 +19,7 @@ export function createAskClient({ baseUrl, fetch, clientId }) {
         ok: true,
         blocked: body.blocked === true,
         message: body.message,
+        traceId: typeof body.trace_id === 'string' ? body.trace_id : null,
         toolCalls: Array.isArray(body.tool_calls) ? body.tool_calls : [],
       };
     } catch {

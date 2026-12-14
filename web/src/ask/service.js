@@ -25,6 +25,40 @@ export function unmaskDetails(value, details) {
   return value;
 }
 
+export const MAX_PAGE_TEXT = 12000;
+
+/* Joins the pdf.js text items of a page into lines, top to bottom and left to right. Items: { str, x, y, size }. */
+export function pageLines(items) {
+  const live = items.filter(it => typeof it.str === 'string' && it.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of live) {
+    const line = lines.find(l => Math.abs(l.y - it.y) <= 0.5 * (it.size || 10));
+    if (line) line.items.push(it);
+    else lines.push({ y: it.y, items: [it] });
+  }
+  return lines.map(l => l.items.sort((a, b) => a.x - b.x).map(it => it.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n');
+}
+
+/* Text of the whole document for the box: each page after its «Página N» line, the current one marked.
+   Past max, the current page goes whole (cut to max if it alone does not fit) and the others come in by closeness to it. */
+export function documentText(pages, current, max = MAX_PAGE_TEXT) {
+  const block = p => `Página ${p.n}${p.n === current ? ' (actual)' : ''}\n${p.text}`;
+  const join = list => list.map(block).join('\n\n');
+  const all = join(pages);
+  if (all.length <= max) return all;
+  const cur = pages.find(p => p.n === current);
+  const kept = cur ? [cur] : [];
+  let size = cur ? block(cur).length : 0;
+  if (size >= max) return block(cur).slice(0, max);
+  for (const p of [...pages].filter(q => q !== cur).sort((a, b) => Math.abs(a.n - current) - Math.abs(b.n - current))) {
+    const add = block(p).length + (kept.length ? 2 : 0);
+    if (size + add > max) continue;
+    kept.push(p);
+    size += add;
+  }
+  return join(kept.sort((a, b) => a.n - b.n));
+}
+
 export function remaining(usage, today) {
   return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
 }
@@ -37,12 +71,18 @@ export function countAnswer(usage, today, result) {
   return { day: today, used: counts ? used + 1 : used };
 }
 
+/* One rating per request: the first value sticks, later ones and a missing feedback change nothing. */
+export function rate(feedback, value) {
+  if (!feedback || feedback.value !== null) return feedback;
+  return { ...feedback, value };
+}
+
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const result = await client.ask({
     request,
-    pageText: maskDetails(pageText(), details()),
+    pageText: maskDetails(await pageText(), details()),
     pageCount: pageCount(),
   });
   if (!result.ok) {

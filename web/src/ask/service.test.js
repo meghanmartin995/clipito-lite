@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { countAnswer, DAILY_LIMIT, maskDetails, remaining, runAsk, unmaskDetails } from './service.js';
+import { countAnswer, DAILY_LIMIT, documentText, maskDetails, pageLines, rate, remaining, runAsk, unmaskDetails } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -126,5 +126,47 @@ describe('runAsk', () => {
     expect((await runAsk('x', deps)).kind).toBe('error');
     expect(deps.captureError).toHaveBeenCalledWith(boom);
     expect(order).toEqual(['fill']);
+  });
+});
+
+describe('rate', () => {
+  const fresh = { traceId: 'a'.repeat(32), value: null };
+
+  test('rate keeps the first value', () => {
+    const first = rate(fresh, 0);
+    expect(first).toEqual({ traceId: 'a'.repeat(32), value: 0 });
+    expect(rate(first, 1)).toBe(first);
+    expect(fresh.value).toBeNull();
+  });
+
+  test('without feedback nothing changes', () => {
+    expect(rate(null, 1)).toBeNull();
+  });
+});
+
+describe('documentText', () => {
+  const pages = [1, 2, 3].map(n => ({ n, text: `texto ${n}`.padEnd(100, '.') }));
+  test('marks each page and the current one', () => {
+    const text = documentText(pages, 1);
+    expect(text).toContain('Página 1 (actual)\ntexto 1');
+    expect(text).toContain('Página 2\ntexto 2');
+    expect(text).toContain('Página 3\ntexto 3');
+  });
+  test('past the limit keeps the current page whole, the near ones, in order', () => {
+    const text = documentText(pages, 3, 260);
+    expect(text.length).toBeLessThanOrEqual(260);
+    expect(text).toContain('Página 3 (actual)');
+    expect(text).toContain('Página 2');
+    expect(text).not.toContain('Página 1');
+    expect(text.indexOf('Página 2')).toBeLessThan(text.indexOf('Página 3'));
+  });
+  test('a current page over the limit is cut', () => {
+    expect(documentText(pages, 2, 50)).toHaveLength(50);
+  });
+});
+
+describe('pageLines', () => {
+  test('joins items by line, top to bottom', () => {
+    expect(pageLines([{ str: 'b', x: 50, y: 10, size: 10 }, { str: 'a', x: 0, y: 10, size: 10 }, { str: 'top', x: 0, y: 30, size: 10 }])).toBe('top\na b');
   });
 });

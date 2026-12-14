@@ -88,6 +88,19 @@ function clearPreview() {
   document.querySelectorAll('#pages .signprev').forEach(el => el.remove());
 }
 
+/* Puts the signature at a site. A site with scale below 1 is placed by its centre and then given its scale, so it keeps the room the site found for it. */
+function place(spot) {
+  const scale = spot.s && spot.s < 1 ? spot.s : 1;
+  if (scale === 1) return host.placeSignature(spot);
+  const centred = spot.align === 'start' ? spot.x + spot.w / 2 : spot.x;
+  host.placeSignature({ page: spot.page, x: centred, y: spot.y });
+  const sel = host.selected();
+  const item = sel?.item ?? host.state().pages[spot.page]?.adds?.at(-1);
+  if (item?.t !== 'sig') return;
+  item.s = scale;
+  if (sel?.el) host.refreshItem(sel.el, item);
+}
+
 function showPreview(spots) {
   clearPreview();
   let first = null;
@@ -99,10 +112,12 @@ function showPreview(spots) {
     b.className = 'signprev';
     b.style.left = `${s.x}%`;
     b.style.top = `${s.y}%`;
+    if (s.s && s.s !== 1) b.style.setProperty('--s', s.s);
+    if (s.align) b.dataset.align = s.align;
     b.setAttribute('aria-label', 'Firma aquí');
     b.title = 'Firma aquí';
     b.innerHTML = host.signatureHtml();
-    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); host.placeSignature(s); };
+    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); place(s); };
     c.appendChild(b);
     first ||= b;
   }
@@ -114,7 +129,7 @@ export async function signForMe() {
   if (!host.isReal()) return host.signProto();
   if (!host.hasSignature()) return host.openSignature(() => signForMe());
   const choice = await choose();
-  if (choice.spot) return host.placeSignature(choice.spot);
+  if (choice.spot) return place(choice.spot);
   if (choice.ask) {
     showPreview(choice.ask)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
