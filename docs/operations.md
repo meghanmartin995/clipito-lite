@@ -41,7 +41,7 @@ Langfuse borra las trazas a los 30 días. [`.github/workflows/langfuse-export.ym
 
 - **Qué guarda:** un JSON comprimido con gzip con las observaciones y las puntuaciones del periodo, solo con los campos de una lista blanca. De cada observación: ids (`id`, `traceId`), tipo, nombre, horas, latencia, modelo, tokens, coste y, de sus metadatos, versión del prompt, resultado, latencia de la caja (`latency_seconds`) y los bloqueos de los guardrails (cuál, por qué y dónde). De cada puntuación: su id, la traza (`traceId`), la observación (`observationId`), el nombre, el valor, el tipo de dato (`dataType`), el origen y la hora.
 - **Qué no guarda:** el texto de la petición, el del documento ni las acciones que devuelve la IA (`input` y `output`), ni `userId`, `sessionId` o el comentario de una puntuación. Ese texto se sigue borrando a los 30 días, como dicen [dpia.md](dpia.md) y `/privacidad`.
-- **Dónde:** como artefacto `langfuse-export-<since>_<until>` de la ejecución, con 30 días de retención como máximo, el mismo plazo con el que Langfuse borra las trazas ([dpia.md](dpia.md)). El resumen de la ejecución dice el periodo y cuántas observaciones y puntuaciones lleva.
+- **Dónde:** como artefacto `langfuse-export-<since>_<until>` de la ejecución, con 23 días de retención. Cada copia lleva metadatos de hasta 7 días, así que ninguno se conserva más de los 30 días con los que Langfuse borra las trazas ([dpia.md](dpia.md)). El resumen de la ejecución dice el periodo y cuántas observaciones y puntuaciones lleva.
 - **Sin secretos:** si faltan `LANGFUSE_PUBLIC_KEY` o `LANGFUSE_SECRET_KEY` en los secretos de Actions, termina en verde con un aviso que nombra el que falta y no exporta nada.
 - **Solo desde `main`:** como el monitor, la programación y el lanzamiento a mano corren desde la rama por defecto, y GitHub la desactiva igual tras 60 días sin actividad (`gh workflow enable langfuse-export.yml`).
 
@@ -127,7 +127,7 @@ Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella,
 - **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones viven en la memoria de la API y empiezan de cero cuando se reinicia.
 - **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
 - **Variables y secretos:** viven en Render, Netlify y los secretos de Actions, no en el repositorio. Se apuntan dónde está cada uno (tabla de abajo) y se regeneran si se pierden; no se copian a ningún sitio.
-- **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 30 días (ver «Exportación semanal de Langfuse»).
+- **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 23 días (ver «Exportación semanal de Langfuse»).
 - **Errores:** Sentry los guarda 30 días y no se respaldan.
 
 ### Variables y secretos
@@ -148,7 +148,7 @@ El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tam
 
 ### Volver a desplegar desde cero
 
-Si se pierde el servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo aproximado: sin medir todavía; se mide en el próximo despliegue desde cero y se anota aquí.
+Si se pierde el servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo: a medir. Se cronometra el primer redespliegue desde cero, con los pasos de abajo en su orden, y el resultado se anota en este párrafo con su fecha.
 
 1. **API:** crear el servicio en Render desde `render.yaml` y rellenar sus secretos, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
 2. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».

@@ -1,5 +1,6 @@
 # Exportación semanal de Langfuse: observaciones y puntuaciones, solo metadatos.
-# Langfuse borra las trazas a los 30 días; el artefacto se conserva 30 días como máximo.
+# Langfuse borra las trazas a los 30 días. El artefacto se conserva 23 días: un metadato
+# tiene hasta 7 días al exportarse, así que ninguno pasa de los 30 días de borrado.
 name: Langfuse export
 
 on:
@@ -58,7 +59,7 @@ jobs:
         with:
           name: langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}
           path: ${{ runner.temp }}/langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}.json.gz
-          retention-days: 30
+          retention-days: 23
           if-no-files-found: error
 
       - name: Resumen
