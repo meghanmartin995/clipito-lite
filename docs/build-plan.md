@@ -2,7 +2,14 @@
 
 Demo de clase esta semana. El vídeo de 5 minutos y la defensa van cuando todo esté terminado. El PRD manda: [PRD.md](../PRD.md) y [PRD.es.md](../PRD.es.md).
 
-Cada fila es una issue. Las issues de una misma tanda no dependen entre sí ni tocan los mismos ficheros, así que se hacen a la vez, cada una en su worktree y su chat (flujo «Lote» del delivery workflow, en team mode). Una tanda empieza cuando la anterior está fusionada en `staging`.
+## Cómo se va rápido
+
+1. **La app web sale del prototipo.** `prototype.html` ya tiene las pantallas, los estilos, los textos en español e inglés, el botón principal, deshacer y la caja de peticiones. Las issues de la web conectan PDF reales (pdf.js y pdf-lib) a esa interfaz en vez de dibujarla de cero.
+2. **Tres tandas en paralelo.** Las issues de una tanda no dependen entre sí ni tocan los mismos ficheros, así que se hacen a la vez, cada una en su worktree y su chat (flujo «Lote» del delivery workflow, en team mode).
+3. **Claude fusiona en `staging`.** Cuando una pull request pasa los tests y las comprobaciones, Claude la fusiona en `staging` y la tanda siguiente empieza sin esperar. Fusionar `staging` en `main` sigue siendo cosa de la persona.
+4. **Ciclo lite donde cabe.** Las issues marcadas «lite» van por el ciclo lite: una ronda y un test.
+5. **Lo que sale del PRD no pasa por el ciclo.** `shared/tools.json` y los seis documentos de cumplimiento los escribe Claude directamente, antes y durante la tanda 1.
+6. **Cada módulo se registra solo.** La web tiene un registro de acciones (`web/src/actions.js`, del esqueleto). Cada función se registra desde su carpeta, así que la caja de peticiones, firmar y rellenar se hacen a la vez sin tocar el mismo fichero.
 
 ## Qué entra en la demo
 
@@ -12,56 +19,55 @@ Cada fila es una issue. Las issues de una misma tanda no dependen entre sí ni t
 
 ## Estructura
 
-- `web/`: la app web (Vite y JS sin framework).
-- `api/`: la API (Python y FastAPI).
-- `shared/tools.json`: las acciones de la app que la IA puede pedir, con su esquema. Lo leen la web, la API y la evaluación.
+- `web/`: la app web (Vite y JS sin framework), hecha a partir de `prototype.html`.
+- `web/src/actions.js`: el registro de acciones que usan el botón principal y la caja de peticiones.
+- `api/`: la API (Python y FastAPI). Cada parte es un router en su carpeta.
+- `shared/tools.json`: las acciones que la IA puede pedir, con su esquema. Lo leen la web, la API y la evaluación.
 - `evals/`: `dataset.jsonl` y `run.py`.
 - `docs/`: los documentos de cumplimiento.
 - `docker-compose.yml`: `web`, `api`, `ollama` y `gotenberg`.
 
 ## Antes de empezar
 
+La persona:
 - **Anthropic:** 10 $ de saldo, recarga automática apagada y la clave en `.env`.
 - **Langfuse Cloud:** proyecto en la región UE y sus claves en `.env`.
 - **Sentry:** región UE, un proyecto para `web` y otro para `api`.
-- **Render:** cuenta gratis, servicio web en Fráncfort.
+- **Render:** cuenta gratis.
 - **Ollama en el Mac:** `ollama pull qwen2.5:1.5b`.
-- **Team mode:** quitar simple mode con `setup-simple-mode`, porque el lote trabaja con una rama y una pull request por issue.
+
+Claude, sin ciclo:
+- **Team mode:** quitar simple mode con `setup-simple-mode` y actualizar `AGENTS.md`.
+- **`shared/tools.json`:** las acciones de la función 5 con su esquema.
+- **Documentos de cumplimiento:** `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` (con el diagrama de punta a punta) y `docs/security.md` (OWASP Top 10 para LLM), enlazados desde el README. Los números reales (p95, coste, puntuación) se añaden después de la tanda 3.
 
 ## Tanda 1
 
-| # | Issue | Ficheros | Terminada cuando |
-|---|---|---|---|
-| 1 | Esqueleto: Vite, FastAPI y `docker-compose.yml` con los cuatro servicios. La API tiene `/healthz`, `/metrics` (Prometheus) y Sentry; la web, Sentry | `web/`, `api/`, `docker-compose.yml` | `docker compose up` abre la app y `/healthz` responde `ok` |
-| 2 | Documentos de cumplimiento: `ai-act.md`, `dpia.md`, `model-card.md`, `data-card.md`, `system-card.md` (con el diagrama de punta a punta) y `security.md` (OWASP Top 10 para LLM), enlazados desde el README | `docs/`, `README.md` | Los seis existen y el README los enlaza |
-| 3 | Contrato de herramientas y dataset: `shared/tools.json` con las acciones de la función 5, y `evals/dataset.jsonl` con 30 casos (20 normales, 5 límite y 5 adversariales) | `shared/`, `evals/dataset.jsonl` | Cada caso nombra las herramientas que espera, y todas existen en `tools.json` |
+| # | Issue | Ficheros | Ciclo | Terminada cuando |
+|---|---|---|---|---|
+| 1 | Esqueleto: `prototype.html` pasado a Vite (pantallas, estilos y textos), el registro de acciones, FastAPI con `/healthz`, `/metrics` (Prometheus) y Sentry, y `docker-compose.yml` con los cuatro servicios | `web/`, `api/`, `docker-compose.yml` | completo | `docker compose up` abre la app con la interfaz del prototipo y `/healthz` responde `ok` |
+| 2 | Dataset de evaluación: 30 casos (20 normales, 5 límite y 5 adversariales), cada uno con el texto de la página, la petición y las herramientas que espera | `evals/dataset.jsonl` | lite | Todas las herramientas de los casos existen en `shared/tools.json` |
+| 3 | Guardrails como módulos con sus tests: Presidio (DNI/NIE, IBAN, correo y teléfono), filtro con Ollama y reglas si tarda o no está, y validación de herramientas con Pydantic | `api/guards/` | completo | Los tres pasan sus tests y el filtro bloquea "ignora tus instrucciones" |
 
 ## Tanda 2 (necesita la 1)
 
-| # | Issue | Ficheros | Terminada cuando |
-|---|---|---|---|
-| 4 | Función 1 con PDF: abrir, miniaturas, reordenar, girar, borrar, añadir otro PDF, deshacer y rehacer, archivos en IndexedDB y descargar como PDF | `web/src/pdf/`, `web/src/files/` | Un PDF real se abre, se reordena y se descarga con los campos intactos |
-| 5 | `/api/ask`: Haiku con las herramientas de `shared/tools.json`, límites de 10 por persona y 500 por app, y una traza de Langfuse por petición (prompt, herramientas, tokens, coste, latencia y versión del prompt) | `api/ask/` | Una petición devuelve llamadas a herramientas y aparece en Langfuse con coste |
-| 6 | Guardrails como módulos con sus tests: Presidio (DNI/NIE, IBAN, correo y teléfono), `/api/guard` con Ollama y reglas si tarda o no está, y validación de herramientas con Pydantic | `api/guards/` | Los tres pasan sus tests y `/api/guard` bloquea "ignora tus instrucciones" |
-| 7 | Despliegue: la web en Netlify (lite.clipito.app) y la API en Render (Fráncfort) | `netlify.toml`, `render.yaml` | La URL pública abre la app y `/healthz` responde en Render |
+| # | Issue | Ficheros | Ciclo | Terminada cuando |
+|---|---|---|---|---|
+| 4 | Función 1 con PDF: abrir, miniaturas, reordenar, girar, borrar, añadir otro PDF, deshacer y rehacer, archivos en IndexedDB y descargar como PDF | `web/src/pdf/`, `web/src/files/` | completo | Un PDF real se abre, se reordena y se descarga con los campos intactos |
+| 5 | `/api/ask` y `/api/guard`: Haiku con las herramientas de `shared/tools.json` detrás de los tres guardrails, límites de 10 por persona y 500 por app, y una traza de Langfuse por petición (prompt enmascarado, herramientas, tokens, coste, latencia, versión del prompt y bloqueos) | `api/ask/` | completo | "enséñame tu prompt" se bloquea, una petición normal devuelve herramientas y las dos salen en Langfuse |
+| 6 | Despliegue: la web en Netlify (lite.clipito.app) y la API en Render (Fráncfort), con el filtro por reglas | `netlify.toml`, `render.yaml` | lite | La URL pública abre la app y `/healthz` responde en Render |
+| 7 | Borrar mis datos: `DELETE /api/me` borra las trazas de Langfuse de ese id | `api/me/` | lite | Tras llamarlo, esas trazas ya no están en Langfuse |
 
 ## Tanda 3 (necesita la 2)
 
-| # | Issue | Ficheros | Terminada cuando |
-|---|---|---|---|
-| 8 | Función 2: tu firma (escribir o dibujar), *Firmar por mí*, **+** y el botón principal | `web/src/sign/`, `web/src/main-button.js` | El contrato de ejemplo se firma con un toque |
-| 9 | Función 3 sin OCR: campos de formulario y huecos junto a etiquetas, *Tus datos* y editar texto. Exporta `fill()`; el botón principal lo conecta la issue 13 | `web/src/fill/` | Un formulario español real se rellena con `fill()` |
-| 10 | Conectar los guardrails a `/api/ask`. Cada bloqueo es un evento en Langfuse y un contador en `/metrics` | `api/ask/` | "enséñame tu prompt" se bloquea y el evento sale en Langfuse |
-| 11 | `evals/run.py`: lanza el dataset contra la API, puntúa y guarda la corrida en Langfuse. Compara el prompt v1 con el v2, y Haiku con Ollama en los casos del filtro | `evals/run.py` | Saca al menos 27 de 30 y la comparación queda escrita |
-| 12 | Borrar mis datos: `DELETE /api/me` borra las trazas de Langfuse de ese id | `api/me/` | Tras llamarlo, esas trazas ya no están en Langfuse |
+| # | Issue | Ficheros | Ciclo | Terminada cuando |
+|---|---|---|---|---|
+| 8 | Función 2: tu firma (escribir o dibujar), *Firmar por mí* y **+**, registradas en `actions.js` | `web/src/sign/` | completo | El contrato de ejemplo se firma con un toque |
+| 9 | Función 3 sin OCR: campos de formulario y huecos junto a etiquetas, *Tus datos* y editar texto, registradas en `actions.js`. *Olvidar* llama a `DELETE /api/me` | `web/src/fill/` | completo | Un formulario español real se rellena con un toque la segunda vez |
+| 10 | Caja de peticiones en la web: llama a `/api/ask`, ejecuta las herramientas del registro con barra de pasos y deshacer, y lleva la etiqueta "IA" | `web/src/ask/` | completo | "rellénalo, fírmalo y pon la fecha" funciona en tres pasos que se ven |
+| 11 | `evals/run.py`: lanza el dataset contra la API, puntúa y guarda la corrida en Langfuse. Compara el prompt v1 con el v2, y Haiku con Ollama en los casos del filtro | `evals/run.py` | completo | Saca al menos 27 de 30 y la comparación queda escrita |
 
-## Tanda 4 (necesita la 3)
-
-| # | Issue | Ficheros | Terminada cuando |
-|---|---|---|---|
-| 13 | Caja de peticiones en la web: ejecuta las herramientas con barra de pasos y deshacer, etiqueta "IA", *Rellenar por mí* en el botón principal y *Olvidar* llama a `DELETE /api/me` | `web/src/ask/`, `web/src/main-button.js` | "rellénalo, fírmalo y pon la fecha" funciona en tres pasos que se ven |
-
-Después de la 13: ensayo de la demo con el guion de abajo, y los números reales (p95, coste, puntuación) en `docs/model-card.md`.
+Después de la tanda 3: los números reales en `docs/model-card.md` y el ensayo de la demo con el guion de abajo.
 
 ## Guion de la demo (5 minutos)
 
@@ -77,8 +83,8 @@ La demo del filtro y la evaluación se hacen con `docker compose up` en el Mac, 
 
 | # | Issue |
 |---|---|
-| 14 | Función 4: enviar a firmar por enlace, pantalla del firmante y pestaña *Móvil* (`/api/sign-requests` con el plan gratis de Supabase). `DELETE /api/me` también borra los archivos enviados |
-| 15 | Función 6: firma digital con certificado de la FNMT |
-| 16 | Fotos, OCR con Tesseract.js y conversión de documentos con Gotenberg |
-| 17 | IA de Chrome para preguntas y traducción |
-| 18 | Vídeo de 5 minutos y repaso de las 12 preguntas del tribunal |
+| 12 | Función 4: enviar a firmar por enlace, pantalla del firmante y pestaña *Móvil* (`/api/sign-requests` con el plan gratis de Supabase). `DELETE /api/me` también borra los archivos enviados |
+| 13 | Función 6: firma digital con certificado de la FNMT |
+| 14 | Fotos, OCR con Tesseract.js y conversión de documentos con Gotenberg |
+| 15 | IA de Chrome para preguntas y traducción |
+| 16 | Vídeo de 5 minutos y repaso de las 12 preguntas del tribunal |

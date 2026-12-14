@@ -57,7 +57,7 @@ What people actually use today. Most use the free, built-in options, so those ar
 
 ## Features (in build order)
 
-Six features, built one at a time. Each one works on top of the ones before, so there's a working demo after every feature. For each: what it adds to the screen, what to **build** (in that order), what waits until **later**, and when it's **done**. Everything is tested on real Spanish documents.
+Six features, in this order. Parts that don't depend on each other are built at the same time by several agents (see [docs/build-plan.md](docs/build-plan.md)). Each feature works on top of the ones before, so there's a working demo after every feature. For each: what it adds to the screen, what to **build** (in that order), what waits until **later**, and when it's **done**. Everything is tested on real Spanish documents.
 
 | # | Feature | After it, you can… | Adds to the screen | Needs |
 |---|---|---|---|---|
@@ -192,7 +192,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-- **Web app:** Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
+- **Web app:** built from `prototype.html`: its screens, styles, texts and interactions become the app, with real PDFs in place of the sample document. Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
 - **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use, behind the three guardrails), `/api/guard` (Ollama), `/api/sign-requests` (Supabase free plan in Frankfurt, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
 - **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg runs on Google Cloud Run, which scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day.
 - **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region). Ollama runs only here, and the evals and the demo use this setup.
@@ -253,7 +253,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Render's free API sleeps after 15 minutes | Open the app a minute before the demo |
 | Langfuse traces hold personal data | Only masked text is sent, and *Forget* deletes your traces |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
-| 7 days is tight | Build in the order above and only the Build lists, so there's a working demo after every feature. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
+| 7 days is tight | Build the web app from the prototype, build independent parts in parallel in three rounds, and keep to the Build lists, so there's a working demo after every round. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
 
 ## Success measures
 

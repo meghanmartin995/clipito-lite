@@ -57,7 +57,7 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 
 ## Funciones (en orden de desarrollo)
 
-Seis funciones, una detrás de otra. Cada una funciona sobre las anteriores, así que hay una demo que funciona después de cada función. Para cada una: qué añade a la pantalla, qué hay que **hacer** (en ese orden), qué queda para **después** y cuándo está **terminada**. Todo se prueba con documentos españoles reales.
+Seis funciones, en este orden. Las partes que no dependen unas de otras las hacen a la vez varios agentes (ver [docs/build-plan.md](docs/build-plan.md)). Cada función funciona sobre las anteriores, así que hay una demo que funciona después de cada función. Para cada una: qué añade a la pantalla, qué hay que **hacer** (en ese orden), qué queda para **después** y cuándo está **terminada**. Todo se prueba con documentos españoles reales.
 
 | # | Función | Después puedes… | Añade a la pantalla | Necesita |
 |---|---|---|---|---|
@@ -192,7 +192,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 ## Tecnología
 
-- **App web:** Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
+- **App web:** sale de `prototype.html`: sus pantallas, estilos, textos e interacciones pasan a la app, con PDF reales en lugar del documento de ejemplo. Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
 - **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas, detrás de los tres guardrails), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
 - **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg va en Google Cloud Run, que se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día.
 - **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE). Ollama solo corre aquí, y la evaluación y la demo usan este montaje.
@@ -253,7 +253,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | La API gratis de Render se duerme tras 15 minutos | Abrir la app un minuto antes de la demo |
 | Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, y *Olvidar* borra tus trazas |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
-| 7 días es muy justo | Desarrollar en el orden de arriba y solo las listas de Hacer, para tener una demo que funcione después de cada función. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
+| 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |
 
 ## Medidas de éxito
 
