@@ -154,7 +154,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details from this browser, forgets the certificate loaded in memory and calls `DELETE /api/me`, which deletes your sent files and your Langfuse traces. With no accounts, both are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*.
+*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files and your Langfuse traces. With no accounts, both are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*.
 
 ### AI Act and GDPR
 
@@ -168,7 +168,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU). *Forget* deletes your traces.
-- **Certificates and passwords:** never leave the browser.
+- **Certificate and password:** never leave the browser. The certificate is saved only in this browser (IndexedDB) after the first signature, until *Forget* in *Your details* deletes it; the password is never saved.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
 
 ## Decisions
@@ -242,7 +242,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Signatures drawn from a link carry less legal weight | Call it a simple electronic signature, add a signing record, and offer firma digital |
 | A converted document looks slightly different from the original (fonts, spacing) | Show the converted PDF before signing, so what you sign is what you see; embed common fonts in the converter |
 | Converting means uploading a file | Only non-PDF documents, never stored, deleted right away, and said in *Where things are stored* |
-| Certificate safety | Never uploaded or stored |
+| Certificate safety | Never uploaded; saved only in this browser, and the password is never saved |
 | The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
 | Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
 | OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |
