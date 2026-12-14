@@ -5,7 +5,7 @@ import { openPdf, addPdf, reopenPdf, hasSource, pageSize, downloadPdf, downloadP
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile } from '../files/index.js';
@@ -435,7 +435,7 @@ function addsHTML(p,i){
     if(a.t==='date') inner=today;
     if(a.t==='check') inner=a.cross?CROSS:CHECK;
     if(a.t==='stamp') inner=stampHTML(a);
-    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%;--s:${a.s||1}">${inner}<span class="plsize" title="Cambiar tamaño"></span><button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
+    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%;--s:${a.s||1}"${a.t==='text'?textAttrs(a):''}>${inner}<span class="plsize" title="Cambiar tamaño"></span><button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
   }).join('');
 }
 let JUSTADD=null;
@@ -508,7 +508,7 @@ function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; co
 /* a click on screen → % of the page, undoing the page's rotation */
 function localPct(c,X,Y){ const r=c.getBoundingClientRect(), dx=X-(r.left+r.width/2), dy=Y-(r.top+r.height/2), rot=+(c.parentElement.className.match(/\br(90|180|270)\b/)?.[1]||0), W=c.offsetWidth||r.width, H=c.offsetHeight||r.height;
   const [lx,ly]=rot===90?[dy,-dx]:rot===180?[-dx,-dy]:rot===270?[-dy,dx]:[dx,dy]; return [(lx+W/2)/W*100,(ly+H/2)/H*100]; }
-function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); }
+function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
 function removePl(el){ if(removePl.busy||!el?.isConnected) return; removePl.busy=true; const i=+el.dataset.p, j=+el.dataset.j; push(); el.animate([{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ removePl.busy=false; const [gone]=S.pages[i].adds.splice(j,1); selPl=null; if((gone.t==='sig'||gone.t==='cert')&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(gone.t==='cert'&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
 document.addEventListener('pointerdown',e=>{
   const hz=e.target.closest?.('.plsize');
@@ -527,7 +527,6 @@ document.addEventListener('pointerdown',e=>{
   const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); el.classList.remove('dragging');
     const a=S.pages[+el.dataset.p].adds[+el.dataset.j];
     if(moved){ a.x=+parseFloat(el.style.left).toFixed(2); a.y=+parseFloat(el.style.top).toFixed(2); }
-    else if(a.t==='text') el.querySelector('.pltext').focus();
     else if(a.t==='sig'&&el.classList.contains('was-sel')) changeSignature();
     else if(a.t==='check'&&el.classList.contains('was-sel')){ push(); a.cross=!a.cross; render(); toast(a.cross?'Cambiado a ✗':'Cambiado a ✓',true); } };
   addEventListener('pointermove',mv); addEventListener('pointerup',up);
@@ -540,12 +539,13 @@ document.addEventListener('keydown',e=>{
   if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
   const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
   if(arrows[e.key]&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); const a=S.pages[+selPl.dataset.p].adds[+selPl.dataset.j], st=e.shiftKey?2:.4; push(); a.x=Math.max(2,Math.min(98,a.x+arrows[e.key][0]*st)); a.y=Math.max(2,Math.min(98,a.y+arrows[e.key][1]*st)); selPl.style.left=a.x+'%'; selPl.style.top=a.y+'%'; }
-  if(e.key==='Enter'&&e.target.closest?.('.pltext')){ e.preventDefault(); e.target.blur(); }
+  if(e.key==='Enter'&&!e.shiftKey&&e.target.closest?.('.pltext')){ e.preventDefault(); e.target.blur(); }
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'&&selPl&&!e.target.closest?.('[contenteditable],input,textarea')){ e.preventDefault(); const i=+selPl.dataset.p, a=S.pages[i].adds[+selPl.dataset.j]; push();
     const b={...JSON.parse(JSON.stringify(a)),x:Math.min(96,a.x+3),y:Math.min(97,a.y+3),k:Date.now()}; S.pages[i].adds.push(b); JUSTADD=b.k; render(); JUSTADD=null;
     select(document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`)); chg('Duplicado'); }
 });
 document.addEventListener('dblclick',e=>{ const el=e.target.closest?.('#pages .pl'); if(!el) return; const i=+el.dataset.p, j=+el.dataset.j, a=S.pages[i].adds[j];
+  if(a.t==='text') el.querySelector('.pltext')?.focus();
   if(a.t==='date'){ push(); S.pages[i].adds[j]={t:'text',text:today,x:a.x,y:a.y,s:a.s,k:Date.now()}; render(); const t=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${j}"] .pltext`); t?.focus(); if(t) getSelection().selectAllChildren(t); }
   if(a.t==='stamp') openStamp({i,j}); });
 
@@ -615,6 +615,8 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
   currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,
   showPage:i=>document.querySelectorAll('#pages .sheet')[i]?.scrollIntoView({behavior:'smooth',block:'center'}),
   askUser:w=>{ if(w==='details') openDetails(true); else if(w==='signer') go('signer'); else if(w==='certificate'){ openSigPad({then:()=>signMine(false)}); setTimeout(()=>$('[data-m="cert"]')?.click(),0); } },
+  selected:()=>{ const a=selPl&&S.pages[+selPl.dataset.p]?.adds?.[+selPl.dataset.j]; return a?{page:+selPl.dataset.p,index:+selPl.dataset.j,item:a,el:selPl}:null; },
+  push, removeSelected:()=>removePl(selPl), refreshItem:(el,a)=>{ el.style.setProperty('--s',a.s||1); el.setAttribute('data-align',a.align||'left'); el.setAttribute('data-color',a.color||'blue'); el.toggleAttribute('data-bold',!!a.bold); },
   toast, clearSigning:()=>{ mySig=null; SIGTXT=''; INK='#1f2a6b'; sigSaved=false; INI=''; STAMP={name:'',cif:'',city:''}; render(); } });
 register('send',({signer}={})=>{ openSend(signer); return done(); });
 register('remind',()=>{ S.theirs==='waiting'?toast(`Recordatorio enviado a ${WHO}`):answer(`Aún no se lo has enviado a ${WHO}.`); return done(); });

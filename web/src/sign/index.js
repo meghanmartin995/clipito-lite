@@ -5,6 +5,9 @@ import { captureError } from '../sentry.js';
 import { findSignSpots } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { chooseSpot } from './spots.js';
+import { textFormat } from './items.js';
+import { setupToolbar, syncTextBar } from './toolbar.js';
+import { setupClipboard } from './clipboard.js';
 
 let host = null;
 let cache = null;
@@ -18,9 +21,13 @@ const ok = () => ({ ok: true });
      addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
      hasSignature(), canSign(): the main button says Firmar por mí, signatureHtml(): the signature as markup,
      openSignature(then), signProto(): sign a prototype page, placeSignature({ page, x, y }), startPlace(type, data),
-     askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning() } */
+     askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning(),
+     selected(): { page, index, item, el } of the selected element, push(): a step for undo, refreshItem(el, item): draws the element again,
+     removeSelected(): removes it (undoable) } */
 export function setupSigning(given) {
   host = given;
+  setupToolbar(() => host);
+  setupClipboard(() => host);
   register('sign', async () => { await signForMe(); return ok(); });
   register('add_item', async input => addItem(input));
   register('ask_user', async ({ window }) => {
@@ -144,3 +151,12 @@ export function addItem({ type, page, text, all_pages: allPages } = {}) {
 
 /* A click on a placed signature that is already selected: the signature window; the new one replaces the saved one and every placed signature shows it. */
 export const changeSignature = () => host.openSignature(null);
+
+/* The text bar follows the selection: the prototype calls this each time the selection changes. */
+export { syncTextBar };
+
+/* The attributes the page puts on an added text so sign.css can show its alignment, weight and ink. */
+export function textAttrs(item) {
+  const f = textFormat(item);
+  return ` data-align="${f.align}" data-color="${f.color}"${f.bold ? ' data-bold="1"' : ''}`;
+}
