@@ -23,14 +23,14 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/index.html` | La interfaz del prototipo |
-| Aplicación | `web/src/actions.js` | Registro de las acciones de `shared/tools.json` |
+| Presentación | `web/src/prototype/`, `web/src/styles.css`, `web/index.html`, `web/src/<módulo>/view.js` | La interfaz del prototipo y la vista de cada módulo: pinta y lee la entrada |
+| Aplicación | `web/src/actions.js`, `web/src/<módulo>/service.js` | Registro de las acciones de `shared/tools.json`; servicios de la variante ligera (aplicación y reglas juntas), sin DOM ni red |
 | Dominio | Ninguna | Variante ligera |
-| Infraestructura | Ninguna todavía | |
+| Infraestructura | `web/src/<módulo>/*-client.js`, `web/src/<módulo>/*-store.js`, `web/src/client-id.js`, `web/src/files/store.js`, `web/src/pdf/` (`reader.js`, `writer.js`, `images.js`) | Red (`fetch`), almacenamiento del navegador (`localStorage`, IndexedDB), pdf.js y pdf-lib |
 | Shared | Ninguna todavía | |
 | Platform | `web/src/sentry.js` | |
-| Raíz de composición | `web/src/main.js` | Arranca Sentry y la interfaz |
-| Pruebas | `web/src/*.test.js` | Vitest, junto al código |
+| Raíz de composición | `web/src/main.js`, `web/src/ask/index.js`, `web/src/prototype/app.js` | `main.js` arranca Sentry y la interfaz; `ask/index.js` crea el cliente, el contador de uso y la vista, y conecta la vista con los servicios; `app.js` registra las acciones y arranca la caja |
+| Pruebas | `web/src/**/*.test.js`, `web/src/test-support/` | Vitest con jsdom, junto al código |
 
 ## Fuera de las capas
 
@@ -39,8 +39,9 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
 
 ## Módulos
 
-- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. La web no tiene módulos.
+- Cómo se reconoce un módulo: en la API, un subpaquete de `api/` que expone `router`, en su `__init__.py` o en `router.py`; `api/main.py` lo incluye al arrancar. En la web, una carpeta bajo `web/src/` con su `index.js`: `ask`, `pdf` y `files`.
 - API pública: el `router` de cada módulo. `api/guards/` expone además `pii.mask`, `pii.unmask`, `topic.check` y `output.validate`. `api/ask/` usa `pii.mask`, `topic.check` y `output.validate` a través de su adaptador de infraestructura; `pii.unmask` no lo usa, porque la respuesta conserva enmascarados los datos que enmascara la API.
+- API pública en la web: el `index.js` de cada módulo; `pdf` expone además `view.js`, `strings.js` y `pdf.css`. Solo `web/src/prototype/app.js` importa `ask`. Los módulos no importan `web/src/prototype/`.
 
 ## Framework
 
@@ -56,9 +57,9 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y dos
   - `api/ask`: completa (límites diarios y coste)
   - `api/guards`: ligera
   - `api/me`: ligera
-  - `web`: ligera
-- Organización: en la API, por módulo y capa (`api/<módulo>/<capa>`); en la web, solo por capa.
-- Nombres de archivo: `snake_case.py` en la API; `camelCase.js` en la web, con las pruebas en `<nombre>.test.js`.
+  - `web`: ligera. Los límites y los guardrails de la caja de peticiones viven en la API.
+- Organización: en la API, por módulo y capa (`api/<módulo>/<capa>`); en la web, por módulo y capa (`web/src/<módulo>/`), con las piezas comunes (`actions.js`, `client-id.js`, `sentry.js`) en `web/src/`.
+- Nombres de archivo: `snake_case.py` en la API; `kebab-case.js` en la web, con las pruebas en `<nombre>.test.js`.
 - Unidades por archivo: varias, agrupadas por capa.
 
 ## Estilo de los casos de uso
@@ -80,6 +81,12 @@ Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negoci
 
 Una sola forma en todos los módulos (R-ERR-05). Si no hay nada decidido, la natural del lenguaje.
 
+En la web:
+
+- `ask` y el registro de acciones devuelven valores de resultado (`{ ok: false, reason, message }`); el motivo común `not_available` vive en `web/src/actions.js`. El cliente de la API convierte los fallos de red y los códigos inesperados en resultados, no en excepciones.
+- `pdf` lanza `PdfError` con un `code` estable y la causa, con su catálogo en `web/src/pdf/errors.js`.
+- Fuera del dominio: la vista muestra el mensaje; una excepción inesperada va a Sentry (`captureError`) y la persona ve un aviso genérico.
+
 ## Verificación de fronteras
 
 ### API
@@ -89,8 +96,8 @@ Una sola forma en todos los módulos (R-ERR-05). Si no hay nada decidido, la nat
 
 ### Web
 
-- Herramienta: Por decidir. Causa: la web es el prototipo en un solo fichero (`web/src/prototype/app.js`) más el registro de acciones; las fronteras no se comprueban automáticamente hasta que tenga más de una capa con código. Candidata: dependency-cruiser.
-- Comando: Por decidir.
+- Herramienta: dependency-cruiser, con las reglas en `web/.dependency-cruiser.cjs`: sin ciclos; nadie importa `main.js`; los módulos no importan el prototipo; desde fuera de `pdf`, `files` y `ask` solo se usa su API pública; `actions.js` solo importa `shared/tools.json`. En `ask`, el servicio solo importa `actions.js`, la vista no importa infraestructura ni servicios, la infraestructura no importa capas superiores y solo `app.js` importa el módulo.
+- Comando: `npm run lint:deps` (o `npm run deps`, que hace lo mismo), desde `web/`, con Node 24.
 
 **R-EST-06 (DEF)** El proyecto DEBERÍA verificar en integración continua las reglas R-GEN-04, R-DOM-01, R-PRE-04, R-SHR-01 y R-EST-02 con una herramienta automática de análisis de dependencias del ecosistema del proyecto, configurada con contratos de capas y de importaciones prohibidas sobre las rutas del mapa.
 
@@ -102,5 +109,5 @@ Cualquier salto de un INV o desviación de un DEBERÍA se registra aquí.
 
 | Fecha | Regla | Decisión | Motivo |
 | --- | --- | --- | --- |
-| 2026-12-14 | R-EST-06 | La web no tiene verificación automática de fronteras | Es el prototipo en un fichero; se añade cuando la web tenga capas con código |
+| 2026-12-14 | R-ERR-05 | En la web, `ask` entrega los errores como valores de resultado y `pdf` como excepciones `PdfError` | El registro de acciones ya devolvía resultados; `pdf` envuelve las excepciones de pdf.js y pdf-lib conservando la causa |
 | 2026-12-14 | R-GEN-05 | `api/guards` sigue en variante ligera aunque tiene reglas (patrones de tema, validación de la salida) | Lo usa `api/ask` como pieza técnica a través de su adaptador; pasa a completa si gana casos de uso propios |

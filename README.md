@@ -8,7 +8,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live app: https://clipito-lite-demo.netlify.app (API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes)
 - Landing page: [landing.html](landing.html)
-- Build plan: [docs/build-plan.md](docs/build-plan.md)
+- Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
 
@@ -20,7 +20,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 2. **Sign and add.** *Sign for me* finds the signature spots. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills the blanks, even on a scan or a phone photo. Click any text to edit it.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link.
-5. **Ask box.** "Say what you need" in plain words, handled by Claude Haiku 5.5, with undo on every action. Questions and translations run on the device in Chrome, for free.
+5. **Ask box.** "Say what you need" in plain words. The web app sends it to Claude Haiku 5.5 through `/api/ask`, shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
 6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma.
 
 ## Tech
@@ -30,7 +30,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `web/src/files/` keeps open files and their originals in the browser's IndexedDB.
 - node-forge and @signpdf for certificate signing in the browser.
 - Tesseract.js reads scans and photos in the browser, so they can be filled.
-- Chrome's built-in AI (Summarizer, Prompt, Translator) answers questions and translates on the device when available; Haiku covers the rest.
+- Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.
 - The web app is a static site on Netlify.
 - A Python API (FastAPI in Docker, on Render's free plan in Frankfurt):
   - `/api/ask` calls Claude Haiku 5.5, behind three guardrails;

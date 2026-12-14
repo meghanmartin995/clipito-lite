@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
     "deps": "depcruise src --config .dependency-cruiser.cjs"
   },
   "dependencies": {
