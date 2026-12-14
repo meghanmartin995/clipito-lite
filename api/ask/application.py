@@ -9,14 +9,19 @@ from typing import Any, Protocol
 
 from api.ask.domain import (
     BLOCKED_MESSAGE,
+    MONTHLY_BUDGET_USD,
     AskCommand,
     AskError,
     DailyLimits,
     PageText,
+    SpendRepository,
     UsageRepository,
+    budget_exhausted,
     is_blocked_message,
+    is_budget_exhausted,
     is_limit_reached,
     limit_reached,
+    month_of,
 )
 
 __all__ = [
@@ -29,6 +34,7 @@ __all__ = [
     "AskTrace",
     "Clock",
     "Guards",
+    "ModelBudgetExhausted",
     "ModelKeyRejected",
     "ModelReply",
     "ModelUnavailable",
@@ -47,6 +53,10 @@ class ModelUnavailable(Exception):
 
 class ModelKeyRejected(ModelUnavailable):
     """El servicio del modelo rechaza la clave que recibió."""
+
+
+class ModelBudgetExhausted(ModelUnavailable):
+    """El servicio del modelo dice que no hay crédito o que se llegó al límite de gasto."""
 
 
 @dataclass(frozen=True)
@@ -136,6 +146,8 @@ class AnswerAsk:
         metrics: AskMetrics,
         clock: Clock,
         limits: DailyLimits | None = None,
+        spend: SpendRepository | None = None,
+        budget: float | None = None,
     ) -> None:
         self._guards = guards
         self._model = model
@@ -144,6 +156,8 @@ class AnswerAsk:
         self._metrics = metrics
         self._clock = clock
         self._limits = limits if limits is not None else DailyLimits()
+        self._spend = spend
+        self._budget = budget if budget is not None else MONTHLY_BUDGET_USD
 
     def answer(self, command: AskCommand) -> AskAnswer:
         started = self._clock.elapsed()
@@ -183,6 +197,13 @@ class AnswerAsk:
             trace.outcome = "limited"
             raise limit_reached()
 
+        month = month_of(day)
+        if self._spend is not None and is_budget_exhausted(
+            self._spend.find(month), self._budget
+        ):
+            trace.outcome = "budget"
+            raise budget_exhausted()
+
         verdict = self._guards.check(masked.request)
         if not verdict.get("allowed"):
             reason = str(verdict.get("reason", ""))
@@ -196,9 +217,18 @@ class AnswerAsk:
         self._usage.record(day, command.client_id, command.ip)
         try:
             reply = self._model.plan(masked.request, masked.page_text)
+        except ModelBudgetExhausted as error:
+            if self._spend is None:
+                trace.outcome = "error"
+                raise
+            self._spend.mark_exhausted(month)
+            trace.outcome = "budget"
+            raise budget_exhausted() from error
         except ModelUnavailable:
             trace.outcome = "error"
             raise
+        if self._spend is not None:
+            self._spend.record(month, reply.cost)
         trace.model_tool_calls = reply.tool_calls
         trace.input_tokens = reply.input_tokens
         trace.output_tokens = reply.output_tokens

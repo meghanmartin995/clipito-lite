@@ -3,12 +3,15 @@
 import logging
 from types import SimpleNamespace
 
+import anthropic
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from api.ask.application import AnswerAsk
 from api.ask.infrastructure.anthropic_model import HaikuModel
 from api.ask.infrastructure.guards import GuardsAdapter
+from api.ask.infrastructure.memory_spend import MemorySpend
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
 from api.ask.infrastructure.prompts import PROMPTS
@@ -32,7 +35,7 @@ HEADERS = {"X-Client-Id": "client-1"}
 
 
 class Setup:
-    def __init__(self, content=None, error=None, environ=None):
+    def __init__(self, content=None, error=None, environ=None, budget=None):
         environ = environ or {}
         self.anthropic = FakeAnthropic(content, error)
         self.tracer = FakeTracer()
@@ -45,6 +48,8 @@ class Setup:
             PrometheusAskMetrics(),
             FakeClock(),
             limits=daily_limits_from_env(environ),
+            spend=MemorySpend() if budget is not None else None,
+            budget=budget,
         )
         self.app = create_app()
         self.app.dependency_overrides[get_answer_ask] = lambda: self.use_case
@@ -136,7 +141,10 @@ def test_eleventh_request_of_a_client_is_limited(setup):
     s.anthropic.kwargs = None
     response = s.post()
     assert response.status_code == 429
-    assert response.json() == {"detail": "Límite de hoy alcanzado"}
+    assert response.json() == {
+        "detail": "Límite de hoy alcanzado",
+        "error": "limit_reached",
+    }
     assert s.anthropic.kwargs is None
     assert s.tracer.traces[-1].outcome == "limited"
 
@@ -145,7 +153,10 @@ def test_default_limits_answer_429_on_the_eleventh(setup):
     s = setup([tool_use("fill", {})], environ={})
     statuses = [s.post().status_code for _ in range(11)]
     assert statuses == [200] * 10 + [429]
-    assert s.post().json() == {"detail": "Límite de hoy alcanzado"}
+    assert s.post().json() == {
+        "detail": "Límite de hoy alcanzado",
+        "error": "limit_reached",
+    }
 
 
 def test_raised_limits_let_thirty_requests_pass(setup):
@@ -431,7 +442,7 @@ def test_own_key_limit_returns_429(setup, own, monkeypatch):
     own.client.kwargs = None
     response = s.post(headers=OWN_HEADERS)
     assert response.status_code == 429
-    assert response.json() == {"detail": LIMIT_MESSAGE}
+    assert response.json() == {"detail": LIMIT_MESSAGE, "error": "limit_reached"}
     assert own.client.kwargs is None
     # Sus peticiones sin clave siguen disponibles.
     assert s.post().status_code == 200
@@ -717,3 +728,41 @@ def test_large_document_is_cut_before_haiku(setup):
     s.post(page_count=3, pages=pages, current_page=3)
     text = sent_document(s)
     assert len(text) <= 24_000 + len("<document>\n\n</document>")
+
+
+# --- Presupuesto mensual ---
+
+
+def test_budget_exhausted_returns_typed_429_without_calling_model(setup):
+    s = setup([tool_use("fill", {})], budget=0.0000001)
+    assert s.post().status_code == 200
+    s.anthropic.kwargs = None
+    response = s.post()
+    assert response.status_code == 429
+    body = response.json()
+    assert body["error"] == "budget_exhausted"
+    assert isinstance(body["detail"], str) and "$" not in body["detail"]
+    assert s.anthropic.kwargs is None
+    assert s.usage.find(s.use_case._clock.today(), "client-1", "testclient").client == 1
+
+
+def test_anthropic_without_credit_returns_typed_429_and_stays_exhausted(setup):
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    error = anthropic.APIStatusError(
+        "payment required", response=httpx.Response(402, request=request), body=None
+    )
+    s = setup(error=error, budget=10.0)
+    first = s.post()
+    assert first.status_code == 429
+    assert first.json()["error"] == "budget_exhausted"
+    assert "anthropic" not in first.text.lower()
+    s.anthropic.kwargs = None
+    assert s.post().json()["error"] == "budget_exhausted"
+    assert s.anthropic.kwargs is None
+
+
+def test_validation_error_carries_its_error_code(setup):
+    s = setup()
+    response = s.post(page_count=1, current_page=5)
+    assert response.status_code == 422
+    assert response.json()["error"] == "invalid_request"

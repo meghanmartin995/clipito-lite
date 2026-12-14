@@ -165,3 +165,96 @@ def test_authentication_error_raises_model_key_rejected():
     assert error.value.__cause__ is cause
     assert "sk-propia" not in str(error.value)
     assert isinstance(error.value, ModelUnavailable)
+
+
+def _status_error(cls, status, message, headers=None):
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx.Response(status, request=request, headers=headers or {})
+    return cls(message, response=response, body=None)
+
+
+@pytest.mark.parametrize(
+    "cause",
+    [
+        _status_error(anthropic.APIStatusError, 402, "payment required"),
+        _status_error(
+            anthropic.BadRequestError,
+            400,
+            "Your credit balance is too low to access the API",
+        ),
+        _status_error(
+            anthropic.BadRequestError,
+            400,
+            "You have reached your specified workspace API usage limits",
+        ),
+        _status_error(anthropic.RateLimitError, 429, "rate limited"),
+    ],
+)
+def test_no_credit_or_spend_limit_raises_budget_exhausted(cause):
+    from api.ask.application import ModelBudgetExhausted
+
+    with pytest.raises(ModelBudgetExhausted) as error:
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+    assert error.value.__cause__ is cause
+
+
+@pytest.mark.parametrize(
+    "cause",
+    [
+        _status_error(
+            anthropic.RateLimitError, 429, "rate limited", {"retry-after": "5"}
+        ),
+        _status_error(anthropic.BadRequestError, 400, "invalid request"),
+        _status_error(anthropic.InternalServerError, 529, "overloaded"),
+    ],
+)
+def test_other_errors_stay_model_unavailable(cause):
+    from api.ask.application import ModelBudgetExhausted
+
+    with pytest.raises(ModelUnavailable) as error:
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+    assert not isinstance(error.value, ModelBudgetExhausted)
+
+
+def test_client_times_out_at_15_seconds_and_retries_once(monkeypatch):
+    seen = {}
+
+    class Spy:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+    monkeypatch.setattr(anthropic, "Anthropic", Spy)
+    build_client("sk-test")
+    assert seen["timeout"] == 15.0
+    assert seen["max_retries"] == 1
+
+
+def test_sdk_retries_529_once_and_returns_the_second_reply():
+    httpx2 = pytest.importorskip("httpx2")  # el SDK usa su propio httpx
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx2.Response(529, json={"type": "error"})
+        return httpx2.Response(
+            200,
+            json={
+                "id": "m",
+                "type": "message",
+                "role": "assistant",
+                "model": MODEL,
+                "content": [{"type": "text", "text": "ok"}],
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+        )
+
+    client = anthropic.Anthropic(
+        api_key="sk-test",
+        max_retries=1,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+    )
+    reply = HaikuModel(client).plan("x", "y")
+    assert len(calls) == 2
+    assert reply.text == "ok"
