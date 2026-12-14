@@ -6,7 +6,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live app (coming): https://lite.clipito.app
+- Live app: https://clipito-lite-demo.netlify.app (API: https://clipito-lite-api.onrender.com, sleeps after 15 minutes)
 - Landing page: [landing.html](landing.html)
 - Build plan: [docs/build-plan.md](docs/build-plan.md)
 
@@ -25,7 +25,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 ## Tech
 
-- Vite and plain JavaScript, with pdf.js and pdf-lib.
+- Vite and plain JavaScript:
+  - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them, and fflate zips PNG downloads;
+  - `web/src/files/` keeps open files and their originals in the browser's IndexedDB.
 - node-forge and @signpdf for certificate signing in the browser.
 - Tesseract.js reads scans and photos in the browser, so they can be filled.
 - Chrome's built-in AI (Summarizer, Prompt, Translator) answers questions and translates on the device when available; Haiku covers the rest.
@@ -64,6 +66,8 @@ docker compose up
 
 The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
 
+The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Haiku, `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+
 The web app on its own, and its tests:
 
 ```sh
@@ -71,17 +75,30 @@ cd web
 npm install
 npm run dev
 npm test
+npm run deps
 ```
 
-The API on its own, and its tests, from the repository root (the code is imported as the `api` package):
+`npm run deps` checks the web app's module boundaries with dependency-cruiser. It needs Node 24, the version in `web/Dockerfile`; dependency-cruiser does not support Node 25.
+
+The API on its own, its tests and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r api/requirements-dev.txt
-python -m pytest api/tests
+python -m pytest api
+lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
+
+The evaluation tests, from the repository root in the same environment (`evals/run.py` imports from `api/`):
+
+```sh
+pip install -r evals/requirements.txt
+python -m pytest evals
+```
+
+How to run `evals/run.py` and the full evaluation run: [evals/README.md](evals/README.md) (in Spanish).
 
 `prototype.html` stays in the repository as the design reference: open it in a browser to click through it.
 

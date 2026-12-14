@@ -1,0 +1,109 @@
+import json
+
+import anthropic
+import httpx
+import pytest
+
+from api.ask.application import ModelUnavailable
+from api.ask.infrastructure.anthropic_model import (
+    DEFAULT_TOOLS_PATH,
+    MAX_OUTPUT_TOKENS,
+    MODEL,
+    HaikuModel,
+    build_client,
+)
+from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
+from api.ask.tests.conftest import FakeAnthropic, text_block, tool_use
+
+
+def test_request_shape():
+    client = FakeAnthropic()
+    HaikuModel(client).plan("rellénalo", "Texto de la página")
+    kwargs = client.kwargs
+    assert kwargs["model"] == MODEL == "claude-haiku-5-5"
+    assert kwargs["max_tokens"] == MAX_OUTPUT_TOKENS == 1024
+    assert kwargs["tool_choice"] == {"type": "any"}
+    assert kwargs["thinking"] == {"type": "disabled"}
+    assert "temperature" not in kwargs
+    assert kwargs["system"] == PROMPTS[PROMPT_VERSION]
+
+    tools = json.loads(DEFAULT_TOOLS_PATH.read_text(encoding="utf-8"))["tools"]
+    demo = [t for t in tools if t.get("demo") is True]
+    assert [t["name"] for t in kwargs["tools"]] == [t["name"] for t in demo]
+    assert "send" not in {t["name"] for t in kwargs["tools"]}
+    for sent, original in zip(kwargs["tools"], demo, strict=True):
+        assert sent == {
+            "name": original["name"],
+            "description": original["description"],
+            "input_schema": original["input_schema"],
+        }
+
+    (message,) = kwargs["messages"]
+    assert message["role"] == "user"
+    document, request = message["content"]
+    assert document["text"] == "<document>\nTexto de la página\n</document>"
+    assert request["text"] == "rellénalo"
+
+
+def test_empty_page_text_keeps_empty_document_block():
+    client = FakeAnthropic()
+    HaikuModel(client).plan("hola", "")
+    document = client.kwargs["messages"][0]["content"][0]["text"]
+    assert document == "<document>\n\n</document>"
+
+
+def test_system_prompt_marks_document_as_data_and_keeps_markers():
+    prompt = PROMPTS[PROMPT_VERSION]
+    assert "{{" in prompt
+    assert "datos" in prompt and "instruccion" in prompt
+
+
+def test_reply_maps_tool_use_usage_and_cost():
+    client = FakeAnthropic(
+        [
+            text_block("suelto"),
+            tool_use("fill", {}),
+            tool_use("add_item", {"type": "date"}),
+        ]
+    )
+    result = HaikuModel(client).plan("x", "y")
+    assert result.tool_calls == [
+        {"name": "fill", "input": {}},
+        {"name": "add_item", "input": {"type": "date"}},
+    ]
+    assert result.text == "suelto"
+    assert (result.input_tokens, result.output_tokens) == (1000, 200)
+    assert result.cost == pytest.approx(1000 * 0.10 / 1e6 + 200 * 0.50 / 1e6)
+    assert result.model == "claude-haiku-5-5"
+    assert result.prompt_version == PROMPT_VERSION
+
+
+def test_missing_client_raises_model_unavailable():
+    with pytest.raises(ModelUnavailable):
+        HaikuModel(None).plan("x", "y")
+
+
+def test_sdk_error_is_translated_and_keeps_cause():
+    cause = anthropic.APIConnectionError(
+        request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    )
+    with pytest.raises(ModelUnavailable) as error:
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+    assert error.value.__cause__ is cause
+
+
+def test_build_client_without_key_returns_none():
+    assert build_client(None) is None
+    assert build_client("") is None
+
+
+def test_build_client_turns_off_sdk_traces(monkeypatch):
+    seen = {}
+
+    def fake_client(**kwargs):
+        seen.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(anthropic, "Anthropic", fake_client)
+    build_client("sk-test")
+    assert seen["open_telemetry"] is False

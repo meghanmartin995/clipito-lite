@@ -390,8 +390,8 @@ async function openCard(k){
 }
 /* every render of a real document saves its page list; the original never changes */
 function saveReal(){ const k=curDoc, id=FILES[k]; if(!id||!isReal()) return;
-  const pages=S.pages.filter(p=>p.src).map(({id,rot,src,n})=>({id,rot,src,n})), rec={id,name:NAMES[k],pages,sources:[...new Set(pages.map(p=>p.src))]};
-  clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile(rec).catch(()=>toast('No se ha podido guardar en este navegador')); },400); }
+  const pages=S.pages.filter(p=>p.src).map(({id,rot,src,n})=>({id,rot,src,n})), rec={id,pages,sources:[...new Set(pages.map(p=>p.src))]};
+  clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile({...rec,name:NAMES[k]}).catch(()=>toast('No se ha podido guardar en este navegador')); },400); }
 function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
 function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(restoreFile).catch(()=>toast('No se ha podido guardar en este navegador')); }

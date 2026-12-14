@@ -7,8 +7,8 @@ module.exports = {
     {
       name: 'only-public-api-of-pdf',
       severity: 'error',
-      comment: 'Outside src/pdf/ only index.js, view.js, strings.js and pdf.css are public.',
-      from: { pathNot: '^src/pdf/' },
+      comment: 'Outside src/pdf/ (test setup aside) only index.js, view.js, strings.js and pdf.css are public.',
+      from: { pathNot: '^src/(pdf|test-support)/' },
       to: { path: '^src/pdf/', pathNot: '^src/pdf/(index|view|strings)\\.js$|^src/pdf/pdf\\.css$' },
     },
     {

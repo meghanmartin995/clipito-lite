@@ -1,5 +1,5 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, degrees } from '@cantoo/pdf-lib';
 
 /* pages: [{ src, n, rot }]; sources: { [srcId]: { bytes, password } }. Returns Uint8Array. */
 export async function buildPdf(pages, sources) {
@@ -42,7 +42,29 @@ export async function buildPdf(pages, sources) {
   root.set(PDFName.of('Kids'), kids);
   root.set(PDFName.of('Count'), PDFNumber.of(placed.length));
   registerCopiedFields(out, copiedAnnots);
-  return out.save();
+  // Rewrite instead of appending an incremental update: that update would keep the original
+  // encrypted bytes (and their trailer /Encrypt) in the file. The loaded objects are decrypted.
+  dropEncryption(out);
+  return out.save({ rewrite: true });
+}
+
+/* Removes what is left of the encryption of a decrypted source: the trailer entry, the Encrypt
+   dictionary and the old cross-reference stream, whose dictionary still names /Encrypt. */
+function dropEncryption(doc) {
+  const { context } = doc;
+  delete context.trailerInfo.Encrypt;
+  for (const [ref, obj] of [...context.enumerateIndirectObjects()]) {
+    if (obj instanceof PDFInvalidObject) {
+      // pdf-lib keeps an unparsed cross-reference stream object as raw bytes.
+      if (new TextDecoder('latin1').decode(obj.data.subarray(0, 2048)).includes('/Encrypt')) context.delete(ref);
+      continue;
+    }
+    const dict = obj instanceof PDFDict ? obj : obj.dict;
+    if (!(dict instanceof PDFDict)) continue;
+    const isXref = dict.get(PDFName.of('Type')) === PDFName.of('XRef');
+    const isEncryptDict = dict.has(PDFName.of('Filter')) && dict.has(PDFName.of('O')) && dict.has(PDFName.of('U')) && dict.has(PDFName.of('P'));
+    if (isXref || isEncryptDict || dict.has(PDFName.of('Encrypt'))) context.delete(ref);
+  }
 }
 
 function fieldName(field) {

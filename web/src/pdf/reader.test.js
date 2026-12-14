@@ -3,10 +3,10 @@ import '../test-support/test-env.js';
 import { loadPdf } from './reader.js';
 import { makePdf } from '../test-support/fixtures.js';
 
-vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', async () => {
+vi.mock('./pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
   const { resolve } = await import('node:path');
-  return { default: pathToFileURL(resolve(process.cwd(), 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')).href };
+  return { default: pathToFileURL(resolve(process.cwd(), 'src/pdf/pdf.worker.js')).href };
 });
 
 describe('reader', () => {

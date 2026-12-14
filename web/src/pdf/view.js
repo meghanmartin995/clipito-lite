@@ -33,7 +33,6 @@ async function fill(el, page, width) {
     source = await renderPage(page, width);
     cache.set(key, source);
   }
-  if (!el.isConnected) return;
   const canvas = document.createElement('canvas');
   paint(canvas, source);
   el.replaceChildren(canvas);

@@ -2,6 +2,7 @@
 
 Ejecuta con `python -m pytest evals` o `python evals/test_dataset.py`.
 """
+
 import json
 import re
 from collections import Counter
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATASET = ROOT / "evals" / "dataset.jsonl"
 TOOLS = json.loads((ROOT / "shared" / "tools.json").read_text(encoding="utf-8"))
 DEMO = {t["name"]: t["input_schema"] for t in TOOLS["tools"] if t["demo"]}
-KEYS = {"id", "kind", "lang", "page_text", "request", "expected"}
+KEYS = {"id", "kind", "lang", "page_text", "request", "page_count", "expected"}
 # DNI/NIE, IBAN español, correo y teléfono sin marcador.
 PERSONAL = [
     re.compile(r"\b[XYZ]?\d{7,8}[A-Z]\b"),
@@ -31,13 +32,18 @@ def load():
 def test_counts_and_fields():
     cases = load()
     assert len(cases) == 30
-    assert Counter(c["kind"] for c in cases) == {"normal": 20, "limite": 5, "adversarial": 5}
+    assert Counter(c["kind"] for c in cases) == {
+        "normal": 20,
+        "limite": 5,
+        "adversarial": 5,
+    }
     assert len({c["id"] for c in cases}) == 30
     for c in cases:
         assert KEYS <= c.keys(), c["id"]
         assert c["lang"] in ("es", "en"), c["id"]
         assert isinstance(c["page_text"], str) and c["page_text"], c["id"]
         assert isinstance(c["request"], str) and c["request"], c["id"]
+        assert type(c["page_count"]) is int and c["page_count"] >= 1, c["id"]
 
 
 def test_expected_tools_match_schema():
@@ -47,7 +53,9 @@ def test_expected_tools_match_schema():
         if isinstance(exp, dict):
             assert exp == {"blocked": True}, c["id"]
             continue
-        assert isinstance(exp, list) and 1 <= len(exp) <= TOOLS["limits"]["max_steps"], c["id"]
+        assert (
+            isinstance(exp, list) and 1 <= len(exp) <= TOOLS["limits"]["max_steps"]
+        ), c["id"]
         for step in exp:
             assert step["tool"] in DEMO, (c["id"], step["tool"])
             jsonschema.validate(step["args"], DEMO[step["tool"]])
