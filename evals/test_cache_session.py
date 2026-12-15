@@ -110,12 +110,27 @@ def test_cold_prompt_cache_leaves_the_comparison_unmeasured():
 
 
 def test_stops_before_the_spend_cap():
-    with pytest.raises(SystemExit):
+    with pytest.raises(cache_session.SpendCapReached) as cap:
         cache_session.run_session(
             ReplayModel(),
             cache_session.WORST_CALL_USD * 1.5,
             cache_session.load_pages(),
         )
+    assert 0 < len(cap.value.calls) < 2 * len(cache_session.QUESTIONS)
+
+
+def test_main_saves_what_it_did_when_it_stops(monkeypatch, tmp_path):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key-555")
+    monkeypatch.setattr(cache_session, "HaikuModel", lambda client: ReplayModel())
+    monkeypatch.setattr(cache_session, "WORST_CALL_USD", 0.004)
+    code = cache_session.main(
+        ["--results-dir", str(tmp_path), "--max-spend-usd", "0.005"]
+    )
+    assert code == 1
+    (path,) = tmp_path.glob("session-*.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["stopped"] is True
+    assert 0 < len(data["calls"]) < 2 * len(cache_session.QUESTIONS)
 
 
 def test_main_needs_the_key(monkeypatch, tmp_path):

@@ -22,8 +22,8 @@ Uso, desde la raíz y con la clave en el entorno (`set -a; . ./.env; set +a`):
 
     python evals/cache_session.py --max-spend-usd 0.004
 
-Sale con 2 sin clave y para antes de una llamada si lo gastado más la llamada más cara posible
-pasa del tope.
+Sale con 2 sin clave. Antes de cada llamada, si lo gastado más la llamada más cara posible
+pasa del tope, para, guarda lo hecho con `stopped` en verdadero y sale con 1.
 """
 
 from __future__ import annotations
@@ -70,10 +70,11 @@ QUESTIONS = (
 CURRENT_PAGE = 1
 CLOSED_OLLAMA_URL = "http://localhost:1"
 DEFAULT_MAX_SPEND_USD = 0.005
-# Coste máximo de una llamada: 12.000 caracteres del documento a un token por carácter,
-# escritos en caché, el prefijo leído y la salida máxima. Lo real ronda 0,0008 $.
+# Coste máximo de una llamada: los 12.000 caracteres del documento a 2 por token (el texto
+# del contrato mide unos 2,4), escritos en caché, el prefijo leído y la salida máxima.
+# La llamada más cara de la sesión, la primera con el texto entero, ronda 0,0008 $.
 WORST_CALL_USD = (
-    12_000 * PRICES_PER_MTOK[MODEL][3]
+    6_000 * PRICES_PER_MTOK[MODEL][3]
     + 4_000 * PRICES_PER_MTOK[MODEL][2]
     + MAX_OUTPUT_TOKENS * PRICES_PER_MTOK[MODEL][1]
 ) / 1_000_000
@@ -206,6 +207,17 @@ def table(calls: list[Call]) -> str:
     return "\n".join(lines)
 
 
+class SpendCapReached(Exception):
+    """La llamada siguiente podría pasar del tope; lleva lo hecho hasta ahí."""
+
+    def __init__(
+        self, calls: list[Call], prefixes: dict[str, int | None], spent: float
+    ) -> None:
+        super().__init__(f"Parada antes del tope: llevaba {spent:.6f} $")
+        self.calls = calls
+        self.prefixes = prefixes
+
+
 def _usd(value: float | None) -> str:
     return "sin medir" if value is None else f"{value:.7f} $"
 
@@ -233,7 +245,7 @@ def run_session(
         document = marked(pages, f"{mark}-{route}" if mark else "")
         for question in QUESTIONS:
             if spent + WORST_CALL_USD > max_spend:
-                raise SystemExit(f"Parada antes del tope: llevaba {spent:.6f} $")
+                raise SpendCapReached(calls, prefixes, spent)
             answer = use_case.answer(command(question, route, document))
             trace = tracer.traces[-1]
             spent += trace.cost
@@ -287,14 +299,20 @@ def main(argv: list[str] | None = None) -> int:
     # aunque el `.env` cargado apunte a un Ollama.
     os.environ["OLLAMA_URL"] = CLOSED_OLLAMA_URL
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    calls, prefixes = run_session(
-        HaikuModel(client), args.max_spend_usd, load_pages(), mark=run_id
-    )
+    stopped = False
+    try:
+        calls, prefixes = run_session(
+            HaikuModel(client), args.max_spend_usd, load_pages(), mark=run_id
+        )
+    except SpendCapReached as cap:
+        print(cap, file=sys.stderr)
+        calls, prefixes, stopped = cap.calls, cap.prefixes, True
     result = {
         "id": run_id,
         "model": MODEL,
         "document": str(DOCUMENT.relative_to(ROOT)),
         "current_page": CURRENT_PAGE,
+        "stopped": stopped,
         "calls": [call.__dict__ for call in calls],
         "summary": summarize(calls, prefixes),
     }
@@ -310,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
             f"sin caché del documento{saving}"
         )
     print(f"Guardado en {path}")
-    return 0
+    return 1 if stopped else 0
 
 
 if __name__ == "__main__":
