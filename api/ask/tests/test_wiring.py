@@ -85,8 +85,35 @@ def test_unknown_prompt_version_warns(caplog):
     assert "PROMPT_VERSION" in caplog.text
 
 
-def test_default_prompt_version_is_v2_after_measuring():
-    assert PROMPT_VERSION == "v2"
+def test_default_prompt_version_is_v3():
+    assert PROMPT_VERSION == "v3"
+
+
+def test_memory_usage_counts_questions_apart():
+    usage = MemoryUsage()
+    today, tomorrow = date(2026, 12, 14), date(2026, 12, 15)
+    usage.record_question(today, "a", "1")
+    usage.record_question(today, "a", "2")
+    usage.record(today, "b", "1")
+    assert usage.find(today, "a", "1") == DailyUsage(0, 1, 3, 2, 1)
+    assert usage.find(tomorrow, "a", "1") == DailyUsage(0, 0, 0, 0, 0)
+
+
+def test_question_limit_reads_its_variable():
+    assert wiring.daily_limits_from_env({"ASK_QUESTION_LIMIT": "5"}).questions == 5
+    assert wiring.daily_limits_from_env({}).questions == 20
+    assert wiring.daily_limits_from_env({"ASK_QUESTION_LIMIT": "0"}).questions == 20
+    assert wiring.own_key_limits_from_env({"ASK_QUESTION_LIMIT": "7"}).questions == 7
+
+
+def test_use_case_uses_the_model_as_translator(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    wiring.get_answer_ask.cache_clear()
+    try:
+        use_case = wiring.get_answer_ask()
+        assert use_case._translator is use_case._model
+    finally:
+        wiring.get_answer_ask.cache_clear()
 
 
 def test_limits_default_without_variables(caplog):

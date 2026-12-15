@@ -13,10 +13,15 @@ async function hasApiBody(response) {
   }
 }
 
+function readTranslation(value) {
+  if (typeof value?.text !== 'string' || typeof value.language !== 'string') return null;
+  return { language: value.language, text: value.text, partial: value.partial === true };
+}
+
 export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/api/ask`;
 
-  async function ask({ request, pageText, pageCount }, { timeoutMs } = {}) {
+  async function ask({ request, pageText, pageCount, translateOnServer = false }, { timeoutMs } = {}) {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -28,7 +33,12 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
         response = await fetch(url, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ request, page_text: pageText, page_count: pageCount }),
+          body: JSON.stringify({
+            request,
+            page_text: pageText,
+            page_count: pageCount,
+            ...(translateOnServer ? { translate_on_server: true } : {}),
+          }),
           signal: controller.signal,
         });
       } catch {
@@ -42,9 +52,8 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
       if (response.status !== 200 && response.status !== 429) return { ...UNAVAILABLE };
       const body = await response.json();
       if (response.status === 429) {
-        return body.error === 'budget_exhausted'
-          ? { ok: false, reason: 'budget_exhausted', counted: false }
-          : { ok: false, reason: 'limited', message: body.detail };
+        if (body.error === 'budget_exhausted') return { ok: false, reason: 'budget_exhausted', counted: false };
+        return { ok: false, reason: body.error === 'actions_limit_reached' ? 'actions_limited' : 'limited', message: body.detail };
       }
       return {
         ok: true,
@@ -52,6 +61,8 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
         message: body.message,
         traceId: typeof body.trace_id === 'string' ? body.trace_id : null,
         toolCalls: Array.isArray(body.tool_calls) ? body.tool_calls : [],
+        model: typeof body.model === 'string' && body.model ? body.model : null,
+        translation: readTranslation(body.translation),
       };
     } catch {
       return { ...UNAVAILABLE };

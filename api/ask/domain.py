@@ -11,6 +11,8 @@ from typing import Protocol
 DAILY_LIMIT_PER_CLIENT = 10
 DAILY_LIMIT_PER_IP = 10
 DAILY_LIMIT_APP = 500
+DAILY_QUESTION_LIMIT = 20
+MAX_TRANSLATION_CHARS = 8_000
 MAX_DOCUMENT_CHARS = 24_000
 MAX_REQUEST_CHARS = 1_000
 MONTHLY_BUDGET_USD = 10.0
@@ -18,6 +20,9 @@ MONTHLY_BUDGET_USD = 10.0
 BLOCKED_MESSAGE = "Solo puedo ayudarte con este documento"
 LIMIT_MESSAGE = "Límite de hoy alcanzado"
 BUDGET_MESSAGE = "La IA de la demo está en pausa"
+ACTIONS_LIMIT_MESSAGE = (
+    "Las acciones de hoy se han acabado. Las preguntas siguen funcionando"
+)
 
 
 class AskError(Exception):
@@ -36,6 +41,10 @@ def invalid_request(message: str) -> AskError:
 
 def limit_reached() -> AskError:
     return AskError("LIMIT_REACHED", "RATE_LIMITED", LIMIT_MESSAGE)
+
+
+def actions_limit_reached() -> AskError:
+    return AskError("ACTIONS_LIMIT_REACHED", "RATE_LIMITED", ACTIONS_LIMIT_MESSAGE)
 
 
 def budget_exhausted() -> AskError:
@@ -103,6 +112,7 @@ class AskCommand:
     page_count: int
     client_id: str
     ip: str
+    translate_on_server: bool = False
 
     @classmethod
     def create(
@@ -114,6 +124,7 @@ class AskCommand:
         ip: str,
         pages: Sequence[PageText] | None = None,
         current_page: int | None = None,
+        translate_on_server: bool = False,
     ) -> AskCommand:
         if not request or not request.strip():
             raise invalid_request("La petición está vacía")
@@ -126,7 +137,7 @@ class AskCommand:
             text = compose_document(pages, current_page)
         else:
             text = (page_text or "")[:MAX_DOCUMENT_CHARS]
-        return cls(request, text, page_count, client_id, ip)
+        return cls(request, text, page_count, client_id, ip, translate_on_server)
 
     def with_texts(self, request: str, page_text: str) -> AskCommand:
         return replace(self, request=request, page_text=page_text)
@@ -134,20 +145,29 @@ class AskCommand:
 
 @dataclass(frozen=True)
 class DailyUsage:
-    """Peticiones contadas hoy para una persona, una IP y toda la app."""
+    """Peticiones contadas hoy para una persona, una IP y toda la app.
+
+    `client_questions` e `ip_questions` son las preguntas tras el límite de acciones.
+    """
 
     client: int
     ip: int
     app: int
+    client_questions: int = 0
+    ip_questions: int = 0
 
 
 @dataclass(frozen=True)
 class DailyLimits:
-    """Peticiones diarias permitidas por persona, por IP y para toda la app."""
+    """Peticiones diarias permitidas por persona, por IP y para toda la app.
+
+    `questions` es la cuota aparte de preguntas por persona y por IP tras el límite.
+    """
 
     client: int = DAILY_LIMIT_PER_CLIENT
     ip: int = DAILY_LIMIT_PER_IP
     app: int = DAILY_LIMIT_APP
+    questions: int = DAILY_QUESTION_LIMIT
 
 
 def is_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
@@ -158,10 +178,25 @@ def is_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
     )
 
 
+def is_question_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
+    return (
+        usage.client_questions >= limits.questions
+        or usage.ip_questions >= limits.questions
+        or usage.app >= limits.app
+    )
+
+
+def is_answer_only(tool_calls: Sequence[dict]) -> bool:
+    """Dice si hay al menos una llamada y todas son `answer`."""
+    return bool(tool_calls) and all(call.get("name") == "answer" for call in tool_calls)
+
+
 class UsageRepository(Protocol):
     def find(self, day: date, client_id: str, ip: str) -> DailyUsage: ...
 
     def record(self, day: date, client_id: str, ip: str) -> None: ...
+
+    def record_question(self, day: date, client_id: str, ip: str) -> None: ...
 
 
 def estimate_cost(
