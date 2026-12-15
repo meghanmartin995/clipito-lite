@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { PDF_EN } from './strings.js';
 
 vi.mock('./index.js', () => ({
   pageSize: vi.fn(page => (page.rot % 180 ? { w: 400, h: 300 } : { w: 300, h: 400 })),
@@ -7,8 +8,11 @@ vi.mock('./index.js', () => ({
   findPageText: vi.fn(async () => [{ str: 'Nombre:', x: 30, y: 300, w: 60, h: 12, size: 12 }, { str: ' ', x: 100, y: 300, w: 3, h: 12, size: 12 }]),
 }));
 
+vi.mock('../sentry.js', () => ({ captureError: vi.fn() }));
+
 let view;
 let index;
+let sentry;
 let observed;
 let callback;
 
@@ -22,7 +26,11 @@ beforeEach(async () => {
   };
   HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
   index = await import('./index.js');
-  index.renderPage.mockClear();
+  index.renderPage.mockReset();
+  index.renderPage.mockImplementation(async () => ({ width: 10, height: 10 }));
+  index.findPageText.mockClear();
+  sentry = await import('../sentry.js');
+  sentry.captureError.mockClear();
   view = await import('./view.js');
 });
 
@@ -126,5 +134,108 @@ describe('view', () => {
     expect(right.left + right.width / 2).toBeCloseTo(((400 - 95 + 0) / 400) * 100 - 0, 0);
     expect(right.top + right.height / 2).toBeCloseTo((60 / 300) * 100, 0);
     expect(right.rotate).toBe(90);
+  });
+});
+
+const NOTICE = 'No se ha podido mostrar esta página';
+const mountOne = (n = 0, src = 's') => {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  view.mountPage(el, { id: `${src}:${n}`, src, n, rot: 0 }, 600);
+  return el;
+};
+
+describe('view failures', () => {
+  test('shows a notice and reports when a page cannot be drawn', async () => {
+    const error = new Error('cannot draw');
+    index.renderPage.mockRejectedValue(error);
+    const [el] = mountAll(1);
+    enter([el]);
+    await settle();
+    expect(el.querySelector('.pdffail')?.textContent).toBe(NOTICE);
+    expect(el.querySelector('canvas')).toBeNull();
+    expect(sentry.captureError).toHaveBeenCalledTimes(1);
+    expect(sentry.captureError).toHaveBeenCalledWith(error);
+  });
+
+  test('keeps the drawn page and reports when the text layer fails', async () => {
+    const error = new Error('no text');
+    index.findPageText.mockRejectedValueOnce(error);
+    const [el] = mountAll(1);
+    enter([el]);
+    await settle();
+    expect(el.querySelector('canvas')).not.toBeNull();
+    expect(el.querySelector('.pdffail')).toBeNull();
+    expect(el.querySelector('.pdftext')).toBeNull();
+    expect(sentry.captureError).toHaveBeenCalledWith(error);
+  });
+
+  test('the notice text has an English pair', () => {
+    expect(PDF_EN[NOTICE]).toBeTruthy();
+    expect(PDF_EN[NOTICE]).not.toBe(NOTICE);
+  });
+
+  test('several failed pages each show the notice and report once per document', async () => {
+    index.renderPage.mockRejectedValue(new Error('bad'));
+    const els = mountAll(3);
+    enter(els);
+    await settle();
+    for (const el of els) expect(el.querySelector('.pdffail')).not.toBeNull();
+    expect(sentry.captureError).toHaveBeenCalledTimes(1);
+    const other = mountOne(0, 'other');
+    enter([other]);
+    await settle();
+    expect(sentry.captureError).toHaveBeenCalledTimes(2);
+  });
+
+  test('a failed drawing is not cached: mounting the page again draws it again', async () => {
+    index.renderPage.mockRejectedValueOnce(new Error('once'));
+    const [first] = mountAll(1);
+    enter([first]);
+    await settle();
+    expect(first.querySelector('.pdffail')).not.toBeNull();
+    const again = mountOne(0);
+    enter([again]);
+    await settle();
+    expect(index.renderPage).toHaveBeenCalledTimes(2);
+    expect(again.querySelector('canvas')).not.toBeNull();
+    expect(again.querySelector('.pdffail')).toBeNull();
+  });
+
+  test('a slot that left the document gets no notice, and the error is still reported', async () => {
+    const error = new Error('late');
+    index.renderPage.mockRejectedValue(error);
+    const [el] = mountAll(1);
+    enter([el]);
+    el.remove();
+    await settle();
+    expect(el.querySelector('.pdffail')).toBeNull();
+    expect(sentry.captureError).toHaveBeenCalledWith(error);
+  });
+
+  test('a cancelled pdf.js drawing is not reported', async () => {
+    const cancelled = Object.assign(new Error('cancelled'), { name: 'RenderingCancelledException' });
+    index.renderPage.mockRejectedValue(cancelled);
+    const [el] = mountAll(1);
+    enter([el]);
+    el.remove();
+    await settle();
+    expect(sentry.captureError).not.toHaveBeenCalled();
+  });
+
+  test('a thumbnail that fails shows the notice and the other thumbnails still draw', async () => {
+    index.renderPage.mockImplementation(async p => { if (p.n === 0) throw new Error('mini'); return { width: 10, height: 10 }; });
+    const a = document.createElement('div');
+    const b = document.createElement('div');
+    document.body.append(a, b);
+    view.mountMini(a, page(0));
+    view.mountMini(b, page(1));
+    enter([a, b]);
+    await settle();
+    expect(a.classList.contains('pdfmini')).toBe(true);
+    expect(a.querySelector('.pdffail')?.textContent).toBe(NOTICE);
+    expect(a.querySelector('canvas')).toBeNull();
+    expect(b.querySelector('canvas')).not.toBeNull();
+    expect(b.querySelector('.pdffail')).toBeNull();
   });
 });
