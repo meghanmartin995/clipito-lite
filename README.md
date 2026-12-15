@@ -9,7 +9,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake by a monitor that checks it every 10 minutes
-- Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It presents every feature, including firma digital with an FNMT certificate and photos and scans with OCR, both in the browser, and your own AI key. [landing.html](landing.html) is the landing of the paid Clipito.
+- Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It shows a hero video of the app, three features (fill, sign and ask), a comparison with other tools, a section on your data and paper clips you can drag. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 - Operations (monitor, alerts, deploy, rollback): [docs/operations.md](docs/operations.md), in Spanish
 
@@ -106,6 +106,18 @@ The web serves six pages, built by Vite as six entries:
 The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`. The legal pages share the landing's header, footer, `landing.css` and `landing.js`; Netlify serves each one from its `.html` file with no rule of its own. Add `?lang=en` to any route for English.
 
 The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP` and `ASK_OWN_KEY_LIMIT` for the daily limits (optional), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+
+### Landing video and screenshots
+
+The hero video, its poster and the feature screenshots live in `web/landing/media/`. To record them again from the app, from `web/`:
+
+```sh
+npx playwright-core install chromium
+npm run record:landing
+npm run record:landing -- --url http://localhost:5173/app/
+```
+
+The script needs ffmpeg and the Playwright Chromium; `npm ci` does not download the browser. It records `https://lite.clipito.app/app/` unless you pass `--url`, and each recording spends one request of the ask box. It writes to a temporary folder first and replaces the files in `web/landing/media/` only if every step works.
 
 ### Choose the AI model
 
