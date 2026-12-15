@@ -141,7 +141,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Guardrails | Tres: enmascarado de datos personales, filtro de tema e inyección, y validación de la salida (abajo). |
 | Modelo local | El filtro de tema e inyección manda las peticiones dudosas a Ollama (`qwen2.5:1.5b`) en `/api/guard`, en `docker compose`. El alojamiento gratis de la API no tiene memoria suficiente, así que en producción el filtro usa reglas. |
 | Modelo y clave de la caja | Sin `ANTHROPIC_API_KEY`, `/api/ask` usa el modelo local gratis (Ollama, `qwen2.5:1.5b`): una copia propia funciona sin clave y sin coste, con más fallos; no se ha medido con los 42 casos de la evaluación. Con tu clave de Anthropic en `.env` usa Claude Haiku 5.5 (`ANTHROPIC_MODEL`), el Claude más barato (38 de 42 casos de la evaluación con el prompt `v3`). La demo alojada usa la clave de la autora, guardada solo como secreto de Render, con Haiku 5.5. También puedes guardar tu propia clave de Anthropic desde la caja de peticiones: se queda solo en tu navegador, va con cada petición en `X-Api-Key` y el servidor no la guarda. Esas peticiones usan el mismo modelo, no gastan el presupuesto de 10 $ ni cuentan para los límites de la app, y tienen su propio límite de 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`). Ninguna clave va en el repositorio. |
-| Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app y la API en el plan gratis de Render (Fráncfort). |
+| Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app, y la API y el conversor Gotenberg son dos servicios web gratis de Render (Fráncfort), en el mismo Blueprint y el mismo workspace. |
 | Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md`, enlazados desde el README. |
 | Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. |
 
@@ -200,7 +200,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 
 - **App web:** sale de `prototype.html`: sus pantallas, estilos, textos e interacciones pasan a la app, con PDF reales en lugar del documento de ejemplo. Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
 - **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas con la clave de la autora en la demo, o el modelo local gratis sin clave, detrás de los tres guardrails), `/api/feedback` (el 👍 o 👎 de una respuesta, como puntuación de Langfuse), `/api/guard` (Ollama), `/api/sign-requests` (plan gratis de Supabase en Fráncfort, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
-- **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg va en Google Cloud Run, que se apaga cuando nadie convierte, así que no cuesta nada sin uso. Archivos de hasta 20 MB y 20 conversiones por persona al día.
+- **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg es un servicio web gratis de Render (Fráncfort) en el Blueprint y el workspace de la API, con autenticación básica, que se duerme cuando nadie convierte; la primera conversión tras una pausa espera hasta un minuto a que despierte. Archivos de hasta 20 MB y 20 conversiones por persona al día.
 - **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE). Ollama solo corre aquí, y la evaluación y la demo usan este montaje.
 
 ## Costes
@@ -214,9 +214,8 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | IA de Chrome (Summarizer, Prompt, Translator, Language Detector) | Gratis, en el dispositivo, Chrome en ordenador | 0 $, y ahorra peticiones a Haiku |
 | Enlace para firmar (copiado) | Gratis, sin API | 0 $ |
 | Netlify (app web estática) | 300 créditos al mes. Es un tope fijo: la web se pausa cuando se acaban | 0 $. El plan Personal cuesta 9 $/mes si se queda corto |
-| Google Cloud Run (conversor Gotenberg) | Capa gratuita, se apaga sin uso | Unos 0 $ con el tráfico de clase; céntimos por cada mil conversiones después |
 | Claude Haiku 5.5 | Sin plan gratis, saldo prepago | 0,10 $ por millón de tokens de entrada y 0,50 $ por millón de salida, así que menos de unos 0,001 $ por petición (ver Presupuesto de la API). 5 $ de saldo dan para al menos unas 5.000 peticiones |
-| Render (API, Fráncfort) | Servicio web gratis, 750 horas al mes. Se duerme tras 15 minutos sin tráfico y tarda un minuto en despertar | 0 $ |
+| Render (API y conversor Gotenberg, Fráncfort) | Dos servicios web gratis en un workspace gratis que comparten sus 750 horas al mes: la API, despierta solo de día, gasta unas 500 y deja unas 250 al conversor. Cada uno se duerme tras 15 minutos sin tráfico y tarda un minuto en despertar | 0 $ |
 | Supabase (archivos enviados, Fráncfort) | Gratis: 500 MB de base de datos y 1 GB de almacenamiento. Se pausa tras una semana sin uso | 0 $ |
 | Ollama con `qwen2.5:1.5b` | Código abierto | 0 $ por petición; el filtro y, sin clave, la caja de peticiones |
 | Langfuse Cloud (UE) | Hobby: 50.000 unidades al mes, 30 días de datos | 0 $ |
@@ -238,7 +237,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 - **10 peticiones por persona al día**, contadas por navegador y por dirección IP en la API.
 - **500 peticiones al día para toda la app**, como mucho unos 0,50 $ al día. Así 10 $ duran al menos 20 días aunque todos los días haya mucho uso.
 - **20 preguntas más por persona al día** después de las 10 (`ASK_QUESTION_LIMIT`), dentro del límite de la app; las acciones siguen limitadas.
-- Cuando se llega al límite, la caja de peticiones dice "Límite de hoy alcanzado"; cuando solo se acaban las acciones, dice que las preguntas siguen funcionando. Todo lo demás sigue funcionando, porque solo la caja de peticiones usa la API.
+- Cuando se llega al límite, la caja de peticiones dice "Límite de hoy alcanzado"; cuando solo se acaban las acciones, dice que las preguntas siguen funcionando. Todo lo demás sigue funcionando, porque ese límite solo cuenta las peticiones de la caja.
 - Los PDF enviados se borran 30 días después de firmarse.
 
 ## Riesgos
@@ -248,6 +247,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | La firma dibujada desde un enlace tiene menos peso legal | Llamarla firma electrónica simple, añadir un registro de firma y ofrecer firma digital |
 | Un documento convertido se ve un poco distinto del original (fuentes, espacios) | Se ve el PDF convertido antes de firmar, así que firmas lo que ves; el conversor lleva las fuentes habituales |
 | Convertir obliga a subir el archivo | Solo documentos que no son PDF, nunca se guardan, se borran al momento, y se dice en *Dónde se guarda cada cosa* |
+| La API y el conversor comparten las 750 horas gratis de un workspace de Render; si se acaban, Render suspende los dos hasta el mes siguiente | El monitor solo corre de día, así que la API se duerme de noche y gasta unas 500 horas y deja unas 250 al conversor; el conversor se duerme sin uso; se revisan cada mes las *Free instance hours* del workspace |
 | Seguridad del certificado | Nunca se sube; se guarda solo en este navegador y la contraseña no se guarda nunca |
 | La IA se equivoca | Deshacer en cada acción (también Cmd/Ctrl+Z) y el archivo original nunca se sobrescribe |
 | Encontrar huecos y sitios de firma en PDF planos | Primero los campos de formulario, después las etiquetas del texto. Si no encuentra nada, clic y escribir o colocar con +. Probar con formularios reales |
@@ -258,7 +258,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 | Se acaban los créditos gratis de Netlify y la web se pausa | Publicar poco en producción, revisar el uso cada semana y pasar al plan Personal (9 $) si hace falta |
 | Un PDF esconde instrucciones para la IA (inyección de prompt) | El texto del documento va como datos, el filtro local revisa la petición, Haiku solo puede llamar a herramientas de la app y cada llamada se valida. Enviar y firmar con certificado siempre necesitan que pulses tú |
 | El modelo local va lento, se cae o no está en el alojamiento gratis | Tiempo máximo de 2 segundos, después una comprobación con reglas y la petición sigue. En producción siempre se usan las reglas; Ollama corre en `docker compose` |
-| La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos, lo que la mantiene despierta, y abre una issue si sigue caída |
+| La API gratis de Render se duerme tras 15 minutos | Un monitor en GitHub Actions llama a `/healthz` cada 10 minutos de 06:00 a 21:50 UTC, lo que la mantiene despierta de día, y abre una issue si sigue caída. De noche se duerme, el primer acceso tarda alrededor de un minuto y no hay avisos de caída |
 | Las trazas de Langfuse guardan datos personales | Solo se envía texto enmascarado, las trazas no llevan el id del navegador y Langfuse las borra a los 30 días |
 | La competencia copia la idea | Nuestro foco en España y el flujo de un solo botón |
 | 7 días es muy justo | Hacer la app web a partir del prototipo, construir en paralelo en tres tandas las partes independientes y ceñirse a las listas de Hacer, para tener una demo que funcione después de cada tanda. La demo de clase va antes de las funciones 4 y 6 (ver [docs/build-plan.md](docs/build-plan.md)) |

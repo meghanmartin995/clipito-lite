@@ -1,10 +1,10 @@
 # Operación
 
-Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`).
+Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg (`clipito-lite-gotenberg`) en el mismo Blueprint y el mismo workspace de Render (ver «Conversor en Render»).
 
 ## Monitor
 
-[`.github/workflows/monitor.yml`](../.github/workflows/monitor.yml) comprueba cada 10 minutos tres URL:
+[`.github/workflows/monitor.yml`](../.github/workflows/monitor.yml) comprueba cada 10 minutos, solo de día, tres URL:
 
 - `https://clipito-lite-api.onrender.com/healthz`: bien si responde 200 y el cuerpo trae `"status":"ok"`.
 - `https://lite.clipito.app`: bien si responde 200 tras seguir las redirecciones.
@@ -14,7 +14,7 @@ Cada intento espera hasta 60 segundos, lo que cubre el minuto que tarda Render e
 
 Con alguna URL caída, el monitor abre una issue con el título `Caída` o comenta en la que ya está abierta, y después la ejecución termina en fallo. Cuando las tres URL vuelven a estar bien, comenta que el servicio ha vuelto, cierra la issue y la ejecución termina en verde. La issue y los comentarios llevan la URL, el código o el error, la hora y el enlace a la ejecución. El resumen de cada ejecución en Actions trae la tabla de URL, estado, código e intentos, y lo que ha hecho con la issue. La insignia «Monitor» bajo el título del README muestra el estado de la última ejecución en `main`.
 
-Una llamada cada 10 minutos mantiene despierta la API, que en el plan gratis de Render se duerme tras 15 minutos sin tráfico. GitHub puede retrasar unos minutos las ejecuciones programadas en horas de carga; ese retraso no basta para que Render se duerma. El monitor solo usa el `GITHUB_TOKEN` del workflow, con permiso `issues: write`.
+Las ejecuciones programadas van de 06:00 a 21:50 UTC: la última comprobación sale a las 21:50 UTC (22:50 en Madrid en invierno y 23:50 en verano). De día, una llamada cada 10 minutos mantiene despierta la API, que en el plan gratis de Render se duerme tras 15 minutos sin tráfico. De noche no hay ejecuciones: la API se duerme unos 15 minutos después de la última comprobación, para dejar horas gratis al conversor (ver «Si el conversor duerme o falla»), el primer acceso tarda alrededor de un minuto y no hay avisos de caída. Una caída nocturna abre la issue `Caída` en la primera ejecución de las 06:00 UTC. El lanzamiento a mano funciona a cualquier hora. GitHub puede retrasar unos minutos las ejecuciones programadas en horas de carga; ese retraso no basta para que Render se duerma. El monitor solo usa el `GITHUB_TOKEN` del workflow, con permiso `issues: write`.
 
 ### Solo desde `main`
 
@@ -120,9 +120,40 @@ netlify deploy --prod --no-build --dir web/dist --site clipito-lite-demo
 
 Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella, la caja de peticiones no llega a la API. `--no-build` publica `web/dist` tal cual, sin que Netlify vuelva a construir.
 
+### Conversor en Render
+
+El servicio `clipito-lite-gotenberg` convierte a PDF los documentos que recibe `/api/convert`. Está declarado en [`render.yaml`](../render.yaml), en el mismo Blueprint y el mismo workspace que `clipito-lite-api`, con el que comparte las 750 horas gratis del mes (ver «Si el conversor duerme o falla»). Cada push a `staging`, la rama del Blueprint, sincroniza el Blueprint: Render crea el conversor si no existe y pone las tres variables `GOTENBERG_*` de la API, sin pasos en el panel ni valores escritos a mano. Render descarga la imagen fijada, sin construir nada desde el repositorio.
+
+Lo que declara `render.yaml` para el conversor:
+
+| Ajuste | Valor |
+|---|---|
+| Nombre | `clipito-lite-gotenberg` |
+| Origen | Imagen ya construida (`runtime: image`): `docker.io/gotenberg/gotenberg:8.15.3`, la misma versión que `docker-compose.yml` |
+| Plan y región | Free, Frankfurt |
+| Puerto | Variable `PORT` = `3000`, el puerto en el que escucha Gotenberg |
+| Docker Command | `gotenberg --api-enable-basic-auth --chromium-disable-routes=true`: pide autenticación básica en todas las rutas salvo `/health` y apaga las rutas de Chromium, que la API no usa |
+| Health Check Path | `/health` |
+| Usuario | `GOTENBERG_API_BASIC_AUTH_USERNAME` = `clipito-lite`, un valor fijo y no secreto; la API usa el mismo en `GOTENBERG_USERNAME` |
+| Contraseña | `GOTENBERG_API_BASIC_AUTH_PASSWORD` con `generateValue: true`: Render la genera al crear la variable y la conserva al sincronizar; la API la copia en `GOTENBERG_PASSWORD` con `fromService` en cada sincronización |
+
+La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, la URL pública, porque un servicio gratis de Render no recibe tráfico de la red privada. Sin usuario o sin contraseña, la API llama sin autenticación y Gotenberg responde 401.
+
+**Comprobarlo**, desde la raíz del repositorio y sin conocer la contraseña (la primera llamada puede tardar un minuto si el servicio dormía):
+
+- `curl https://clipito-lite-gotenberg.onrender.com/health` devuelve 200 sin credenciales.
+- `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://clipito-lite-gotenberg.onrender.com/forms/libreoffice/convert` devuelve `401`.
+- De punta a punta, por la API: `curl -H 'X-Client-Id: prueba-despliegue' -F file=@docs/samples/carta-ejemplo.docx https://clipito-lite-api.onrender.com/api/convert -o carta.pdf` deja un PDF, así que la API tiene la URL y la contraseña buenas. Cuenta como una de las 20 conversiones del día de ese cliente y de esa IP.
+
+**Si Render añade un sufijo al nombre.** Si `clipito-lite-gotenberg.onrender.com` ya está ocupado, Render da al servicio la URL con un sufijo, que muestra en su página, y la conversión por la API responde 502 `converter_unavailable`. Se cambia `GOTENBERG_URL` en `render.yaml` por la URL con el sufijo y se hace push a `staging`. Pasa lo mismo si en el workspace queda un `clipito-lite-gotenberg` antiguo fuera del Blueprint que ocupa el nombre.
+
+**Conversor creado a mano en otro workspace (limpieza opcional).** El despliegue no lo necesita: la API usa el del Blueprint, y dejarlo no rompe nada. Si existe un `clipito-lite-gotenberg` creado a mano en otro workspace, se puede borrar en **Settings > Delete Web Service** de ese workspace la próxima vez que alguien entre en el panel. La única excepción es que ocupe el nombre y el del Blueprint reciba un sufijo: entonces se aplica el párrafo anterior.
+
+**Cambiar de versión.** Se cambia la etiqueta de la imagen en `docker-compose.yml` y, a la vez, en `image.url` de `render.yaml`. Con el push a `staging`, Render sincroniza el Blueprint y despliega la nueva.
+
 ## Volver atrás
 
-**API en Render.** En **Deploys**, elegir el último deploy bueno y pulsar **Rollback**. Desde el panel, el rollback desactiva los deploys automáticos, para que el siguiente push no vuelva a meter el fallo. Con el fallo corregido, se reactivan en **Settings** del servicio. Otra vía: **Manual Deploy > Deploy a specific commit**, que también los desactiva.
+**API en Render.** En **Deploys**, elegir el último deploy bueno y pulsar **Rollback**. Desde el panel, el rollback desactiva los deploys automáticos, para que el siguiente push no vuelva a meter el fallo. Con el fallo corregido, se reactivan en **Settings** del servicio. Otra vía: **Manual Deploy > Deploy a specific commit**, que también los desactiva. El conversor se vuelve atrás igual, en **Deploys** de `clipito-lite-gotenberg`.
 
 **Web en Netlify.** En **Deploys** del sitio `clipito-lite-demo`, abrir el último deploy bueno y pulsar **Publish deploy**. Netlify lo sirve al momento, sin construir. Otra vía: construir y desplegar con la CLI desde el commit bueno, como en «Desplegar».
 
@@ -130,8 +161,8 @@ Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella,
 
 ### Qué hay que respaldar
 
-- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones viven en la memoria de la API y empiezan de cero cuando se reinicia.
-- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
+- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones y de conversiones viven en la memoria de la API y empiezan de cero cuando se reinicia. Los documentos que se convierten no se guardan.
+- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml) (la API y el conversor), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
 - **Variables y secretos:** viven en Render, Netlify y los secretos de Actions, no en el repositorio. Se apuntan dónde está cada uno (tabla de abajo) y se regeneran si se pierden; no se copian a ningún sitio.
 - **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 23 días (ver «Exportación semanal de Langfuse»).
 - **Errores:** Sentry los guarda 30 días y no se respaldan.
@@ -141,26 +172,31 @@ Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella,
 | Variable | Dónde vive | Cómo se recupera |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Render (secreto) | Crear una clave nueva en el workspace de Clipito Lite de la Claude Console, revocar la anterior y pegarla en Render |
-| `ANTHROPIC_MODEL`, `PORT` | `render.yaml` | Están en el repositorio |
+| `ANTHROPIC_MODEL` y `PORT` de la API | `render.yaml` | Están en el repositorio |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Render y secretos de Actions (`ai-usage.yml`, `langfuse-export.yml`) | Crear un par nuevo en los ajustes del proyecto de Langfuse, borrar el anterior y pegarlo en los dos sitios |
 | `LANGFUSE_HOST` | Render y secretos de Actions | Es la dirección de Langfuse Cloud en la UE, la misma de `.env.example` |
 | `SENTRY_DSN` | Render | El DSN del proyecto `api` en los ajustes de Sentry |
 | `VITE_SENTRY_DSN` | Netlify | El DSN del proyecto `web` en los ajustes de Sentry |
 | `VITE_API_URL` | Netlify | La URL del servicio en Render |
 | `ALLOWED_ORIGINS` | Render | `https://lite.clipito.app` y la URL `*.netlify.app` del sitio, separadas por comas |
+| `GOTENBERG_API_BASIC_AUTH_USERNAME` y `GOTENBERG_USERNAME` | `render.yaml`, en el conversor y en la API | Están en el repositorio; si cambia el usuario, se cambia en los dos a la vez |
+| `GOTENBERG_API_BASIC_AUTH_PASSWORD` | Render, servicio `clipito-lite-gotenberg` (secreto que genera Render con `generateValue`) | No se recupera: Render genera otra al volver a crear el servicio. Para cambiarla, se borra en **Environment** del conversor y se sincroniza el Blueprint (push a `staging` o **Manual Sync** del Blueprint): Render genera una nueva |
+| `GOTENBERG_PASSWORD` | Render, servicio `clipito-lite-api`, copiada de `GOTENBERG_API_BASIC_AUTH_PASSWORD` con `fromService` | Cada sincronización del Blueprint la vuelve a copiar; nadie la escribe |
+| `GOTENBERG_URL` | `render.yaml`, en la API | Está en el repositorio; si Render añade un sufijo al nombre del conversor, ver «Conversor en Render» |
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
 
 El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tampoco: activa el modelo simulado y es solo para la [prueba de carga](load-test.md).
 
 ### Volver a desplegar desde cero
 
-Si se pierde el servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo: a medir. Se cronometra el primer redespliegue desde cero, con los pasos de abajo en su orden, y el resultado se anota en este párrafo con su fecha.
+Si se pierde un servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo: a medir. Se cronometra el primer redespliegue desde cero, con los pasos de abajo en su orden, y el resultado se anota en este párrafo con su fecha.
 
-1. **API:** crear el servicio en Render desde `render.yaml` y rellenar sus secretos, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
-2. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».
-3. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de Netlify y volver a construir la web, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
-4. **Si cambia la URL de la web:** ponerla en `ALLOWED_ORIGINS` de Render y en las dos URL de la web de `.github/workflows/monitor.yml`.
-5. **Actions:** comprobar que están los secretos `LANGFUSE_*` y que el monitor y la exportación están activos (ver «Reactivarlo»). Lanzar el monitor una vez a mano y comprobar que termina en verde.
+1. **API y conversor:** crear los dos servicios en Render desde `render.yaml` y rellenar los secretos de la API, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
+2. **Conversor:** lo crea el mismo Blueprint, con una contraseña nueva que Render genera y copia en la API; no se escribe ningún valor. Se comprueba como en «Conversor en Render».
+3. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».
+4. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de Netlify y volver a construir la web, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
+5. **Si cambia la URL de la web:** ponerla en `ALLOWED_ORIGINS` de Render y en las dos URL de la web de `.github/workflows/monitor.yml`.
+6. **Actions:** comprobar que están los secretos `LANGFUSE_*` y que el monitor y la exportación están activos (ver «Reactivarlo»). Lanzar el monitor una vez a mano y comprobar que termina en verde.
 
 ## Si falla la caja de peticiones
 
@@ -179,6 +215,28 @@ Por orden:
 5. **Límites diarios:** 10 peticiones por persona y 500 por app al día. Pasadas las 10, una persona sigue con hasta 20 preguntas más (`ASK_QUESTION_LIMIT`), y una petición de acciones recibe 429 con `"error": "actions_limit_reached"`. Con las preguntas agotadas o el límite de la app alcanzado, la API devuelve 429 con `"error": "limit_reached"`.
 6. **Origen permitido:** `ALLOWED_ORIGINS` en Render tiene que incluir el origen desde el que se abre la web (`https://lite.clipito.app` y la URL `*.netlify.app`). Si falta, el navegador bloquea la respuesta por CORS.
 7. **CSP:** la consola del navegador. Un error de *Content Security Policy* en la llamada a la API indica que `connect-src` no admite su origen; ver «Ajustar la CSP».
+
+## Si el conversor duerme o falla
+
+El conversor se duerme tras 15 minutos sin conversiones. El monitor no lo llama, para no gastar horas gratis. La primera conversión tras una pausa despierta el servicio, y Render tarda alrededor de un minuto. Mientras, la web muestra «Convirtiendo…» y, a los 8 segundos, avisa de que el conversor está despertando y puede tardar hasta un minuto. La API espera a Gotenberg 90 segundos como mucho, y la web corta la petición a los 120.
+
+Cómo responde la API:
+
+- **502 `converter_unavailable`:** Gotenberg no responde en 90 segundos, rechaza la conexión, responde 401, 403 o 5xx, o no devuelve un PDF. También si la API no tiene `GOTENBERG_URL`: entonces llama a `http://localhost:3000`, que en Render no responde. La web dice que el conversor no responde y que se pruebe en un minuto. No cuenta en el límite del día.
+- **422:** el archivo pasa de 20 MB (`file_too_large`), no es de un tipo que se convierte (`unsupported_type`), llega vacío (`empty_file`) o Gotenberg lo rechaza (`conversion_failed`).
+- **429 `limit_reached`:** ese cliente o esa IP ya convirtieron 20 documentos hoy.
+
+Límites del plan gratis:
+
+- **Memoria:** el servicio tiene 512 MB y 0,1 CPU. Un documento grande puede tardar o pasar de la memoria; entonces Render reinicia el servicio y la API responde 502.
+- **Horas gratis:** Render da 750 horas al mes por workspace, y la API y el conversor comparten las del suyo. Con el monitor de 06:00 a 21:50 UTC, la API está despierta unas 16 horas al día, como mucho unas 500 al mes. Al conversor le quedan unas 250, unas 1.000 conversiones tras una pausa a 15 minutos despierto cada una. Cada visita o conversión de noche despierta un servicio al menos 15 minutos y resta de esas horas. Si se acaban, Render suspende hasta el mes siguiente todos los servicios gratis del workspace, la API incluida, y el monitor lo ve como una caída de la API. El consumo se mira en las *Free instance hours* del workspace.
+- **De noche:** de 22:00 a 05:59 UTC la API también se duerme. Una conversión de noche puede tener que despertar la API y el conversor; si pasan los 120 segundos de la web, dice que el conversor no responde y que se pruebe en un minuto.
+
+Por orden:
+
+1. **Conversor vivo:** `https://clipito-lite-gotenberg.onrender.com/health` (o la URL de `GOTENBERG_URL`) devuelve 200. Si tarda un minuto, dormía; si falla, los **Logs** y los **Events** de `clipito-lite-gotenberg` dicen por qué, también si se reinició por memoria.
+2. **URL y credenciales:** si `/health` responde y la conversión por la API da 502, `GOTENBERG_URL` no es la del servicio (ver «Si Render añade un sufijo al nombre» en «Conversor en Render») o la API no tiene la contraseña actual del conversor: una sincronización del Blueprint la vuelve a copiar.
+3. **Horas gratis:** si `clipito-lite-gotenberg` está suspendido, se acabaron las horas del mes del workspace, y la API también lo está.
 
 ## Si llega una issue `Caída`
 

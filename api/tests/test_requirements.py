@@ -25,6 +25,7 @@ def test_runtime_requirements_include_guards_and_ask():
         "es_core_news_sm",
         "anthropic",
         "langfuse",
+        "python_multipart",
     ):
         assert name in runtime, name
     for name, line in runtime.items():

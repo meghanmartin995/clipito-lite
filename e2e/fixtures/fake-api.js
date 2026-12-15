@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
+
+const FORM = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'samples'), 'formulario-domiciliacion.pdf');
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -13,16 +18,23 @@ export const answer = text => reply({ blocked: false, message: null, tool_calls:
 export const actions = (...tool_calls) => reply({ blocked: false, message: null, tool_calls });
 export const blocked = () => reply({ blocked: true, message: BLOCKED_MESSAGE, tool_calls: [] });
 
-/* Fake of the two calls the web makes: POST /api/ask and DELETE /api/me.
-   api.calls keeps every call; api.replyAsk(...) queues the next answers of /api/ask. */
+/* Answers of POST /api/convert: the PDF it returns (the form sample by default) or an error with its code. */
+export const converted = (path = FORM) => ({ status: 200, pdf: readFileSync(path) });
+export const convertFails = (status, error) => reply({ detail: 'Error de prueba', error }, status);
+
+/* Fake of the three calls the web makes: POST /api/ask, POST /api/convert and DELETE /api/me.
+   api.calls keeps every call (a conversion also keeps the bytes it sent in `raw`);
+   api.replyAsk(...) and api.replyConvert(...) queue the next answers. */
 export const test = base.extend({
   api: [async ({ page }, use) => {
     const calls = [];
     const unknown = [];
     const queue = [];
+    const convertQueue = [];
     const api = {
       calls,
       replyAsk(...replies) { queue.push(...replies); },
+      replyConvert(...replies) { convertQueue.push(...replies); },
       callsTo(method, path) { return calls.filter(call => call.method === method && call.path === path); },
     };
 
@@ -34,9 +46,14 @@ export const test = base.extend({
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
       let body = null;
       try { body = request.postDataJSON(); } catch { body = null; }
-      calls.push({ method, path, headers: request.headers(), body });
+      calls.push({ method, path, headers: request.headers(), body, raw: path === '/api/convert' ? request.postDataBuffer() : undefined });
       if (method === 'POST' && path === '/api/ask') {
         const next = queue.shift() ?? answer('Respuesta de prueba');
+        return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
+      }
+      if (method === 'POST' && path === '/api/convert') {
+        const next = convertQueue.shift() ?? converted();
+        if (next.pdf) return route.fulfill({ status: 200, headers: CORS, contentType: 'application/pdf', body: next.pdf });
         return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
       }
       if (method === 'DELETE' && path === '/api/me') return route.fulfill({ status: 204, headers: CORS });

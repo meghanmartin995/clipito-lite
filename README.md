@@ -8,7 +8,7 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
-- Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake by a monitor that checks it every 10 minutes
+- Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake during the day by a monitor that checks it every 10 minutes from 06:00 to 21:50 UTC; at night it sleeps and the first request takes about a minute
 - Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It is laid out as a folder with index tabs (home, features, free, FAQ). The hero holds a demo of the app that fills a contract with your data, answers a request, signs it and downloads it. Below come six real features, a section on your data, the free plan and the plan with your own Anthropic key, the FAQ and paper clips you can drag. The hero demo (`web/landing/demo.js`) and the feature images are drawn in HTML and CSS; the landing has no video or screenshots. [landing.html](landing.html) is the landing of the paid Clipito.
 - Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
 - Operations (monitor, alerts, deploy, rollback): [docs/operations.md](docs/operations.md), in Spanish
@@ -27,7 +27,7 @@ Dónde está cada requisito del curso en este repositorio.
 | Métricas de uso de IA a nivel de proyecto | Cada petición es una traza de Langfuse (UE) con tokens, coste, latencia, versión del prompt y bloqueos. Informe del proyecto: [docs/ai-usage.md](docs/ai-usage.md). Métricas Prometheus en `/metrics` |
 | Set de tests | Tests de la web (Vitest), de la API y de la evaluación (pytest), pruebas de punta a punta (Playwright, tres navegadores y accesibilidad) y CI en cada pull request ([.github/workflows](.github/workflows)). Evaluación de la IA: [evals/](evals/) con `python evals/run.py` y la comparación v2/v3 en la [model card](docs/model-card.md) |
 | Guardrails, inyección de prompt y control del consumo de IA | Tres guardrails en [api/guards/](api/guards/): datos personales enmascarados (Presidio), filtro de tema e inyección (reglas y Ollama), validación de la salida (Pydantic). Control del gasto: 10 peticiones por persona y 500 por app al día, tope de 10 $ al mes en Anthropic y la opción de usar tu propia clave. Detalle en [AI ops and compliance](#ai-ops-and-compliance) y [docs/security.md](docs/security.md) |
-| Dockerización | `docker compose up` arranca web, API, Ollama y Gotenberg ([docker-compose.yml](docker-compose.yml), [web/Dockerfile](web/Dockerfile), [api/Dockerfile](api/Dockerfile)). La API se despliega como contenedor en Render ([render.yaml](render.yaml)) |
+| Dockerización | `docker compose up` arranca web, API, Ollama y Gotenberg ([docker-compose.yml](docker-compose.yml), [web/Dockerfile](web/Dockerfile), [api/Dockerfile](api/Dockerfile)). La API y Gotenberg se despliegan en Render con el mismo Blueprint, [render.yaml](render.yaml) ([docs/operations.md](docs/operations.md#conversor-en-render)) |
 | Presentación adjunta | [docs/presentacion.pdf](docs/presentacion.pdf) |
 | Vídeo (12 min + 3 min de preguntas) | Guion: [docs/demo.md](docs/demo.md) |
 
@@ -59,8 +59,9 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `POST /api/feedback` stores a 👍 or 👎 on that trace;
   - `/api/guard` checks each request with rules first and sends doubtful ones to a local model (Ollama in `docker compose`; rules only on the free host);
   - `/api/sign-requests` stores files sent for signature;
-  - `/api/convert` turns Word and other documents into PDF through Gotenberg, storing nothing;
+  - `/api/convert` turns Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote files into PDF through Gotenberg: up to 20 MB each and 20 a day per person, kept in memory only and never stored;
   - `DELETE /api/me`, `/healthz` and `/metrics`.
+- Gotenberg, the converter behind `/api/convert`, is a free web service on Render (Frankfurt) in the same Blueprint and workspace as the API, with basic authentication. It sleeps when nobody converts, so the first conversion after a pause takes up to a minute.
 - `docker compose up` starts the web app, the API, Ollama and Gotenberg.
 
 ## AI ops and compliance
@@ -188,11 +189,12 @@ A pull request passes CI before it is merged. [Dependabot](.github/dependabot.ym
 
 Both parts run on free plans. No key lives in the repository: secrets go into each platform's environment variables. The first setup is below; production deploys, rollback, alerts, security headers and the monitor are in [docs/operations.md](docs/operations.md).
 
-**API on Render** (free web service in Frankfurt; it sleeps after 15 minutes without traffic, and the monitor in [`.github/workflows/monitor.yml`](.github/workflows/monitor.yml) calls `/healthz` every 10 minutes to keep it awake):
+**API and converter on Render** (two free web services in Frankfurt, in one free workspace; each sleeps after 15 minutes without traffic, and the monitor in [`.github/workflows/monitor.yml`](.github/workflows/monitor.yml) calls the API's `/healthz` every 10 minutes from 06:00 to 21:50 UTC to keep only the API awake during the day):
 
-1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml), builds `api/Dockerfile` and redeploys on every push to `staging`.
-2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY` (the demo owner's key, so the demo uses Claude Haiku 5.5; Render has no Ollama, so without a key `/api/ask` answers 502), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only.
+1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml) and creates two services: the API, `clipito-lite-api`, built from `api/Dockerfile` and redeployed on every push to `staging`, and the converter, `clipito-lite-gotenberg`, from the pinned Gotenberg image.
+2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY` (the demo owner's key, so the demo uses Claude Haiku 5.5; Render has no Ollama, so without a key `/api/ask` answers 502), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only. The converter asks for nothing: `render.yaml` sets the API's `GOTENBERG_URL` and `GOTENBERG_USERNAME`, and Render generates the converter's password and copies it into the API's `GOTENBERG_PASSWORD`.
 3. Check it: `curl https://<service>.onrender.com/healthz` returns `{"status":"ok"}`.
+4. Check the converter without its password, as in "Conversor en Render" in [docs/operations.md](docs/operations.md#conversor-en-render), which also covers the case where Render adds a suffix to its name.
 
 **Web app on Netlify:**
 
@@ -221,4 +223,4 @@ Las licencias del software y de los datos de terceros que se distribuyen (entre 
 
 ## Costs
 
-Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API on Render's free plan. Langfuse, Sentry and Supabase run on their free plans too. The $10 of AI credit is the only cost.
+Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API and the Gotenberg converter on Render's free plan, as two web services in one free workspace that share its 750 free hours a month: the monitor keeps the API awake only during the day, about 500 hours, which leaves about 250 for the converter. Langfuse, Sentry and Supabase run on their free plans too. The $10 of AI credit is the only cost.

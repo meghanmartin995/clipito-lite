@@ -1,6 +1,9 @@
 # API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico.
 # Las claves se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
 # Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
+# Gotenberg convierte a PDF los documentos que no lo son. Está en este mismo Blueprint:
+# la contraseña la genera Render y la API la copia, así que nadie la escribe. Comparte con
+# la API las 750 horas gratis del workspace. Su configuración está en docs/operations.md.
 services:
   - type: web
     name: clipito-lite-api
@@ -34,3 +37,34 @@ services:
       # la URL *.netlify.app y https://lite.clipito.app.
       - key: ALLOWED_ORIGINS
         sync: false
+      # Conversor del mismo Blueprint. Un servicio gratis no recibe tráfico de la red privada,
+      # así que va por su URL pública. Si Render añade un sufijo al nombre del servicio porque
+      # ya está ocupado, cambia esta URL por la que lleva el sufijo.
+      - key: GOTENBERG_URL
+        value: https://clipito-lite-gotenberg.onrender.com
+      - key: GOTENBERG_USERNAME
+        value: clipito-lite
+      # Copia la contraseña que Render genera en el conversor.
+      - key: GOTENBERG_PASSWORD
+        fromService:
+          type: web
+          name: clipito-lite-gotenberg
+          envVarKey: GOTENBERG_API_BASIC_AUTH_PASSWORD
+  - type: web
+    name: clipito-lite-gotenberg
+    runtime: image
+    image:
+      url: docker.io/gotenberg/gotenberg:8.15.3
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    dockerCommand: gotenberg --api-enable-basic-auth --chromium-disable-routes=true
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Usuario fijo y no secreto; la API usa el mismo en GOTENBERG_USERNAME.
+      - key: GOTENBERG_API_BASIC_AUTH_USERNAME
+        value: clipito-lite
+      # Render la crea si no existe y la conserva al sincronizar.
+      - key: GOTENBERG_API_BASIC_AUTH_PASSWORD
+        generateValue: true
