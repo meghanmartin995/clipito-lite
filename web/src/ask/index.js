@@ -151,12 +151,13 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
   }
   active = { translateDocument, forgetOwnKey };
 
+  // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {
     armFeedback(null);
     if (local.kind === 'translate') await run('translate', { language: local.language });
     else await run('answer', { text: local.kind === 'blocked' ? OFF_TOPIC_MESSAGE : local.text });
     view.stopWaiting();
-    if (local.kind === 'answered') view.showModel(local.model);
+    view.showModel(local.kind === 'answered' ? local.model : null);
   }
 
   async function submit(event) {
@@ -177,7 +178,6 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
       }
       const translateOnServer = !(features.translator && features.detector);
       const outcome = await runAsk(request, { ...deps, translateOnServer });
-      view.showModel(outcome.result?.model ?? null, outcome.result?.route ?? null);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
@@ -185,9 +185,13 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
       if (outcome.kind === 'done' && outcome.steps >= 2 && !outcome.result.toolCalls.some(call => call.name === 'answer')) {
         await run('answer', { text: view.summary(outcome.ran) });
       }
+      // After every answer is shown: the IA label goes on the answers of a model, never on a blocked one.
+      view.showModel(outcome.kind === 'blocked' ? null : outcome.result?.model ?? null, outcome.result?.route ?? null);
       view.showAnswerFeedback();
       const end = undoDepth();
-      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {}) });
+      const undoable = end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {};
+      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...undoable });
+      else if (outcome.kind === 'stopped' && outcome.cancelled) view.finishSteps({ done: outcome.ran, cancelled: outcome.cancelled, ...undoable });
       else view.hideSteps();
     } catch (error) {
       captureError(error);

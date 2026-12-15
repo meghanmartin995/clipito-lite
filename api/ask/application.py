@@ -33,8 +33,9 @@ from api.ask.domain import (
     not_found_answer,
     plan_by_rules,
     restore_markers,
-    restore_text,
+    restore_translation,
     too_many_steps_answer,
+    translation_source,
 )
 
 # Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
@@ -354,7 +355,7 @@ class AnswerAsk:
         if translation is not None:
             translation = {
                 **translation,
-                "text": restore_text(str(translation["text"]), mapping),
+                "text": restore_translation(str(translation["text"]), mapping),
             }
         return AskAnswer(
             blocked=False,
@@ -435,14 +436,15 @@ class AnswerAsk:
         trace: AskTrace,
         month: date,
     ) -> dict[str, Any]:
-        text = masked.page_text[:MAX_TRANSLATION_CHARS]
+        source = translation_source(masked.page_text)
+        text = source[:MAX_TRANSLATION_CHARS]
         reply = self._call_model(
             trace, month, lambda: translator.translate(text, language)
         )
         return {
             "language": language,
             "text": reply.text,
-            "partial": len(masked.page_text) > MAX_TRANSLATION_CHARS,
+            "partial": len(source) > MAX_TRANSLATION_CHARS,
         }
 
     def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
