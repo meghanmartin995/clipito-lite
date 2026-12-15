@@ -722,6 +722,8 @@ def test_origin_table_has_counts_cost_latency_block_rate_and_days():
     load_row = next(line for line in text.splitlines() if line.startswith("| Pruebas"))
     assert "| 3 | 1 (33%) |" in load_row
     assert "| 2026-12-15 | 1 | 4 | 1 | 3 | 1 |" in text
+    assert "como mucho 2 de 10 peticiones (20%)" in text
+    assert text.count("De todos los orígenes.") == 3
     assert "loadtest-1" not in text and "eval-r1" not in text
 
 

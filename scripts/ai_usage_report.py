@@ -620,6 +620,8 @@ def render_report(
         "",
         "### Bloqueos por motivo",
         "",
+        "De todos los orígenes.",
+        "",
     ]
     if report.reasons:
         lines += ["| Guardrail | Motivo | Eventos |", "| --- | --- | --- |"]
@@ -627,14 +629,20 @@ def render_report(
             lines.append(f"| `{guard}` | `{reason}` | {count} |")
     else:
         lines.append("Sin bloqueos en el periodo.")
-    lines += ["", "### Peticiones por versión del prompt", ""]
+    lines += [
+        "",
+        "### Peticiones por versión del prompt",
+        "",
+        "De todos los orígenes.",
+        "",
+    ]
     if total.versions:
         lines += ["| Versión | Peticiones |", "| --- | --- |"]
         for version, count in sorted(total.versions.items()):
             lines.append(f"| `{version}` | {count} |")
     else:
         lines.append("Sin peticiones en el periodo.")
-    lines += ["", "### Por día", ""]
+    lines += ["", "### Por día", "", "De todos los orígenes.", ""]
     if report.days:
         lines += [
             (
@@ -699,7 +707,19 @@ def _origin_lines(report: Report) -> list[str]:
             f"| {_seconds(percentile(stats.latencies, 0.95))} "
             f"| {stats.first_day} | {stats.last_day} |"
         )
+    total = sum(stats.asks for stats in report.origins.values())
+    demo = sum(
+        report.origins[origin].asks
+        for origin in (ORIGIN_DEMO, ORIGIN_UNKNOWN)
+        if origin in report.origins
+    )
     lines += [
+        "",
+        (
+            f"Tráfico real de la demo: como mucho {demo} de {total} peticiones "
+            f"({_share(demo, total)}), las de Render y las sin etiqueta. El resto son "
+            "evaluaciones, pruebas de carga y pruebas en local."
+        ),
         "",
         (
             "Bloqueadas son las peticiones que paró el filtro de tema (`outcome` `blocked`). "
