@@ -3,6 +3,7 @@ import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
 import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
@@ -27,7 +28,8 @@ const realPages = doc => {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /* host: { doc(), change(mutate, message), push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
-   onDetails(details), certificate(), savedSigning(), forgotten(), savedChanged(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
+   onDetails(details), certificate(), savedSigning(), savedOther(): files, sends or an own key kept, forgotten(), savedChanged(),
+   sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
    askUserOther(input) } */
 export function startFill(host) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
@@ -79,7 +81,8 @@ export function startFill(host) {
   /* Keys the document asks for, as [key, label]. */
   const needed = doc => neededKeys(allSpots(doc)).map(key => [key, DETAIL_LABELS[key]]);
 
-  /* Keys a spot of the document still lacks. Pages not read yet count as missing, so the button still says Rellenar por mí. */
+  /* Keys a spot of the document still lacks: the details, then 'date' when a date blank is empty (today's date is fill work too).
+     Pages not read yet count as missing, so the button still says Rellenar por mí. */
   function missing(doc) {
     const lacking = new Set();
     for (const page of realPages(doc)) {
@@ -88,7 +91,7 @@ export function startFill(host) {
         if (isBlank(doc.fills?.[page.id]?.find(f => f.id === spot.id)?.value)) lacking.add(spot.key);
       }
     }
-    return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...(lacking.has('scan') ? ['scan'] : [])];
+    return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...[DATE_KEY, 'scan'].filter(key => lacking.has(key))];
   }
 
   /* Saves the details of this browser and tells the prototype; false if the browser could not keep them. */
@@ -169,7 +172,9 @@ export function startFill(host) {
     view.flash(DETAIL_KEYS.filter(key => old[key] !== next[key]));
   }
 
-  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate()) || Boolean(host.savedSigning?.());
+  /* Something Olvidar can delete: details, a pending deletion, the certificate, the signature, or what the prototype keeps (files, sends, an own key). */
+  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate())
+    || Boolean(host.savedSigning?.()) || Boolean(host.savedOther?.());
 
   async function forgetAll() {
     store.forget();
@@ -251,7 +256,7 @@ export function startFill(host) {
         const mark = view.showHits(index, pageGeometry(page), matches.map(m => matchBox(items[m.item], m)));
         first ||= mark;
       });
-      first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       host.toast(count ? `${count} resultado${count > 1 ? 's' : ''}` : NOT_FOUND);
       return done();
     });
