@@ -1,5 +1,7 @@
 # Clipito Lite
 
+[![Monitor](https://github.com/meghanmartin995/clipito-lite/actions/workflows/monitor.yml/badge.svg?branch=main)](https://github.com/meghanmartin995/clipito-lite/actions/workflows/monitor.yml)
+
 A free, open-source web app that fills, signs and sends PDFs in one flow, for anyone in Spain: people doing their own paperwork, and freelancers and small businesses sending documents to clients.
 
 You drop in a PDF, a Word file or a photo, and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.

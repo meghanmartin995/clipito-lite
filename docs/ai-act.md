@@ -26,14 +26,21 @@ Clipito Lite usa un modelo de IA de uso general, pero no lo pone en el mercado. 
 Se aplican aunque el sistema no sea de alto riesgo, porque son baratas y se ven en la demo:
 
 - **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta: abre la ventana y la persona pulsa. Cada paso se ve y se puede deshacer.
-- **Registro (inspirado en el art. 12).** Cada petición deja una traza en Langfuse con la versión del prompt, las herramientas, el coste y los bloqueos.
+- **Registro (inspirado en el art. 12).** Cada petición deja una traza en Langfuse con la versión del prompt, las herramientas, el coste y los bloqueos. Langfuse la borra a los 30 días; cada lunes, `.github/workflows/langfuse-export.yml` guarda una copia de los metadatos de la semana, sin el texto de las peticiones, durante 23 días, para que ningún metadato pase de los 30 días de [dpia.md](dpia.md) ([operations.md](operations.md#exportación-semanal-de-langfuse)).
 - **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 42 casos (`evals/`) y tres guardrails (`docs/security.md`).
+- **Gestión de riesgos (inspirada en el art. 9).** Riesgos con probabilidad, impacto, mitigación y revisión en [risk-management.md](risk-management.md).
+- **Incidentes graves (inspirado en el art. 73).** Un procedimiento escrito, el mismo que para las violaciones de la seguridad de los datos del RGPD, en [incident-response.md](incident-response.md).
+
+La gestión de riesgos y el procedimiento de incidentes aplican de forma voluntaria requisitos de los sistemas de alto riesgo (art. 95.1); no son obligaciones de Clipito Lite.
 
 ## Si mañana se pidiera una evaluación de conformidad
 
 | Ya existe | Falta |
 |---|---|
-| Esta clasificación, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md` | Un sistema de gestión de riesgos formal (art. 9) |
-| Registro de cada petición en Langfuse | Conservación de registros más allá de los 30 días del plan gratis de Langfuse |
-| Evaluación con dataset versionado | Evaluación con personas usuarias reales y con más idiomas que español e inglés |
-| Supervisión humana en enviar y firmar | Un procedimiento escrito para incidentes graves (art. 73) |
+| Esta clasificación, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md` | Evaluación con personas usuarias reales y con más idiomas que español e inglés |
+| Registro de cada petición en Langfuse | Conservación de registros más allá de 30 días: no se hace, para cumplir el plazo de borrado de `docs/dpia.md` |
+| Copia semanal de los metadatos de las trazas, fuera de Langfuse, durante 23 días | |
+| Evaluación con dataset versionado | |
+| Supervisión humana en enviar y firmar | |
+| Gestión de riesgos voluntaria (art. 9): `docs/risk-management.md` | |
+| Procedimiento de incidentes voluntario (art. 73): `docs/incident-response.md` | |

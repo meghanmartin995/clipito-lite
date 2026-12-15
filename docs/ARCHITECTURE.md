@@ -4,7 +4,7 @@ Estas rutas son la única referencia válida para ubicar archivos. La plantilla 
 
 Este fichero recoge decisiones estables y transversales del proyecto. Se escribe al crearlo y después solo cambia la parte afectada cuando una tarea cambia una de estas decisiones. Los detalles de cada tarea (nombres de operaciones, ficheros que toca, pasos de implementación) van en el plan de su issue.
 
-El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tres carpetas fuera de ellas, `shared/`, `evals/` y `scripts/`.
+El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y cuatro carpetas fuera de ellas, `shared/`, `loadtest/`, `evals/` y `scripts/`.
 
 ## Mapa de capas: API
 
@@ -35,6 +35,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y tre
 ## Fuera de las capas
 
 - `shared/tools.json`: contrato de datos con las acciones que la caja de peticiones puede pedir. Lo leen la web, la API y la evaluación.
+- `loadtest/`: prueba de carga. Lanza peticiones contra la API por HTTP y no importa `api/`, `evals/` ni `scripts/`.
 - `evals/`: dataset y scripts de evaluación. Llaman a la API por HTTP y pueden importar de `api/` constantes y funciones puras (prompts, modelo, precios) para medir con lo mismo que usa la API; no importan routers ni `wiring.py`.
 - `scripts/`: herramientas que se lanzan a mano o desde una Action de GitHub. Hablan con servicios externos por HTTP y no importan `api/` ni `evals/`.
 

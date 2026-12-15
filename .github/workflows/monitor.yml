@@ -147,3 +147,13 @@ jobs:
             echo
             echo "$action"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fallar si hay una caída
+        shell: bash
+        env:
+          DOWN: ${{ steps.check.outputs.down }}
+        run: |
+          if [ "$DOWN" = "true" ]; then
+            echo "::error::Hay URL caídas. Los detalles están en la issue Caída y en el resumen de la ejecución."
+            exit 1
+          fi
