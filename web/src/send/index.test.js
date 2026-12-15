@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
 import { createSendStore } from './send-store.js';
-import { forgetSends, startSend } from './index.js';
+import { SEND_EN, forgetSends, startSend } from './index.js';
+import { isApiAwake, markApiAwake, resetApiWake } from '../api-wake.js';
 
 const memoryStorage = () => {
   const data = new Map();
@@ -565,5 +566,81 @@ describe('the certificate goes last', () => {
     const { send, store } = setup({ host: { hasCert: () => true } });
     store.save('file-1', sent);
     expect(send.blockedByCertificate()).toBe(false);
+  });
+});
+
+describe('while the API wakes', () => {
+  const SENT = { ok: true, signerToken: 'SIGNER', senderToken: 'SENDER', expiresAt: 'e' };
+  const CODE = { ok: true, signerToken: 'PHONE-SIGNER', senderToken: 'PHONE-SENDER', expiresAt: 'e' };
+  const slow = result => vi.fn(() => new Promise(resolve => setTimeout(() => resolve(result), 6000)));
+  const phoneClient = () => ({ sendForSignature: vi.fn(), requestPhoneSignature: slow(CODE), collectPhoneSignature: vi.fn(async () => ({ ok: false, reason: 'not_signed' })) });
+  const panel = () => { const el = document.createElement('div'); layer.appendChild(el); return el; };
+  beforeEach(() => resetApiWake());
+
+  test('Enviando… becomes «Despertando…» after 4 s while the API has not answered, then the link comes as usual', async () => {
+    const { send } = setup({ client: { sendForSignature: slow(SENT) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(3900);
+    expect($('#sendGo').textContent).toBe('Enviando…');
+    await vi.advanceTimersByTimeAsync(200);
+    expect($('#sendGo').textContent).toBe('Despertando…');
+    expect(SEND_EN['Despertando…']).toBe('Waking up…');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect($('#sendGo').textContent).toBe('Listo');
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    expect(isApiAwake()).toBe(true);
+    send.watch(null);
+  });
+
+  test('stays on Enviando… when the API already answered on this page', async () => {
+    markApiAwake();
+    const { send } = setup({ client: { sendForSignature: slow(SENT) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect($('#sendGo').textContent).toBe('Enviando…');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect($('#sendGo').textContent).toBe('Listo');
+    send.watch(null);
+  });
+
+  test('a network failure leaves the API unknown; any other answer, even an error, marks it awake', async () => {
+    const { send, client } = setup({ client: { sendForSignature: vi.fn(async () => ({ ok: false, reason: 'network' })) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isApiAwake()).toBe(false);
+    client.sendForSignature.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendGo').textContent).toBe('Copiar enlace');
+    expect(isApiAwake()).toBe(true);
+  });
+
+  test('the tab Móvil says «Despertando…» after 4 s while the code is made, then shows the QR', async () => {
+    const { send } = setup({ client: phoneClient() });
+    const el = panel();
+    const tab = send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(3900);
+    expect(el.textContent).toBe('Preparando el código…');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(el.textContent).toBe('Despertando…');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(el.textContent).toContain('Esperando a tu móvil');
+    expect(isApiAwake()).toBe(true);
+    tab.stop();
+  });
+
+  test('the tab Móvil keeps «Preparando el código…» when the API is awake', async () => {
+    markApiAwake();
+    const { send } = setup({ client: phoneClient() });
+    const el = panel();
+    const tab = send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(el.textContent).toBe('Preparando el código…');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(el.textContent).toContain('Esperando a tu móvil');
+    tab.stop();
   });
 });

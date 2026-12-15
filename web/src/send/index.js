@@ -1,6 +1,7 @@
 /* Root of the send module: connects the client, the store, the windows and the polling with the prototype.
    The side that sends. The page of the person who signs is signer-page.js. */
 import { getClientId } from '../client-id.js';
+import { WAKING_AFTER_MS, isApiAwake, markApiAwake } from '../api-wake.js';
 import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
 import { addRecordPage } from './record-page.js';
@@ -16,6 +17,13 @@ export { SEND_EN, SEND_PATTERNS } from './strings.js';
 const DEFAULT_API_URL = 'http://localhost:8000';
 const POLL_MS = 20_000;
 
+/* The client, marking the API awake on any answer from it, even an error; a network failure says nothing. */
+const markingAwake = client => Object.fromEntries(Object.entries(client).map(([name, call]) => [name, async (...args) => {
+  const result = await call(...args);
+  if (result?.reason !== 'network') markApiAwake();
+  return result;
+}]));
+
 /* Forgets what this browser kept about its sends (Olvidar). */
 export const forgetSends = () => createSendStore().clear();
 
@@ -30,11 +38,11 @@ export const hasSends = () => createSendStore().count() > 0;
    toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
    deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs, phonePollMs. */
 export function startSend(host, deps = {}) {
-  const client = deps.client ?? createSignRequestsClient({
+  const client = markingAwake(deps.client ?? createSignRequestsClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: (...args) => globalThis.fetch(...args),
     clientId: getClientId,
-  });
+  }));
   const store = deps.store ?? createSendStore();
   const origin = deps.origin ?? (() => globalThis.location.origin);
   const pollMs = deps.pollMs ?? POLL_MS;
@@ -103,7 +111,7 @@ export function startSend(host, deps = {}) {
     const action = sendAction(entry);
     if (action === 'record' && entry.record) return view.showRecord(entry);
     if (action === 'copy') return copyAgain(entry);
-    return view.showSend({ name: cleanName(prefWho) || entry?.signer || '', onSubmit: submit });
+    return view.showSend({ name: cleanName(prefWho) || entry?.signer || '', onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS });
   }
 
   /* One look at the state of the send of the open file. */
@@ -213,7 +221,8 @@ export function startSend(host, deps = {}) {
       const mine = ++round;
       clearTimeout(timer);
       phoneView.showLoading(el);
-      const created = await client.requestPhoneSignature();
+      const waking = setTimeout(() => { if (live(mine) && !isApiAwake()) phoneView.showLoading(el, { waking: true }); }, WAKING_AFTER_MS);
+      const created = await client.requestPhoneSignature().finally(() => clearTimeout(waking));
       if (!live(mine)) return;
       if (!created.ok) return phoneView.showError(el, created.reason in PHONE_ERRORS ? created.reason : 'unavailable', start);
       phoneView.showQr(el, { qr: qrSvg(signLink(origin(), created.signerToken), { label: 'Código QR' }) });

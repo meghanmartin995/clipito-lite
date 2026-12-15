@@ -12,9 +12,9 @@ export const PHONE_ERRORS = {
 };
 
 export function createPhoneView() {
-  /* While the request is created. */
-  function showLoading(el) {
-    el.innerHTML = '<div class="qrbox" role="status"><span class="muted"><i class="live"></i>Preparando el código…</span></div>';
+  /* While the request is created; waking: the API has not answered yet and takes a while to wake. */
+  function showLoading(el, { waking = false } = {}) {
+    el.innerHTML = `<div class="qrbox" role="status"><span class="muted"><i class="live"></i>${waking ? 'Despertando…' : 'Preparando el código…'}</span></div>`;
   }
 
   /* The QR and the wait for the signature. qr: the SVG drawn by qr.js. */

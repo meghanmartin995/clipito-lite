@@ -1,8 +1,16 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { applyLang, langFrom, startFaq, startFill, startFit, startFolder, startMotion } from './landing.js';
+import { applyLang, langFrom, startFaq, startFill, startFit, startFolder, startMotion, startWake } from './landing.js';
 import { STRINGS } from './strings.js';
+import { isApiAwake, resetApiWake } from '../src/api-wake.js';
+
+// landing.js despierta la API al cargarse: aquí /healthz lo contesta un fetch falso, sin red.
+const healthz = vi.hoisted(() => {
+  const fake = vi.fn(async () => ({ status: 200 }));
+  vi.stubGlobal('fetch', fake);
+  return fake;
+});
 
 const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
 const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8');
@@ -617,13 +625,16 @@ describe('CSP y capas', () => {
     expect(dirs['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:']));
   });
 
-  it('web/landing no importa de web/src', () => {
+  it('web/landing no importa de web/src, salvo api-wake.js para despertar la API', () => {
     const files = readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'));
     expect(files.sort()).toEqual(['demo.js', 'landing.js', 'strings.js']);
+    // api-wake.js no importa nada: la landing no arrastra código de la app.
+    expect(readFileSync(resolve(__dirname, '../src/api-wake.js'), 'utf8')).not.toMatch(/^\s*import\b/m);
     for (const f of files) {
       const src = readFileSync(resolve(__dirname, f), 'utf8');
       const imports = [...src.matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)].map((m) => m[1]);
       for (const spec of imports) {
+        if (f === 'landing.js' && spec === '../src/api-wake.js') continue;
         expect(spec, `${f} importa ${spec}`).toMatch(/^\.\/[\w-]+\.js$/);
         expect(spec).not.toMatch(/src\//);
       }
@@ -799,8 +810,12 @@ describe('arranques', () => {
     load();
     document.getElementById('sigpath').remove(); // la demo no puede arrancar
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    healthz.mockClear();
     vi.resetModules();
     await import('./landing.js');
+    // También despertó la API, una vez y en segundo plano.
+    expect(healthz).toHaveBeenCalledTimes(1);
+    expect(healthz.mock.calls[0][0]).toMatch(/\/healthz$/);
     expect(warn.mock.calls.some((c) => c[0] === 'demo')).toBe(true);
     expect(warn.mock.calls.some((c) => c[0] !== 'demo')).toBe(false);
     expect(document.documentElement.lang).toBe('es');
@@ -811,5 +826,24 @@ describe('arranques', () => {
     document.querySelector('svg.clip').dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(true);
     warn.mockRestore();
+  });
+
+  it('startWake pide /healthz una vez con el fetch de la ventana y marca la API despierta', async () => {
+    resetApiWake();
+    const fetch = vi.fn(async () => ({ status: 200 }));
+    const win = { fetch };
+    await expect(startWake(document, win)).resolves.toBe(true);
+    await expect(startWake(document, win)).resolves.toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toMatch(/\/healthz$/);
+    expect(isApiAwake()).toBe(true);
+  });
+
+  it('startWake no falla sin fetch ni cuando la red falla', async () => {
+    resetApiWake();
+    await expect(startWake(document, {})).resolves.toBe(false);
+    resetApiWake();
+    await expect(startWake(document, { fetch: async () => { throw new TypeError('offline'); } })).resolves.toBe(false);
+    expect(isApiAwake()).toBe(false);
   });
 });

@@ -34,6 +34,12 @@ ask_cost_dollars_total = Counter(
     "Coste de la caja en dólares",
     registry=registry,
 )
+ask_topic_doubtful_total = Counter(
+    "ask_topic_doubtful_total",
+    "Peticiones que las reglas del filtro de tema no deciden, por quién decide",
+    ["decided_by"],
+    registry=registry,
+)
 
 
 class PrometheusAskMetrics:

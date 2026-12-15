@@ -81,7 +81,7 @@ Después de la tanda 3: los números reales en `docs/model-card.md` y el ensayo 
 4. Langfuse: una traza con el DNI enmascarado, su coste y el p95 de latencia.
 5. `python evals/run.py`: la puntuación y la comparación entre v1 y v2.
 
-La demo del filtro y la evaluación se hacen con `docker compose up` en el Mac, porque Ollama no cabe en el plan gratis de Render. De día la API de Render no se duerme: el monitor de `docs/operations.md` llama a `/healthz` cada 10 minutos de 06:00 a 21:50 UTC; de noche se duerme y el primer acceso tarda alrededor de un minuto. Antes de empezar, comprobar que `/healthz` responde y que no hay ninguna issue `Caída` abierta. Llevar apuntados el p95, el coste por petición y la puntuación: el tribunal los pregunta.
+La demo del filtro y la evaluación se hacen con `docker compose up` en el Mac, porque Ollama no cabe en el plan gratis de Render. La API de Render no se duerme salvo de 03:00 a 04:59 UTC: el monitor de `docs/operations.md` llama a `/healthz` cada 5 minutos el resto del día, y la web la despierta al abrir una página. Antes de empezar, comprobar que `/healthz` responde y que no hay ninguna issue `Caída` abierta. Llevar apuntados el p95, el coste por petición y la puntuación: el tribunal los pregunta.
 
 ## Después de la demo, antes del vídeo
 
