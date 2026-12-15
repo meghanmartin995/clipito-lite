@@ -1,8 +1,10 @@
+import logging
 from datetime import timedelta
 
 import pytest
 
 from api.sign_requests.application import SignRequestError
+from api.sign_requests.cleanup import ExpiredCleanup
 from api.sign_requests.domain import digest, digest_bytes
 from api.sign_requests.tests.conftest import PDF, PNG, SIGNED_PDF, Cases, make_command
 
@@ -220,3 +222,65 @@ def test_forget_removes_only_that_client(cases):
     assert cases.use_cases.forget.forget("cliente-1") == 2
     assert cases.use_cases.forget.forget("cliente-1") == 0
     assert cases.use_cases.find_for_signer.find(other.signer_token).status == "waiting"
+
+
+def test_forget_expired_removes_only_what_is_gone(cases):
+    unanswered = send(cases, client_id="a")
+    answered = send(cases, client_id="b")
+    cases.use_cases.sign.sign(answered.signer_token, SIGNED_PDF)
+    cases.clock.advance(timedelta(days=7, seconds=1))
+    # Lo respondido venció a los 7 días; lo que no tiene respuesta sigue vivo hasta los 30.
+    assert cases.use_cases.forget.forget_expired() == 1
+    assert cases.store.find_by_sender(digest(unanswered.sender_token)) is not None
+    assert cases.store.find_by_sender(digest(answered.sender_token)) is None
+    cases.clock.advance(timedelta(days=23))
+    assert cases.use_cases.forget.forget_expired() == 1
+    assert cases.use_cases.forget.forget_expired() == 0
+
+
+def test_purge_runs_at_most_once_an_hour(cases):
+    calls = []
+    cleanup = ExpiredCleanup(lambda: calls.append(1) or 3, cases.clock.now)
+    assert cleanup.run_if_due() == 3
+    assert cleanup.run_if_due() is None
+    cases.clock.advance(timedelta(minutes=59, seconds=59))
+    assert cleanup.run_if_due() is None
+    assert len(calls) == 1
+    cases.clock.advance(timedelta(seconds=1))
+    assert cleanup.run_if_due() == 3
+    assert len(calls) == 2
+
+
+def test_run_now_ignores_the_interval_and_restarts_the_hour(cases):
+    calls = []
+    cleanup = ExpiredCleanup(lambda: calls.append(1) or 0, cases.clock.now)
+    cleanup.run_if_due()
+    assert cleanup.run_now() == 0
+    assert len(calls) == 2
+    cases.clock.advance(timedelta(minutes=30))
+    assert cleanup.run_if_due() is None
+
+
+def test_a_failing_store_is_logged_and_does_not_escape(cases, caplog):
+    def boom() -> int:
+        raise RuntimeError("secreto-del-almacen")
+
+    cleanup = ExpiredCleanup(boom, cases.clock.now)
+    with caplog.at_level(logging.WARNING):
+        assert cleanup.run_if_due() is None
+        assert cleanup.run_now() is None
+    assert "RuntimeError" in caplog.text
+    assert "secreto-del-almacen" not in caplog.text
+    # Un fallo también cuenta como intento: no reintenta antes de la hora.
+    assert cleanup.run_if_due() is None
+
+
+def test_a_not_configured_store_is_not_logged_again_by_the_cleanup(cases, caplog):
+    from api.sign_requests.application import SignNotConfigured
+
+    def not_configured() -> int:
+        raise SignNotConfigured("x")
+
+    with caplog.at_level(logging.WARNING):
+        assert ExpiredCleanup(not_configured, cases.clock.now).run_now() is None
+    assert caplog.text == ""

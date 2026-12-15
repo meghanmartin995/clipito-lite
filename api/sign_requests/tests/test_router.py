@@ -1,6 +1,12 @@
 from datetime import timedelta
 
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from api.sign_requests.router import router
 from api.sign_requests.tests.conftest import PDF, PNG, SIGNED_PDF, b64
+from api.sign_requests.wiring import UseCases, build_use_cases, get_use_cases
 
 CLIENT = {"X-Client-Id": "cliente-1"}
 
@@ -248,3 +254,35 @@ def test_main_app_includes_the_router_and_allows_the_header():
     )
     assert preflight.status_code == 200
     assert "x-sign-token" in preflight.headers["access-control-allow-headers"].lower()
+
+
+@pytest.fixture
+def not_configured_client(monkeypatch) -> TestClient:
+    monkeypatch.setattr("api.sign_requests.wiring.report_error", lambda message: None)
+    cases = build_use_cases({"RENDER": "true"})
+    assert isinstance(cases, UseCases)
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_use_cases] = lambda: cases
+    return TestClient(app)
+
+
+def test_not_configured_answers_503(not_configured_client):
+    client = not_configured_client
+    signer = token("t")
+    responses = [
+        client.post("/api/sign-requests", json=body(), headers=CLIENT),
+        client.post("/api/sign-requests/phone", headers=CLIENT),
+        client.get("/api/sign-requests/signer", headers=signer),
+        client.get("/api/sign-requests/sender", headers=signer),
+        client.post("/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF)}, headers=signer),
+        client.get("/api/sign-requests/signer/document", headers=signer),
+        client.post("/api/sign-requests/signer/signature", json={"png": b64(PNG)}, headers=signer),
+        client.post("/api/sign-requests/signer/decline", json={"reason": "no"}, headers=signer),
+        client.get("/api/sign-requests/sender/document", headers=signer),
+        client.post("/api/sign-requests/sender/signature", headers=signer),
+    ]
+    for response in responses:
+        assert response.status_code == 503, response.text
+        assert response.json()["error"] == "not_configured"
+        assert "DATABASE_URL" not in response.text

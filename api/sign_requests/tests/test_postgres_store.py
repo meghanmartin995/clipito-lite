@@ -141,3 +141,22 @@ def test_against_a_real_database():
         assert store.remove_gone(START + timedelta(days=60)) >= 1
     finally:
         store.remove_by_client("cl")
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="sin TEST_DATABASE_URL")
+def test_against_a_real_database_remove_gone_keeps_what_is_alive():
+    store = PostgresStore(os.environ["TEST_DATABASE_URL"])
+    sealed = {name: f"sellado-{name}".encode() for name in SEALED_FIELDS}
+    waiting = SignRequest.start("document", "sg-w", "sd-w", "cl-gone", START, "abc", sealed)
+    answered = SignRequest.start("document", "sg-a", "sd-a", "cl-gone", START, "abc", sealed)
+    answered = answered.answer_with_signature(START, {})
+    store.add(waiting)
+    store.add(answered)
+    try:
+        assert store.remove_gone(START + timedelta(days=8)) >= 1
+        assert store.find_by_sender("sd-a") is None
+        assert store.find_by_sender("sd-w") == waiting
+        assert store.remove_gone(START + timedelta(days=31)) >= 1
+        assert store.find_by_sender("sd-w") is None
+    finally:
+        store.remove_by_client("cl-gone")

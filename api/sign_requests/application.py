@@ -43,6 +43,7 @@ __all__ = [
     "SendForSignature",
     "SenderView",
     "SignDocument",
+    "SignNotConfigured",
     "SignRequestError",
     "SignRequestStore",
     "SignStoreUnavailable",
@@ -54,6 +55,10 @@ __all__ = [
 
 class SignStoreUnavailable(Exception):
     """Error técnico: el almacén no responde o no hay clave de cifrado válida."""
+
+
+class SignNotConfigured(Exception):
+    """Error técnico: en producción falta `DATABASE_URL`; no hay dónde guardar los envíos."""
 
 
 class SignRequestStore(Protocol):
@@ -371,3 +376,7 @@ class ForgetSent(_Base):
     def forget(self, client_id: str) -> int:
         self._now()
         return self._store.remove_by_client(digest(client_id))
+
+    def forget_expired(self) -> int:
+        """Borra los envíos vencidos y devuelve cuántos."""
+        return self._store.remove_gone(self._clock.now())

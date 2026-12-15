@@ -29,3 +29,8 @@ def init_sentry(dsn: str | None) -> bool:
         before_send=drop_sign_token,
     )
     return True
+
+
+def report_error(message: str) -> None:
+    """Manda un evento de error a Sentry (sin efecto si Sentry no se inició). Sin datos personales."""
+    sentry_sdk.capture_message(message, level="error")

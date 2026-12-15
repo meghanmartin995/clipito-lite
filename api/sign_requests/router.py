@@ -5,14 +5,17 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
+from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field, StringConstraints
 
 from api.sign_requests.application import (
     SendCommand,
+    SignNotConfigured,
     SignRequestError,
     SignStoreUnavailable,
 )
@@ -28,7 +31,27 @@ from api.sign_requests.wiring import UseCases, get_use_cases
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/sign-requests")
+
+
+class _NotConfiguredAware(APIRoute):
+    """Traduce `SignNotConfigured` a 503 `not_configured` en todas las rutas del módulo."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def guarded(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except SignNotConfigured as error:
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": str(error), "error": "not_configured"},
+                )
+
+        return guarded
+
+
+router = APIRouter(prefix="/api/sign-requests", route_class=_NotConfiguredAware)
 
 _STATUS_BY_KIND = {
     "VALIDATION": 422,
