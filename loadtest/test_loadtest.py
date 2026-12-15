@@ -504,3 +504,30 @@ def test_saved_real_runs_and_ledger_stay_under_the_ceiling():
         data = json.loads(path.read_text())
         assert REAL_KEYS <= set(data)
         assert data["cost_usd"] <= data["spend_cap_usd"] <= loadtest.SPEND_CEILING_USD
+
+
+def test_spend_guard_counts_replies_after_the_read_at_worst_case():
+    guard = loadtest.SpendGuard(cap=1.0, users=2, baseline=0.5)
+    worst = loadtest.WORST_CASE_REQUEST_USD
+    guard.on_reply(True)
+    before = guard.replies()
+    guard.on_reply(
+        True
+    )  # llega mientras se pide /metrics: puede no estar en la lectura
+    guard.update(0.6, before)
+    assert guard.spent() == pytest.approx(0.1 + worst)
+    assert guard.reserve == pytest.approx(2 * worst)
+    assert not guard.stop.is_set()
+    guard.update(None)
+    assert guard.source == "estimate"
+    assert guard.spent() == pytest.approx(2 * worst)
+
+
+def test_spend_guard_stops_with_the_reserve():
+    worst = loadtest.WORST_CASE_REQUEST_USD
+    guard = loadtest.SpendGuard(cap=0.01, users=3, baseline=None)
+    guard.on_reply(True)
+    assert not guard.stop.is_set()  # 0.002 + 0.006 < 0.01
+    guard.on_reply(True)
+    assert guard.stop.is_set()  # 0.004 + 0.006 >= 0.01
+    assert guard.spent() == pytest.approx(2 * worst)

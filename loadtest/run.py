@@ -317,12 +317,24 @@ class SpendGuard:
                 self._replies_since_read += 1
             self._check()
 
-    def update(self, value: float | None) -> None:
-        """Nueva lectura de `/metrics`; sin lectura válida, el gasto pasa a estimado."""
+    def replies(self) -> int:
+        with self._lock:
+            return self._replies_total
+
+    def update(self, value: float | None, replies_before: int | None = None) -> None:
+        """Nueva lectura de `/metrics`; sin lectura válida, el gasto pasa a estimado.
+
+        `replies_before` son las respuestas del modelo recibidas antes de pedir la lectura:
+        su coste ya está en ella. Las llegadas después pueden no estarlo y siguen contando
+        al coste máximo hasta la lectura siguiente.
+        """
         with self._lock:
             if self._source == "metrics" and value is not None:
                 self._measured = max(0.0, value - self._baseline)
-                self._replies_since_read = 0
+                before = (
+                    self._replies_total if replies_before is None else replies_before
+                )
+                self._replies_since_read = max(0, self._replies_total - before)
             else:
                 self._source = "estimate"
             self._check()
@@ -465,7 +477,8 @@ def run_real_load(
         with client_factory() as client:
             while not done.wait(METRICS_POLL_SECONDS):
                 if guard.source == "metrics":
-                    guard.update(read_cost_metric(client, base))
+                    before = guard.replies()
+                    guard.update(read_cost_metric(client, base), before)
 
     started = time.monotonic()
     deadline = started + duration
