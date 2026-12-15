@@ -111,8 +111,37 @@ describe('form fields', () => {
     expect(keysOf(findSpots({ fields }))).toEqual(['iban']);
   });
 
-  test('a page with a text field takes its fields, not its gaps', () => {
+  test('a page with a text field takes its fields, not the room after a label', () => {
     expect(findSpots({ fields: [field('iban', 600)], text: [item('Nombre:', 50, 700)] }).map(s => s.kind)).toEqual(['field']);
+  });
+
+  test('a page with fields also takes the blanks no field covers', () => {
+    const fields = [field('nombre', 600), field('dni', 560)];
+    const text = [item('Nombre:', 140, 606), item('DNI:', 140, 566), item('Teléfono: ____________', 50, 500, 110), item('Domicilio: ____________', 150, 566, 110)];
+    const spots = findSpots({ fields, text });
+    expect(spots.map(s => [s.kind, s.key])).toEqual([['field', 'name'], ['field', 'dni'], ['gap', 'phone']]);
+    expect(spots.filter(s => s.kind === 'gap').every(g => fields.every(f => g.x >= f.x + f.w || g.x + g.w <= f.x || g.y >= f.y + f.h || g.y + g.h <= f.y))).toBe(true);
+  });
+
+  test('a date field takes today\'s date, by name or label; a date of something else does not', () => {
+    const spots = findSpots({ fields: [field('fecha', 600), field('campo2', 560), field('fecha_nacimiento', 520)], text: [item('Lugar y fecha:', 100, 566)] });
+    expect(spots.map(s => [s.name, s.key, s.lang])).toEqual([['fecha', 'date', 'es'], ['campo2', 'date', 'es']]);
+    expect(findSpots({ fields: [field('when', 600)], text: [item('Date:', 150, 606)] })[0]).toMatchObject({ key: 'date', lang: 'en' });
+    const day = new Date(2026, 2, 5);
+    expect(fillSpots(spots, {}, [], day).map(f => f.value)).toEqual(['05/03/2026', '05/03/2026']);
+    expect(fillSpots(findSpots({ fields: [field('date', 600)] }), {}, [], day)[0].value).toBe('5 March 2026');
+  });
+});
+
+describe('English labels', () => {
+  test('the six details have English labels, with the complements of the person who fills in', () => {
+    const labels = ['Name:', 'Full name', 'Name and surname:', 'ID number:', 'National ID', 'Address:', 'Home address', 'Email address:', 'E-mail', 'Phone:', 'Phone number', 'Telephone', 'Mobile:', 'Bank account:', 'Name of the applicant:', 'Email of the account holder:', 'IBAN for the fee:'];
+    const spots = findSpots({ text: labels.map((label, i) => item(label, 50, 700 - i * 20)) });
+    expect(keysOf(spots)).toEqual(['name', 'name', 'name', 'dni', 'dni', 'address', 'address', 'email', 'email', 'phone', 'phone', 'phone', 'phone', 'iban', 'name', 'email', 'iban']);
+  });
+
+  test('an English label of someone else is skipped', () => {
+    expect(findSpots({ text: [item('Name of student:', 50, 700), item('Address of the school:', 50, 680), item('Date of birth:', 50, 660)] })).toEqual([]);
   });
 });
 
@@ -127,6 +156,13 @@ describe('details', () => {
   test('an empty saved value counts as missing', () => {
     expect(missingKeys(spots, { name: '  ', dni: '', iban: 'ES00' })).toEqual(['name', 'dni']);
     expect(missingKeys(spots, undefined)).toEqual(['name', 'dni', 'iban']);
+  });
+
+  test('a date blank needs no detail and is never missing', () => {
+    const dated = findSpots({ text: [item('Nombre:', 50, 700), item('Fecha:', 50, 680)] });
+    expect(keysOf(dated)).toEqual(['name', 'date']);
+    expect(neededKeys(dated)).toEqual(['name']);
+    expect(missingKeys(dated, {})).toEqual(['name']);
   });
 
   test('fills carry the saved value and keep what the person typed', () => {
