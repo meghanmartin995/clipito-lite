@@ -38,7 +38,7 @@ Anthropic (EE. UU., cláusulas contractuales tipo de su DPA), Render (Fráncfort
 | Un PDF esconde instrucciones para sacar datos | Baja | Alto | El texto del PDF va como datos, el filtro local revisa la petición y la IA solo puede llamar a acciones de la app |
 | La persona no sabe que responde una IA | Baja | Medio | Etiqueta "IA" en cada respuesta (art. 50 del AI Act) |
 | No se pueden borrar los datos sin cuenta | Media | Medio | Un id anónimo por navegador; *Olvidar* llama a `DELETE /api/me`, que borra sus archivos enviados (después de la demo). Las trazas no llevan ese id: no se asocian a nadie y se borran a los 30 días |
-| Decisiones automatizadas (art. 22) | No aplica | — | La IA no decide nada sobre la persona: propone pasos que se ven y se deshacen |
+| Decisiones automatizadas (art. 22) | No aplica | — | La IA no decide nada sobre la persona: propone pasos que se ven, y la petición entera se deshace de una vez |
 
 ## Derechos
 
