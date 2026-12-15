@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 
 from api.counters.fallback import FallbackCounters
 from api.counters.memory import MemoryCounters
@@ -16,10 +17,12 @@ from api.counters.postgres import PostgresCounters
 logger = logging.getLogger(__name__)
 
 DATABASE_CHECK_SECONDS = 30.0
+FORGET_EVERY_SECONDS = 3600.0
 
 _lock = threading.Lock()
 _shared: dict[str, FallbackCounters] = {}
 _checked: dict[str, tuple[float, str]] = {}
+_last_forget: list[float] = []
 
 
 def _name(url: str, secret: str) -> str:
@@ -71,8 +74,34 @@ def database_status(
     return status
 
 
+def forget_old_days_if_due(
+    environ: Mapping[str, str],
+    today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
+    clock: Callable[[], float] = time.monotonic,
+) -> bool:
+    """Borra de la base los recuentos de días anteriores, como mucho una vez por hora.
+
+    Lo llama `/healthz` en segundo plano, así que los de un día se borran al empezar el siguiente
+    aunque nadie cuente nada. Sin base no hace nada. Devuelve si lo intentó.
+    """
+    counters = counters_from_env(environ)
+    if not isinstance(counters, FallbackCounters):
+        return False
+    now = clock()
+    with _lock:
+        if _last_forget and now - _last_forget[0] < FORGET_EVERY_SECONDS:
+            return False
+        _last_forget[:] = [now]
+    try:
+        counters.forget_before(today())
+    except Exception:  # noqa: BLE001 - la limpieza no cambia el 200 de /healthz
+        logger.warning("No se pudieron borrar los recuentos de días anteriores")
+    return True
+
+
 def forget_shared() -> None:
     """Olvida las instancias compartidas y las comprobaciones (tests)."""
     with _lock:
         _shared.clear()
         _checked.clear()
+        _last_forget.clear()

@@ -22,6 +22,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 
 import api
+from api.counters import forget_old_days_if_due
 from api.metrics import install_metrics, render_metrics
 from api.sentry import init_sentry
 from api.sign_requests import purge_expired, purge_expired_if_due
@@ -116,6 +117,8 @@ def create_app() -> FastAPI:
     def healthz(background: BackgroundTasks) -> dict[str, str]:
         # Tras enviar la respuesta; `purge_expired_if_due` no repite antes de una hora.
         background.add_task(purge_expired_if_due)
+        # Como mucho una vez por hora: borra los recuentos de días anteriores (api/counters).
+        background.add_task(forget_old_days_if_due, os.environ)
         return {"status": "ok"}
 
     def metrics(request: Request) -> Response:

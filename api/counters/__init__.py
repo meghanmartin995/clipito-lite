@@ -8,7 +8,12 @@ from api.counters.fallback import FallbackCounters
 from api.counters.memory import MemoryCounters
 from api.counters.port import Counters, CountersUnavailable, Item, is_daily
 from api.counters.postgres import PostgresCounters
-from api.counters.wiring import counters_from_env, database_status, forget_shared
+from api.counters.wiring import (
+    counters_from_env,
+    database_status,
+    forget_old_days_if_due,
+    forget_shared,
+)
 
 __all__ = [
     "Counters",
@@ -19,6 +24,7 @@ __all__ = [
     "PostgresCounters",
     "counters_from_env",
     "database_status",
+    "forget_old_days_if_due",
     "forget_shared",
     "is_daily",
 ]

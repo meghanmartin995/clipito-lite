@@ -132,6 +132,10 @@ class PostgresCounters:
 
         return self._run(period, operation)
 
+    def forget_before(self, day: str) -> None:
+        # `_attempt` borra los días anteriores la primera vez que ve un día nuevo.
+        self._run(day, lambda connection: None)
+
     def ping(self) -> bool:
         """Dice si la base responde (`SELECT 1`)."""
         try:

@@ -132,3 +132,12 @@ def test_real_postgres_keeps_counts_across_instances_and_locks():
         ).fetchall()
         connection.execute("DELETE FROM usage_counters WHERE scope LIKE %s", [f"{scope}%"])
     assert stored == [(first.hashed(IP),)]
+
+
+def test_forget_before_deletes_older_days_without_counting():
+    db = FakeDatabase()
+    counters = counters_on(db)
+    counters.add(DAY, [("ask.ip", IP)])
+    counters.add("2026-12", [("spend.usd", "app")], 0.5)
+    counters.forget_before("2026-12-16")
+    assert {period for _, period, _ in db.rows} == {"2026-12"}

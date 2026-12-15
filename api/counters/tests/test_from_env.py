@@ -11,6 +11,7 @@ from api.counters import (
     MemoryCounters,
     counters_from_env,
     database_status,
+    forget_old_days_if_due,
     forget_shared,
 )
 
@@ -67,3 +68,29 @@ def test_database_status_not_configured_ok_unavailable_and_cached(monkeypatch):
     now[0] = 131.0
     assert database_status(env, clock=lambda: now[0]) == "unavailable"
     assert len(calls) == 2
+
+
+def test_old_days_are_forgotten_at_most_once_an_hour(monkeypatch):
+    assert forget_old_days_if_due({}) is False
+    env = {"DATABASE_URL": URL, "SIGN_STORE_KEY": "k"}
+    days = []
+    monkeypatch.setattr(counters_from_env(env), "forget_before", days.append)
+    now = [0.0]
+    assert forget_old_days_if_due(env, today=lambda: "2026-12-16", clock=lambda: now[0]) is True
+    now[0] = 1800.0
+    assert forget_old_days_if_due(env, today=lambda: "2026-12-16", clock=lambda: now[0]) is False
+    now[0] = 3601.0
+    assert forget_old_days_if_due(env, today=lambda: "2026-12-17", clock=lambda: now[0]) is True
+    assert days == ["2026-12-16", "2026-12-17"]
+
+
+def test_a_failing_cleanup_is_logged_without_data(monkeypatch, caplog):
+    env = {"DATABASE_URL": URL, "SIGN_STORE_KEY": "k"}
+
+    def broken(day):
+        raise RuntimeError(URL)
+
+    monkeypatch.setattr(counters_from_env(env), "forget_before", broken)
+    with caplog.at_level(logging.WARNING):
+        assert forget_old_days_if_due(env, clock=lambda: 0.0) is True
+    assert URL not in caplog.text

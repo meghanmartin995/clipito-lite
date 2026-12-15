@@ -53,3 +53,12 @@ def test_concurrent_add_if_below_never_passes_the_limit():
         thread.join()
     assert allowed.count(True) == 20
     assert counters.read(DAY, [("convert.ip", "i")]) == [20.0]
+
+
+def test_forget_before_drops_older_days_only():
+    counters = MemoryCounters()
+    counters.add(DAY, [("ask.ip", "i")])
+    counters.add("2026-12", [("spend.usd", "app")], 0.5)
+    counters.forget_before("2026-12-16")
+    assert counters.read(DAY, [("ask.ip", "i")]) == [0.0]
+    assert counters.read("2026-12", [("spend.usd", "app")]) == [0.5]

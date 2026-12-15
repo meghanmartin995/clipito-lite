@@ -38,3 +38,7 @@ class Counters(Protocol):
     ) -> bool:
         """Suma 1 a todos si cada uno está por debajo de su límite, en una sola operación."""
         ...
+
+    def forget_before(self, day: str) -> None:
+        """Borra los periodos diarios anteriores a `day` (`AAAA-MM-DD`); los del mes se quedan."""
+        ...

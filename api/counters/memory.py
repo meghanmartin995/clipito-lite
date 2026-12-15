@@ -40,6 +40,10 @@ class MemoryCounters:
                 self._values[name] = self._values.get(name, 0.0) + 1
             return True
 
+    def forget_before(self, day: str) -> None:
+        with self._lock:
+            self._forget_old_days(day)
+
     def _forget_old_days(self, period: str) -> None:
         """Con el primer periodo diario nuevo, borra los de días anteriores, como hacía cada contador."""
         if not is_daily(period) or period == self._day:

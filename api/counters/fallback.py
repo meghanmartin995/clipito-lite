@@ -50,6 +50,9 @@ class FallbackCounters:
     ) -> bool:
         return self._call("add_if_below", period, items, limits)
 
+    def forget_before(self, day: str) -> None:
+        self._call("forget_before", day)
+
     def ping(self) -> bool:
         """Prueba la base aunque esté en pausa; si responde, la pausa termina."""
         ok = self._primary.ping()

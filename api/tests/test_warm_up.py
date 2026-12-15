@@ -34,7 +34,7 @@ def test_the_ask_box_is_the_part_with_a_warm_up():
     assert ask.warm_up in app.state.warm_ups
 
 
-def _run_lifespan(monkeypatch, env: dict[str, str]) -> list[str]:
+def _run_lifespan(monkeypatch, env: dict[str, str], wait: float = 2.0) -> list[str]:
     for name in ("RENDER", "APP_ENV"):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
@@ -50,7 +50,7 @@ def _run_lifespan(monkeypatch, env: dict[str, str]) -> list[str]:
     app.state.warm_ups = [fake]
     with TestClient(app) as client:
         assert client.get("/healthz").status_code == 200
-        done.wait(2)
+        done.wait(wait)
     return calls
 
 
@@ -60,7 +60,7 @@ def test_production_warms_up_in_a_background_thread(monkeypatch):
 
 
 def test_local_and_tests_do_not_warm_up(monkeypatch):
-    assert _run_lifespan(monkeypatch, {}) == []
+    assert _run_lifespan(monkeypatch, {}, wait=0.3) == []
 
 
 def test_a_failing_warm_up_does_not_stop_the_next_one(caplog):
