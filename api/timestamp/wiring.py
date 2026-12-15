@@ -7,8 +7,9 @@ from datetime import UTC, date, datetime
 from functools import lru_cache
 from urllib.parse import urlparse
 
+from api.counters import counters_from_env
 from api.timestamp.application import SealDigest, TimestampHash
-from api.timestamp.infrastructure.memory_usage import MemoryUsage
+from api.timestamp.infrastructure.counter_usage import CounterUsage
 from api.timestamp.infrastructure.rfc3161_authority import Rfc3161Authority
 from api.timestamp.infrastructure.token_time import TokenTime
 
@@ -27,7 +28,9 @@ def timestamp_url() -> str:
 @lru_cache
 def get_timestamp_hash() -> TimestampHash:
     return TimestampHash(
-        Rfc3161Authority(timestamp_url()), MemoryUsage(), SystemClock()
+        Rfc3161Authority(timestamp_url()),
+        CounterUsage(counters_from_env(os.environ)),
+        SystemClock(),
     )
 
 

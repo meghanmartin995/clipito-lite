@@ -1,5 +1,6 @@
 import { STRINGS } from './strings.js';
 import { startDemo } from './demo.js';
+import { wakeApi } from '../src/api-wake.js';
 
 export function langFrom(search) {
   return new URLSearchParams(search).get('lang') === 'en' ? 'en' : 'es';
@@ -310,6 +311,12 @@ export function startClips(doc, win) {
   return clips.length;
 }
 
+/* Wakes the free API in the background (GET /healthz, once per page), so it is awake by the time the app needs it.
+   Resolves true when it answered; never throws, also without fetch. */
+export function startWake(doc, win) {
+  return wakeApi({ baseUrl: import.meta.env.VITE_API_URL || 'http://localhost:8000', fetch: win?.fetch?.bind(win) });
+}
+
 /* Each start checks its own elements and, if it fails, warns and leaves the rest of the page working. */
 function boot(doc, win) {
   const run = (name, start) => {
@@ -323,6 +330,7 @@ function boot(doc, win) {
   run('demo', startDemo);
   run('fill', startFill);
   run('clips', startClips);
+  run('wake', startWake);
 }
 
 if (typeof document !== 'undefined') boot(document, window);

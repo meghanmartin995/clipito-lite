@@ -52,15 +52,18 @@ describe('monitor', () => {
   });
 
   it('monitor reintenta antes de dar una caída', () => {
-    expect(monitor).toMatch(/--max-time\s+60\b/);
+    expect(monitor).toMatch(/--max-time "\$max_time"/);
+    expect(monitor).toMatch(/max_time=60\b/);
+    expect(monitor).toMatch(/max_time=120\b/);
     expect(monitor).toMatch(/sleep\s+20\b/);
-    expect(monitor.match(/\battempt "\$url"/g)).toHaveLength(2);
+    expect(monitor.match(/\battempt "\$url" "\$max_time"/g)).toHaveLength(2);
     expect(monitor).toMatch(/curl -sS -L/);
     expect(monitor).toMatch(/error de red/);
   });
 
-  it('monitor cada 10 minutos de día con issues write y sin secretos', () => {
-    expect(monitor).toMatch(/cron:\s*"\*\/10 6-21 \* \* \*"/);
+  it('monitor cada 5 minutos salvo de 03:00 a 04:59 UTC, con issues write y sin secretos', () => {
+    expect(monitor).toMatch(/cron:\s*"\*\/5 0-2,5-23 \* \* \*"/);
+    expect(monitor).toMatch(/cron:\s*"30 6 1 \* \*"/);
     expect(monitor).toMatch(/^\s*workflow_dispatch:/m);
 
     const perms = monitor.match(/^permissions:\n((?:[ \t]+\S.*\n)+)/m)?.[1] ?? '';

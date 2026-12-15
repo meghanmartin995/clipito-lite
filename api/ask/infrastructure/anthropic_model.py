@@ -11,6 +11,7 @@ import anthropic
 from api.ask.application import (
     ModelBudgetExhausted,
     ModelKeyRejected,
+    ModelRateLimited,
     ModelReply,
     ModelUnavailable,
     TranslationReply,
@@ -69,9 +70,15 @@ def _is_budget_error(error: anthropic.APIError) -> bool:
             return True
         if isinstance(error, anthropic.BadRequestError):
             return is_spend_limit_message(str(error.message))
-        if isinstance(error, anthropic.RateLimitError):
-            return "retry-after" not in error.response.headers
     return False
+
+
+def _is_rate_limit_without_retry_after(error: anthropic.APIError) -> bool:
+    """429 sin `retry-after`: límite de gasto del workspace o de velocidad; la caja se pausa un rato."""
+    return (
+        isinstance(error, anthropic.RateLimitError)
+        and "retry-after" not in error.response.headers
+    )
 
 
 def build_client(api_key: str | None) -> anthropic.Anthropic | None:
@@ -219,6 +226,8 @@ class HaikuModel:
         except anthropic.AuthenticationError as error:
             raise ModelKeyRejected("El modelo ha rechazado la clave") from error
         except anthropic.APIError as error:
+            if _is_rate_limit_without_retry_after(error):
+                raise ModelRateLimited("El modelo pide esperar sin decir cuánto") from error
             if _is_budget_error(error):
                 raise ModelBudgetExhausted("El modelo no tiene crédito") from error
             raise ModelUnavailable("El modelo no ha respondido") from error
