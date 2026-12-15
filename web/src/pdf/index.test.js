@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import '../test-support/test-env.js';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { PDFDocument } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { makePdf, asFile, readFields, pageSizes } from '../test-support/fixtures.js';
 
 vi.mock('./pdf.worker.js?worker&url', async () => {
@@ -274,6 +274,99 @@ describe('pdf api', () => {
   test('without marks downloads still report no skipped characters', async () => {
     const r = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'n.pdf'));
     expect(await api.downloadPdf(r.pages, 'n')).toEqual({ skipped: 0 });
+  });
+});
+
+describe('pdf api: closing sources', () => {
+  const saveAs = (id, r) => files.saveFile({ id, name: id, pages: r.pages, sources: [r.srcId] });
+
+  test('removing a file closes the originals it deletes and destroys their pdf.js document', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 2 }), 'a.pdf'));
+    await api.findPageText(r.pages[0]);
+    const closed = vi.fn();
+    api.onPdfClosed(closed);
+    const { pdf } = await reader.loadPdf(await makePdf({ pages: 1 }));
+    const destroy = vi.spyOn(Object.getPrototypeOf(pdf.loadingTask), 'destroy');
+    await saveAs('f1', r);
+    const removed = await files.removeFile('f1');
+    expect(api.hasSource(r.srcId)).toBe(false);
+    expect(closed).toHaveBeenCalledWith(r.srcId);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    destroy.mockRestore();
+    await pdf.loadingTask.destroy();
+    // Deshacer puts the original back, and the file opens again from it
+    await files.restoreFile(removed);
+    await api.reopenPdf({ sources: [r.srcId], pages: r.pages });
+    expect(api.hasSource(r.srcId)).toBe(true);
+  });
+
+  test('an original another file still uses stays open', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'a.pdf'));
+    await saveAs('f1', r);
+    await saveAs('f2', r);
+    await files.removeFile('f1');
+    expect(api.hasSource(r.srcId)).toBe(true);
+  });
+
+  test('Olvidar closes every original that has no page on screen', async () => {
+    const shown = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'a.pdf'));
+    const hidden = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'b.pdf'));
+    const el = document.createElement('div');
+    el.className = 'pdfpage';
+    el.dataset.src = shown.srcId;
+    document.body.appendChild(el);
+    await files.forgetFiles();
+    expect(api.hasSource(hidden.srcId)).toBe(false);
+    expect(api.hasSource(shown.srcId)).toBe(true);
+    expect((await api.preparePdf(shown.pages, 'a')).blob.size).toBeGreaterThan(0);
+    el.remove();
+  });
+
+  test('closePdf drops the readings of the source', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 1, lines: [{ text: 'Hola', x: 40, y: 300 }] }), 'a.pdf'));
+    expect((await api.findPageText(r.pages[0])).some(t => t.str.includes('Hola'))).toBe(true);
+    api.closePdf(r.srcId);
+    expect(api.hasSource(r.srcId)).toBe(false);
+    await expect(api.findPageText(r.pages[0])).rejects.toBeTruthy();
+  });
+});
+
+describe('pdf api: AI mark', () => {
+  const show = srcId => {
+    const el = document.createElement('div');
+    el.className = 'pdfpage';
+    el.dataset.src = srcId;
+    document.body.appendChild(el);
+    return el;
+  };
+  const assisted = async blob => {
+    const doc = await PDFDocument.load(await bytesOf(blob), { updateMetadata: false });
+    return doc.context.lookup(doc.context.trailerInfo.Info).lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
+  };
+
+  test('after the AI box changed the open document, its download carries the mark; another document does not', async () => {
+    const shown = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'a.pdf'));
+    const other = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'b.pdf'));
+    expect(await assisted((await api.preparePdf(shown.pages, 'a')).blob)).toBeNull();
+    const el = show(shown.srcId);
+    api.noteAiChange({ model: 'claude-haiku-5-5' });
+    el.remove();
+    expect(await assisted((await api.preparePdf(shown.pages, 'a')).blob)).toBe('true');
+    expect(await assisted((await api.preparePage(shown.pages, 0, 'a')).blob)).toBe('true');
+    expect((await api.buildPdfBytes(shown.pages)).bytes.length).toBeGreaterThan(0);
+    expect(await assisted((await api.preparePdf(other.pages, 'b')).blob)).toBeNull();
+  });
+
+  test('the mark is saved with the original and comes back in a new visit', async () => {
+    const r = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'a.pdf'));
+    const el = show(r.srcId);
+    api.noteAiChange({ model: 'm' });
+    el.remove();
+    await vi.waitFor(async () => expect((await files.findSource(r.srcId)).ai).toMatchObject({ model: 'm' }));
+    vi.resetModules();
+    const again = await import('./index.js');
+    await again.reopenPdf({ sources: [r.srcId], pages: r.pages });
+    expect(await assisted((await again.preparePdf(r.pages, 'a')).blob)).toBe('true');
   });
 });
 
