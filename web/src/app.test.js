@@ -342,7 +342,7 @@ describe('forgetting', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ status: 204 })));
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(localStorage.getItem('clipito.details')).toBeNull());
     expect(localStorage.getItem('clipito.own-key')).toBeNull();
     expect($('#askForm .ownkey-btn')?.classList.contains('on') ?? false).toBe(false);

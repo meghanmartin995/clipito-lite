@@ -33,8 +33,9 @@ from api.ask.domain import (
     not_found_answer,
     plan_by_rules,
     restore_markers,
-    restore_text,
+    restore_translation,
     too_many_steps_answer,
+    translation_source,
 )
 
 # Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
@@ -422,7 +423,7 @@ class AnswerAsk:
         if translation is not None:
             translation = {
                 **translation,
-                "text": restore_text(str(translation["text"]), mapping),
+                "text": restore_translation(str(translation["text"]), mapping),
             }
         return AskAnswer(
             blocked=False,
@@ -515,8 +516,9 @@ class AnswerAsk:
         trace: AskTrace,
         month: date,
     ) -> dict[str, Any]:
-        # Se traduce el documento entero, aunque el modelo haya visto solo algunas páginas.
-        whole = masked.translation_text
+        # Se traduce el documento entero, aunque el modelo haya visto solo algunas páginas,
+        # con cada encabezado como «[Página N]», sin «(actual)» (#127).
+        whole = translation_source(masked.translation_text)
         text = whole[:MAX_TRANSLATION_CHARS]
         reply = self._call_model(
             trace, month, lambda: translator.translate(text, language)

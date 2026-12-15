@@ -93,10 +93,14 @@ export function pageLines(items) {
   return lines.map(l => l.items.sort((a, b) => a.x - b.x).map(it => it.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n');
 }
 
-/* Text of the whole document for the box: each page after its «Página N» line, the current one marked.
+/* The heading of a page in the text of the box, the same as compose_document of the API (api/ask/domain.py): «[Página N]»,
+   and «[Página N (actual)]» for the current page. */
+export const pageHeading = (n, current = false) => `[Página ${n}${current ? ' (actual)' : ''}]`;
+
+/* Text of the whole document for the box: each page after its heading (pageHeading), the current one marked.
    Past max, the current page goes whole (cut to max if it alone does not fit) and the others come in by closeness to it. */
 export function documentText(pages, current, max = MAX_PAGE_TEXT) {
-  const block = p => `Página ${p.n}${p.n === current ? ' (actual)' : ''}\n${p.text}`;
+  const block = p => `${pageHeading(p.n, p.n === current)}\n${p.text}`;
   const join = list => list.map(block).join('\n\n');
   const all = join(pages);
   if (all.length <= max) return all;
@@ -153,7 +157,13 @@ export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento';
 export const DEVICE_MODEL = 'chrome-on-device';
 
 const baseLanguage = code => String(code || '').toLowerCase().split('-')[0];
-const PAGE_HEADING = /^[ \t]*\p{L}+[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*$/gmu;
+/* A page heading on its own line: «[Página 2]», «[Page 2 (current)]» or «[Seite 2]», in any language, as a translation
+   keeps or translates pageHeading; and, only in a text without those, a bare «Página 2» or «Page 2» line. */
+const PAGE_HEADING = /^[ \t]*\[[ \t]*\p{L}+[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*\][ \t]*$/gmu;
+const BARE_HEADING = /^[ \t]*(?:p[aá]gina|page)[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*$/gimu;
+/* A {{…}} marker that nothing gave back a value to: the reading copy shows it as the API shows a hidden value. */
+const LEFT_MARKER = /\{\{[^{}\n]*\}\}/g;
+export const HIDDEN_VALUE = '•••';
 
 /* Cuts a text to the limit of an answer, at a word when it can. */
 export function clipAnswer(text, max = MAX_ANSWER_LENGTH) {
@@ -164,15 +174,23 @@ export function clipAnswer(text, max = MAX_ANSWER_LENGTH) {
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-/* Splits the text of the box («Página N» lines, in any language) into [{ n, text }]. A text without headings is one page. */
+/* Splits the text of the box or of a translation into [{ n, text }] by its page headings (PAGE_HEADING), in page order and
+   one entry per page, with no heading left in the text and each {{…}} marker left shown as HIDDEN_VALUE. Text before the
+   first heading goes with the first page; a text without headings is one page. */
 export function splitPages(text) {
-  const source = String(text ?? '');
-  const marks = [...source.matchAll(PAGE_HEADING)];
+  const source = String(text ?? '').replace(LEFT_MARKER, HIDDEN_VALUE);
+  let marks = [...source.matchAll(PAGE_HEADING)];
+  if (!marks.length) marks = [...source.matchAll(BARE_HEADING)];
   if (!marks.length) return source.trim() ? [{ n: 1, text: source.trim() }] : [];
-  return marks.map((mark, i) => ({
-    n: Number(mark[1]),
-    text: source.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? source.length).trim(),
-  }));
+  const pages = new Map();
+  marks.forEach((mark, i) => {
+    const n = Number(mark[1]);
+    const body = source.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? source.length).trim();
+    const lead = i === 0 ? source.slice(0, mark.index).trim() : '';
+    const part = [lead, body].filter(Boolean).join('\n');
+    pages.set(n, [pages.get(n), part].filter(Boolean).join('\n\n'));
+  });
+  return [...pages].sort((a, b) => a[0] - b[0]).map(([n, body]) => ({ n, text: body }));
 }
 
 export function remaining(usage, today) {
@@ -218,7 +236,9 @@ export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
    deps.onChange({ tool, model }), if given, runs after each step that changed the document, except the steps
    that rules without AI planned (route «rules»): the PDF does not get the AI mark for them.
-   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date). */
+   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date).
+   A step whose action answers { ok: false, reason: 'cancelled' } (the person closed its window) stops the request with
+   kind 'stopped', the steps done before it in ran and that step in cancelled; it does not count as a change. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
@@ -267,7 +287,9 @@ export async function runAsk(request, deps) {
       const outcome = await run(name, unmasked);
       if (outcome?.ok === false) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
-        return { kind: 'stopped', steps: step, result };
+        // The person closed the window the step opened: it is not done, and the request stops there.
+        const cancelled = outcome.reason === 'cancelled' ? { name, input } : null;
+        return { kind: 'stopped', steps: step, ran, cancelled, result };
       }
       if (changesDocument(name) && result.route !== 'rules') deps.onChange?.({ tool: name, model: result.model ?? null });
       if (name !== 'answer') ran.push({ name, input });

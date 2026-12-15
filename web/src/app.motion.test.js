@@ -65,8 +65,9 @@ const fillWindow = async () => {
 
 describe('motion in the sample document', () => {
   test('rellenar escalona los huecos', async () => {
-    await actions.run('fill', {});
+    const asked = actions.run('fill', {}); // fill waits for the window of the details
     await fillWindow();
+    await asked;
     await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
     const blanks = $$('#pages .blank[contenteditable]');
     expect(blanks.length).toBeGreaterThan(1);

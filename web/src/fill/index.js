@@ -6,7 +6,7 @@ import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
+import { CHANGED_ALSO, DATE_PUT, FILLED_TOO_LONG, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, TOO_LONG } from './strings.js';
 import {
   DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
@@ -18,6 +18,8 @@ export { FILL_EN } from './strings.js';
 const DEFAULT_API_URL = 'http://localhost:8000';
 const invalid = () => ({ ok: false, reason: 'invalid_input' });
 const done = () => ({ ok: true });
+/* What an action answers when the person closes the window it opened without going on: the ask box stops there. */
+const cancelled = () => ({ ok: false, reason: 'cancelled' });
 const isBlank = value => typeof value !== 'string' || !value.trim();
 const emptyDetails = () => Object.fromEntries(DETAIL_KEYS.map(key => [key, '']));
 const pageKey = page => `${page.src}:${page.n}`;
@@ -116,21 +118,27 @@ export function startFill(host) {
       S.filledOnce = true;
       S.filledAt = Date.now();
       if (S.stage === 'fill') S.stage = 'sign';
-    }, lacking ? 'Rellenado' : 'Rellenado con tus datos');
+    }, lacking ? 'Rellenado' : tooLong(fills) ? FILLED_TOO_LONG : 'Rellenado con tus datos');
     view.typeIn();
     if (lacking) setTimeout(host.toMissing, 500);
   }
 
+  /* Fills the document. When details are missing it waits for their window: { ok: true } once they are saved and filled,
+     cancelled() when the window is closed without them. */
   async function fill() {
-    if (!isReal()) { host.sample.fill(); return done(); }
+    if (!isReal()) {
+      const outcome = await host.sample.fill();
+      return outcome?.ok === false ? outcome : done();
+    }
     await scan(host.doc().pages);
     const spots = allSpots(host.doc());
     if (!spots.length) { host.toast(NOTHING_TO_FILL); return done(); }
     const saved = details();
     const lacking = missingKeys(spots, saved);
     if (!lacking.length) { apply(saved); return done(); }
-    openDetails({ keys: lacking, edit: false, then: apply });
-    return done();
+    return new Promise(resolve => {
+      openDetails({ keys: lacking, edit: false, then: next => { apply(next); resolve(done()); }, onCancel: () => resolve(cancelled()) });
+    });
   }
 
   /* «pon la fecha»: today's date in the date blanks of the page asked for (1-based), or of the whole document when that page has none,
@@ -168,9 +176,12 @@ export function startFill(host) {
     const doc = host.doc();
     const updated = doc.filledOnce && doc.stage !== 'done' ? updateFills(doc.fills, old, next) : { changed: 0 };
     if (!updated.changed) return host.toast(SAVED);
-    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, CHANGED_ALSO);
+    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, tooLong(updated.fills) ? TOO_LONG : CHANGED_ALSO);
     view.flash(DETAIL_KEYS.filter(key => old[key] !== next[key]));
   }
+
+  /* True when a value of these fills ({ [pageId]: [fill] }) does not fit whole in its blank or field. */
+  const tooLong = fills => Object.values(fills ?? {}).flat().some(f => fitFill(f, textWidth).cut);
 
   /* Something Olvidar can delete: details, a pending deletion, the certificate, the signature, or what the prototype keeps (files, sends, an own key). */
   const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate())
@@ -188,7 +199,7 @@ export function startFill(host) {
   }
 
   /* The window of the details: all six to change them (default) or only the keys a document asks for.
-     opts: { keys, edit, prefill, then(next, old) } */
+     opts: { keys, edit, prefill, then(next, old), onCancel() }: onCancel runs when the window closes without saving. */
   function openDetails(opts = {}) {
     const edit = opts.edit ?? true;
     const values = details();
@@ -205,6 +216,7 @@ export function startFill(host) {
         else afterEdit(old, next);
       },
       onForget: forgetAll,
+      onCancel: opts.onCancel,
     });
   }
 

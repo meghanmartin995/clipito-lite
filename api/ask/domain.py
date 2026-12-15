@@ -96,6 +96,18 @@ def compose_document(
 
 
 _PAGE_MARK = re.compile(r"^(\[Página \d+( \(actual\))?\]|Página \d+( \(actual\))?)$")
+# Encabezado de página del texto que llega, con corchetes o sin ellos (la web de antes de #127).
+_PAGE_HEADING = re.compile(
+    r"^[ \t]*\[?[ \t]*Página[ \t]+(\d+)(?:[ \t]*\(actual\))?[ \t]*\]?[ \t]*$", re.MULTILINE
+)
+
+
+def translation_source(text: str) -> str:
+    """El texto que se traduce: cada encabezado de página queda como «[Página N]», sin «(actual)».
+
+    La traducción es una copia para leer; la web la parte por esos encabezados.
+    """
+    return _PAGE_HEADING.sub(lambda m: f"[Página {m.group(1)}]", text)
 
 
 def compact_document(text: str) -> str:
@@ -731,6 +743,24 @@ _API_MARKER = re.compile(r"\{\{([a-z]+)_\d+\}\}")
 def restore_text(text: str, mapping: dict[str, str]) -> str:
     """Devuelve a su valor cada marcador `{{tipo_n}}` de `mapping`; deja los demás."""
     return _API_MARKER.sub(lambda m: mapping.get(m.group(0), m.group(0)), text)
+
+
+# Un marcador de la API tal como lo puede escribir un traductor: con espacios o en mayúsculas.
+_LOOSE_MARKER = re.compile(r"\{\{\s*([A-Za-z]+)_(\d+)\s*\}\}")
+
+
+def restore_translation(text: str, mapping: dict[str, str]) -> str:
+    """Devuelve a su valor cada marcador de la API de una traducción, aunque cambie de
+    mayúsculas o lleve espacios, y cambia los que no están en `mapping` por `HIDDEN_VALUE`.
+
+    Los marcadores de la web (`{{name}}`, sin número) siguen igual: la web los devuelve.
+    """
+
+    def value(match: re.Match) -> str:
+        marker = f"{{{{{match.group(1).lower()}_{match.group(2)}}}}}"
+        return mapping.get(marker, HIDDEN_VALUE)
+
+    return _LOOSE_MARKER.sub(value, text)
 
 
 def restore_markers(

@@ -13,7 +13,31 @@ function writable(font, text) {
   return { clean, skipped };
 }
 
-/* A text field takes the text; a check box is ticked by any value. Other fields keep theirs. */
+/* The smallest size a long value shrinks to in a one-line field, as a viewer's automatic size does (fill/ MIN_FIELD_SIZE). */
+const MIN_FIELD_SIZE = 4;
+const TF = /(\/[^\s/]+\s+)(\d*\.?\d+)(\s+Tf)/;
+
+/* A one-line field with a fixed font size in its /DA whose text is wider than the widget gets, in the widget's /DA, the size
+   at which the text fits (to 0.1 down, not under MIN_FIELD_SIZE), so the written field shows it whole. An automatic size (0),
+   a field of several lines and one of cells keep theirs. Bounds as pdf-lib's appearance: the border and 1 pt of padding. */
+function fitFieldText(field, font, text) {
+  if (!text || field.isMultiline() || field.isCombed()) return;
+  for (const widget of field.acroField.getWidgets()) {
+    const da = widget.getDefaultAppearance() ?? field.acroField.getDefaultAppearance() ?? '';
+    const size = Number(TF.exec(da)?.[2]);
+    if (!(size > 0)) continue;
+    const { width, height } = widget.getRectangle();
+    const turned = (widget.getAppearanceCharacteristics()?.getRotation() ?? 0) % 180 !== 0;
+    const room = (turned ? height : width) - ((widget.getBorderStyle()?.getWidth() ?? 0) + 1) * 2;
+    const wide = font.widthOfTextAtSize(text, size);
+    if (!(room > 0) || wide <= room) continue;
+    const fits = Math.max(MIN_FIELD_SIZE, Math.floor((size * room / wide) * 10) / 10);
+    widget.setDefaultAppearance(da.replace(TF, `$1${fits}$3`));
+  }
+}
+
+/* A text field takes the text, shrunk to fit when it is too wide (fitFieldText); a check box is ticked by any value.
+   Other fields keep theirs. */
 function applyFields(doc, values, font, tally) {
   let form;
   try { form = doc.getForm(); } catch { return; }
@@ -28,6 +52,7 @@ function applyFields(doc, values, font, tally) {
       const { clean, skipped } = writable(font, value);
       tally.skipped += skipped;
       field.setText(clean);
+      fitFieldText(field, font, clean);
     } catch { /* a missing field keeps its value */ }
   }
   form.updateFieldAppearances(font);

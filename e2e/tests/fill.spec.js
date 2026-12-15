@@ -1,6 +1,26 @@
+import { PDFArray, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
-import { FORM } from '../fixtures/samples.js';
-import { DETAILS, downloadPdf, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { FORM, FUNNY } from '../fixtures/samples.js';
+import { DETAILS, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+
+const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
+const LONG_ADDRESS = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos Encantados número 123, bloque 4, escalera B, piso 5º puerta C, 47008 Valladolid';
+
+/* The texts drawn on a page as pdf-lib draws them (the samples and the marks of the app): { text, x, y, size } in points. */
+function drawnTexts(pdf, index) {
+  const contents = pdf.getPage(index).node.Contents();
+  const streams = contents instanceof PDFArray ? contents.asArray().map(ref => pdf.context.lookup(ref)) : [contents];
+  const out = [];
+  for (const stream of streams) {
+    if (!(stream instanceof PDFRawStream)) continue;
+    const ops = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode());
+    for (const m of ops.matchAll(/\/\S+ (-?[\d.]+) Tf[^]*?(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
+      // WinAnsi is Latin-1 but for a few codes, among them 0x85 for «…»
+      out.push({ size: Number(m[1]), x: Number(m[6]), y: Number(m[7]), text: Buffer.from(m[8], 'hex').toString('latin1').replace(/\x85/g, '\u2026') });
+    }
+  }
+  return out;
+}
 
 const fieldsOf = pdf => Object.fromEntries(pdf.getForm().getFields().map(field => [field.getName(), field.getText?.() ?? '']));
 
@@ -32,4 +52,60 @@ test('Rellenar por mí asks for the details the first time and fills the second 
     nombre: DETAILS.Nombre, dni: DETAILS['DNI / NIE'], domicilio: DETAILS.Domicilio,
     correo: DETAILS.Correo, telefono: DETAILS.Teléfono, iban: DETAILS.IBAN, alumno: '',
   });
+});
+
+test('a long address never covers the next line, on screen and in the PDF', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await fillDetails(page, { ...DETAILS, Domicilio: LONG_ADDRESS });
+  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await expect(page.getByText('Rellenado. Un dato no cabe entero.')).toBeVisible();
+
+  // On screen: the address box stays between the line of «DNI/NIE» and the line of «Correo», and is marked as cut.
+  const sheet = page.locator('#pages .sheet').first();
+  const address = sheet.locator('.fillspot[data-k="address"]');
+  await expect(address).toHaveClass(/\bcut\b/);
+  const box = await address.boundingBox();
+  const above = await sheet.locator('.pdftext span', { hasText: /^DNI\/NIE:/ }).boundingBox();
+  const below = await sheet.locator('.pdftext span', { hasText: /^Correo:/ }).boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(above.y + above.height - 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(below.y + 0.5);
+
+  // In the PDF: the lines of the address, at 7 pt or more, never reach the text of those lines.
+  const { pdf } = await downloadPdf(page);
+  const texts = drawnTexts(pdf, 0);
+  const dni = texts.find(t => t.text.startsWith('DNI/NIE:'));
+  const correo = texts.find(t => t.text.startsWith('Correo:'));
+  const lines = texts.filter(t => t.x > 100 && t.y < dni.y && t.y > correo.y);
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.at(-1).text.endsWith('\u2026')).toBe(true);
+  for (const line of lines) {
+    expect(LONG_ADDRESS.replace(/\s+/g, ' ')).toContain(line.text.replace(/\u2026$/, '').trim());
+    expect(line.size).toBeGreaterThanOrEqual(7);
+    expect(line.y + line.size).toBeLessThanOrEqual(dni.y - 0.2 * dni.size + 0.01);
+    expect(line.y - 0.2 * line.size).toBeGreaterThanOrEqual(correo.y + correo.size - 0.01);
+  }
+});
+
+test('a long address in a form field shows whole, in a smaller size, in the PDF', async ({ page }) => {
+  const SIESTA = FUNNY.find(path => path.endsWith('domiciliacion-banco-siesta.pdf'));
+  const medium = 'Calle de la Reina Mercedes 123, bloque 4, escalera B, 47008 Valladolid';
+  await openApp(page);
+  await openPdf(page, SIESTA);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await fillDetails(page, { ...DETAILS, Domicilio: medium });
+  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const { pdf } = await downloadPdf(page);
+  const field = pdf.getForm().getTextField('domicilio');
+  expect(field.getText()).toBe(medium);
+  const widget = field.acroField.getWidgets()[0];
+  const size = Number(/(\d*\.?\d+)\s+Tf/.exec(widget.getDefaultAppearance() ?? field.acroField.getDefaultAppearance())[1]);
+  const { width } = widget.getRectangle();
+  const font = await pdf.embedFont('Helvetica');
+  expect(size).toBeLessThan(13);
+  expect(font.widthOfTextAtSize(medium, size)).toBeLessThanOrEqual(width - 2);
 });
