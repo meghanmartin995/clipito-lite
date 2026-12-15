@@ -155,7 +155,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details, the saved certificate and the sends saved in this browser, and calls `DELETE /api/me`, which deletes from the server the documents you sent and the phone signatures you asked for. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, the server finds yours by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+*Forget* in *Your details* deletes your six details, the saved certificate, the sends saved in this browser and your own Anthropic key, and calls `DELETE /api/me`, which deletes from the server the documents you sent and the phone signatures you asked for. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, the server finds yours by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 

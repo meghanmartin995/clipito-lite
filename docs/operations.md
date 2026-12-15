@@ -113,6 +113,8 @@ Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una
 
 **API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`.
 
+**Métricas y documentación de la API.** El Blueprint genera `METRICS_TOKEN` (`generateValue: true`) al sincronizarlo, y con ella `/metrics` pide la cabecera `Authorization: Bearer <METRICS_TOKEN>`; sin esa cabecera o con otro token responde 401. Para leerla, se copia el valor de **clipito-lite-api > Environment** y se llama `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://clipito-lite-api.onrender.com/metrics`. En producción nadie llama a `/metrics`: el monitor usa `/healthz`. `/docs`, `/redoc` y `/openapi.json` no existen en Render, porque `render.yaml` no declara `API_DOCS`; solo se activan en local, con `API_DOCS=true` de `.env.example`.
+
 **Base de los envíos.** [`render.yaml`](../render.yaml) declara la base `clipito-lite-db` (Postgres gratis de Render, Fráncfort) y da a la API `DATABASE_URL`, tomada de la base con `fromDatabase`, y `SIGN_STORE_KEY`, que Render genera (`generateValue: true`). Las crea el Blueprint al sincronizarlo: **Blueprints > clipito-lite > Manual sync**, o su despliegue automático cuando cambia `render.yaml` en la rama enlazada. Ninguna de las dos se escribe a mano. La tabla `sign_requests` se crea sola con la primera petición.
 
 **Web en Netlify.** Con la [Netlify CLI](https://docs.netlify.com/cli/get-started/), desde la raíz del repositorio:
@@ -193,6 +195,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
 | `DATABASE_URL` | Render, desde `render.yaml` (`fromDatabase` de `clipito-lite-db`) | La pone el Blueprint al sincronizarlo |
 | `SIGN_STORE_KEY` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio. Si se borra o cambia, los envíos guardados dejan de poder leerse (ver «Base de los envíos») |
+| `METRICS_TOKEN` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio; se lee en el panel de Render para llamar a `/metrics`. Sin valor, `/metrics` queda abierta |
 
 El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tampoco: activa el modelo simulado y es solo para la [prueba de carga](load-test.md). Sin `SIGN_LIMIT_PER_CLIENT`, la API admite 20 envíos y firmas por móvil al día por id anónimo y por IP.
 

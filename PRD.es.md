@@ -155,7 +155,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* borra de este navegador tus seis datos, el certificado guardado y los envíos guardados, y llama a `DELETE /api/me`, que borra del servidor los documentos que enviaste y las firmas por móvil que pediste. También borra los archivos guardados en este navegador y su estado (lo añadido, la etapa y la firma). Como no hay cuentas, el servidor encuentra lo tuyo con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos, el certificado guardado, los envíos guardados y tu clave propia de Anthropic, y llama a `DELETE /api/me`, que borra del servidor los documentos que enviaste y las firmas por móvil que pediste. También borra los archivos guardados en este navegador y su estado (lo añadido, la etapa y la firma). Como no hay cuentas, el servidor encuentra lo tuyo con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
 
 ### AI Act y RGPD
 

@@ -60,7 +60,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `/api/guard` checks each request with rules first and sends doubtful ones to a local model (Ollama in `docker compose`; rules only on the free host);
   - `/api/sign-requests` stores, encrypted, the documents sent for signature and the phone signatures, and serves them to the signer and back to the sender, with the token in the `X-Sign-Token` header (in memory without `DATABASE_URL`; in Render's free Postgres in production);
   - `/api/convert` turns Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote files into PDF through Gotenberg: up to 20 MB each and 20 a day per person, kept in memory only and never stored;
-  - `DELETE /api/me`, `/healthz` and `/metrics`.
+  - `DELETE /api/me`, `/healthz` and `/metrics` (Prometheus; with `METRICS_TOKEN` set it asks for `Authorization: Bearer <token>`).
 - Gotenberg, the converter behind `/api/convert`, is a free web service on Render (Frankfurt) in the same Blueprint and workspace as the API, with basic authentication. It sleeps when nobody converts, so the first conversion after a pause takes up to a minute.
 - `docker compose up` starts the web app, the API, Ollama and Gotenberg.
 
@@ -89,7 +89,7 @@ cp .env.example .env
 docker compose up
 ```
 
-The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer.
+The web app runs at `http://localhost:5173` and the API at `http://localhost:8000/healthz`. The first start downloads the Ollama model and takes longer. `.env.example` sets `API_DOCS=true`, so the API serves its interactive docs at `http://localhost:8000/docs` (also `/redoc` and `/openapi.json`); without it, as in production, those routes do not exist.
 
 ### Routes: landing, app and legal pages
 
@@ -204,7 +204,7 @@ Both parts run on free plans. No key lives in the repository: secrets go into ea
 
 **API and converter on Render** (two free web services in Frankfurt, in one free workspace; each sleeps after 15 minutes without traffic, and the monitor in [`.github/workflows/monitor.yml`](.github/workflows/monitor.yml) calls the API's `/healthz` every 10 minutes from 06:00 to 21:50 UTC to keep only the API awake during the day):
 
-1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml) and creates two services: the API, `clipito-lite-api`, built from `api/Dockerfile` and redeployed on every push to `staging`, and the converter, `clipito-lite-gotenberg`, from the pinned Gotenberg image. The Blueprint also creates the `clipito-lite-db` database (free Postgres in Frankfurt) for sending for signature, and gives the API `DATABASE_URL` from it and `SIGN_STORE_KEY`, a key Render generates. Nobody types either of them.
+1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml) and creates two services: the API, `clipito-lite-api`, built from `api/Dockerfile` and redeployed on every push to `staging`, and the converter, `clipito-lite-gotenberg`, from the pinned Gotenberg image. The Blueprint also creates the `clipito-lite-db` database (free Postgres in Frankfurt) for sending for signature, and gives the API `DATABASE_URL` from it, plus `SIGN_STORE_KEY` and `METRICS_TOKEN`, which Render generates. Nobody types any of them.
 2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY` (the demo owner's key, so the demo uses Claude Haiku 5.5; Render has no Ollama, so without a key `/api/ask` answers 502), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only. The converter asks for nothing: `render.yaml` sets the API's `GOTENBERG_URL` and `GOTENBERG_USERNAME`, and Render generates the converter's password and copies it into the API's `GOTENBERG_PASSWORD`.
 3. Check it: `curl https://<service>.onrender.com/healthz` returns `{"status":"ok"}`.
 4. Check the converter without its password, as in "Conversor en Render" in [docs/operations.md](docs/operations.md#conversor-en-render), which also covers the case where Render adds a suffix to its name.
