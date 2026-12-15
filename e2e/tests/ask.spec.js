@@ -50,14 +50,37 @@ test('a request with several steps shows each step, changes the document and can
   ));
   await ask(page, 'Gira la primera página y borra la tercera');
 
-  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'Hecho']);
+  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'IAHechoDeshacer todo']);
   await expect(thumbnails(page)).toHaveCount(2);
   await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
 
   await page.keyboard.press('ControlOrMeta+z');
   await expect(thumbnails(page)).toHaveCount(3);
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('Undo all in the step bar undoes the whole request and redo brings it back one step at a time', async ({ page, api }) => {
+  const first = page.locator('#pages .sheet').first();
+  await expect(thumbnails(page)).toHaveCount(3);
+  api.replyAsk(actions(
+    { name: 'rotate_pages', input: { pages: [1], degrees: 90 } },
+    { name: 'delete_pages', input: { pages: [3] } },
+  ));
+  await ask(page, 'Gira la primera página y borra la tercera');
+
+  const bar = page.locator('.agent');
+  await expect(bar.getByRole('button', { name: 'Deshacer todo' })).toBeVisible();
+  await expect(bar.locator('.ai')).toHaveText('IA');
+  await bar.getByRole('button', { name: 'Deshacer todo' }).click();
+  await expect(thumbnails(page)).toHaveCount(3);
+  await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+  await expect(bar).toHaveCount(0);
+
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
   await expect(thumbnails(page)).toHaveCount(3);
 });
 

@@ -271,7 +271,7 @@ export function startFill(host) {
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
       view.decorate(sheet, pageGeometry(page), {
-        fills: fills.map(f => fitFill(f, textWidth)), edits, refit: f => fitFill(f, textWidth).size,
+        fills: fills.map(f => fitFill(f, textWidth)), edits, refit: f => fitFill(f, textWidth),
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);

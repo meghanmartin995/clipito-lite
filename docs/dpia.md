@@ -39,7 +39,7 @@ Anthropic (EE. UU., cláusulas contractuales tipo de su DPA), Render (Fráncfort
 | La persona no sabe que responde una IA | Baja | Medio | Etiqueta "IA" en cada respuesta (art. 50 del AI Act) |
 | No se pueden borrar los datos sin cuenta | Media | Medio | Un id anónimo por navegador; *Olvidar* llama a `DELETE /api/me`, que borra sus archivos enviados (después de la demo). Las trazas no llevan ese id: no se asocian a nadie y se borran a los 30 días |
 | El documento que se sube para convertir se queda en el servidor o se lee por el camino | Baja | Alto | Solo se suben documentos que no son PDF ni fotos, de hasta 20 MB y 20 al día por persona y por IP. Viajan por HTTPS a la API y de la API a Gotenberg, que pide autenticación básica. La API los lee en memoria, sin escribirlos en disco ni en logs, y responde con `Cache-Control: no-store`; Gotenberg no recibe el nombre original |
-| Decisiones automatizadas (art. 22) | No aplica | — | La IA no decide nada sobre la persona: propone pasos que se ven y se deshacen |
+| Decisiones automatizadas (art. 22) | No aplica | — | La IA no decide nada sobre la persona: propone pasos que se ven; cada paso se deshace por separado y *Deshacer todo* quita la petición entera |
 
 ## Derechos
 

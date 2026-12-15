@@ -9,7 +9,7 @@ import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
-import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, translateDocument as makeTranslation, unmaskDetails } from './service.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
@@ -30,7 +30,7 @@ export async function translateDocument(language, input = {}) {
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-export function startAsk({ details, pageText, pageCount, isIdle, toast, remember }) {
+export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -100,6 +100,14 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
   const deps = { client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
   let sending = false;
 
+  // Undoes what is left of the request, unless something else was done on top of it.
+  function undoAll(start, end) {
+    const now = undoDepth();
+    const count = stepsToUndo({ start, end, now });
+    if (count > 0) undoSteps(count);
+    else if (now <= start) toast(view.texts.nothingToUndo);
+  }
+
   // The browser translates if it can; otherwise the document goes to the API in a new request, which counts.
   async function translateDocument(language, input) {
     const code = typeof language === 'string' ? language.trim() : '';
@@ -139,6 +147,7 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
     remember(request);
     view.clearInput();
     view.startWaiting();
+    const start = undoDepth();
     try {
       const features = await device.features();
       const local = await runOnDevice(request, { device, features, pageText, lang });
@@ -153,8 +162,12 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
       else if (outcome.kind === 'error') toast(outcome.result?.reason === 'key_rejected' ? keyView.keyRejectedMessage : GENERIC_WARNING);
+      if (outcome.kind === 'done' && outcome.steps >= 2 && !outcome.result.toolCalls.some(call => call.name === 'answer')) {
+        await run('answer', { text: view.summary(outcome.ran) });
+      }
       view.showAnswerFeedback();
-      if (outcome.kind === 'done') view.finishSteps();
+      const end = undoDepth();
+      if (outcome.kind === 'done') view.finishSteps(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {});
       else view.hideSteps();
     } catch (error) {
       captureError(error);

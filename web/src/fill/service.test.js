@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitSize, findSpots, matchBox, missingKeys, neededKeys, placeOnSheet,
+  LINE_GAP, MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, matchBox, missingKeys, neededKeys, placeOnSheet,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -53,6 +53,13 @@ describe('gaps next to a label', () => {
   test('only your gaps: a complement that names someone else is skipped', () => {
     const text = ['Nombre del alumno:', 'DNI del cónyuge', 'Domicilio de la empresa', 'Nombre de la empresa'].map((t, i) => item(t, 50, 700 - i * 20));
     expect(findSpots({ text })).toEqual([]);
+  });
+
+  test('a complement that says what the detail is for is yours: «IBAN para la tasa»', () => {
+    const labels = ['IBAN para la tasa:', 'IBAN para el reembolso', 'Correo para notificaciones:'];
+    const text = labels.map((t, i) => item(t, 50, 700 - i * 20));
+    expect(keysOf(findSpots({ text }))).toEqual(['iban', 'iban', 'email']);
+    expect(findSpots({ text: [item('IBAN parado', 50, 700)] })).toEqual([]);
   });
 
   test('complements that name the person who fills in are yours', () => {
@@ -233,9 +240,61 @@ describe('fitSize', () => {
     expect(fitSize('abc', 10, 100, measure)).toBe(10);
   });
   test('a long value gets the size that fits, never under the minimum', () => {
-    const size = fitSize('Calle del Pez 14, 28004 Madrid', 10, 100, measure);
+    const size = fitSize('Calle del Pez 14, 28004', 10, 100, measure);
     expect(size).toBeLessThan(10);
-    expect(measure('Calle del Pez 14, 28004 Madrid', size)).toBeLessThanOrEqual(100);
+    expect(measure('Calle del Pez 14, 28004', size)).toBeLessThanOrEqual(100);
+  });
+  test('a value too long for one line at the minimum gets the minimum', () => {
     expect(fitSize('x'.repeat(500), 10, 20, measure)).toBe(MIN_FILL_SIZE);
+  });
+});
+
+describe('fitLines', () => {
+  const measure = (text, size) => text.length * size * 0.5;
+  const address = 'Calle del Doctor Fernández de la Vega número 14, 3.º B, 28004 Madrid, España, junto a la plaza mayor del barrio';
+
+  test('the minimum is 7 pt', () => {
+    expect(MIN_FILL_SIZE).toBe(7);
+  });
+  test('a value that fits stays in one line, at its size or a smaller one not under the minimum', () => {
+    expect(fitLines('abc', 10, 100, measure)).toEqual({ size: 10, lines: ['abc'] });
+    const fitted = fitLines('Calle del Pez 14, 28004', 10, 100, measure);
+    expect(fitted.lines).toHaveLength(1);
+    expect(fitted.size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
+    expect(measure(fitted.lines[0], fitted.size)).toBeLessThanOrEqual(100);
+  });
+  test('a long value is split by words at the minimum, every line inside the width, and the lines give the text back', () => {
+    const { size, lines } = fitLines(address, 10, 100, measure);
+    expect(size).toBe(MIN_FILL_SIZE);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(100);
+    expect(lines.join(' ')).toBe(address);
+  });
+  test('a word wider than the width is cut by characters', () => {
+    const { size, lines } = fitLines('x'.repeat(100), 10, 20, measure);
+    expect(size).toBe(MIN_FILL_SIZE);
+    for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(20);
+    expect(lines.join('')).toBe('x'.repeat(100));
+  });
+  test('a gap with a long value gets its lines, and a fill without value or a field is the same fill', () => {
+    const gap = { kind: 'gap', value: address, size: 10, w: 102 };
+    expect(fitFill(gap, measure).lines.length).toBeGreaterThan(1);
+    expect(fitFill({ ...gap, value: 'Ana' }, measure)).toMatchObject({ size: 10, lines: ['Ana'] });
+    const empty = { kind: 'gap', value: '', size: 10, w: 102 };
+    expect(fitFill(empty, measure)).toBe(empty);
+    const field = { kind: 'field', value: address, size: 10, w: 102 };
+    expect(fitFill(field, measure)).toBe(field);
+  });
+  test('a long value is written as one text mark per line, going down inside the spot', () => {
+    const pages = [{ id: 'a:0', src: 'a', n: 0 }];
+    const fills = { 'a:0': [{ id: '1', kind: 'gap', key: 'address', value: address, x: 100, base: 500, size: 10, w: 102 }] };
+    const texts = toMarks({ pages, fills }, measure).pages['a:0'];
+    expect(texts.length).toBeGreaterThan(1);
+    texts.forEach((mark, i) => {
+      expect(mark).toMatchObject({ kind: 'text', x: 101, size: MIN_FILL_SIZE });
+      expect(mark.y).toBeCloseTo(500 - i * LINE_GAP * MIN_FILL_SIZE);
+      expect(measure(mark.text, mark.size)).toBeLessThanOrEqual(100);
+    });
+    expect(texts.map(m => m.text).join(' ')).toBe(address);
   });
 });
