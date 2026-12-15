@@ -447,7 +447,28 @@ describe('real sample documents and downloads', () => {
     const items = await readText(pdf, 0);
     const sizeOf = text => items.find(i => i.str.includes(text)).size;
     expect(sizeOf('Calle del Pez')).toBeLessThan(sizeOf(SAVED.name));
-    expect(sizeOf('Calle del Pez')).toBeGreaterThanOrEqual(5);
+    expect(sizeOf('Calle del Pez')).toBeGreaterThanOrEqual(7);
+  });
+
+  test('un domicilio de 146 caracteres sale en varias líneas, enteras en pantalla y en el PDF, a 7 pt o más', async () => {
+    const LONG = 'Calle del Doctor Fernández de la Vega número catorce, escalera izquierda, tercero B, 28004 Madrid, junto a la plaza mayor del barrio viejo, España';
+    expect(LONG).toHaveLength(146);
+    localStorage.setItem('clipito.details', JSON.stringify({ ...SAVED, address: LONG }));
+    const bytes = sample('contrato-servicios.pdf');
+    await open(bytes, await pageCount(bytes));
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
+    const box = $$('#pages .fillspot').find(b => b.dataset.k === 'address');
+    expect(box.textContent).toBe(LONG);
+    expect(box.classList.contains('multi')).toBe(true);
+    const one = $$('#pages .fillspot').find(b => b.dataset.k === 'name');
+    expect(parseFloat(box.style.height)).toBeGreaterThan(parseFloat(one.style.height));
+    const { loadPdf, readText } = await import('./pdf/reader.js');
+    const { pdf } = await loadPdf(await download(), {});
+    const items = (await readText(pdf, 0)).filter(i => LONG.includes(i.str.trim()) && i.str.trim().length > 3);
+    expect(items.length).toBeGreaterThan(1);
+    for (const i of items) expect(i.size).toBeGreaterThanOrEqual(7);
   });
 
   test('without usable localStorage the fill still works for the visit', async () => {
