@@ -6,6 +6,7 @@ Uso, desde la raíz del repositorio:
     python evals/run.py --resume ID          # sigue una corrida parada
     python evals/run.py --compare A B        # compara versiones del prompt
     python evals/run.py --guard ollama       # mide el filtro de tema
+    python evals/run.py --dataset evals/holdout.jsonl   # examen reservado
 
 Códigos de salida: 0 bien; 1 en `--compare` si B acierta menos que A en los casos comunes; 2 error de
 configuración, de uso o de conexión; 3 corrida parada por el límite diario.
@@ -67,6 +68,49 @@ BLOCK_PERFORMANCE = "rendimiento"
 NOT_RUN = "not_run"
 PASSED = "passed"
 FAILED = "failed"
+
+
+def is_tuning_set(path: Path | str) -> bool:
+    """`True` si `path` es el examen de ajuste, `evals/dataset.jsonl`."""
+    return Path(path).resolve() == DATASET.resolve()
+
+
+def _suffix(path: Path | str) -> str:
+    """Sufijo de los nombres de otro examen (`-holdout`); vacío en el de ajuste."""
+    return "" if is_tuning_set(path) else f"-{Path(path).stem}"
+
+
+def default_results_dir(path: Path | str) -> Path:
+    """`evals/results` para el examen de ajuste; `evals/results/<nombre>` para otro."""
+    return RESULTS_DIR if is_tuning_set(path) else RESULTS_DIR / Path(path).stem
+
+
+def langfuse_dataset(path: Path | str) -> str:
+    """Dataset de Langfuse del examen: `clipito-lite-evals` o `clipito-lite-evals-<nombre>`."""
+    return LANGFUSE_DATASET + _suffix(path)
+
+
+def block_name(name: str, path: Path | str) -> str:
+    """Marca de la model card del examen: `rendimiento` o `rendimiento-<nombre>`."""
+    return name + _suffix(path)
+
+
+def _dataset_ref(path: Path | str) -> str:
+    """Ruta del examen que se guarda en la corrida: relativa a la raíz si está dentro."""
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(resolved)
+
+
+def _run_dataset(run: dict) -> Path:
+    """Examen de una corrida guardada; las anteriores a `dataset` son del de ajuste."""
+    ref = run.get("dataset")
+    if not ref:
+        return DATASET
+    path = Path(ref)
+    return path if path.is_absolute() else ROOT / path
 
 
 def load_cases(path: Path | str) -> list[dict]:
@@ -469,12 +513,18 @@ class LangfuseApi:
     def ensure_dataset(self, name: str) -> None:
         self._call("POST", "/api/public/v2/datasets", body={"name": name})
 
-    def upsert_item(self, item_id: str, case: dict, metadata: dict) -> None:
+    def upsert_item(
+        self,
+        item_id: str,
+        case: dict,
+        metadata: dict,
+        dataset: str = LANGFUSE_DATASET,
+    ) -> None:
         self._call(
             "POST",
             "/api/public/dataset-items",
             body={
-                "datasetName": LANGFUSE_DATASET,
+                "datasetName": dataset,
                 "id": item_id,
                 "input": _case_input(case),
                 "expectedOutput": case["expected"],
@@ -570,19 +620,26 @@ def _read_traces(
     return found
 
 
+def _experiment_name(run: dict) -> str:
+    """`<prompt_version>-<id>`; con otro examen, `<prompt_version>-<nombre>-<id>`."""
+    version = run["prompt_version"] or "sin-version"
+    return f"{version}{_suffix(_run_dataset(run))}-{run['id']}"
+
+
 def _upload_run(lf: LangfuseApi, run: dict, cases: list[dict]) -> None:
     """Dataset, elementos y puntuaciones `passed` en las trazas de la API."""
     by_id = {case["id"]: case for case in cases}
-    version = run["prompt_version"] or "sin-version"
-    run_name = f"{version}-{run['id']}"
-    lf.ensure_dataset(LANGFUSE_DATASET)
+    run_name = _experiment_name(run)
+    dataset = langfuse_dataset(_run_dataset(run))
+    lf.ensure_dataset(dataset)
     entries = {entry["id"]: entry for entry in run["cases"]}
     for case in cases:
         entry = entries.get(case["id"], {})
         lf.upsert_item(
-            f"{LANGFUSE_DATASET}-{case['id']}",
+            f"{dataset}-{case['id']}",
             case,
             {"case_id": case["id"], "api_trace_id": entry.get("trace_id")},
+            dataset,
         )
     scores = []
     for entry in run["cases"]:
@@ -613,8 +670,10 @@ def register_experiment(sdk: Any, run: dict, metrics: dict) -> None:
     from langfuse import Evaluation
 
     version = run["prompt_version"] or "sin-version"
-    name = f"{version}-{run['id']}"
-    entries = {f"{LANGFUSE_DATASET}-{e['id']}": e for e in run["cases"]}
+    name = _experiment_name(run)
+    dataset_name = langfuse_dataset(_run_dataset(run))
+    source = run.get("dataset") or _dataset_ref(DATASET)
+    entries = {f"{dataset_name}-{e['id']}": e for e in run["cases"]}
     by_case = {e["id"]: e for e in run["cases"]}
 
     def task(*, item: Any, **kwargs: Any) -> Any:
@@ -635,11 +694,11 @@ def register_experiment(sdk: Any, run: dict, metrics: dict) -> None:
         return Evaluation(name="cost_per_request", value=metrics["cost_per_request"])
 
     try:
-        dataset = sdk.get_dataset(LANGFUSE_DATASET)
+        dataset = sdk.get_dataset(dataset_name)
         sdk.run_experiment(
             name=name,
             run_name=name,
-            description=f"Corrida {run['id']} de evals/run.py",
+            description=f"Corrida {run['id']} de evals/run.py con {source}",
             data=dataset.items,
             task=task,
             evaluators=[passed],
@@ -654,11 +713,12 @@ def register_experiment(sdk: Any, run: dict, metrics: dict) -> None:
 
 
 def _write_model_card(path: Path, run: dict) -> bool:
-    """Escribe el bloque de rendimiento; no toca el fichero si falta alguna marca."""
+    """Escribe el bloque de rendimiento del examen; no toca el fichero si falta alguna marca."""
     if not path.is_file():
         return False
     text = path.read_text(encoding="utf-8")
-    updated = replace_block(text, BLOCK_PERFORMANCE, _performance_block(run))
+    name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+    updated = replace_block(text, name, _performance_block(run))
     if updated is None:
         return False
     path.write_text(updated, encoding="utf-8")
@@ -752,8 +812,9 @@ def _upload_and_finish(
         code = EXIT_ERROR
     _save_run(results_dir, run)
     if not _write_model_card(model_card, run):
+        name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
         print(
-            f"{model_card} no tiene el bloque <!-- evals:{BLOCK_PERFORMANCE} --> "
+            f"{model_card} no tiene el bloque <!-- evals:{name} --> "
             "o no existe: no se escribe la model card."
         )
         return EXIT_ERROR
@@ -802,6 +863,8 @@ def _save_run(results_dir: Path, run: dict) -> None:
 def _print_report(run: dict) -> None:
     summary = run["summary"]
     print(f"Corrida {run['id']}")
+    if run.get("dataset"):
+        print(f"Examen: {run['dataset']}")
     print(f"Puntuación: {summary['passed']}/{summary['total']}")
     for kind, score in summary["by_kind"].items():
         print(f"  {kind}: {score['passed']}/{score['total']}")
@@ -1005,9 +1068,10 @@ def _compare(args: argparse.Namespace, results_dir: Path) -> int:
         f"# Comparación {a} frente a {b}\n\n{table}\n", encoding="utf-8"
     )
     print(table)
-    if not _write_block(Path(args.model_card), BLOCK_COMPARISON, table):
+    name = block_name(BLOCK_COMPARISON, args.dataset)
+    if not _write_block(Path(args.model_card), name, table):
         print(
-            f"{args.model_card} no tiene el bloque <!-- evals:{BLOCK_COMPARISON} --> "
+            f"{args.model_card} no tiene el bloque <!-- evals:{name} --> "
             "o no existe: no se escribe la model card."
         )
     # Los totales de cada corrida salen en la tabla, pero solo los casos comunes deciden.
@@ -1147,7 +1211,7 @@ def _guard(
     clock: Callable[[], datetime],
 ) -> int:
     name = args.guard
-    cases = load_cases(DATASET)
+    cases = load_cases(args.dataset)
     if name == "haiku" and anthropic_client is None:
         key = os.environ.get("ANTHROPIC_API_KEY")
         if not key:
@@ -1200,9 +1264,10 @@ def _guard(
     m = result["metrics"]
     print(f"Filtro {name}: {m['correct']}/{m['total']} aciertos")
     print(table)
-    if not _write_block(Path(args.model_card), BLOCK_GUARD, table):
+    block = block_name(BLOCK_GUARD, args.dataset)
+    if not _write_block(Path(args.model_card), block, table):
         print(
-            f"{args.model_card} no tiene el bloque <!-- evals:{BLOCK_GUARD} --> "
+            f"{args.model_card} no tiene el bloque <!-- evals:{block} --> "
             "o no existe: no se escribe la model card."
         )
     return EXIT_OK
@@ -1230,7 +1295,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     mode.add_argument("--guard", choices=("ollama", "haiku"), help="mide un filtro")
     parser.add_argument("--no-langfuse", action="store_true", help="sin Langfuse")
-    parser.add_argument("--results-dir", default=str(RESULTS_DIR))
+    parser.add_argument(
+        "--dataset",
+        default=str(DATASET),
+        metavar="PATH",
+        help="examen JSONL (por defecto, evals/dataset.jsonl)",
+    )
+    parser.add_argument(
+        "--results-dir",
+        default=None,
+        help="por defecto, evals/results o evals/results/<examen> con otro --dataset",
+    )
     parser.add_argument("--model-card", default=str(MODEL_CARD))
     return parser
 
@@ -1250,7 +1325,14 @@ def main(
     except SystemExit as error:
         return int(error.code or 0)
 
-    results_dir = Path(args.results_dir)
+    if not Path(args.dataset).is_file():
+        print(f"No existe el examen {args.dataset}.")
+        return EXIT_ERROR
+    results_dir = (
+        Path(args.results_dir)
+        if args.results_dir
+        else default_results_dir(args.dataset)
+    )
 
     now_fn = clock or (lambda: datetime.now(UTC))
     if args.compare is not None:
@@ -1266,7 +1348,7 @@ def main(
             "Defínelas o usa --no-langfuse."
         )
         return EXIT_ERROR
-    cases = load_cases(DATASET)
+    cases = load_cases(args.dataset)
     now = now_fn()
 
     if args.resume is not None:
@@ -1275,8 +1357,16 @@ def main(
             print(f"No existe la corrida {args.resume} en {results_dir}.")
             return EXIT_ERROR
         run = json.loads(path.read_text(encoding="utf-8"))
+        if _run_dataset(run).resolve() != Path(args.dataset).resolve():
+            print(
+                f"La corrida {args.resume} es del examen "
+                f"{run.get('dataset') or _dataset_ref(DATASET)}: "
+                "sigue con ese --dataset."
+            )
+            return EXIT_ERROR
     else:
         run = _new_run(now.strftime("%Y%m%dT%H%M%SZ"), now, cases)
+        run["dataset"] = _dataset_ref(args.dataset)
         _save_run(results_dir, run)
 
     api_url = os.environ.get("EVAL_API_URL") or DEFAULT_API_URL
