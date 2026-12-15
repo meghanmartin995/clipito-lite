@@ -35,4 +35,24 @@ describe('quotes under an answer', () => {
     expect(list.querySelector('i')).toBeNull();
     expect(list.querySelector('span').textContent).toBe(`«${markup}»`);
   });
+
+  test('a quote of the send note shows «Estado del envío», never a page, and is no button', () => {
+    const onPage = vi.fn();
+    const list = quoteList(document, [
+      { quote: 'Laura aún no ha firmado.', source: 'send_status' },
+      { quote: 'Renta mensual: 850 EUR', page: 2 },
+    ], { onPage });
+    const [status, page] = list.querySelectorAll('.quote');
+    expect(status.textContent).toBe('«Laura aún no ha firmado.» Estado del envío');
+    expect(status.tagName).toBe('P');
+    expect(status.textContent).not.toMatch(/pág\./);
+    status.click();
+    expect(onPage).not.toHaveBeenCalled();
+    expect(list.querySelectorAll('button')).toHaveLength(1);
+    expect(page.textContent).toBe('«Renta mensual: 850 EUR» pág. 2');
+  });
+
+  test('a quote with no page and no known source gives nothing', () => {
+    expect(quoteList(document, [{ quote: 'Laura aún no ha firmado.', source: 'otra' }])).toBeNull();
+  });
 });

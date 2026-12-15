@@ -11,6 +11,7 @@ import pytest
 from api.ask.domain import (
     MAX_DOCUMENT_CHARS,
     MAX_PAGES_SENT,
+    SEND_STATUS_HEADING,
     AskCommand,
     PageText,
     choose_pages,
@@ -204,4 +205,5 @@ def test_long_note_is_cut_and_pages_use_what_is_left():
     command = AskCommand.create(
         "Resúmelo", "", 10, "c", "ip", pages=_lease(), current_page=1, note="x" * 20_000
     )
-    assert command.page_text == "x" * MAX_DOCUMENT_CHARS
+    note = f"{SEND_STATUS_HEADING}\n{'x' * 20_000}"
+    assert command.page_text == note[:MAX_DOCUMENT_CHARS]

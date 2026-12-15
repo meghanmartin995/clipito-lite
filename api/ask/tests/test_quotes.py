@@ -9,6 +9,7 @@ from api.ask.domain import (
     NOT_FOUND_MESSAGE,
     PRIVATE_DATA_MESSAGE,
     TOO_MANY_STEPS_MESSAGE,
+    AskCommand,
     is_fixed_answer,
     not_found_answer,
 )
@@ -163,3 +164,38 @@ def test_fixed_answers_are_recognised_without_case_or_final_stop():
     assert is_fixed_answer("no lo encuentro en el documento.")
     assert is_fixed_answer(BLOCKED_MESSAGE)
     assert not is_fixed_answer("No lo encuentro en la página 2")
+
+
+def test_a_quote_of_the_send_note_comes_back_as_the_send_status_without_a_page(harness):
+    # #140: «¿Ha firmado Laura?» cita la nota del envío; la cita no lleva «pág. N».
+    note = "Estado del envío a firmar de este documento:\nEnviado a Laura.\nLaura aún no ha firmado."
+    h = harness(
+        guards=QuoteGuards(),
+        model=FakeModel(
+            reply(
+                (
+                    "answer",
+                    {
+                        "text": "Todavía no.",
+                        "evidence": [{"quote": "Laura aún no ha firmado.", "page": 2}],
+                    },
+                ),
+            )
+        ),
+    )
+    cmd = AskCommand.create(
+        "¿Ha firmado Laura?", LEASE.format(dni=DNI), 2, "c", "ip", note=note
+    )
+    answer = h.use_case.answer(cmd)
+    assert answer.tool_calls == [
+        {
+            "name": "answer",
+            "input": {
+                "text": "Todavía no.",
+                "evidence": [
+                    {"quote": "Laura aún no ha firmado.", "source": "send_status"}
+                ],
+            },
+        }
+    ]
+    assert h.metrics.guard_events == []

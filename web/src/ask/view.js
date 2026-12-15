@@ -102,26 +102,35 @@ export function modelName(model, local = TEXTS.es.localModel) {
   return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : local;
 }
 
-/* The quotes of an answer, each a button with «quote» and «pág. N» that calls onPage(N). The quote goes in as text and
-   keeps its language; the page label is translated with the rest of the app. Returns null without quotes. */
+/* Where a quote comes from when it is not a page: the note of the send that the app puts after the pages (api/guards/output.py). */
+export const SEND_STATUS = 'send_status';
+export const SEND_STATUS_LABEL = 'Estado del envío';
+
+/* The quotes of an answer, each a button with «quote» and «pág. N» that calls onPage(N). A quote of the send note is no page:
+   it shows «Estado del envío» and is plain text, with nothing to go to. The quote goes in as text and keeps its language; the
+   label is translated with the rest of the app. Returns null without quotes. */
 export function quoteList(root, evidence, { onPage = () => {} } = {}) {
+  const isPage = item => Number.isInteger(item.page) && item.page >= 1;
   const quotes = (Array.isArray(evidence) ? evidence : [])
-    .filter(item => typeof item?.quote === 'string' && item.quote.trim() && Number.isInteger(item.page) && item.page >= 1);
+    .filter(item => typeof item?.quote === 'string' && item.quote.trim() && (item.source === SEND_STATUS || isPage(item)));
   if (!quotes.length) return null;
   const list = root.createElement('div');
   list.className = 'quotes';
-  for (const { quote, page } of quotes) {
-    const button = root.createElement('button');
-    button.type = 'button';
-    button.className = 'quote';
+  for (const item of quotes) {
+    const status = item.source === SEND_STATUS;
+    const quote = root.createElement(status ? 'p' : 'button');
+    quote.className = status ? 'quote status' : 'quote';
     const text = root.createElement('span');
     text.className = 'a-noi18n';
-    text.textContent = `«${quote.trim()}»`;
+    text.textContent = `«${item.quote.trim()}»`;
     const label = root.createElement('small');
-    label.textContent = `pág. ${page}`;
-    button.append(text, ' ', label);
-    button.addEventListener('click', () => onPage(page));
-    list.append(button);
+    label.textContent = status ? SEND_STATUS_LABEL : `pág. ${item.page}`;
+    quote.append(text, ' ', label);
+    if (!status) {
+      quote.type = 'button';
+      quote.addEventListener('click', () => onPage(item.page));
+    }
+    list.append(quote);
   }
   return list;
 }

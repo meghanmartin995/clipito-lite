@@ -344,6 +344,8 @@ svg{flex:none}
 .quote small{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .quote:hover{color:var(--text)}
 .quote:focus-visible{border-radius:4px}
+.quote.status{margin:0;cursor:default}
+.quote.status:hover{color:var(--muted)}
 .ai{display:inline-block;margin-right:8px;padding:0 6px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.04em;line-height:16px;color:var(--muted);text-decoration:none;box-shadow:0 0 0 1px var(--line-strong);vertical-align:1px;cursor:help}
 .fb{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle}
 .fbb{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}

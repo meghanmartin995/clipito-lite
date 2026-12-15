@@ -343,6 +343,7 @@ function i18n(root=document.body){
 D['Pide como mucho 8 pasos a la vez.']='Ask for at most 8 steps at a time.';
 D['No lo encuentro en el documento']="I can't find it in the document";
 D['No puedo mostrar datos personales de otra persona']="I can't show another person's personal data";
+D['Estado del envío']='Send status';
 P.push([/^pág\. (\d+)$/,'p. $1'],[/^Borrar \((\d+)\)$/,'Delete ($1)']);
 let i18nBusy=false;
 new MutationObserver(ms=>{ if(LANG!=='en'||i18nBusy) return; i18nBusy=true; ms.forEach(m=>{ if(m.type==='characterData'){ const n=m.target; if(n._es&&tr(n._es)!==n.nodeValue.trim()) delete n._es; i18n(n.parentElement||document.body); } else if(m.type==='attributes'){ const el=m.target; if(el._esA) delete el._esA[m.attributeName]; i18n(el.parentElement||el); } else m.addedNodes.forEach(a=>a.nodeType===1?i18n(a):a.parentElement&&i18n(a.parentElement)); }); i18nBusy=false; }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']});
