@@ -154,13 +154,14 @@ npm run build
 PDF_BROWSERS=1 CHROMIUM_PATH=/path/to/chromium-143 npx vitest run src/pdf/render.browser.test.js
 ```
 
-The API on its own, its tests and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
+The API on its own, its tests, the linter (`ruff`) and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r api/requirements-dev.txt
 python -m pytest api
+ruff check api evals
 lint-imports
 uvicorn api.main:app --reload --port 8000
 ```
@@ -174,7 +175,26 @@ python -m pytest evals
 
 How to run `evals/run.py` and the full evaluation run: [evals/README.md](evals/README.md) (in Spanish).
 
+The end-to-end tests, with Playwright in Chromium, Firefox, WebKit and a mobile viewport. They build `web/`, serve it with `vite preview` on port 4173 (`E2E_PORT` changes it) and fake the API with `page.route`, so they need neither the API nor Ollama. The accessibility checks (axe) run in Chromium only. Run `npm install` in `web/` first, then:
+
+```sh
+cd e2e
+npm ci
+npx playwright install --with-deps
+npx playwright test
+```
+
 `prototype.html` stays in the repository as the design reference: open it in a browser to click through it.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and on every push to `staging` and `main`. It has three jobs:
+
+- `web`: `npm test`, `npm run deps` and the build.
+- `api`: `ruff check api evals scripts`, `lint-imports`, `python -m pytest api`, `python -m pytest evals` and `python -m pytest scripts`.
+- `e2e`: the Playwright tests; when they fail, it uploads the report. It keeps the browsers in the GitHub cache, keyed by `e2e/package-lock.json`, and downloads them only when the Playwright version changes.
+
+A pull request passes CI before it is merged. [Dependabot](.github/dependabot.yml) opens weekly update pull requests against `staging` for npm, pip and GitHub Actions.
 
 ## Deploy
 
