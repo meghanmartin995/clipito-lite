@@ -9,10 +9,13 @@ mismas preguntas:
 - `pages`: las páginas sueltas con la actual. La API elige páginas: la actual y la primera
   van en caché y las elegidas para cada pregunta, detrás.
 
-Para cada llamada guarda las páginas que vio el modelo, los tokens de entrada sin caché,
-leídos y escritos en caché y de salida, el coste y el coste sin caché del documento: los mismos
-tokens con solo el prefijo fijo (herramientas y prompt) leído de caché y el resto al precio
-de entrada, que es la petición de antes de #123 con el mismo texto. Escribe
+Cada recorrido empieza la página 1 con una línea «Copia <id>-<recorrido>», así que su primera
+pregunta encuentra el documento sin caché, como la primera pregunta sobre un documento nuevo, y
+lee de caché solo el prefijo fijo (herramientas y prompt). Para cada llamada guarda las páginas
+que vio el modelo, los tokens de entrada sin caché, leídos y escritos en caché y de salida, el
+coste y el coste sin caché del documento: los mismos tokens con solo el prefijo fijo leído de
+caché y el resto al precio de entrada, que es la petición de antes de #123 con el mismo texto
+(sin valor si la primera llamada del recorrido no leyó el prefijo de caché). Escribe
 `evals/results/session-<id>.json` y una tabla.
 
 Uso, desde la raíz y con la clave en el entorno (`set -a; . ./.env; set +a`):
@@ -87,7 +90,7 @@ class Call:
     cache_creation_input_tokens: int
     output_tokens: int
     cost: float
-    cost_without_document_cache: float
+    cost_without_document_cache: float | None
     answer: str
 
 
@@ -141,6 +144,14 @@ def cost_without_document_cache(
     ) / 1_000_000
 
 
+def marked(pages: list[PageText], mark: str) -> list[PageText]:
+    """Las páginas con «Copia <mark>» al principio de la primera: un documento sin caché."""
+    if not mark:
+        return pages
+    first, *rest = pages
+    return [PageText(first.number, f"Copia {mark}\n{first.text}"), *rest]
+
+
 def command(question: str, route: str, pages: list[PageText]) -> AskCommand:
     client_id = "eval-cache-session"
     if route == "pages":
@@ -158,20 +169,24 @@ def command(question: str, route: str, pages: list[PageText]) -> AskCommand:
     return AskCommand.create(question, text, len(pages), client_id, "127.0.0.1")
 
 
-def summarize(calls: list[Call], prefix_tokens: int) -> dict[str, Any]:
+def summarize(
+    calls: list[Call], prefix_tokens: dict[str, int | None]
+) -> dict[str, Any]:
     by_route: dict[str, Any] = {}
     for route in dict.fromkeys(call.route for call in calls):
         own = [call for call in calls if call.route == route]
         cost = sum(call.cost for call in own)
-        before = sum(call.cost_without_document_cache for call in own)
+        known = [call.cost_without_document_cache for call in own]
+        before = None if None in known else sum(c for c in known if c is not None)
         by_route[route] = {
             "calls": len(own),
+            "prefix_tokens": prefix_tokens.get(route),
             "cost": cost,
             "cost_without_document_cache": before,
-            "saving": 1 - cost / before if before else 0.0,
+            "saving": 1 - cost / before if before else None,
             "follow_up_cache_read": [call.cache_read_input_tokens for call in own[1:]],
         }
-    return {"prefix_tokens": prefix_tokens, "by_route": by_route}
+    return {"by_route": by_route}
 
 
 def table(calls: list[Call]) -> str:
@@ -186,12 +201,18 @@ def table(calls: list[Call]) -> str:
             f"{call.input_tokens} | "
             f"{call.cache_read_input_tokens} | {call.cache_creation_input_tokens} | "
             f"{call.output_tokens} | {call.cost:.7f} $ | "
-            f"{call.cost_without_document_cache:.7f} $ |"
+            f"{_usd(call.cost_without_document_cache)} |"
         )
     return "\n".join(lines)
 
 
-def run_session(model: Any, max_spend: float, pages: list[PageText]) -> list[Call]:
+def _usd(value: float | None) -> str:
+    return "sin medir" if value is None else f"{value:.7f} $"
+
+
+def run_session(
+    model: Any, max_spend: float, pages: list[PageText], mark: str = ""
+) -> tuple[list[Call], dict[str, int | None]]:
     tracer = RecordingTracer()
     spend = MemorySpend()
     use_case = AnswerAsk(
@@ -206,19 +227,24 @@ def run_session(model: Any, max_spend: float, pages: list[PageText]) -> list[Cal
         budget=max_spend,
     )
     calls: list[Call] = []
-    prefix_tokens = 0
+    prefixes: dict[str, int | None] = {}
     spent = 0.0
     for route in ("page_text", "pages"):
+        document = marked(pages, f"{mark}-{route}" if mark else "")
         for question in QUESTIONS:
             if spent + WORST_CALL_USD > max_spend:
                 raise SystemExit(f"Parada antes del tope: llevaba {spent:.6f} $")
-            answer = use_case.answer(command(question, route, pages))
+            answer = use_case.answer(command(question, route, document))
             trace = tracer.traces[-1]
             spent += trace.cost
-            if not calls:
-                # La primera llamada lee de caché solo el prefijo fijo: herramientas y prompt.
-                # Con la caché fría lee 0 y el coste sin caché del documento sale por lo alto.
-                prefix_tokens = trace.cache_read_input_tokens
+            if route not in prefixes:
+                # La primera llamada del recorrido escribe el documento y lee de caché solo
+                # el prefijo fijo. Si no lee nada, la caché del prompt estaba fría.
+                read = trace.cache_read_input_tokens
+                prefixes[route] = (
+                    read if read and trace.cache_creation_input_tokens else None
+                )
+            prefix = prefixes[route]
             calls.append(
                 Call(
                     route=route,
@@ -230,17 +256,19 @@ def run_session(model: Any, max_spend: float, pages: list[PageText]) -> list[Cal
                     cache_creation_input_tokens=trace.cache_creation_input_tokens,
                     output_tokens=trace.output_tokens,
                     cost=trace.cost,
-                    cost_without_document_cache=cost_without_document_cache(
+                    cost_without_document_cache=None
+                    if prefix is None
+                    else cost_without_document_cache(
                         trace.input_tokens,
                         trace.cache_read_input_tokens,
                         trace.cache_creation_input_tokens,
                         trace.output_tokens,
-                        prefix_tokens,
+                        prefix,
                     ),
                     answer=json.dumps(answer.tool_calls, ensure_ascii=False),
                 )
             )
-    return calls
+    return calls, prefixes
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -259,24 +287,27 @@ def main(argv: list[str] | None = None) -> int:
     # aunque el `.env` cargado apunte a un Ollama.
     os.environ["OLLAMA_URL"] = CLOSED_OLLAMA_URL
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    calls = run_session(HaikuModel(client), args.max_spend_usd, load_pages())
-    prefix_tokens = calls[0].cache_read_input_tokens if calls else 0
+    calls, prefixes = run_session(
+        HaikuModel(client), args.max_spend_usd, load_pages(), mark=run_id
+    )
     result = {
         "id": run_id,
         "model": MODEL,
         "document": str(DOCUMENT.relative_to(ROOT)),
         "current_page": CURRENT_PAGE,
         "calls": [call.__dict__ for call in calls],
-        "summary": summarize(calls, prefix_tokens),
+        "summary": summarize(calls, prefixes),
     }
     args.results_dir.mkdir(parents=True, exist_ok=True)
     path = args.results_dir / f"session-{run_id}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
     print(table(calls))
     for route, data in result["summary"]["by_route"].items():
+        before = data["cost_without_document_cache"]
+        saving = "" if before is None else f" ({data['saving']:.0%} menos)"
         print(
-            f"{route}: {data['cost']:.6f} $ frente a {data['cost_without_document_cache']:.6f} $ "
-            f"sin caché del documento ({data['saving']:.0%} menos)"
+            f"{route}: {data['cost']:.6f} $ frente a {_usd(before)} "
+            f"sin caché del documento{saving}"
         )
     print(f"Guardado en {path}")
     return 0

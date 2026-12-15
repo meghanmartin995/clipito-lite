@@ -71,20 +71,42 @@ def test_web_route_sends_the_whole_text_and_pages_route_chooses():
 
 def test_session_reads_the_document_from_cache_on_follow_ups():
     model = ReplayModel()
-    calls = cache_session.run_session(model, 0.01, cache_session.load_pages())
+    calls, prefixes = cache_session.run_session(
+        model, 0.01, cache_session.load_pages(), mark="t"
+    )
+    assert prefixes == {"page_text": PREFIX, "pages": PREFIX}
     assert [c.route for c in calls] == ["page_text"] * 4 + ["pages"] * 4
     web = calls[:4]
     assert web[0].cache_creation_input_tokens > 0
     assert all(c.cache_read_input_tokens > PREFIX for c in web[1:])
     assert all(c.cost < c.cost_without_document_cache for c in web[1:])
-    summary = cache_session.summarize(calls, PREFIX)
+    summary = cache_session.summarize(calls, prefixes)
     assert summary["by_route"]["page_text"]["saving"] > 0
     assert summary["by_route"]["pages"]["follow_up_cache_read"] == [
         c.cache_read_input_tokens for c in calls[5:]
     ]
-    # El recorrido con páginas manda la parte fija igual en las cuatro preguntas.
+    # El recorrido con páginas manda la parte fija igual en las cuatro preguntas, con su marca.
     fixed = {page_text for _, page_text, _ in model.calls[4:]}
     assert len(fixed) == 1
+    assert "Copia t-pages" in fixed.pop()
+    assert "Copia t-page_text" in model.calls[0][1]
+
+
+def test_cold_prompt_cache_leaves_the_comparison_unmeasured():
+    class Cold(ReplayModel):
+        def plan(self, *args, **kwargs):
+            reply = super().plan(*args, **kwargs)
+            if len(self.calls) == 1:
+                return type(reply)(**{**reply.__dict__, "cache_read_input_tokens": 0})
+            return reply
+
+    calls, prefixes = cache_session.run_session(
+        Cold(), 0.01, cache_session.load_pages()
+    )
+    assert prefixes["page_text"] is None
+    assert calls[0].cost_without_document_cache is None
+    summary = cache_session.summarize(calls, prefixes)
+    assert summary["by_route"]["page_text"]["saving"] is None
 
 
 def test_stops_before_the_spend_cap():
@@ -110,7 +132,7 @@ def test_main_writes_the_session(monkeypatch, tmp_path, capsys):
     (path,) = tmp_path.glob("session-*.json")
     data = json.loads(path.read_text(encoding="utf-8"))
     assert len(data["calls"]) == 8
-    assert data["summary"]["prefix_tokens"] == PREFIX
+    assert data["summary"]["by_route"]["pages"]["prefix_tokens"] == PREFIX
     out = capsys.readouterr().out
     assert "sk-ant" not in out and "sk-ant" not in path.read_text(encoding="utf-8")
     assert "| `pages` |" in out
