@@ -8,7 +8,6 @@ from langfuse import Langfuse, propagate_attributes
 
 from api.ask.application import AskTrace
 
-
 EVAL_CLIENT_PREFIX = "eval-"
 
 
