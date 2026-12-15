@@ -291,6 +291,9 @@ def ai_status() -> str:
     spend = _spend().find(month_of(SystemClock().today()))
     if is_budget_exhausted(spend, monthly_budget_from_env(os.environ)):
         return "budget_exhausted"
+    # La pausa tras un 429 o un error de crédito vive en el caso de uso; solo si ya existe.
+    if get_answer_ask.cache_info().currsize and get_answer_ask().is_paused():
+        return "budget_exhausted"
     return "ok"
 
 

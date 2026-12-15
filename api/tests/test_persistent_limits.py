@@ -57,9 +57,8 @@ def test_ask_monthly_spend_survives_a_restart():
     before = ask_harness(db, model=AskModel(reply(("fill", {}), cost=0.25)))
     before.use_case.answer(command())
     after = CounterSpend(counters_on(db))
-    assert after.find(DECEMBER).spent == pytest.approx(0.25)
-    after.mark_exhausted(DECEMBER)
-    assert CounterSpend(counters_on(db)).find(DECEMBER) == MonthlySpend(0.25, True)
+    assert after.find(DECEMBER) == MonthlySpend(pytest.approx(0.25))
+    after.record(DECEMBER, 9.75)
     assert is_budget_exhausted(CounterSpend(counters_on(db)).find(DECEMBER), 10.0)
 
 

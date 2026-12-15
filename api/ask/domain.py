@@ -455,10 +455,9 @@ def estimate_cost(
 
 @dataclass(frozen=True)
 class MonthlySpend:
-    """Gasto en dólares del mes con la clave del servidor y si ya se dio por agotado."""
+    """Gasto en dólares del mes con la clave del servidor."""
 
     spent: float
-    exhausted: bool
 
 
 def month_of(day: date) -> date:
@@ -467,12 +466,10 @@ def month_of(day: date) -> date:
 
 
 def is_budget_exhausted(spend: MonthlySpend, budget: float) -> bool:
-    return spend.exhausted or spend.spent >= budget
+    return spend.spent >= budget
 
 
 class SpendRepository(Protocol):
     def find(self, month: date) -> MonthlySpend: ...
 
     def record(self, month: date, cost: float) -> None: ...
-
-    def mark_exhausted(self, month: date) -> None: ...

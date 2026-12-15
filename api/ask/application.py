@@ -51,6 +51,7 @@ __all__ = [
     "Guards",
     "ModelBudgetExhausted",
     "ModelKeyRejected",
+    "ModelRateLimited",
     "ModelReply",
     "ModelUnavailable",
     "PageText",
@@ -73,6 +74,51 @@ class ModelKeyRejected(ModelUnavailable):
 
 class ModelBudgetExhausted(ModelUnavailable):
     """El servicio del modelo dice que no hay crédito o que se llegó al límite de gasto."""
+
+
+class ModelRateLimited(ModelBudgetExhausted):
+    """429 sin `retry-after`: puede ser el límite de gasto del workspace o uno de velocidad."""
+
+
+# Pausa de la caja con la clave del servidor tras un error de crédito o de límite de Anthropic.
+# Siempre caduca: después, la siguiente petición vuelve a probar el modelo, sin reiniciar la API.
+# Un 429 sin `retry-after` pausa 15 s, y el doble en cada 429 seguido, hasta 2 minutos; un
+# aviso de que no hay crédito o de que se llegó al límite de gasto pausa 10 minutos.
+RATE_LIMIT_PAUSE_SECONDS = 15.0
+RATE_LIMIT_PAUSE_MAX_SECONDS = 120.0
+NO_CREDIT_PAUSE_SECONDS = 600.0
+
+
+class ProviderPause:
+    """Hasta cuándo no se llama al modelo con la clave del servidor, en segundos del reloj monótono."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._until = float("-inf")
+        self._streak = 0
+
+    def active(self, now: float) -> bool:
+        with self._lock:
+            return now < self._until
+
+    def start(self, now: float, rate_limited: bool) -> float:
+        """Empieza una pausa y devuelve cuántos segundos dura."""
+        with self._lock:
+            if rate_limited:
+                self._streak += 1
+                seconds = min(
+                    RATE_LIMIT_PAUSE_SECONDS * 2 ** (self._streak - 1),
+                    RATE_LIMIT_PAUSE_MAX_SECONDS,
+                )
+            else:
+                seconds = NO_CREDIT_PAUSE_SECONDS
+            self._until = now + seconds
+            return seconds
+
+    def answered(self) -> None:
+        """El modelo respondió: el siguiente 429 vuelve a empezar por la pausa corta."""
+        with self._lock:
+            self._streak = 0
 
 
 @dataclass(frozen=True)
@@ -209,6 +255,11 @@ class AnswerAsk:
         self._limits = limits if limits is not None else DailyLimits()
         self._spend = spend
         self._budget = budget if budget is not None else MONTHLY_BUDGET_USD
+        self._pause = ProviderPause()
+
+    def is_paused(self) -> bool:
+        """Dice si la caja está en pausa por un error de crédito o de límite del modelo."""
+        return self._pause.active(self._clock.elapsed())
 
     def answer(self, command: AskCommand) -> AskAnswer:
         started = self._clock.elapsed()
@@ -260,8 +311,8 @@ class AnswerAsk:
     ) -> AskAnswer:
         day = self._clock.today()
         month = month_of(day)
-        if self._spend is not None and is_budget_exhausted(
-            self._spend.find(month), self._budget
+        if self._spend is not None and (
+            self.is_paused() or is_budget_exhausted(self._spend.find(month), self._budget)
         ):
             trace.outcome = "budget"
             raise budget_exhausted()
@@ -393,12 +444,19 @@ class AnswerAsk:
             if self._spend is None:
                 trace.outcome = "error"
                 raise
-            self._spend.mark_exhausted(month)
+            rate_limited = isinstance(error, ModelRateLimited)
+            seconds = self._pause.start(self._clock.elapsed(), rate_limited)
+            logger.warning(
+                "Anthropic responde %s: la caja se pausa %d s",
+                "429 sin retry-after" if rate_limited else "sin crédito o límite de gasto",
+                seconds,
+            )
             trace.outcome = "budget"
             raise budget_exhausted() from error
         except ModelUnavailable:
             trace.outcome = "error"
             raise
+        self._pause.answered()
         if self._spend is not None:
             self._spend.record(month, reply.cost)
         trace.input_tokens += reply.input_tokens

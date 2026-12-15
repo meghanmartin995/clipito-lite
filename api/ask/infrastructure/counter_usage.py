@@ -41,10 +41,9 @@ class CounterUsage:
 
 
 class CounterSpend:
-    """`SpendRepository` sobre los contadores compartidos: el gasto en dólares y si se agotó, por mes."""
+    """`SpendRepository` sobre los contadores compartidos: el gasto en dólares del mes."""
 
     SPENT = ("spend.usd", APP_KEY)
-    EXHAUSTED = ("spend.exhausted", APP_KEY)
 
     def __init__(self, counters: Counters) -> None:
         self._counters = counters
@@ -54,12 +53,9 @@ class CounterSpend:
         return month.strftime("%Y-%m")
 
     def find(self, month: date) -> MonthlySpend:
-        spent, exhausted = self._counters.read(self._period(month), [self.SPENT, self.EXHAUSTED])
-        return MonthlySpend(spent, exhausted > 0)
+        (spent,) = self._counters.read(self._period(month), [self.SPENT])
+        return MonthlySpend(spent)
 
     def record(self, month: date, cost: float) -> None:
         if cost > 0:
             self._counters.add(self._period(month), [self.SPENT], cost)
-
-    def mark_exhausted(self, month: date) -> None:
-        self._counters.add(self._period(month), [self.EXHAUSTED])
