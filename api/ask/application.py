@@ -528,11 +528,22 @@ class AnswerAsk:
         }
 
     def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
-        text = str(call.get("input", {}).get("text", ""))
+        inputs = call.get("input", {})
+        text = str(inputs.get("text", ""))
         if is_blocked_message(text):
             return True
+        # Las citas cuentan como texto de la respuesta: una respuesta en otro idioma que
+        # el documento comparte con él lo que cita. Una cita que no está la cambia después
+        # el chequeo de citas por «No lo encuentro en el documento».
+        quotes = [
+            str(item.get("quote", ""))
+            for item in inputs.get("evidence") or []
+            if isinstance(item, dict)
+        ]
         return (
-            self._guards.check_answer(masked.request, text, masked.document_text)
+            self._guards.check_answer(
+                masked.request, " ".join([text, *quotes]), masked.document_text
+            )
             is not None
         )
 
