@@ -10,5 +10,7 @@ export const DOCX = join(root, 'carta-ejemplo.docx');
 export const FORM = join(root, 'formulario-domiciliacion.pdf');
 export const FUNNY = pdfsIn(join(root, 'funny'));
 export const ALL_SAMPLES = [CONTRACT, FORM, ...FUNNY];
+/* A file of the corpus of hard cases (docs/samples/corpus, made by make_corpus.py). */
+export const corpus = name => join(root, 'corpus', name);
 
 export { openPdf, readPdf } from './app.js';

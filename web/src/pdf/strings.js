@@ -9,6 +9,12 @@ export const CONVERT_MESSAGES = {
   converter_unavailable: 'El conversor no responde. Prueba en un minuto.',
 };
 
+/* Shown once after opening a file, and when a file cannot be opened or added. */
+export const XFA_DYNAMIC = 'Este formulario XFA no se rellena aquí. Ábrelo en Adobe Reader e imprímelo como PDF.';
+export const REPAIRED = 'Este PDF estaba dañado. Se ha recuperado lo que se podía leer.';
+export const DAMAGED_OPEN = 'Este PDF está dañado y no se puede abrir. Pide otra copia.';
+export const DAMAGED_ADD = 'Este PDF está dañado y no se puede añadir. Pide otra copia.';
+
 /* New messages: Spanish text -> English text, merged into the prototype dictionary. */
 export const PDF_EN = {
   'Este PDF tiene contraseña': 'This PDF is password protected',
@@ -34,4 +40,8 @@ export const PDF_EN = {
   [CONVERT_MESSAGES.conversion_failed]: 'This file cannot be converted',
   [CONVERT_MESSAGES.converter_unavailable]: 'The converter is not responding. Try again in a minute.',
   'No se ha podido mostrar esta página': 'This page could not be displayed',
+  [XFA_DYNAMIC]: 'This XFA form cannot be filled here. Open it in Adobe Reader and print it to PDF.',
+  [REPAIRED]: 'This PDF was damaged. What could be read has been recovered.',
+  [DAMAGED_OPEN]: 'This PDF is damaged and cannot be opened. Ask for another copy.',
+  [DAMAGED_ADD]: 'This PDF is damaged and cannot be added. Ask for another copy.',
 };

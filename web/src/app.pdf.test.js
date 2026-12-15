@@ -157,7 +157,7 @@ describe('real pdf in the app', () => {
     const before = cards().length;
     const saved = (await files.listFiles()).length;
     await chooseIn('#fileIn', asFile(new TextEncoder().encode('%PDF-1.7\nroto'), 'roto.pdf'));
-    await vi.waitFor(() => expect(toastText()).toContain('No se puede abrir este PDF'));
+    await vi.waitFor(() => expect(toastText()).toContain('Este PDF está dañado y no se puede abrir. Pide otra copia.'));
     expect(cards()).toHaveLength(before);
     expect((await files.listFiles()).length).toBe(saved);
   });
