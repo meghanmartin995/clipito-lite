@@ -33,6 +33,7 @@ Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caj
 | Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
 | Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
 | Conversor | `docker compose` (`gotenberg`) | Después de la demo |
+| Envíos a firmar | En memoria de la API (sin `DATABASE_URL`) | Postgres gratis de Render (`clipito-lite-db`, Fráncfort), cifrado |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
 Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).

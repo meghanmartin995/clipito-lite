@@ -7,7 +7,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## TL;DR
 
-- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download. Send stays hidden until after the demo.
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
@@ -155,19 +155,19 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+*Forget* in *Your details* deletes your six details, the saved certificate and the sends saved in this browser, and calls `DELETE /api/me`, which deletes from the server the documents you sent and the phone signatures you asked for. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 
 - **AI Act:** limited risk. Clipito Lite makes none of the Annex III decisions (hiring, credit, education, public services), so its duty is the art. 50 transparency notice. Anthropic, as the model provider, carries the general-purpose AI duties.
-- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces, error logs and the daily request count. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render, Supabase and Sentry keep the data in the EU. Netlify hosts the web app as a processor and receives the IP address and browser of each visit, under legitimate interest (art. 6.1.f); its contract, location and log period are still `[pendiente]`.
+- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces, error logs and the daily request count. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render (API and database) and Sentry keep the data in the EU. Netlify hosts the web app as a processor and receives the IP address and browser of each visit, under legitimate interest (art. 6.1.f); its contract, location and log period are still `[pendiente]`.
 
 ## Where things are stored
 
 - **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
 - **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
-- **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
+- **Sent files:** uploaded only when you send for signature or sign with your phone, and kept encrypted in Render's Postgres in Frankfurt with the signer's name, the blanks and the reason if they decline. Deleted 7 days after the answer (signed or declined), or 30 days after sending if nobody answers. A phone signature is deleted when your computer picks it up, or after 15 minutes. This browser keeps the links and status of what you sent (localStorage) until *Forget* or until you remove the file.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
 - **Anonymous id and daily counter:** in this browser (localStorage), used only for the daily limit and for *Forget*.
 - **Daily request count:** the API counts requests per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
@@ -199,7 +199,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 ## Tech
 
 - **Web app:** built from `prototype.html`: its screens, styles, texts and interactions become the app, with real PDFs in place of the sample document. Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
-- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Supabase free plan in Frankfurt, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
+- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Render's free Postgres in Frankfurt, declared in the Blueprint `render.yaml` with its encryption key, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
 - **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg runs on Google Cloud Run, which scales to zero, so it costs nothing while nobody converts. Files are capped at 20 MB and 20 conversions per person a day.
 - **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region). Ollama runs only here, and the evals and the demo use this setup.
 
@@ -217,7 +217,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Google Cloud Run (Gotenberg converter) | Free tier, scales to zero | About $0 at class traffic; a few cents per thousand conversions after the free tier |
 | Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so under about $0.001 per request (see API budget). $5 of credit covers at least about 5,000 requests |
 | Render (API, Frankfurt) | Free web service, 750 hours a month. Sleeps after 15 minutes without traffic and takes about a minute to wake | $0 |
-| Supabase (sent files, Frankfurt) | Free: 500 MB database, 1 GB storage. Pauses after a week without use | $0 |
+| Render Postgres (sent files, Frankfurt) | Free: 1 GB, one per workspace, no backups. Expires 30 days after it's created and is deleted 14 days later; syncing the Blueprint creates a new one, and pending sends are lost | $0 |
 | Ollama with `qwen2.5:1.5b` | Open source | $0 per request; the guard and, without a key, the ask box |
 | Langfuse Cloud (EU) | Hobby: 50,000 units a month, 30 days of data | $0 |
 | Sentry | Developer: 1 user, 5,000 errors a month | $0 |
@@ -238,7 +238,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 - **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
 - When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
-- Sent PDFs are deleted 30 days after signing.
+- Sent PDFs are deleted 7 days after they're signed or declined, or 30 days after sending if nobody answers.
 
 ## Risks
 
@@ -252,7 +252,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
 | OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |
 | Chrome's built-in AI isn't available on every browser or device | Use it only when it's there; Haiku answers everywhere else |
-| GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
+| GDPR | Store only sent PDFs, encrypted, in the EU, and delete them within 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |

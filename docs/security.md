@@ -1,6 +1,6 @@
 # Modelo de amenazas
 
-Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para aplicaciones con LLM. El flujo está en `docs/system-card.md`.
+Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para aplicaciones con LLM, y sobre el envío a firmar por enlace. El flujo está en `docs/system-card.md`.
 
 ## Qué se protege
 
@@ -8,6 +8,7 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 - El saldo de la API (10 $ como máximo).
 - La clave de Anthropic que la persona guarda en su navegador (clave propia).
 - Que el documento firmado sea el que la persona ha visto.
+- Los documentos enviados a firmar, los nombres de quien envía y de quien firma, y lo que esta escribe.
 
 ## OWASP Top 10 para LLM
 
@@ -38,6 +39,20 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 
 - El OCR corre en el navegador con tesseract.js. El worker, el núcleo WebAssembly y los datos de idioma se sirven desde `/ocr/` del propio origen. La foto y el texto leído no salen del navegador; el texto leído llega a la caja de peticiones solo si la persona la usa, igual que el de cualquier PDF.
 - La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar el WebAssembly del OCR, y no admite `'unsafe-eval'` ni `'unsafe-inline'`. Por eso las fotos .heic las decodifica el propio navegador, sin librería: si no puede, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
+
+## Enviar a firmar
+
+`/api/sign-requests` guarda lo enviado hasta que vence su plazo. Quien tiene el enlace de quien firma puede leer el documento y responder una vez; el resto queda cerrado:
+
+- **Tokens:** cada envío tiene dos, uno para quien firma y otro para quien envía, de 32 bytes aleatorios (`secrets.token_urlsafe(32)`). La base guarda solo su SHA-256. No hay ruta que liste envíos.
+- **Fuera de la URL:** el enlace lleva el token tras `#` (`/firmar/#…`), así que no llega a Netlify ni a sus registros. La web lo manda a la API en la cabecera `X-Sign-Token`, nunca en la ruta ni en la consulta. `/firmar/` lleva `<meta name="referrer" content="no-referrer">` y Netlify le añade `X-Robots-Tag: noindex, nofollow`.
+- **Sin pistas:** un token erróneo, vencido o de un envío borrado responde 404 `not_found`, igual en los tres casos.
+- **Sentry:** `api/sentry.py` quita `X-Sign-Token` de las cabeceras de cada evento (`before_send`), y la web manda a Sentry las direcciones sin lo que va tras `#`. Ni los registros ni las respuestas de error llevan tokens, nombres, motivos ni documentos.
+- **Cifrado en reposo:** el documento original y el firmado, la firma por móvil, los nombres, los huecos, el sitio de la firma y el motivo se guardan cifrados con Fernet. La clave Fernet se deriva de `SIGN_STORE_KEY` con HKDF-SHA256; Render genera esa variable desde el Blueprint y no se escribe en ninguna parte. Sin clave, con `DATABASE_URL`, la API responde 502 y no guarda nada. Sin cifrar quedan solo el estado, las fechas, las huellas SHA-256 de los documentos y de los tokens y el SHA-256 del id anónimo.
+- **Límites:** el PDF enviado hasta 10 MB, el firmado hasta 12 MB, la firma por móvil un PNG de hasta 300 KB y hasta 20 huecos por envío. Hasta 20 envíos y firmas por móvil al día por id anónimo y por IP (`SIGN_LIMIT_PER_CLIENT`), contados en memoria; al pasarse, 429 `rate_limited`.
+- **Una sola respuesta:** firmar o rechazar cambia el envío solo si sigue esperando. Si llegan dos respuestas a la vez, la segunda recibe 409 `already_answered`.
+- **Plazos:** un envío sin respuesta se borra a los 30 días y uno respondido a los 7; una firma por móvil, al recogerla o a los 15 minutos. Cada creación y cada lectura borran lo vencido.
+- **Contenido del PDF firmado:** la API comprueba que es un PDF y su tamaño, no lo que lleva dentro. El registro de firma que se añade a la copia de quien envió lleva la huella SHA-256 del documento enviado y la del firmado, para que se puedan comparar.
 
 ## Si alguien saca el prompt del sistema
 

@@ -87,7 +87,7 @@ La demo del filtro y la evaluación se hacen con `docker compose up` en el Mac, 
 
 | # | Issue |
 |---|---|
-| 12 | Función 4: enviar a firmar por enlace, pantalla del firmante y pestaña *Móvil* (`/api/sign-requests` con el plan gratis de Supabase). `DELETE /api/me` también borra los archivos enviados |
+| 12 | Función 4: enviar a firmar por enlace, pantalla del firmante y pestaña *Móvil* (`/api/sign-requests` con la Postgres gratis de Render, declarada en el Blueprint). `DELETE /api/me` también borra los archivos enviados |
 | 13 | Función 6: firma digital con certificado de la FNMT |
 | 14 | Fotos, OCR con Tesseract.js y conversión de documentos con Gotenberg |
 | 15 | IA de Chrome para preguntas y traducción |
