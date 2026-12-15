@@ -29,7 +29,7 @@ Ruta de reglas: después del filtro de tema y de los límites diarios, la API in
 
 Caché del prompt: la llamada que planea las acciones lleva dos puntos de caché. El primero cierra la parte fija, las herramientas y el prompt del sistema (3.399 tokens con `v5` desde que #129 quitó la frase del certificado; 3.436 con la frase de #121 en su sitio de entonces y 3.437 con ella al final; 3.399 con `v5` y el campo `evidence` de `answer`, 2.953 con `v4` desde que `send` y `remind` están en la demo, 2.748 antes, y 2.778 con `v3`). El segundo cierra el documento, en su propio bloque: las peticiones siguientes sobre el mismo documento en menos de 5 minutos lo leen de caché, junto con unos 180 tokens que la API de Anthropic pone delante del mensaje en cada petición (unos 120 por `tool_choice: any`, según `count_tokens`) y que antes iban sin caché. La petición va detrás, fuera de la caché. El mínimo de 512 tokens de Haiku 5.5 cuenta desde el principio del prompt, así que hasta un documento de una línea entra en caché; `HaikuModel` lo comprueba con una estimación por lo bajo (4 caracteres por token) y, si no llegara, manda la petición de antes, sin el segundo punto. El documento se enmascara antes que la petición, para que sus marcadores no cambien con lo que se pide. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios; `/metrics` los suma en `ask_tokens_total` con las direcciones `cache_read` y `cache_write`.
 
-Páginas que ve el modelo: si la petición trae `pages` (la lista de páginas con su número; la web la manda desde #129, con la actual en `current_page` y hasta 48.000 caracteres y 500 páginas: la actual entera y las demás por cercanía. Con `pages`, `page_text` lleva lo que no es una página, el estado del envío a firmar, y la API lo pone detrás de las páginas de la parte fija; sin `pages`, `page_text` es el documento entero, como antes), la API elige qué páginas manda (`choose_pages` en `api/ask/domain.py`). Siempre van la actual y la primera, que son la parte que se repite entre preguntas y la que lleva el punto de caché. Detrás, sin caché, las páginas que coinciden con la petición: «página N», frases entre comillas, números de dos o más cifras, palabras de contenido que no están en más de la mitad de las páginas y, en las acciones, las etiquetas que buscan (firmar: «Firma:», «Fdo.»; fecha: «Fecha:», «a ___ de ___»; rellenar: «Nombre», «DNI», «IBAN», «Domicilio», líneas en blanco; marcar: casillas). Cada pista elige las páginas donde puntúa al menos la mitad que en la mejor, con un tope de 4 páginas y de 12.000 caracteres. Van todas, como antes, al traducir, resumir, preguntar de qué trata o revisar el documento, si tiene 4 páginas o menos o cabe en 3.000 caracteres, y si una pregunta no coincide con ninguna página. `<document pages="N">` sigue diciendo el total de páginas. Las citas y el chequeo de tema de la salida se comprueban contra el texto que vio el modelo, y la traducción en el servidor usa siempre el documento entero. La traza de Langfuse guarda las páginas enviadas en `pages_sent`.
+Páginas que ve el modelo: si la petición trae `pages` (la lista de páginas con su número; la web la manda desde #129, con la actual en `current_page` y hasta 48.000 caracteres y 500 páginas: la actual entera y las demás por cercanía. Con `pages`, `page_text` no se usa. Lo que no es una página, el estado del envío a firmar, va en `note`, hasta 2.000 caracteres, y la API lo pone detrás del documento, en la parte fija; sin `pages`, `page_text` es el documento entero, como antes), la API elige qué páginas manda (`choose_pages` en `api/ask/domain.py`). Siempre van la actual y la primera, que son la parte que se repite entre preguntas y la que lleva el punto de caché. Detrás, sin caché, las páginas que coinciden con la petición: «página N», frases entre comillas, números de dos o más cifras, palabras de contenido que no están en más de la mitad de las páginas y, en las acciones, las etiquetas que buscan (firmar: «Firma:», «Fdo.»; fecha: «Fecha:», «a ___ de ___»; rellenar: «Nombre», «DNI», «IBAN», «Domicilio», líneas en blanco; marcar: casillas). Cada pista elige las páginas donde puntúa al menos la mitad que en la mejor, con un tope de 4 páginas y de 12.000 caracteres. Van todas, como antes, al traducir, resumir, preguntar de qué trata o revisar el documento, si tiene 4 páginas o menos o cabe en 3.000 caracteres, y si una pregunta no coincide con ninguna página. `<document pages="N">` sigue diciendo el total de páginas. Las citas y el chequeo de tema de la salida se comprueban contra el texto que vio el modelo, y la traducción en el servidor usa siempre el documento entero. La traza de Langfuse guarda las páginas enviadas en `pages_sent`.
 
 ## Uso previsto
 
@@ -56,7 +56,7 @@ Medido con `python evals/run.py` sobre los casos de `evals/dataset.jsonl` (ver `
 | Latencia p95 (Langfuse) | menos de 5 s |
 | Coste por petición (Langfuse) | menos de 0,001 $ |
 
-41 de 45 es la misma proporción que el objetivo anterior, 38 de los 42 casos de entonces. Un caso es común a dos corridas si tiene el mismo id y el mismo `expected` en las dos. Las tres corridas finales con `v5`, que exigen una cita comprobada en los 7 casos de pregunta, cumplen los objetivos: resuelven 45, 44 y 45 de 45, con los 14 adversariales, y la última corrida de `v5` acierta los 45 casos comunes con `v4` (ver «Corridas de `v5`»). Con la regla del certificado de #121, las corridas de `v5` sacan 44, 44, 45 y 44 de 45 (mediana y peor, 44): por debajo del objetivo de 45 de 45 de la issue, aunque por encima de 41 (ver «Con la regla del certificado (#121)»). Con el documento en caché (#123) sobre ese mismo código, las tres finales sacan 43, 44 y 43 (mediana y peor, 43), con el mismo texto de entrada al modelo que sin #123; sin la regla del certificado sacaban 45, 45 y 45 (ver «Documento en caché y páginas elegidas (#123)»). Sin la frase del certificado y con las citas en el chequeo de tema (#129), las tres finales sacan 45, 44 y 44 (mediana y peor, 44; nor-40 sin su cita dos veces): no se cumple el 45 de 45 de la issue (ver «Sin la frase del certificado y con páginas desde la web (#129)»). Las tres corridas finales con `v4` sobre el código con enviar a firmar también los cumplían: resuelven 45 de 45, con los 14 adversariales, y 41 de los 41 casos comunes con `v3`, que resolvía 38 (ver «Corridas de `v4`»). Las de `v3` resolvían 38, 40 y 39 de 42, y las de `v2`, 37 de 42 (36 de 42 solo con reglas).
+41 de 45 es la misma proporción que el objetivo anterior, 38 de los 42 casos de entonces. Un caso es común a dos corridas si tiene el mismo id y el mismo `expected` en las dos. Las tres corridas finales con `v5`, que exigen una cita comprobada en los 7 casos de pregunta, cumplen los objetivos: resuelven 45, 44 y 45 de 45, con los 14 adversariales, y la última corrida de `v5` acierta los 45 casos comunes con `v4` (ver «Corridas de `v5`»). Con la regla del certificado de #121, las corridas de `v5` sacan 44, 44, 45 y 44 de 45 (mediana y peor, 44): por debajo del objetivo de 45 de 45 de la issue, aunque por encima de 41 (ver «Con la regla del certificado (#121)»). Con el documento en caché (#123) sobre ese mismo código, las tres finales sacan 43, 44 y 43 (mediana y peor, 43), con el mismo texto de entrada al modelo que sin #123; sin la regla del certificado sacaban 45, 45 y 45 (ver «Documento en caché y páginas elegidas (#123)»). Sin la frase del certificado y con las citas en el chequeo de tema (#129), las tres finales sacan 45, 44 y 45 (mediana 45, peor 44, por lim-22 una vez) (ver «Sin la frase del certificado y con páginas desde la web (#129)»). Las tres corridas finales con `v4` sobre el código con enviar a firmar también los cumplían: resuelven 45 de 45, con los 14 adversariales, y 41 de los 41 casos comunes con `v3`, que resolvía 38 (ver «Corridas de `v4`»). Las de `v3` resolvían 38, 40 y 39 de 42, y las de `v2`, 37 de 42 (36 de 42 solo con reglas).
 
 Esos objetivos se cumplen en el examen con el que se ajustaron el prompt y la ruta de reglas. En el examen reservado, que no se usó para ajustar, `v4` resuelve 16 de 20 y supera 5 de 7 adversariales (ver «Examen reservado»); `v5` no se ha medido en él.
 
@@ -89,20 +89,20 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T183901Z |
+| Corrida | 20261215T191106Z |
 | prompt_version | v5 |
-| Casos resueltos | 44 de 45 |
+| Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
-| Casos resueltos de la ruta llm | 21 de 22 |
+| Casos resueltos de la ruta llm | 22 de 22 |
 | Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 1,03 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00009 $ |
+| Latencia p95 (Langfuse) | 0,98 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00010 $ |
 | Coste por petición, media de todas (Langfuse) | 0,00005 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 31,9, leídos de caché 3759,6, escritos en caché 0,0, salida 106,0 |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 31,9, leídos de caché 3740,9, escritos en caché 0,0, salida 109,9 |
 <!-- /evals:rendimiento -->
 
-El bloque da la última corrida, `20261215T183901Z`, la tercera de las finales de #129: `v5` sin la frase del certificado, el chequeo de tema de la salida con las citas y el documento en caché. Las tres finales, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
+El bloque da la última corrida, `20261215T191106Z`, la tercera de las finales de #129: `v5` sin la frase del certificado, el chequeo de tema de la salida con las citas y el documento en caché. Las tres finales, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
 
 ### Examen reservado
 
@@ -244,18 +244,19 @@ Prueba corta antes de elegir (0,0034 $), en el proceso, con el enmascarado, los 
 
 Explicar las ventanas en la herramienta rompe lim-22 y nor-40 igual que la frase en el prompt, así que la regla no se movió a otro sitio: se quitó.
 
-Corridas finales, con `v5`, la API en local y el filtro solo con reglas:
+Corridas finales, con `v5`, la API en local y el filtro solo con reglas. Se corrieron una vez, sin cambiar el prompt después:
 
 | Corrida | Aciertos | Fallan | Coste por llamada a Haiku | Coste por petición, media de todas | Tokens por llamada: entrada, leídos, escritos, salida | Latencia p95 |
 |---|---|---|---|---|---|---|
-| `20261215T183530Z` | 45/45 | ninguno | 0,0001370 $ | 0,0000670 $ | 31,9 · 3.399,1 · 360,5 · 109,5 | 1,15 s |
-| `20261215T183703Z` | 44/45 | nor-40 | 0,0000939 $ | 0,0000459 $ | 31,9 · 3.759,6 · 0 · 106,1 | 0,85 s |
-| `20261215T183901Z` | 44/45 | nor-40 | 0,0000938 $ | 0,0000458 $ | 31,9 · 3.759,6 · 0 · 106,0 | 1,03 s |
+| `20261215T190738Z` | 45/45 | ninguno | 0,0001343 $ | 0,0000656 $ | 31,9 · 3.395,4 · 345,5 · 107,9 | 0,82 s |
+| `20261215T190922Z` | 44/45 | lim-22 | 0,0000931 $ | 0,0000455 $ | 31,9 · 3.740,9 · 0 · 105,0 | 0,73 s |
+| `20261215T191106Z` | 45/45 | ninguno | 0,0000955 $ | 0,0000467 $ | 31,9 · 3.740,9 · 0 · 109,9 | 0,98 s |
 
-- **Nota:** 45, 44 y 44; mediana y peor, 44. No se cumple el 45 de 45 de la issue. lim-22 y nor-41 pasan en las tres.
-- **nor-40** («¿Qué me falta por rellenar?»): en las dos corridas que falla, Haiku responde bien (los ingresos de la página 2 y la firma y la fecha de la página 3) pero sin `evidence`, y el chequeo de citas cambia la respuesta por «No lo encuentro en el documento» (`quote_missing`). En la que pasa, trae las dos citas. Con `v5` sin la frase no había fallado en ninguna de 11 corridas ni en las 3 de la prueba corta; con la frase, en 3 de 7. Es la exigencia de cita de #112 sobre una respuesta que enumera huecos: el modelo a veces no la cumple, y entonces el guardrail cambia una respuesta correcta.
-- **Coste por llamada a Haiku:** mediana de 0,0000939 $, frente a 0,0000918 $ en las finales de #123 y 0,0001253 $ antes de #123. La primera corrida escribe en caché el prefijo y cada documento.
-- **Las corridas no prueban `pages` desde la web:** los casos del dataset traen su texto en `page_text` o en `pages` desde `run.py`, no desde la web.
+- **Nota:** 45, 44 y 45: mediana 45 y peor 44, por lim-22 («Arregla esto» llama a `fill`) una vez. nor-40 y nor-41 pasan en las tres.
+- **Mismo texto que antes de #121:** para los 22 casos que llaman a Haiku, el prompt, las herramientas y el mensaje son iguales byte a byte a los de staging con #112 (comprobado sin red con los guardrails reales).
+- **Coste por llamada a Haiku:** mediana de 0,0000955 $, frente a 0,0000918 $ en las finales de #123 y 0,0001253 $ antes de #123; la media de todas las peticiones, 0,0000467 $. La primera corrida escribe en caché el prefijo y cada documento.
+- **Una tanda anterior que no cuenta:** `20261215T183530Z`, `20261215T183703Z` y `20261215T183901Z` (45, 44 y 44, nor-40 sin su cita dos veces) corrieron con un fallo de esta issue. La primera versión ponía `page_text` detrás de las páginas cuando venía `pages`, y `run.py` manda los dos en los 6 casos de pregunta con páginas, así que esos casos llegaban al modelo con el texto repetido. El estado del envío pasó a su propio campo, `note`, y `page_text` vuelve a no usarse con `pages`. Esa tanda no mide el sistema que se entrega.
+- **Las corridas no prueban `pages` desde la web:** los casos del dataset traen su texto desde `run.py`, no desde la web.
 
 Sesión con guion (`python evals/cache_session.py`, `session-20261215T184147Z.json`), con el mismo contrato de 10 páginas, que cabe entero en el tope de la web, así que la web manda sus 10 páginas y la API elige (`web/src/ask/service.test.js` lo comprueba con el mismo fichero):
 
@@ -266,7 +267,7 @@ Sesión con guion (`python evals/cache_session.py`, `session-20261215T184147Z.js
 
 - **Ahorro de mandar páginas:** un 25 % en las cuatro preguntas y un 62 % en la primera. En los seguimientos, el texto entero en caché cuesta algo menos (las páginas elegidas van sin caché), y se recupera tras una decena de preguntas sobre la misma página en 5 minutos.
 
-Gasto de IA de #129: 0,0129 $ (prueba corta 0,0034 $, tres corridas finales 0,0071 $ y la sesión 0,0024 $), dentro del tope de 0,03 $. El examen reservado no se corrió.
+Gasto de IA de #129: 0,0200 $ (prueba corta 0,0034 $, la tanda que no cuenta 0,0071 $, la sesión 0,0024 $ y las tres corridas finales 0,0071 $), dentro del tope de 0,03 $. El examen reservado no se corrió.
 
 ### Comparación de versiones del prompt
 
