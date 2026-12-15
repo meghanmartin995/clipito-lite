@@ -20,7 +20,7 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 | LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml`; Dependabot propone cada semana actualizaciones de npm, pip y GitHub Actions (`.github/dependabot.yml`); el repositorio tiene activados secret scanning y push protection |
 | LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; la API no vuelve a poner en la respuesta lo que enmascara; Langfuse solo ve texto enmascarado y las trazas no llevan el id del navegador |
 | LLM07 Diseño inseguro de plugins | Las herramientas | Esquemas cerrados (`additionalProperties: false`), números de página comprobados, máximo 8 pasos |
-| LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace |
+| LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace por separado, y *Deshacer todo* quita la petición entera |
 | LLM09 Exceso de confianza | Respuestas sobre el documento | Etiqueta "IA" que dice que puede equivocarse; la persona revisa el documento antes de firmar |
 | LLM10 Robo del modelo | Modelos de terceros | No aplica; el prompt del sistema no tiene secretos y las defensas no dependen de que sea secreto |
 

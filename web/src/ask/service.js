@@ -149,6 +149,7 @@ export async function runAsk(request, deps) {
   }
 
   const steps = result.toolCalls.filter(call => call.name !== 'answer').length;
+  const ran = [];
   let step = 0;
   for (const { name, input } of result.toolCalls) {
     while (!isIdle()) await wait();
@@ -160,12 +161,19 @@ export async function runAsk(request, deps) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         return { kind: 'stopped', steps: step, result };
       }
+      if (name !== 'answer') ran.push(name);
     } catch (error) {
       captureError(error);
       return { kind: 'error', result };
     }
   }
-  return { kind: 'done', steps, result };
+  return { kind: 'done', steps, ran, result };
+}
+
+/* How many undo entries «Undo all» removes: what is left of the request (entries start..end), or 0 when
+   something else was done on top of it or all of it is already undone. */
+export function stepsToUndo({ start, end, now }) {
+  return now > start && now <= end ? now - start : 0;
 }
 
 /* Tries the request in the browser. Returns { kind: 'answered', text, model }, { kind: 'translate', language },

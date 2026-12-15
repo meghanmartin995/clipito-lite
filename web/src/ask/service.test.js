@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askUntilAwake, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, translateDocument, unmaskDetails } from './service.js';
+import { askUntilAwake, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -126,6 +126,38 @@ describe('runAsk', () => {
     expect((await runAsk('x', deps)).kind).toBe('error');
     expect(deps.captureError).toHaveBeenCalledWith(boom);
     expect(order).toEqual(['fill']);
+  });
+});
+
+describe('runAsk steps', () => {
+  test('runs the steps one by one, each through run', async () => {
+    const { deps, order } = setup(ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }]));
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2 });
+    expect(order).toEqual(['fill', 'sign']);
+  });
+
+  test('tells the actions it ran, in order, without the answer calls', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }, { name: 'answer', input: { text: 'hi' } }, { name: 'sign', input: {} }]));
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2, ran: ['fill', 'sign'] });
+  });
+});
+
+describe('stepsToUndo', () => {
+  test('undoes everything the request left', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 7 })).toBe(3);
+  });
+
+  test('after some steps were undone it undoes the rest', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 5 })).toBe(1);
+  });
+
+  test('with a change on top of the request it undoes nothing', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 8 })).toBe(0);
+  });
+
+  test('with all the steps already undone it undoes nothing', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 4 })).toBe(0);
+    expect(stepsToUndo({ start: 4, end: 7, now: 2 })).toBe(0);
   });
 });
 

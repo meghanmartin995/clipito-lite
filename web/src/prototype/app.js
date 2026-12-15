@@ -35,11 +35,16 @@ const S = {
 };
 let past=[], future=[];
 const snap=()=>JSON.parse(JSON.stringify(S));
-const push=()=>{past.push(snap()); future=[]; if(past.length>40) past.shift();};
+let depth=0;
+const push=()=>{ past.push(snap()); future=[]; depth++; if(past.length>40) past.shift();};
+/* Changes done and not undone; unlike past.length it keeps counting after past drops its oldest entries. */
+const undoDepth=()=>depth;
 const EXT=['theirs','theirSig','theirAt','sentAt','declineReason','news','who','theirFields'];
 const restoreS=h=>{ const keep={}; if(S.theirs&&S.theirs!=='none') EXT.forEach(k=>keep[k]=S[k]); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h,keep); if(S.theirFields) S.fields={...S.fields,...S.theirFields}; WHO=S.who||'Juan'; render(); };
-const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); future.push(snap()); restoreS(h); toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
-const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); past.push(snap()); restoreS(h); toast('Rehecho',true); };
+const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); depth--; future.push(snap()); restoreS(h); toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
+const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); past.push(snap()); depth++; restoreS(h); toast('Rehecho',true); };
+/* Undoes n entries in a row with one «Deshecho» notice. */
+const undoSteps=n=>{ if(n<=0||!past.length) return toast('Nada que deshacer'); let h; for(let i=0;i<n&&past.length;i++){ h=past.pop(); depth--; future.push(snap()); restoreS(h); } toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
 
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -256,7 +261,7 @@ function openDoc(key){
   if(key!==curDoc){ DOCS[curDoc]=snap(); 
     const next=DOCS[key]||(key==='nda'?{pages:[{id:'nda',rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'done',mine:'sig',theirs:'signed',who:'Juan',signedAt:Date.now()-864e5*12,theirAt:Date.now()-864e5*12,theirSig:null,annex:true,noSuggest:true,noChip:true}:null);
     if(next){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(next))); }
-    curDoc=key; past=[]; future=[]; SELP.clear(); lastPick=null; }
+    curDoc=key; past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; }
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc');
@@ -398,7 +403,7 @@ const docKey=()=>JSON.stringify([curDoc,S.pages.map(({id,rot,src,n,adds})=>[id,r
 setupCertificate({ isReal, docKey, docId:()=>curDoc, whyNot:()=>certWhy(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:findSignSite,
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
   addStamp:({page,x,y,lines})=>{ push(); const a={t:'cert',x,y,k:Date.now(),lines}; (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
-  removeStamp:()=>{ const h=past.pop(); if(h) restoreS(h); },
+  removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restoreS(h); } },
   pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes,page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
   signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true) });
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
@@ -500,13 +505,15 @@ $('#pages').addEventListener('click',e=>{
   const a={...placing,x:isFinite(x)?+x.toFixed(2):50,y:isFinite(y)?+y.toFixed(2):50,k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
   push(); delete a.mine; (S.pages[i].adds||=[]).push(a); const signs=placing0.mine||a.t==='cert'||(a.t==='sig'&&!pageOf(3)); if(signs){ S.mine=a.t==='cert'?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); } JUSTADD=a.k; render(); JUSTADD=null;
   const el=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(el); a.t==='sig'?drawSignature(el):glow(el);
-  if(a.t==='text') setTimeout(()=>el?.querySelector('.pltext')?.focus(),50); else if(signs&&a.t==='sig') toast('Firmado',true); else if(a.t==='cert') toast('Firmado con certificado',true); else chg('Añadido');
+  if(a.t==='text') focusEnd(el?.querySelector('.pltext')); else if(signs&&a.t==='sig') toast('Firmado',true); else if(a.t==='cert') toast('Firmado con certificado',true); else chg('Añadido');
 },true);
 function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; const n=p.adds.length; p.adds=p.adds.filter(a=>a.t!=='text'||(a.text||'').trim()); if(p.adds.length!==n) ch=true; }); if(ch) render(); }
 /* a click on screen → % of the page, undoing the page's rotation */
 function localPct(c,X,Y){ const r=c.getBoundingClientRect(), dx=X-(r.left+r.width/2), dy=Y-(r.top+r.height/2), rot=+(c.parentElement.className.match(/\br(90|180|270)\b/)?.[1]||0), W=c.offsetWidth||r.width, H=c.offsetHeight||r.height;
   const [lx,ly]=rot===90?[dy,-dx]:rot===180?[-dx,-dy]:rot===270?[-dy,dx]:[dx,dy]; return [(lx+W/2)/W*100,(ly+H/2)/H*100]; }
-function select(el){ document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
+/* focus with the caret at the end, so the next key already types in it */
+function focusEnd(t){ if(!t) return; t.focus(); const r=document.createRange(); r.selectNodeContents(t); r.collapse(false); const g=getSelection(); g.removeAllRanges(); g.addRange(r); }
+function select(el){ const ae=document.activeElement; if(el&&ae&&ae!==document.body&&ae.closest?.('input,textarea,select,[contenteditable]')&&!el.contains(ae)) ae.blur(); document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
 function removePl(el){ if(removePl.busy||!el?.isConnected) return; removePl.busy=true; const i=+el.dataset.p, j=+el.dataset.j; push(); animate(el,[{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ removePl.busy=false; const [gone]=S.pages[i].adds.splice(j,1); selPl=null; if((gone.t==='sig'||gone.t==='cert')&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(gone.t==='cert'&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
 document.addEventListener('pointerdown',e=>{
   const hz=e.target.closest?.('.plsize');
@@ -797,5 +804,5 @@ fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render()
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; }); RECENT.length=0; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
-startAsk({ details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }

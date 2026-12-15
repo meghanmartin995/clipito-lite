@@ -16,7 +16,7 @@ flowchart LR
   O --> G3
   C --> G3[Validación de la salida<br>Pydantic + tools.json;<br>respuesta apoyada en el documento]
   G3 -->|acciones válidas,<br>con marcadores| W
-  W -->|ejecuta cada paso,<br>se ve y se deshace| P
+  W -->|ejecuta cada paso y se ve;<br>cada paso se deshace por separado;<br>Deshacer todo quita la petición| P
   A -. traza .-> L[Langfuse Cloud UE]
   A -. errores .-> S[Sentry UE]
   A -. métricas .-> M["/metrics Prometheus"]
@@ -50,7 +50,7 @@ Un monitor en GitHub Actions comprueba cada 10 minutos `/healthz` de la API, la 
 | Chequeo determinista de cada respuesta | Respuestas ajenas al documento (cultura general, opinión) |
 | Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
 | 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
-| Deshacer en cada paso | Errores de la IA |
+| Cada paso se deshace por separado y *Deshacer todo* quita la petición entera | Errores de la IA |
 | Cabeceras de seguridad en la web: CSP que solo admite los orígenes que carga, HSTS, `nosniff`, `Referrer-Policy` y `Permissions-Policy` | Scripts inyectados, carga de orígenes ajenos, meter la web en un marco, uso de cámara, micrófono o ubicación |
 
 El detalle por riesgo está en `docs/security.md`.

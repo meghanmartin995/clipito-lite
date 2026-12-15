@@ -6,6 +6,7 @@ const indexHtml = readFileSync(resolve(__dirname, '../../app/index.html'), 'utf8
 
 let actions;
 const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
 const reply = (status, body) => ({ status, json: async () => body });
 const ok = toolCalls => reply(200, { blocked: false, message: '', tool_calls: toolCalls });
 const stubApi = (...responses) => {
@@ -42,6 +43,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  // The usage store keeps a copy in memory; start every test with no requests used today.
+  localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: new Date().toISOString().slice(0, 10), used: 0 }));
 });
 
 afterEach(() => {
@@ -77,7 +80,7 @@ describe('ask box with the real actions', () => {
     await vi.waitFor(() => expect(mainLabel()).toBe('Rellenar por mí'));
   });
 
-  test('runs three steps in order with the AI tag and undoes only the last', async () => {
+  test('runs three steps in order with the AI tag and gives each its own undo entry', async () => {
     const fetchFake = stubApi(ok([
       { name: 'fill', input: {} },
       { name: 'sign', input: {} },
@@ -97,12 +100,139 @@ describe('ask box with the real actions', () => {
     expect(labels.findIndex(l => l.includes('Paso 1 de 3'))).toBeLessThan(labels.findIndex(l => l.includes('Paso 2 de 3')));
     expect(labels.findIndex(l => l.includes('Paso 2 de 3'))).toBeLessThan(labels.findIndex(l => l.includes('Paso 3 de 3')));
     expect(fetchFake).toHaveBeenCalledTimes(1);
+    // one line says what was done, with the AI tag, because the reply has no answer call
+    await vi.waitFor(() => expect(answerText()).toContain('rellenar los huecos'), { timeout: 3000 });
+    expect($('#askOut .answer .ai')).not.toBeNull();
+    expect($$('#askOut .answer')).toHaveLength(1);
+    const items = () => document.querySelectorAll('#pages .pl').length;
+    const withDate = items();
     await actions.run('undo', {});
+    expect(items()).toBe(withDate - 1);
     expect(mainLabel()).toBe(SIGNED_LABEL);
     await actions.run('undo', {});
-    expect(mainLabel()).toBe('Firmar por mí');
+    expect(mainLabel()).not.toBe(SIGNED_LABEL);
     await actions.run('undo', {});
     expect(mainLabel()).toBe('Rellenar por mí');
+    await actions.run('redo', {});
+    expect(mainLabel()).not.toBe(SIGNED_LABEL);
+    await actions.run('redo', {});
+    await actions.run('redo', {});
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    expect(items()).toBe(withDate);
+    await undoTimes(3);
+  });
+
+  const threeSteps = () => ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date' } }]);
+  const undoAllButton = () => $('.agent button.undoall');
+  const undoTimes = async n => { for (let i = 0; i < n; i++) await actions.run('undo', {}); };
+
+  test('the finished bar offers Undo all with the AI tag and one press undoes the request', async () => {
+    stubApi(threeSteps());
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(undoAllButton()).not.toBeNull(), { timeout: 3000 });
+    expect(undoAllButton().textContent).toBe('Deshacer todo');
+    expect($('.agent .ai')).not.toBeNull();
+    expect($('.agent').textContent).toContain('Hecho');
+    undoAllButton().click();
+    expect(mainLabel()).toBe('Rellenar por mí');
+    expect($('.agent')).toBeNull();
+    expect($$('.toast')).toHaveLength(1);
+    await actions.run('redo', {});
+    expect(mainLabel()).not.toBe(SIGNED_LABEL);
+    await actions.run('redo', {});
+    await actions.run('redo', {});
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    await undoTimes(3);
+  });
+
+  test('Undo all after one step was undone undoes the two that were left', async () => {
+    stubApi(threeSteps());
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(undoAllButton()).not.toBeNull(), { timeout: 3000 });
+    await actions.run('undo', {});
+    undoAllButton().click();
+    expect(mainLabel()).toBe('Rellenar por mí');
+  });
+
+  test('Undo all does nothing but hide itself when something else was done after the request', async () => {
+    stubApi(threeSteps());
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(undoAllButton()).not.toBeNull(), { timeout: 3000 });
+    await actions.run('add_item', { type: 'date' });
+    const count = $$('#pages .pl').length;
+    undoAllButton().click();
+    expect($$('#pages .pl').length).toBe(count);
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    expect($('.agent')).toBeNull();
+    await undoTimes(4);
+  });
+
+  test('Undo all with every step already undone says there is nothing to undo', async () => {
+    stubApi(threeSteps());
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(undoAllButton()).not.toBeNull(), { timeout: 3000 });
+    await undoTimes(3);
+    undoAllButton().click();
+    expect($('.toast').textContent).toContain('Nada que deshacer');
+    expect(mainLabel()).toBe('Rellenar por mí');
+  });
+
+  test('a new request removes the Undo all bar', async () => {
+    stubApi(threeSteps());
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(undoAllButton()).not.toBeNull(), { timeout: 3000 });
+    stubApi(ok([{ name: 'find_text', input: { text: 'zzz' } }]));
+    send('busca zzz');
+    await idle();
+    expect(undoAllButton()).toBeNull();
+    await undoTimes(3);
+  });
+
+  test('a single change gets no Undo all button', async () => {
+    stubApi(ok([{ name: 'add_item', input: { type: 'date' } }, { name: 'find_text', input: { text: 'zzz' } }]));
+    send('pon una fecha y busca');
+    await vi.waitFor(() => expect($('.agent')?.textContent).toContain('Hecho'), { timeout: 3000 });
+    expect(undoAllButton()).toBeNull();
+    await actions.run('undo', {});
+  });
+
+  test('a single step or a reply with an answer gets no summary line', async () => {
+    stubApi(ok([{ name: 'find_text', input: { text: 'zzz' } }]));
+    send('busca zzz');
+    await idle();
+    expect(answerText() ?? '').not.toContain('He hecho');
+    stubApi(ok([{ name: 'find_text', input: { text: 'a' } }, { name: 'find_text', input: { text: 'b' } }, { name: 'answer', input: { text: 'Listo.' } }]));
+    send('busca a y b');
+    await vi.waitFor(() => expect(answerText()).toBe('Listo.'), { timeout: 3000 });
+  });
+
+  test('a request stopped half way undoes step by step and shows no summary or Undo all', async () => {
+    const count = () => $$('#pages .pl').length;
+    const before = count();
+    actions.register('remind', () => ({ ok: false, reason: 'not_available', message: 'Aún no sé hacer eso' }));
+    stubApi(ok([{ name: 'add_item', input: { type: 'date' } }, { name: 'add_item', input: { type: 'date' } }, { name: 'remind', input: {} }]));
+    send('pon dos fechas y recuérdaselo');
+    await vi.waitFor(() => expect(answerText()).toBe('Aún no sé hacer eso'), { timeout: 3000 });
+    expect(count()).toBe(before + 2);
+    expect($$('#askOut .answer')).toHaveLength(1);
+    expect($('.agent button.undoall')).toBeNull();
+    await actions.run('undo', {});
+    expect(count()).toBe(before + 1);
+    await actions.run('undo', {});
+    expect(count()).toBe(before);
+  });
+
+  test('a request that changes nothing adds no undo entry and no Undo all button', async () => {
+    await actions.run('add_item', { type: 'date' });
+    const count = () => $$('#pages .pl').length;
+    const withItem = count();
+    stubApi(ok([{ name: 'find_text', input: { text: 'zzz' } }, { name: 'find_text', input: { text: 'yyy' } }, { name: 'undo', input: {} }, { name: 'redo', input: {} }]));
+    send('busca y deshaz y rehaz');
+    await idle();
+    expect(count()).toBe(withItem);
+    expect($('.agent button.undoall')).toBeNull();
+    await actions.run('undo', {});
+    expect(count()).toBe(withItem - 1);
   });
 
   test('sends saved details with their markers and runs add_item with the saved name', async () => {
@@ -483,6 +613,8 @@ describe('feedback icons', () => {
 });
 
 describe('ask box with the AI of the browser and the new answers', () => {
+  // These tests check that an on-device answer writes no usage, so they start with nothing stored.
+  beforeEach(() => localStorage.clear());
   const usage = () => localStorage.getItem('clipito.ask-usage');
   const stubPrompt = classification => {
     const session = { prompt: vi.fn(async () => JSON.stringify(classification)), destroy: vi.fn() };
