@@ -30,6 +30,45 @@ test('reorders the pages and downloads the PDF with the same number of pages', a
   expect(pdf.getPageCount()).toBe(pageCount);
 });
 
+test('moves a page with Bajar and Subir, also on a phone', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  const before = await order(page);
+  // On a phone the tools show on the chosen thumbnail only, so page 1 is chosen first
+  await thumbnails(page).nth(0).click();
+  await thumbnails(page).nth(0).hover();
+  await expect(page.getByRole('button', { name: 'Subir página 1' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bajar página 1' }).click();
+  await expect(page.getByText('Página 1 movida a 2')).toBeVisible();
+  expect(await order(page)).toEqual([before[1], before[0], before[2]]);
+
+  await thumbnails(page).nth(1).hover();
+  await page.getByRole('button', { name: 'Subir página 2' }).click();
+  await expect(page.getByText('Página 2 movida a 1')).toBeVisible();
+  expect(await order(page)).toEqual(before);
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => order(page)).toEqual([before[1], before[0], before[2]]);
+});
+
+test('moves a page with Alt and the arrow keys', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'A phone has no keyboard; Subir and Bajar do it there');
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  const before = await order(page);
+  await thumbnails(page).nth(0).focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.getByText('Página 1 movida a 2')).toBeVisible();
+  expect(await order(page)).toEqual([before[1], before[0], before[2]]);
+  // the focus follows the page, so the next press moves it again
+  await expect(thumbnails(page).nth(1)).toBeFocused();
+  await page.keyboard.press('Alt+ArrowDown');
+  expect(await order(page)).toEqual([before[1], before[2], before[0]]);
+  await page.keyboard.press('Alt+ArrowDown'); // already last: nothing changes
+  expect(await order(page)).toEqual([before[1], before[2], before[0]]);
+  await page.keyboard.press('Alt+ArrowUp');
+  expect(await order(page)).toEqual([before[1], before[0], before[2]]);
+});
+
 test('rotates a page with its button and undoes it', async ({ page }) => {
   await openApp(page);
   await openPdf(page, CONTRACT);

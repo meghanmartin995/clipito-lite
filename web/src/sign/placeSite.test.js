@@ -8,11 +8,12 @@ vi.mock('../sentry.js', () => ({ captureError }));
 let setupSigning;
 let signing;
 let signForMe;
+let isSigning;
 let host;
 let item;
 beforeEach(async () => {
   vi.resetModules();
-  ({ setupSigning, signForMe } = await import('./index.js'));
+  ({ setupSigning, signForMe, isSigning } = await import('./index.js'));
   item = { t: 'sig', x: 0, y: 0 };
   const el = {};
   host = {
@@ -39,17 +40,37 @@ const pngUrl = (w, h) => {
 const placedAt = () => host.placeSignature.mock.calls[0][0];
 
 describe('placing the signature at a site', () => {
-  test('a signature that fits its line is centred on the line, its lower edge on it, with no scale', async () => {
+  test('a line wider than the signature gives the placed signature the scale that fills it, centred, its lower edge on the line', async () => {
     found.spots = [site({ s: 1, w: 20, h: 6, box: labelBox })];
     found.lines = [rule(40, 70)];
     await signForMe();
     expect(host.placeSignature).toHaveBeenCalledTimes(1);
     expect(placedAt().page).toBe(0);
     expect(placedAt().x).toBeCloseTo(55, 5);
-    expect(placedAt().y + 3).toBeLessThanOrEqual(29.6);
-    expect(placedAt().y + 3).toBeGreaterThan(28);
+    expect(item.s).toBe(1.5);
+    expect(placedAt().y + 3 * item.s).toBeLessThanOrEqual(29.6);
+    expect(placedAt().y + 3 * item.s).toBeGreaterThan(28);
     expect(placedAt().align).toBeUndefined();
-    expect(item.s).toBeUndefined();
+    expect(host.refreshItem).toHaveBeenCalledWith(expect.anything(), item);
+  });
+
+  test('isSigning holds from the press until the signature is on the page, so the ask box waits before its next step', async () => {
+    found.spots = [site({ s: 1, w: 20, h: 6, box: labelBox })];
+    found.lines = [rule(40, 70)];
+    expect(isSigning()).toBe(false);
+    const signed = signForMe();
+    expect(isSigning()).toBe(true);
+    await signed;
+    expect(host.placeSignature).toHaveBeenCalledTimes(1);
+    expect(isSigning()).toBe(false);
+  });
+
+  test('a signature field gets the signature scaled to fit inside it and centred', async () => {
+    found.spots = [{ page: 0, kind: 'field', label: 'Firma', x: 50, y: 80, s: 1, w: 20, h: 6, box: { x0: 30, x1: 70, y0: 75, y1: 85 } }];
+    await signForMe();
+    expect(placedAt()).toMatchObject({ page: 0, x: 50, y: 80 });
+    expect(item.s).toBeCloseTo(1.66, 2); // 10 % of the height over a signature 6 % high; the 40 % width would allow 2
+    expect(20 * item.s).toBeLessThanOrEqual(40);
   });
 
   test('a line narrower than the signature gives the placed signature the scale that fits', async () => {
