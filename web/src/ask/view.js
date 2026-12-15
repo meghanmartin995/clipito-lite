@@ -14,12 +14,26 @@ const TEXTS = {
     asleep: 'El asistente no está disponible ahora. Prueba de nuevo en un rato.',
     paused: 'La IA de la demo está en pausa. Puedes usar tu propia clave de Anthropic.',
     useOwnKey: 'Usar mi clave',
+    did: 'He hecho:',
+    actions: {
+      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
+      fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar', add_item: 'añadir un elemento',
+      replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer',
+      redo: 'rehacer', ask_user: 'pedirte un dato', send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+    },
   },
   en: {
     waking: 'Waking up…',
     asleep: 'The assistant is not available right now. Try again in a while.',
     paused: 'The demo AI is paused. You can use your own Anthropic key.',
     useOwnKey: 'Use my key',
+    did: 'Done:',
+    actions: {
+      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
+      fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed', add_item: 'added an item',
+      replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid',
+      redo: 'redid', ask_user: 'asked you for a detail', send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+    },
   },
 };
 
@@ -170,5 +184,11 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     syncSend();
   }
 
-  return { input, texts, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  /* One line that says what the steps did, from the names of the actions. */
+  function summary(names) {
+    const parts = names.map(name => texts.actions[name]).filter(Boolean);
+    return `${texts.did} ${[...new Set(parts)].join(', ')}.`;
+  }
+
+  return { input, texts, summary, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
 }

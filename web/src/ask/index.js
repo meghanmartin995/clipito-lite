@@ -20,7 +20,7 @@ const POLL_MS = 300;
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-export function startAsk({ details, pageText, pageCount, isIdle, toast, remember }) {
+export function startAsk({ groupUndo, details, pageText, pageCount, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -85,7 +85,7 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
       return result;
     },
   };
-  const deps = { client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
+  const deps = { groupUndo, client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
   let sending = false;
 
   async function submit(event) {
@@ -102,6 +102,9 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
       else if (outcome.kind === 'error') toast(outcome.result?.reason === 'key_rejected' ? keyView.keyRejectedMessage : GENERIC_WARNING);
+      if (outcome.kind === 'done' && outcome.steps >= 2 && !outcome.result.toolCalls.some(call => call.name === 'answer')) {
+        await run('answer', { text: view.summary(outcome.ran) });
+      }
       view.showAnswerFeedback();
       if (outcome.kind === 'done') view.finishSteps();
       else view.hideSteps();
