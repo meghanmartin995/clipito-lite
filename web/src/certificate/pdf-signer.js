@@ -10,8 +10,8 @@ import { PDFDocument, PDFName, PDFNumber, PDFString, PDFHexString } from '@canto
 const { asn1, pki, md } = forge;
 const { Class, Type } = asn1;
 
-/* Bytes reserved for the CMS in /Contents: room for a chain like the FNMT's. */
-export const SIGNATURE_BYTES = 16384;
+/* Bytes reserved for the CMS in /Contents: room for a chain like the FNMT's plus a timestamp token with its chain. */
+export const SIGNATURE_BYTES = 32768;
 
 const OID = {
   data: asn1.oidToDer(pki.oids.data).getBytes(),
@@ -21,6 +21,7 @@ const OID = {
   contentType: asn1.oidToDer(pki.oids.contentType).getBytes(),
   messageDigest: asn1.oidToDer(pki.oids.messageDigest).getBytes(),
   signingCertificateV2: asn1.oidToDer('1.2.840.113549.1.9.16.2.47').getBytes(),
+  signatureTimeStamp: asn1.oidToDer('1.2.840.113549.1.9.16.2.14').getBytes(),
 };
 
 const seq = value => asn1.create(Class.UNIVERSAL, Type.SEQUENCE, true, value);
@@ -59,41 +60,68 @@ function signedAttributes(cert, digest) {
   return attrs.sort((a, b) => (der(a) < der(b) ? -1 : 1));
 }
 
-/* The CMS SignedData of a detached signature over content (a binary string). */
-function buildCms(content, key, chain) {
+/* The CMS SignedData of a detached signature over content (a binary string). timestamp, when given, is
+   async (digest: Uint8Array) => Uint8Array | null; its token goes in the unsigned attribute signature-time-stamp
+   (RFC 3161 over the SHA-256 of the signature value). Returns { cms, timestamped }. */
+async function buildCms(content, key, chain, timestamp) {
   const cert = chain[0];
   const { serial, issuer } = issuerAndSerial(cert);
   const attrs = signedAttributes(cert, sha256(content));
   const toSign = md.sha256.create().update(der(set(attrs)));
   const signature = key.sign(toSign);
-  const signerInfo = seq([
-    int('\x01'),
-    seq([issuer, serial]),
-    algorithm(OID.sha256),
-    tagged(0, true, attrs),
-    algorithm(OID.rsa),
-    octets(signature),
-  ]);
-  const signedData = seq([
-    int('\x01'),
-    set([algorithm(OID.sha256)]),
-    seq([oid(OID.data)]),
-    tagged(0, true, chain.map(c => pki.certificateToAsn1(c))),
-    set([signerInfo]),
-  ]);
-  return der(seq([oid(OID.signedData), tagged(0, true, [signedData])]));
+  const build = unsigned => {
+    const signerInfo = seq([
+      int('\x01'),
+      seq([issuer, serial]),
+      algorithm(OID.sha256),
+      tagged(0, true, attrs),
+      algorithm(OID.rsa),
+      octets(signature),
+      ...(unsigned ? [tagged(1, true, [unsigned])] : []),
+    ]);
+    const signedData = seq([
+      int('\x01'),
+      set([algorithm(OID.sha256)]),
+      seq([oid(OID.data)]),
+      tagged(0, true, chain.map(c => pki.certificateToAsn1(c))),
+      set([signerInfo]),
+    ]);
+    return der(seq([oid(OID.signedData), tagged(0, true, [signedData])]));
+  };
+  const plain = build(null);
+  if (!timestamp) return { cms: plain, timestamped: false };
+  let token = null;
+  try {
+    const digest = forge.util.binary.raw.decode(sha256(signature));
+    token = await timestamp(digest);
+  } catch {
+    token = null;
+  }
+  if (!token) return { cms: plain, timestamped: false };
+  let stamped;
+  try {
+    const tokenAsn1 = asn1.fromDer(forge.util.binary.raw.encode(new Uint8Array(token)));
+    stamped = build(attribute(OID.signatureTimeStamp, tokenAsn1));
+  } catch {
+    return { cms: plain, timestamped: false };
+  }
+  return stamped.length <= SIGNATURE_BYTES ? { cms: stamped, timestamped: true } : { cms: plain, timestamped: false };
 }
 
 class CmsSigner extends Signer {
-  constructor(key, chain) {
+  constructor(key, chain, timestamp) {
     super();
     this.key = key;
     this.chain = chain;
+    this.timestamp = timestamp;
+    this.timestamped = false;
   }
 
   /* Returns the CMS as a binary string. signpdf hands over the PDF without the /Contents placeholder. */
   async sign(pdfBuffer) {
-    return buildCms(forge.util.binary.raw.encode(new Uint8Array(pdfBuffer)), this.key, this.chain);
+    const { cms, timestamped } = await buildCms(forge.util.binary.raw.encode(new Uint8Array(pdfBuffer)), this.key, this.chain, this.timestamp);
+    this.timestamped = timestamped;
+    return cms;
   }
 }
 
@@ -138,9 +166,12 @@ async function withPlaceholder(bytes, pageIndex, name, signedAt) {
 }
 
 /* bytes: the PDF with the stamp already drawn. page: index of the page whose field holds the signature.
-   key and chain come from readCertificate; chain[0] is the signer's certificate. Returns the signed PDF as Uint8Array. */
-export async function signPdf(bytes, { key, chain, page = 0, name, signedAt }) {
+   key and chain come from readCertificate; chain[0] is the signer's certificate. timestamp: optional
+   async (digest: Uint8Array) => Uint8Array | null, the RFC 3161 token for that digest. A missing, failing or oversized
+   token leaves the signature without timestamp. Returns { bytes: Uint8Array, timestamped: boolean }. */
+export async function signPdf(bytes, { key, chain, page = 0, name, signedAt, timestamp }) {
   const prepared = await withPlaceholder(bytes, page, name, signedAt);
-  const signed = await new SignPdf().sign(Buffer.from(prepared), new CmsSigner(key, chain), signedAt);
-  return new Uint8Array(signed);
+  const signer = new CmsSigner(key, chain, timestamp);
+  const signed = await new SignPdf().sign(Buffer.from(prepared), signer, signedAt);
+  return { bytes: new Uint8Array(signed), timestamped: signer.timestamped };
 }
