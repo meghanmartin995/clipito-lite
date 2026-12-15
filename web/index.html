@@ -60,10 +60,127 @@
         <div class="wrap demo-wrap rv" style="--d:260ms">
           <div class="demo" id="demo" role="img" aria-label="La app rellena un contrato con tus datos, hace lo que le pides, lo firma y lo descarga." data-l-label="demoLabel">
             <span class="beam" aria-hidden="true"></span>
-            <div class="stage" id="stage"><div class="app"></div></div>
+            <div class="stage" id="stage">
+              <div class="app">
+                <div class="tb">
+                  <span class="lights"><i></i><i></i><i></i></span>
+                  <span class="tb-title"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/><path d="M9.3 1.8v2.9h2.9"/></svg><span>alquiler-trastero-gnomos.pdf</span></span>
+                  <span class="tb-tools">
+                    <span class="tool" id="tb-data"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.4" r="2.6"/><path d="M2.8 13.6c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4"/></svg><span data-l="dBtnData">Tus datos</span></span>
+                    <span class="tool" id="tb-down"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.6 7.4L8 10.8l3.4-3.4M3 13.4h10"/></svg><span data-l="dBtnDown">Descargar</span></span>
+                    <span class="tool tool-accent" id="tb-main"><svg viewBox="0 0 16 16"><path d="M8 2.2l1.3 3.4 3.5 1.2-3.5 1.3L8 11.5 6.7 8.1 3.2 6.8l3.5-1.2z" fill="currentColor" stroke="none"/></svg><span id="tb-main-l" data-l="dFillMain">Rellenar por mí</span></span>
+                  </span>
+                </div>
+                <div class="body">
+                  <aside class="side">
+                    <p class="side-h" data-l="dFiles">Tus archivos</p>
+                    <span class="side-i on"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/></svg><span>alquiler-trastero-gnomos</span></span>
+                    <span class="side-i"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/></svg><span>autorizacion-excursion-jamon</span></span>
+                    <span class="side-i"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/></svg><span>domiciliacion-banco-siesta</span></span>
+                    <span class="side-i"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/></svg><span>licencia-pasear-gato</span></span>
+                    <span class="side-i"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/></svg><span>presupuesto-churreria-web</span></span>
+                  </aside>
+
+                  <div class="canvas">
+                    <div class="paper" id="paper">
+                      <p class="doc-t" data-l="dpTitle">CONTRATO DE ARRENDAMIENTO DE TRASTERO</p>
+                      <p class="doc-d" data-l="dpNum">Nº 2026/0417 · Uso exclusivo: colección de gnomos de jardín</p>
+                      <p class="cl"><b data-l="dpWho">REUNIDOS</b></p>
+                      <p class="cl" data-l="dpLandlord">De una parte, LA ARRENDADORA: Trasteros Hermanos Ordóñez, S.L., con domicilio en Valladolid.</p>
+                      <p class="cl"><b data-l="pFillH">EL ARRENDATARIO</b></p>
+                      <p class="fl"><span data-l="pFillN">Nombre:</span> <span class="fld" id="f-name"></span></p>
+                      <p class="fl"><span data-l="pFillD">DNI/NIE:</span> <span class="fld" id="f-dni"></span></p>
+                      <p class="fl"><span data-l="dpAddr">Domicilio:</span> <span class="fld" id="f-addr"></span></p>
+                      <p class="fl"><span data-l="dpMail">Correo:</span> <span class="fld" id="f-mail"></span></p>
+                      <p class="cl cl-gap"><b data-l="dpC2H">SEGUNDA. PRECIO</b><br><span data-l="dpC2">La renta es de 49 € al mes, IVA incluido, pagaderos por domiciliación el día 1 de cada mes.</span></p>
+                      <p class="cl" id="cl4"><b data-l="pAskH">CUARTA. DURACIÓN</b><br><span class="hl" id="hl"><span data-l="pAskHl">Un año desde la firma, prorrogable por meses</span> <span data-l="pAskRest">salvo aviso con 15 días de antelación.</span></span></p>
+                      <p class="doc-d doc-place" data-l="pSignPlace">En Valladolid, a 15 de diciembre de 2026.</p>
+                      <div class="sigs">
+                        <div class="sig"><div class="sig-area"></div><p data-l="dpLL">Fdo. La arrendadora</p></div>
+                        <div class="sig" id="sigbox">
+                          <div class="sig-area">
+                            <span class="sig-ask" data-l="pSignFlag">Firma aquí</span>
+                            <svg class="sig-ink" id="sigsvg" viewBox="0 0 160 46" aria-hidden="true"><path id="sigpath" d="M6 32c6-8 10-22 14-22 3 0-4 24 1 24 4 0 7-15 11-15 3 0 1 11 5 11 3 0 5-7 8-7 2 0 1 6 4 6 5 0 7-12 12-12 3 0 0 13 4 13 5 0 6-16 11-16 2 0 1 7 1 11 0 3 2 4 5 1 4-4 6-10 9-10 2 0 1 9 4 9 3 0 6-5 9-8"/><path id="sigline" d="M44 37c22-3 54-4 84-3"/></svg>
+                            <span class="sig-badge" id="sigbadge"><span data-l="pCertBy">Firmado digitalmente por</span><b>ANA PÉREZ GIL - 87654321X</b><span><span data-l="dWhen">Fecha</span>: 2026.12.15 10:42:15 +01'00'</span></span>
+                          </div>
+                          <p data-l="pCertCap">Fdo. El arrendatario</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="toast" id="toast"><i class="fold f1"></i><span><span data-l="dDone">Descargado</span> · alquiler-trastero-gnomos.pdf</span><b class="toast-open" id="toast-open" data-l="dOpen">Abrir</b></div>
+                  </div>
+
+                  <aside class="ins">
+                    <div class="ins-v on lit" id="ins-empty">
+                      <p class="ins-h" data-l="dNeeds">Este documento pide 4 datos</p>
+                      <div class="kv"><span data-l="dLName">Nombre</span><b>—</b></div>
+                      <div class="kv"><span data-l="dLDni">DNI / NIE</span><b>—</b></div>
+                      <div class="kv"><span data-l="dLAddr">Domicilio</span><b>—</b></div>
+                      <div class="kv"><span data-l="dLMail">Correo</span><b>—</b></div>
+                    </div>
+                    <div class="ins-v" id="ins-data">
+                      <p class="ins-h ok"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.3 8.2l1.8 1.8 3.6-3.9"/></svg><span data-l="dMine">Tus datos</span></p>
+                      <div class="kv ln"><span data-l="dLName">Nombre</span><b>Ana Pérez Gil</b></div>
+                      <div class="kv ln"><span data-l="dLDni">DNI / NIE</span><b>87654321X</b></div>
+                      <div class="kv ln"><span data-l="dLAddr">Domicilio</span><b>Calle del Olmo 14</b></div>
+                      <div class="kv ln"><span data-l="dLMail">Correo</span><b>ana.perez@example.com</b></div>
+                      <p class="note ln" data-l="dSaved">Se guardan solo en este navegador</p>
+                    </div>
+                    <div class="ins-v" id="ins-ask">
+                      <div class="askbar" id="askbar"><svg viewBox="0 0 16 16"><path d="M8 2.2l1.3 3.4 3.5 1.2-3.5 1.3L8 11.5 6.7 8.1 3.2 6.8l3.5-1.2z"/></svg><span class="ask-in"><span id="askt"></span><i class="caret" id="askcaret"></i><span class="ask-ph" id="askph" data-l="dAskPh">Di lo que necesitas</span></span></div>
+                      <p class="ask-a" id="aska"><span data-l="dAns">Sí: se prorroga sola por meses. Avisa 15 días antes si no quieres seguir.</span><span class="ai" data-l="ai">IA</span></p>
+                    </div>
+                    <div class="ins-v" id="ins-sign">
+                      <p class="ins-h ok"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M5.3 8.2l1.8 1.8 3.6-3.9"/></svg><span data-l="dSignedH">Firmado con certificado</span></p>
+                      <div class="kv ln"><span data-l="dSigner">Firmante</span><b>Ana Pérez Gil</b></div>
+                      <div class="kv ln"><span data-l="dCertL">Certificado</span><b>FNMT, .p12</b></div>
+                      <div class="kv ln"><span data-l="dWhen">Fecha</span><b>15.12.2026, 10:42</b></div>
+                      <p class="note ln" data-l="dKeep">El certificado y la contraseña no salen de tu navegador.</p>
+                    </div>
+                    <div class="ins-v" id="ins-down">
+                      <p class="ins-h" data-l="dDownH">Descargar</p>
+                      <div class="kv ln"><span data-l="dFormat">Formato</span><b>PDF</b></div>
+                      <div class="kv ln"><span data-l="dPages">Páginas</span><b data-l="dAll">Todas</b></div>
+                    </div>
+                  </aside>
+                </div>
+              </div>
+              <div class="cursor" id="cursor" aria-hidden="true">
+                <svg class="t t-arrow" viewBox="0 0 20 20"><path d="M4 2.5v13.2l3.6-3.4 2.4 5.3 2.2-1-2.4-5.1h5z"/></svg>
+                <svg class="t t-ibeam" viewBox="0 0 14 22"><path class="under" d="M3.5 2.5h7M3.5 19.5h7M7 2.5v17"/><path class="over" d="M3.5 2.5h7M3.5 19.5h7M7 2.5v17"/></svg>
+                <svg class="t t-hl" viewBox="0 0 54 54"><defs>
+                  <linearGradient id="hlBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e86a9c"/><stop offset=".22" stop-color="#ffc3da"/><stop offset=".38" stop-color="#ffe3ee"/><stop offset=".6" stop-color="#ff9dc3"/><stop offset="1" stop-color="#c94f7f"/></linearGradient>
+                  <linearGradient id="hlCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c94f7f"/><stop offset=".3" stop-color="#ff9cc2"/><stop offset="1" stop-color="#a83d68"/></linearGradient>
+                  <linearGradient id="hlCol" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5463"/><stop offset=".35" stop-color="#8d8697"/><stop offset=".55" stop-color="#3b3642"/><stop offset="1" stop-color="#1f1c24"/></linearGradient>
+                  <linearGradient id="hlTip" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff4f8f"/><stop offset="1" stop-color="#ff8db8"/></linearGradient>
+                </defs><g transform="translate(3 50) rotate(-40)">
+                  <path d="M0 -1.6L6.4 -4.9V4.9L0.9 2.3Z" fill="url(#hlTip)"/><path d="M0 -1.6L6.4 -4.9V-3.2L0.6 -0.6Z" fill="#fff" opacity=".35"/>
+                  <rect x="6.2" y="-5.6" width="5.6" height="11.2" rx="1.1" fill="url(#hlCol)"/>
+                  <rect x="11.6" y="-6.9" width="30" height="13.8" rx="2.8" fill="url(#hlBody)"/>
+                  <rect x="14" y="-5.1" width="25.5" height="1.5" rx=".75" fill="#fff" opacity=".7"/>
+                  <rect x="20" y="1.6" width="13" height="2.6" rx="1.3" fill="#c94f7f" opacity=".35"/>
+                  <rect x="41" y="-6.4" width="8.2" height="12.8" rx="3.6" fill="url(#hlCap)"/>
+                  <rect x="42.6" y="-4.6" width="4.6" height="1.2" rx=".6" fill="#fff" opacity=".45"/>
+                </g></svg>
+                <svg class="t t-pen" viewBox="0 0 54 54"><defs>
+                  <linearGradient id="penBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f26"/><stop offset=".2" stop-color="#3f4f99"/><stop offset=".34" stop-color="#8395e0"/><stop offset=".5" stop-color="#2c3878"/><stop offset="1" stop-color="#070a1c"/></linearGradient>
+                  <linearGradient id="penSec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a20"/><stop offset=".3" stop-color="#6b6b78"/><stop offset=".5" stop-color="#25252c"/><stop offset="1" stop-color="#0c0c10"/></linearGradient>
+                  <linearGradient id="penGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8c6a26"/><stop offset=".3" stop-color="#f6dc95"/><stop offset=".55" stop-color="#c99a40"/><stop offset="1" stop-color="#7a5a1c"/></linearGradient>
+                </defs><g transform="translate(3 50) rotate(-40)">
+                  <path d="M0 0L8.6 -3.5C9.6 -3.9 10.8 -3.4 10.8 -2.4V2.4C10.8 3.4 9.6 3.9 8.6 3.5Z" fill="url(#penGold)"/>
+                  <path d="M1.4 0H7.3" stroke="#5a4012" stroke-width=".55"/><circle cx="7.9" cy="0" r=".7" fill="#5a4012"/>
+                  <rect x="10.4" y="-3.8" width="7.6" height="7.6" rx="1.6" fill="url(#penSec)"/>
+                  <rect x="17.6" y="-4.6" width="1.8" height="9.2" rx=".5" fill="url(#penGold)"/>
+                  <rect x="19.2" y="-5.1" width="28.5" height="10.2" rx="5.1" fill="url(#penBar)"/>
+                  <rect x="21.5" y="-3.7" width="22" height="1.1" rx=".55" fill="#fff" opacity=".5"/>
+                  <rect x="41.5" y="-5.15" width="1.5" height="10.3" fill="url(#penGold)"/>
+                </g></svg>
+                <i class="ripple"></i>
+              </div>
+            </div>
           </div>
           <div class="steps" role="tablist" aria-label="Qué hace Clipito Lite" data-l-label="stepsLabel">
-          <button class="step" type="button" role="tab" aria-selected="true" data-i="0"><span class="bar"><i></i></span><b data-l="stepFillT">Rellena</b><span data-l="stepFillS">Tus datos en cada campo.</span></button>
+          <button class="step on" type="button" role="tab" aria-selected="true" data-i="0"><span class="bar"><i></i></span><b data-l="stepFillT">Rellena</b><span data-l="stepFillS">Tus datos en cada campo.</span></button>
           <button class="step" type="button" role="tab" aria-selected="false" data-i="1"><span class="bar"><i></i></span><b data-l="stepAskT">Pide</b><span data-l="stepAskS">Dilo con tus palabras y lo hace.</span></button>
           <button class="step" type="button" role="tab" aria-selected="false" data-i="2"><span class="bar"><i></i></span><b data-l="stepSignT">Firma</b><span data-l="stepSignS">Donde toca, o con tu certificado.</span></button>
           <button class="step" type="button" role="tab" aria-selected="false" data-i="3"><span class="bar"><i></i></span><b data-l="stepDownT">Descarga</b><span data-l="stepDownS">Y ábrelo al momento.</span></button>

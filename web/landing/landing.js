@@ -1,4 +1,5 @@
 import { STRINGS } from './strings.js';
+import { startDemo } from './demo.js';
 
 export function langFrom(search) {
   return new URLSearchParams(search).get('lang') === 'en' ? 'en' : 'es';
@@ -319,6 +320,7 @@ function boot(doc, win) {
   run('folder', startFolder);
   run('faq', startFaq);
   run('fit', startFit);
+  run('demo', startDemo);
   run('fill', startFill);
   run('clips', startClips);
 }
