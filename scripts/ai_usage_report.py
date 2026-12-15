@@ -391,6 +391,9 @@ def load_test_windows(results_dir: Path) -> list[Window]:
             continue
         if not isinstance(data, dict) or data.get("mode") not in WINDOW_MODES:
             continue
+        # Una sonda sin peticiones a /api/ask no deja trazas.
+        if data.get("mode") == "probe" and data.get("asks") == 0:
+            continue
         start = _parse_time(data.get("started_at"))
         if start is None:
             continue

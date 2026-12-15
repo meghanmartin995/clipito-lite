@@ -751,6 +751,16 @@ def test_load_test_windows_come_from_real_runs_and_probes(tmp_path):
             }
         )
     )
+    (results / "probe-0.json").write_text(
+        json.dumps(
+            {
+                "mode": "probe",
+                "asks": 0,
+                "started_at": "2026-12-15T16:43:01+00:00",
+                "finished_at": "2026-12-15T16:43:02+00:00",
+            }
+        )
+    )
     (results / "real-spend.json").write_text(json.dumps({"runs": []}))
     (results / "broken.json").write_text("{no")
     windows = report.load_test_windows(results)
