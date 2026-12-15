@@ -289,3 +289,63 @@ describe('pdf api: bytes', () => {
     expect(await bytesOf(saved[0].blob)).toEqual(bytes);
   });
 });
+
+describe('pdf api: conversion of documents', () => {
+  const docx = (name = 'carta.docx', size) => {
+    const file = new File(['contenido'], name);
+    if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
+    return file;
+  };
+
+  test.each(['a.doc', 'a.DOCX', 'a.odt', 'a.rtf', 'a.txt', 'a.pages', 'a.xls', 'a.xlsx', 'a.ods', 'a.csv', 'a.ppt', 'a.pptx', 'a.odp', 'a.key', 'a.numbers'])('isDocument accepts %s', name => {
+    expect(api.isDocument(new File(['x'], name))).toBe(true);
+  });
+
+  test.each(['a.pdf', 'a.PDF', 'foto.jpg', 'foto.png', 'foto.heic', 'foto.webp', 'a.exe', 'sinextension', 'docx'])('isDocument rejects %s', name => {
+    expect(api.isDocument(new File(['x'], name))).toBe(false);
+  });
+
+  test('isDocument tolerates a missing file', () => {
+    expect(api.isDocument(undefined)).toBe(false);
+    expect(api.isDocument({})).toBe(false);
+  });
+
+  test('convertDocument rejects files over 20 MB without fetch', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    expect(api.MAX_CONVERT_BYTES).toBe(20 * 1024 * 1024);
+    await expect(api.convertDocument(docx('grande.docx', 20 * 1024 * 1024 + 1))).rejects.toMatchObject({ name: 'PdfError', code: 'file_too_large' });
+    expect(fetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  test('convertDocument returns a PDF File named after the document and sends the client id', async () => {
+    const fetch = vi.fn(async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const pdf = await api.convertDocument(docx('carta.final.docx', 20 * 1024 * 1024));
+    expect(pdf).toBeInstanceOf(File);
+    expect(pdf.name).toBe('carta.final.pdf');
+    expect(pdf.type).toBe('application/pdf');
+    expect(new Uint8Array(await pdf.arrayBuffer())).toEqual(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]));
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toMatch(/\/api\/convert$/);
+    expect(init.headers['X-Client-Id']).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  test('convertDocument passes the API errors on as PdfError', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'x', error: 'limit_reached' }), { status: 429 })));
+    await expect(api.convertDocument(docx())).rejects.toMatchObject({ code: 'limit_reached' });
+    vi.unstubAllGlobals();
+  });
+
+  test('the converted PDF opens like any PDF', async () => {
+    const bytes = await makePdf({ pages: 3 });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(bytes, { status: 200 })));
+    const pdf = await api.convertDocument(docx('carta.docx'));
+    const opened = await api.openPdf(pdf);
+    expect(opened.name).toBe('carta');
+    expect(opened.pages).toHaveLength(3);
+    vi.unstubAllGlobals();
+  });
+});
