@@ -87,17 +87,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T165604Z |
+| Corrida | 20261215T173140Z |
 | prompt_version | v5 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
 | Casos resueltos de la ruta llm | 22 de 22 |
 | Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,93 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00014 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00007 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,8, leídos de caché 3244,5, escritos en caché 154,5, salida 105,0 |
+| Latencia p95 (Langfuse) | 0,80 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00013 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,8, leídos de caché 3399,0, escritos en caché 0,0, salida 108,7 |
 <!-- /evals:rendimiento -->
 
 El bloque da la última corrida, `20261215T165604Z`, la de verificación de `v5` tras fusionar el enmascarado de nombres y direcciones; su primera llamada escribe la caché, por eso sale más cara. Las tres finales, la mediana, la peor y el coste frente a `v4` están en «Corridas de `v5`».
