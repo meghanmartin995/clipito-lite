@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import anthropic
 import httpx
@@ -25,7 +26,15 @@ def test_request_shape():
     assert kwargs["tool_choice"] == {"type": "any"}
     assert kwargs["thinking"] == {"type": "disabled"}
     assert "temperature" not in kwargs
-    assert kwargs["system"] == PROMPTS[PROMPT_VERSION]
+    assert kwargs["system"] == [
+        {
+            "type": "text",
+            "text": PROMPTS[PROMPT_VERSION],
+            "cache_control": {"type": "ephemeral"},
+        }
+    ]
+    content = kwargs["messages"][0]["content"]
+    assert all("cache_control" not in block for block in content)
 
     tools = json.loads(DEFAULT_TOOLS_PATH.read_text(encoding="utf-8"))["tools"]
     demo = [t for t in tools if t.get("demo") is True]
@@ -58,12 +67,12 @@ def test_v1_sends_the_v1_prompt_with_the_same_request_shape():
     assert model.prompt_version == "v1"
     assert model.plan("x", "y", 1).prompt_version == "v1"
     kwargs = client.kwargs
-    assert kwargs["system"] == PROMPTS["v1"]
+    assert kwargs["system"][0]["text"] == PROMPTS["v1"]
     assert kwargs["model"] == MODEL
     assert kwargs["max_tokens"] == MAX_OUTPUT_TOKENS
     assert kwargs["tool_choice"] == {"type": "any"}
     assert kwargs["thinking"] == {"type": "disabled"}
-    assert "Ejemplo" not in kwargs["system"]
+    assert "Ejemplo" not in kwargs["system"][0]["text"]
 
 
 def test_v2_sends_its_prompt_and_returns_every_step_in_order():
@@ -77,7 +86,7 @@ def test_v2_sends_its_prompt_and_returns_every_step_in_order():
     model = HaikuModel(client, prompt_version="v2")
     assert model.prompt_version == "v2"
     result = model.plan("rellénalo, fírmalo y pon la fecha", "Texto", 1)
-    assert client.kwargs["system"] == PROMPTS["v2"]
+    assert client.kwargs["system"][0]["text"] == PROMPTS["v2"]
     assert PROMPTS["v2"] != PROMPTS["v1"]
     assert [c["name"] for c in result.tool_calls] == ["fill", "sign", "add_item"]
     assert result.tool_calls[2]["input"] == {"type": "date"}
@@ -318,3 +327,48 @@ def test_demo_tools_include_translate():
     tools = {tool["name"]: tool for tool in load_demo_tools(DEFAULT_TOOLS_PATH)}
     assert "translate" in tools
     assert tools["translate"]["input_schema"]["required"] == ["language"]
+
+
+def _usage(**fields) -> SimpleNamespace:
+    return SimpleNamespace(input_tokens=100, output_tokens=50, **fields)
+
+
+def test_plan_reads_cache_tokens_and_charges_cache_prices():
+    client = FakeAnthropic(
+        [tool_use("fill", {})],
+        usage=_usage(cache_read_input_tokens=2000, cache_creation_input_tokens=300),
+    )
+    result = HaikuModel(client).plan("x", "y", 1)
+    assert result.cache_read_input_tokens == 2000
+    assert result.cache_creation_input_tokens == 300
+    assert result.cost == pytest.approx(
+        (100 * 0.10 + 50 * 0.50 + 2000 * 0.01 + 300 * 0.125) / 1e6
+    )
+    assert result.cost < (2100 * 0.10 + 350 * 0.50) / 1e6
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"cache_read_input_tokens": None, "cache_creation_input_tokens": None}],
+)
+def test_missing_or_none_cache_fields_count_as_zero(fields):
+    client = FakeAnthropic([tool_use("fill", {})], usage=_usage(**fields))
+    result = HaikuModel(client).plan("x", "y", 1)
+    assert (result.cache_read_input_tokens, result.cache_creation_input_tokens) == (
+        0,
+        0,
+    )
+    assert result.cost == pytest.approx((100 * 0.10 + 50 * 0.50) / 1e6)
+
+
+def test_translate_has_no_cache_control_but_counts_cache_tokens():
+    client = FakeAnthropic(
+        [text_block("hello")],
+        usage=_usage(cache_read_input_tokens=7, cache_creation_input_tokens=9),
+    )
+    result = HaikuModel(client).translate("hola", "en")
+    assert "cache_control" not in json.dumps(client.kwargs)
+    assert (result.cache_read_input_tokens, result.cache_creation_input_tokens) == (
+        7,
+        9,
+    )

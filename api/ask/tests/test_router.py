@@ -205,7 +205,7 @@ def test_raised_limits_let_thirty_requests_pass(setup):
 def test_prompt_version_reaches_the_trace_and_the_model(setup):
     s = setup([tool_use("fill", {})], environ={"PROMPT_VERSION": "v2"})
     s.post()
-    assert s.anthropic.kwargs["system"] == PROMPTS["v2"]
+    assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS["v2"]
     assert s.tracer.traces[0].prompt_version == "v2"
 
 

@@ -14,7 +14,12 @@ from api.ask.infrastructure.anthropic_model import (
     MAX_TRANSLATION_OUTPUT_TOKENS,
     load_demo_tools,
 )
-from api.ask.infrastructure.prompts import PROMPT_TRANSLATE, PROMPT_VERSION, PROMPTS
+from api.ask.infrastructure.prompts import (
+    PROMPT_TRANSLATE,
+    PROMPT_VERSION,
+    PROMPTS,
+    document_block,
+)
 
 MODEL = "qwen2.5:1.5b"
 # En CPU, la primera petición carga el modelo y tarda.
@@ -67,10 +72,7 @@ class OllamaModel:
                     {"role": "system", "content": PROMPTS[self._prompt_version]},
                     {
                         "role": "user",
-                        "content": (
-                            f'<document pages="{page_count}">\n{page_text}\n'
-                            f"</document>\n\n{request}"
-                        ),
+                        "content": f"{document_block(page_text, page_count)}\n\n{request}",
                     },
                 ],
             },
@@ -110,7 +112,7 @@ class OllamaModel:
                     {"role": "system", "content": PROMPT_TRANSLATE},
                     {
                         "role": "user",
-                        "content": f"<document>\n{text}\n</document>\n\nIdioma: {language}",
+                        "content": f"{document_block(text)}\n\nIdioma: {language}",
                     },
                 ],
             },

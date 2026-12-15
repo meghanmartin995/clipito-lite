@@ -16,16 +16,22 @@ from api.ask.application import (
     TranslationReply,
 )
 from api.ask.domain import estimate_cost
-from api.ask.infrastructure.prompts import PROMPT_TRANSLATE, PROMPT_VERSION, PROMPTS
+from api.ask.infrastructure.prompts import (
+    PROMPT_TRANSLATE,
+    PROMPT_VERSION,
+    PROMPTS,
+    document_block,
+)
 
 MODEL = "claude-haiku-5-5"
-# Dólares por millón de tokens (entrada, salida). Haiku 5.5 es el Claude más barato y el de la demo.
+# Dólares por millón de tokens (entrada, salida, lectura de caché, escritura de caché).
+# La lectura cuesta 0,1× la entrada y la escritura con TTL de 5 minutos, 1,25×. Haiku 5.5 es el Claude más barato y el de la demo.
 # Solo entran modelos que aceptan esta petición: Sonnet 5.5 y Opus 5.5 rechazan
 # `tool_choice: any` y `thinking: disabled`.
-PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
-    "claude-haiku-5-5": (0.10, 0.50),
+PRICES_PER_MTOK: dict[str, tuple[float, float, float, float]] = {
+    "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
 }
-PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK = PRICES_PER_MTOK[MODEL]
+PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK = PRICES_PER_MTOK[MODEL][:2]
 MAX_OUTPUT_TOKENS = 1024
 TIMEOUT_SECONDS = 15.0
 # Traducir tarda más que planear, pero la web espera como mucho 40 s.
@@ -81,6 +87,11 @@ def build_client(api_key: str | None) -> anthropic.Anthropic | None:
     )
 
 
+def _count(usage: Any, name: str) -> int:
+    value = getattr(usage, name, None)
+    return value if isinstance(value, int) else 0
+
+
 class HaikuModel:
     def __init__(
         self,
@@ -103,7 +114,13 @@ class HaikuModel:
     def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
         response = self._create(
             max_tokens=MAX_OUTPUT_TOKENS,
-            system=PROMPTS[self._prompt_version],
+            system=[
+                {
+                    "type": "text",
+                    "text": PROMPTS[self._prompt_version],
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             tools=self._tools,
             tool_choice={"type": "any"},
             thinking={"type": "disabled"},
@@ -113,7 +130,7 @@ class HaikuModel:
                     "content": [
                         {
                             "type": "text",
-                            "text": f'<document pages="{page_count}">\n{page_text}\n</document>',
+                            "text": document_block(page_text, page_count),
                         },
                         {"type": "text", "text": request},
                     ],
@@ -127,14 +144,11 @@ class HaikuModel:
                 tool_calls.append({"name": block.name, "input": block.input})
             elif block.type == "text":
                 texts.append(block.text)
-        input_tokens = response.usage.input_tokens
-        output_tokens = response.usage.output_tokens
+        usage = self._usage(response)
         return ModelReply(
             tool_calls=tool_calls,
             text="\n".join(texts),
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            cost=self._cost(input_tokens, output_tokens),
+            **usage,
             model=self._model,
             prompt_version=self._prompt_version,
         )
@@ -149,7 +163,7 @@ class HaikuModel:
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": f"<document>\n{text}\n</document>"},
+                        {"type": "text", "text": document_block(text)},
                         {"type": "text", "text": f"Idioma: {language}"},
                     ],
                 }
@@ -158,19 +172,36 @@ class HaikuModel:
         translated = "\n".join(
             block.text for block in response.content if block.type == "text"
         )
-        input_tokens = response.usage.input_tokens
-        output_tokens = response.usage.output_tokens
         return TranslationReply(
             text=translated,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            cost=self._cost(input_tokens, output_tokens),
+            **self._usage(response),
             model=self._model,
         )
 
-    def _cost(self, input_tokens: int, output_tokens: int) -> float:
-        price_in, price_out = PRICES_PER_MTOK[self._model]
-        return estimate_cost(input_tokens, output_tokens, price_in, price_out)
+    def _usage(self, response: Any) -> dict[str, Any]:
+        """Tokens y coste de la respuesta; un campo ausente o `None` cuenta como 0."""
+        usage = response.usage
+        input_tokens = _count(usage, "input_tokens")
+        output_tokens = _count(usage, "output_tokens")
+        cache_read = _count(usage, "cache_read_input_tokens")
+        cache_write = _count(usage, "cache_creation_input_tokens")
+        price_in, price_out, price_read, price_write = PRICES_PER_MTOK[self._model]
+        return {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cache_read_input_tokens": cache_read,
+            "cache_creation_input_tokens": cache_write,
+            "cost": estimate_cost(
+                input_tokens,
+                output_tokens,
+                price_in,
+                price_out,
+                cache_read_tokens=cache_read,
+                cache_write_tokens=cache_write,
+                price_cache_read=price_read,
+                price_cache_write=price_write,
+            ),
+        }
 
     def _create(self, **kwargs: Any) -> Any:
         if self._client is None:
