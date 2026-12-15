@@ -11,7 +11,7 @@ const netlify = readFileSync(resolve(__dirname, '../../netlify.toml'), 'utf8');
 const AI_URL = 'https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md';
 const REPO_URL = 'https://github.com/meghanmartin995/clipito-lite';
 const FEATURES = ['fill', 'sign', 'ask'];
-const TOOLS = ['acrobat', 'ilovepdf', 'docusign', 'autofirma'];
+const TOOLS = ['acrobat', 'ilovepdf', 'docusign'];
 const LEGAL = ['legal', 'privacidad', 'cookies', 'condiciones'];
 
 function load() {
@@ -81,19 +81,96 @@ describe('landing', () => {
     expect(STRINGS.es.askS).toMatch(/solo trata tu documento/i);
   });
 
-  it('compara con Acrobat, iLovePDF, DocuSign y AutoFirma', () => {
+  it('compara con Acrobat, iLovePDF y DocuSign', () => {
     for (const lang of ['es', 'en']) {
       load();
       applyLang(document, lang);
       const rows = [...document.querySelectorAll('[data-compare]')];
       expect(rows.map((r) => r.dataset.compare), lang).toEqual(TOOLS);
-      const names = { acrobat: /acrobat/i, ilovepdf: /ilovepdf/i, docusign: /docusign/i, autofirma: /autofirma/i };
+      const names = { acrobat: /acrobat/i, ilovepdf: /ilovepdf/i, docusign: /docusign/i };
       for (const row of rows) {
         expect(row.querySelector('th').textContent).toMatch(names[row.dataset.compare]);
         expect(row.querySelectorAll('td').length).toBe(2);
         for (const td of row.querySelectorAll('td')) expect(td.textContent.trim().length).toBeGreaterThan(0);
       }
+      expect(document.body.textContent, lang).not.toMatch(/autofirma/i);
     }
+    for (const lang of ['es', 'en']) {
+      expect(Object.keys(STRINGS[lang]).join(' ') + Object.values(STRINGS[lang]).join(' '), lang).not.toMatch(/autofirma/i);
+    }
+    expect(html).not.toMatch(/autofirma/i);
+  });
+
+  it('el hero habla del papeleo', () => {
+    const words = { es: [/asistente/i, /papeleo/i], en: [/assistant/i, /paperwork/i] };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      const h1 = document.querySelector('h1').textContent;
+      for (const w of words[lang]) expect(h1, lang).toMatch(w);
+      expect(h1, lang).not.toMatch(/tus pdf, en el navegador|your pdfs, in the browser/i);
+      expect(document.body.textContent, lang).not.toMatch(/editor de pdf|pdf editor/i);
+    }
+    expect(html).not.toMatch(/Tus PDF, en el navegador|editor de PDF/i);
+    expect(STRINGS.es.askS).toMatch(/solo trata tu documento/i);
+  });
+
+  it('el title y la meta description estáticos hablan del papeleo', () => {
+    const title = html.match(/<title>([^<]*)<\/title>/)[1];
+    const desc = html.match(/<meta name="description" content="([^"]*)"/)[1];
+    expect(title).toMatch(/papeleo/i);
+    expect(desc).toMatch(/papeleo/i);
+    expect(`${title} ${desc}`).not.toMatch(/PDFs en el navegador|editor de PDF/i);
+  });
+
+  it('con lang=en el title y la meta description van en inglés', () => {
+    load();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    document.head.innerHTML = '';
+    document.head.append(parsed.querySelector('title'), parsed.querySelector('meta[name="description"]'));
+    const meta = () => document.querySelector('meta[name="description"]').getAttribute('content');
+    applyLang(document, 'en');
+    expect(document.title).toMatch(/paperwork/i);
+    expect(meta()).toMatch(/paperwork/i);
+    expect(`${document.title} ${meta()}`).not.toMatch(/papeleo/i);
+    applyLang(document, 'es');
+    expect(document.title).toMatch(/papeleo/i);
+    expect(meta()).toMatch(/papeleo/i);
+  });
+
+  it('las tres funciones las hace el asistente por ti y la caja solo trata tu documento', () => {
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      for (const key of FEATURES) {
+        expect(document.querySelector(`[data-feature="${key}"] h2`).textContent.trim().length, key).toBeGreaterThan(0);
+      }
+      expect(document.querySelector('[data-l="closeT"]').textContent, lang).not.toMatch(/\bPDF\b/i);
+    }
+    expect(STRINGS.es.askS).toMatch(/solo trata tu documento/i);
+    expect(STRINGS.en.askS).toMatch(/only handles your document/i);
+  });
+
+  it('Clipito no envía a firmar ni espera a otros firmantes (solo la celda de DocuSign lo dice)', () => {
+    const forbidden = {
+      es: /enviar|env[ií]a|espera|firmantes|otros firm|a otros|varias personas/i,
+      en: /\bsend|wait|signers|others (?:to )?sign|for others|several people/i,
+    };
+    const own = ['lead', 'sub', 'fillT', 'fillS', 'signT', 'signS', 'askT', 'askS', 'compareT', 'title', 'meta', 'cLite',
+      'cAcrobatA', 'cIlovepdfA', 'cDocusignA', 'dataT', 'dataS', 'closeT', 'videoLabel', 'altFill', 'altSign', 'altAsk'];
+    for (const lang of ['es', 'en']) {
+      for (const key of own) expect(STRINGS[lang][key], `${lang} ${key}`).not.toMatch(forbidden[lang]);
+    }
+    // La celda de DocuSign sí puede decirlo: es su punto fuerte.
+    expect(STRINGS.es.cDocusignL).toMatch(/firmar/i);
+    // Textos estáticos del HTML fuera de la comparación.
+    const title = html.match(/<title>([^<]*)<\/title>/)[1];
+    const desc = html.match(/<meta name="description" content="([^"]*)"/)[1];
+    expect(`${title} ${desc}`).not.toMatch(forbidden.es);
+    load();
+    document.querySelectorAll('#compare td.lack').forEach((el) => el.remove());
+    document.querySelectorAll('#compare th').forEach((el) => el.remove());
+    expect(document.querySelector('main').textContent.replace(/\s+/g, ' ')).not.toMatch(forbidden.es);
   });
 
   it('el pie enlaza la política de IA, el código y solo las páginas legales que existen', () => {
@@ -271,7 +348,7 @@ describe('estructura y estilo', () => {
     for (const lang of ['es', 'en']) {
       load();
       applyLang(document, lang);
-      expect(document.querySelectorAll('[data-compare]').length).toBe(4);
+      expect(document.querySelectorAll('[data-compare]').length).toBe(3);
       for (const td of document.querySelectorAll('[data-compare] td')) expect(words(td.textContent), td.textContent).toBeLessThanOrEqual(8);
     }
   });
