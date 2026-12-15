@@ -525,16 +525,16 @@ describe('real pdf in the app', () => {
       document.querySelector('#askForm').dispatchEvent(new Event('submit', { cancelable: true }));
       await vi.waitFor(() => expect(fake).toHaveBeenCalledTimes(1), { timeout: 4000 });
       const body = JSON.parse(fake.mock.calls[0][1].body);
-      const text = body.page_text;
-      const at = ['Página 1 (actual)', 'Página 2', 'Página 3'].map(h => text.indexOf(h));
-      expect(at.every(i => i >= 0)).toBe(true);
-      expect([...at].sort((a, b) => a - b)).toEqual(at);
-      expect(text).toContain('1.800 €');
-      expect(text.indexOf('1.800 €')).toBeGreaterThan(at[1]);
-      expect(text.indexOf('1.800 €')).toBeLessThan(at[2]);
+      // each page with its number and the current one; the API chooses which ones the model reads
+      expect(body.pages.map(p => p.page)).toEqual([1, 2, 3]);
+      expect(body.current_page).toBe(1);
+      expect(body.page_count).toBe(3);
+      expect(body.page_text).toBeUndefined();
+      expect(body.note).toBeUndefined();
+      expect(body.pages[1].text).toContain('1.800 €');
+      const text = body.pages.map(p => p.text).join('\n');
       expect(text).toContain('{{dni}}');
       expect(text).not.toContain('12345678Z');
-      expect(text.length).toBeLessThanOrEqual(12000);
     } finally {
       vi.unstubAllGlobals();
       localStorage.removeItem('clipito.details');

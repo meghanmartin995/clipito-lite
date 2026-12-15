@@ -258,7 +258,8 @@ describe('ask box with the real actions', () => {
     const fetchFake = stubApi(ok([{ name: 'add_item', input: { type: 'text', text: '{{name}}' } }]));
     send('añade mi nombre');
     await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(1));
-    const { page_text: pageText } = sentBody(fetchFake);
+    // the box sends the pages, with the saved details as their markers
+    const pageText = sentBody(fetchFake).pages.map(p => p.text).join('\n');
     expect(pageText).toContain('{{name}}');
     expect(pageText).not.toContain('Ana Pérez Ruiz');
     expect(pageText).not.toContain('12345678Z');
@@ -401,9 +402,12 @@ describe('ask box in the app', () => {
     expect(init.method).toBe('POST');
     expect(init.headers['Content-Type']).toBe('application/json');
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
-    expect(typeof sentBody(fetchFake).page_text).toBe('string');
+    expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['has_signature', 'page_count', 'page_text', 'request', 'translate_on_server']);
+    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // every page with its number, and the current one; no note, since the document was not sent
+    expect(sentBody(fetchFake).pages.map(p => p.page)).toEqual(Array.from({ length: sentBody(fetchFake).page_count }, (_, i) => i + 1));
+    expect(sentBody(fetchFake).current_page).toBeGreaterThanOrEqual(1);
     expect(typeof sentBody(fetchFake).has_signature).toBe('boolean');
     expect(fetchFake.mock.calls[1][1].headers['X-Client-Id']).toBe(init.headers['X-Client-Id']);
     expect(init.headers['X-Client-Id']).toBe(localStorage.getItem('clipito.client-id'));

@@ -35,6 +35,7 @@ _KEY_MAX_LENGTH = 256
 MAX_BODY_BYTES = 256 * 1024
 MAX_TEXT_CHARS = 50_000
 MAX_PAGES = 500
+MAX_NOTE_CHARS = 2_000
 
 
 def _own_key(raw: str | None) -> str:
@@ -58,6 +59,8 @@ class AskBody(BaseModel):
     current_page: int | None = Field(default=None, ge=1)
     translate_on_server: bool = False
     has_signature: StrictBool | None = None
+    # Lo que no es una página del documento: hoy, el estado del envío a firmar (#129).
+    note: str = Field(default="", max_length=MAX_NOTE_CHARS)
 
 
 class ToolCall(BaseModel):
@@ -104,6 +107,7 @@ def ask(
             current_page=body.current_page,
             translate_on_server=body.translate_on_server,
             has_signature=body.has_signature,
+            note=body.note,
         )
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:

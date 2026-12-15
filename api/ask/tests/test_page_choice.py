@@ -176,3 +176,32 @@ def test_action_without_cues_sends_fixed_part_only():
     assert command.pages_sent == (1,)
     assert command.extra_text == ""
     assert command.whole_text == compose_document(_lease(), 1)
+
+
+STATUS = "Estado del envío a firmar de este documento:\nEnviado a Laura.\nLaura aún no ha firmado."
+
+
+def test_note_goes_after_the_pages():
+    # #129: la web manda el estado del envío en `note` junto a `pages`.
+    def lease_command(request: str) -> AskCommand:
+        return AskCommand.create(
+            request, "", 10, "c", "ip", pages=_lease(), current_page=1, note=STATUS
+        )
+
+    chosen = lease_command("¿Cuánto es la renta?")
+    assert chosen.pages_sent == (1, 3)
+    # Va al final de la parte fija, la que se guarda en caché, antes de las páginas elegidas.
+    assert chosen.page_text.endswith(STATUS)
+    assert STATUS not in chosen.extra_text
+    assert STATUS not in chosen.whole_text
+    assert len(chosen.document_text) <= MAX_DOCUMENT_CHARS
+    whole = lease_command("Resúmelo")
+    assert whole.page_text.endswith(STATUS)
+    assert len(whole.page_text) == MAX_DOCUMENT_CHARS
+
+
+def test_long_note_is_cut_and_pages_use_what_is_left():
+    command = AskCommand.create(
+        "Resúmelo", "", 10, "c", "ip", pages=_lease(), current_page=1, note="x" * 20_000
+    )
+    assert command.page_text == "x" * MAX_DOCUMENT_CHARS

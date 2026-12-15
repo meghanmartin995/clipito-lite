@@ -36,13 +36,16 @@ test('the box sends the request and the number of pages of the open document', a
   expect(call.headers['x-client-id']).toMatch(/\S/);
 });
 
-test('the box sends the text of the PDF in page_text', async ({ page, api }) => {
+test('the box sends the text of the PDF as pages, with the current page', async ({ page, api }) => {
   api.replyAsk(answer('Es un contrato de servicios.'));
   await ask(page, '¿De qué va este documento?');
 
   await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
   const [call] = api.callsTo('POST', '/api/ask');
-  expect(call.body.page_text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
+  expect(call.body.pages.map(p => p.page)).toEqual(Array.from({ length: call.body.page_count }, (_, i) => i + 1));
+  expect(call.body.pages[0].text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
+  expect(call.body.current_page).toBe(1);
+  expect(call.body.page_text).toBeUndefined();
 });
 
 test('a request with several steps shows each step, changes the document and can be undone', async ({ page, api }) => {
@@ -134,9 +137,10 @@ test('the translation shows each page in order without page marks or markers', a
   await expect(copy.locator('section').nth(2)).toContainText('Signatures');
   const text = await copy.innerText();
   expect(text).not.toMatch(/\[|\]|current|actual|\{\{|\}\}/);
-  // the page text the box sends carries the headings of the API
+  // the box sends the pages with their numbers and the current page; the API writes the headings the translation keeps
   const [call] = api.callsTo('POST', '/api/ask');
-  expect(call.body.page_text).toMatch(/^\[Página 1 \(actual\)\]$/m);
+  expect(call.body.pages.map(p => p.page)).toEqual([1, 2, 3]);
+  expect(call.body.current_page).toBe(1);
 });
 
 test('cancelling the details window shows the fill step as cancelled and stops the request', async ({ page, api }) => {
