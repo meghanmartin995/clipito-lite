@@ -127,7 +127,7 @@ test('largo: 150 pages show at once and only the thumbnails in view are drawn', 
   await page.locator('#fileIn').setInputFiles(corpus('largo-150.pdf'));
   await expect(thumbnails(page)).toHaveCount(150);
   await expectDrawn(page);
-  expect(Date.now() - start).toBeLessThan(5000);
+  expect(Date.now() - start).toBeLessThan(3000);
   expect(await page.locator('#rail canvas').count()).toBeLessThan(40);
   expect(problems).toEqual([]);
 });
