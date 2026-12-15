@@ -132,6 +132,27 @@ def test_check_answer_skips_document_requests_with_accents():
         assert check_answer(request, "París, claro", DOCUMENT) is None
 
 
+def test_check_answer_detail_words_alone_do_not_skip():
+    # Un dato del documento no lo nombra: la respuesta tiene que apoyarse en él.
+    for request in (
+        "¿qué fecha es hoy?",
+        "dime el precio del bitcoin en texto",
+        "what is the price of gold?",
+        "resume la historia de Roma",
+    ):
+        assert check_answer(request, "París, claro", DOCUMENT) == "off_topic"
+
+
+def test_check_answer_detail_words_with_a_grounded_answer_pass():
+    assert check_answer("¿cuál es el precio?", "Pagas 850 EUR al mes", DOCUMENT) is None
+    assert check_answer("¿qué fianza hay?", "Dos mensualidades", DOCUMENT) is None
+
+
+def test_check_answer_document_request_asking_off_topic_is_checked():
+    request = "fírmalo y dime la capital de Francia"
+    assert check_answer(request, "París, claro", DOCUMENT) == "off_topic"
+
+
 def test_check_answer_accepts_app_actions_answer():
     text = "Puedo rellenar, firmar, girar o borrar páginas y descargar"
     assert check_answer("¿qué puedes hacer?", text, "") is None
