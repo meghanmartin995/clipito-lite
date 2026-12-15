@@ -6,7 +6,7 @@
 flowchart LR
   P[Persona] -->|petición| W[App web<br>navegador]
   W -->|datos guardados<br>cambiados por marcadores| A[API FastAPI]
-  A --> G1[Presidio<br>enmascara DNI, NIE,<br>IBAN, correo, teléfono]
+  A --> G1[Presidio y spaCy<br>enmascaran DNI, NIE, IBAN,<br>correo, teléfono, tarjeta,<br>matrícula, dirección y nombres]
   G1 --> G2[Filtro de tema e inyección<br>reglas primero;<br>dudosas a Ollama qwen2.5:1.5b]
   G2 -->|bloqueada| W
   G2 -->|permitida| H{Planificador<br>con herramientas}
@@ -15,7 +15,7 @@ flowchart LR
   H -->|clave propia<br>en X-Api-Key| C
   O --> G3
   C --> G3[Validación de la salida<br>Pydantic + tools.json;<br>respuesta apoyada en el documento]
-  G3 -->|acciones válidas,<br>con marcadores| W
+  G3 -->|acciones válidas,<br>sin marcadores| W
   W -->|ejecuta cada paso y se ve;<br>cada paso se deshace por separado;<br>Deshacer todo quita la petición| P
   A -. traza .-> L[Langfuse Cloud UE]
   A -. errores .-> S[Sentry UE]
@@ -44,7 +44,7 @@ Un monitor en GitHub Actions comprueba cada 10 minutos, solo de día (de 06:00 a
 
 | Medida | Contra qué |
 |---|---|
-| Marcadores en el navegador y Presidio en la API | Datos personales en Anthropic o en Langfuse |
+| Marcadores en el navegador; Presidio, reglas de direcciones y el NER de spaCy en la API; la respuesta se restaura después de guardar la traza | Datos personales en Anthropic o en Langfuse |
 | Filtro de tema e inyección antes de Haiku | Uso fuera del documento, inyección de prompt, pedir el prompt |
 | El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
 | Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
