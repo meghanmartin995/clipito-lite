@@ -148,7 +148,7 @@ describe('real pdf in the app', () => {
 
   test('adding a file that is not a pdf to a real pdf changes nothing', async () => {
     await openPdfFile(await makePdf({ pages: 2 }), 'base2.pdf', 2);
-    await chooseIn('#pdfIn', new File(['hola'], 'nota.txt', { type: 'text/plain' }));
+    await chooseIn('#pdfIn', new File(['hola'], 'nota.xyz', { type: 'application/octet-stream' }));
     await vi.waitFor(() => expect(toastText()).toContain('No se puede añadir este archivo'));
     expect(thumbs()).toHaveLength(2);
   });

@@ -64,3 +64,45 @@ forbidden_modules =
     api.feedback.router
     fastapi
     langfuse
+
+[importlinter:contract:convert-layers]
+name = api.convert: presentación > aplicación > dominio
+type = layers
+layers =
+    (router)
+    application
+    domain
+containers =
+    api.convert
+
+[importlinter:contract:convert-domain-pure]
+name = api.convert.domain no importa frameworks, librerías ni infraestructura
+type = forbidden
+source_modules =
+    api.convert.domain
+forbidden_modules =
+    fastapi
+    pydantic
+    httpx
+    python_multipart
+    api.convert.infrastructure
+
+[importlinter:contract:convert-application-ports]
+name = api.convert.application no importa infraestructura ni librerías (el router lo cubre el contrato de capas)
+type = forbidden
+source_modules =
+    api.convert.application
+forbidden_modules =
+    api.convert.infrastructure
+    api.convert.router
+    fastapi
+    httpx
+    python_multipart
+
+[importlinter:contract:convert-independent]
+name = api.convert no importa api.ask
+type = forbidden
+source_modules =
+    api.convert
+forbidden_modules =
+    api.ask

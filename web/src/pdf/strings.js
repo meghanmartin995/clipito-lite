@@ -1,3 +1,14 @@
+/* Shown while a document is converted to PDF, and by error code when it fails. */
+export const CONVERTING = 'Convirtiendo…';
+export const CONVERTER_WAKING = 'El conversor está despertando y puede tardar hasta un minuto…';
+export const CONVERT_MESSAGES = {
+  file_too_large: 'Este archivo pasa de 20 MB',
+  unsupported_type: 'Este tipo de archivo no se puede convertir',
+  limit_reached: 'Has llegado al límite de conversiones de hoy',
+  conversion_failed: 'Este archivo no se puede convertir',
+  converter_unavailable: 'El conversor no responde. Prueba en un minuto.',
+};
+
 /* New messages: Spanish text -> English text, merged into the prototype dictionary. */
 export const PDF_EN = {
   'Este PDF tiene contraseña': 'This PDF is password protected',
@@ -15,4 +26,11 @@ export const PDF_EN = {
   'Esta foto no se puede añadir': 'This photo cannot be added',
   'La foto está demasiado borrosa para leerla. Escribe a mano en los huecos.': 'The photo is too blurry to read. Type in the blanks by hand.',
   'No se ha podido leer el texto. Escribe a mano en los huecos.': 'The text could not be read. Type in the blanks by hand.',
+  [CONVERTING]: 'Converting…',
+  [CONVERTER_WAKING]: 'The converter is waking up and may take up to a minute…',
+  [CONVERT_MESSAGES.file_too_large]: 'This file is over 20 MB',
+  [CONVERT_MESSAGES.unsupported_type]: 'This file type cannot be converted',
+  [CONVERT_MESSAGES.limit_reached]: "You've reached today's conversion limit",
+  [CONVERT_MESSAGES.conversion_failed]: 'This file cannot be converted',
+  [CONVERT_MESSAGES.converter_unavailable]: 'The converter is not responding. Try again in a minute.',
 };
