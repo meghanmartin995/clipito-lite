@@ -11,6 +11,14 @@ test.describe('landing and app', () => {
     await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
   });
 
+  test('serves the pdf.js cmaps and standard fonts from its own origin', async ({ request }) => {
+    for (const path of ['/pdfjs/cmaps/UniJIS-UCS2-H.bcmap', '/pdfjs/standard_fonts/FoxitSerif.pfb', '/pdfjs/standard_fonts/LiberationSans-Regular.ttf']) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect((await response.body()).length, path).toBeGreaterThan(100);
+    }
+  });
+
   test('the app at /app/ starts in Archivos', async ({ page }) => {
     await openApp(page);
     await expect(page.getByRole('heading', { name: 'Tus archivos' })).toBeHidden();

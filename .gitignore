@@ -25,5 +25,6 @@ e2e/test-results/
 e2e/playwright-report/
 e2e/blob-report/
 
-# OCR assets copied from node_modules at dev and build time
+# OCR and pdf.js assets copied from node_modules at dev and build time
 web/public/ocr/
+web/public/pdfjs/

@@ -64,6 +64,35 @@ describe('saved files', () => {
     expect(await files.findSource(src)).toBeUndefined();
   });
 
+  test('tells its listeners which originals it deletes, and null on forget', async () => {
+    const heard = vi.fn();
+    const stop = files.onSourcesRemoved(heard);
+    const own = await files.saveSource('a.pdf', bytes(5));
+    const shared = await files.saveSource('b.pdf', bytes(6));
+    await files.saveFile({ id: 'f1', name: 'a', pages: [], sources: [own, shared] });
+    await files.saveFile({ id: 'f2', name: 'b', pages: [], sources: [shared] });
+    await files.removeFile('f1');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith([own]);
+    await files.removeFile('f2');
+    expect(heard).toHaveBeenLastCalledWith([shared]);
+    await files.removeFile('nope');
+    await files.forgetFiles();
+    expect(heard).toHaveBeenLastCalledWith(null);
+    expect(heard).toHaveBeenCalledTimes(3);
+    stop();
+    await files.forgetFiles();
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+
+  test('a listener that throws does not stop a removal', async () => {
+    files.onSourcesRemoved(() => { throw new Error('listener'); });
+    const src = await files.saveSource('a.pdf', bytes(7));
+    await files.saveFile({ id: 'f1', name: 'a', pages: [], sources: [src] });
+    expect((await files.removeFile('f1')).record.id).toBe('f1');
+    await expect(files.forgetFiles()).resolves.not.toThrow();
+  });
+
   test('keepStorage asks the browser once', async () => {
     const persist = vi.fn(async () => true);
     vi.stubGlobal('navigator', { ...navigator, storage: { persist } });
