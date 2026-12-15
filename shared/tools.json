@@ -16,7 +16,7 @@
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
     {"name": "set_detail", "demo": true, "description": "Cambia uno de los seis datos guardados. El valor llega como marcador si es un dato personal.",
      "input_schema": {"type": "object", "properties": {"key": {"enum": ["name", "id", "address", "email", "phone", "iban"]}, "value": {"type": "string", "maxLength": 200}}, "required": ["key", "value"], "additionalProperties": false}},
-    {"name": "sign", "demo": true, "description": "Firma en tu sitio de firma, como Firmar por mí. Si no hay firma guardada, abre la ventana de firma.",
+    {"name": "sign", "demo": true, "description": "Firma en tu sitio de firma, como Firmar por mí.",
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
     {"name": "add_item", "demo": true, "description": "Añade una firma, iniciales, un sello, texto, la fecha de hoy o una marca. all_pages solo para iniciales.",
      "input_schema": {"type": "object", "properties": {"type": {"enum": ["signature", "initials", "stamp", "text", "date", "check"]}, "page": {"type": "integer", "minimum": 1}, "text": {"type": "string", "maxLength": 200}, "all_pages": {"type": "boolean"}}, "required": ["type"], "additionalProperties": false}},

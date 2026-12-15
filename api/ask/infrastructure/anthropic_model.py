@@ -111,7 +111,13 @@ class HaikuModel:
     def prompt_version(self) -> str:
         return self._prompt_version
 
-    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int,
+        has_signature: bool | None = None,
+    ) -> ModelReply:
         response = self._create(
             max_tokens=MAX_OUTPUT_TOKENS,
             system=[
@@ -130,7 +136,9 @@ class HaikuModel:
                     "content": [
                         {
                             "type": "text",
-                            "text": document_block(page_text, page_count),
+                            "text": document_block(
+                                page_text, page_count, has_signature
+                            ),
                         },
                         {"type": "text", "text": request},
                     ],
