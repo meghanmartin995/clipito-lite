@@ -433,6 +433,24 @@ describe('fuentes y entradas', () => {
       for (const m of body.matchAll(/(?<![\w-])opacity:\s*([\d.]+)/g)) expect(['0', '1'], `${sel} opacity ${m[1]}`).toContain(m[1]);
     }
   });
+
+  it('ninguna regla de aparición hace visible un hijo de un contenedor oculto', () => {
+    const rules = [...plainCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }));
+    const keyframe = (name) => plainCss.match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1] ?? '';
+    // Los hijos (.rv, .ms .a) se muestran con `inherit`: nunca antes que su hoja, imagen o papel.
+    expect(keyframe('show-inside')).toMatch(/visibility:\s*inherit/);
+    expect(keyframe('show-inside')).not.toMatch(/visibility:\s*visible/);
+    // `show-anyway` (visibility: visible) solo lo usan las hojas, que son contenedores.
+    const users = (name) => rules.filter((r) => new RegExp(`animation:[^;]*\\b${name}\\b`).test(r.body)).map((r) => r.sel);
+    expect(users('show-anyway')).toEqual(['.js .leaf:not(.in)']);
+    expect(users('show-inside').length).toBeGreaterThan(0);
+    for (const sel of users('show-inside')) expect(sel, sel).toMatch(/\.rv:not\(\.in\)|\.ms \.a/);
+    // Ninguna regla de un hijo animado (.rv, .ms .a) fuerza `visibility: visible` mientras su contenedor está sin `.in`.
+    for (const { sel, body } of rules) {
+      if (!/:not\(\.in\)/.test(sel) || !/\.rv\b|\.ms \.a\b/.test(sel) || /@/.test(sel)) continue;
+      expect(body, sel).not.toMatch(/visibility:\s*visible/);
+    }
+  });
 });
 
 describe('idioma', () => {
