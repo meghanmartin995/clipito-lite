@@ -315,10 +315,29 @@ def test_translate_failure_is_unavailable():
 
 def test_v3_prompt_covers_pages_steps_and_translate():
     prompt = PROMPTS["v3"]
-    assert PROMPT_VERSION == "v3"
     assert "pages=" in prompt
     assert "8 pasos" in prompt
     assert "`translate`" in prompt
+
+
+def test_v4_prompt_is_default_shorter_and_has_new_rules():
+    prompt = PROMPTS["v4"]
+    assert PROMPT_VERSION == "v4"
+    assert len(prompt) < len(PROMPTS["v3"])
+    assert "pages=" in prompt
+    assert "`translate`" in prompt
+    assert "8 pasos" not in prompt and "hasta 8" not in prompt
+    assert "`add_item` de tipo `check`" in prompt
+    assert "`ask_user`" in prompt and "`signature`" in prompt
+
+
+def test_document_block_marks_missing_signature_only_when_false():
+    from api.ask.infrastructure.prompts import document_block
+
+    assert 'signature="none"' in document_block("x", 2, False)
+    assert "signature" not in document_block("x", 2, True)
+    assert "signature" not in document_block("x", 2, None)
+    assert "signature" not in document_block("x", None, False)
 
 
 def test_demo_tools_include_translate():

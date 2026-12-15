@@ -856,3 +856,31 @@ class FakeTranslatorForRouter:
         from api.ask.application import TranslationReply
 
         return TranslationReply(text="Rent 850", cost=0.001, model="claude-haiku-5-5")
+
+
+def _first_user_text(s):
+    return s.anthropic.kwargs["messages"][0]["content"][0]["text"]
+
+
+@pytest.mark.parametrize(
+    ("extra", "marked"),
+    [({"has_signature": False}, True), ({"has_signature": True}, False), ({}, False)],
+)
+def test_has_signature_false_marks_the_user_message_only(setup, extra, marked):
+    s = setup([tool_use("sign", {})])
+    assert s.post("fírmalo", **extra).status_code == 200
+    assert ('signature="none"' in _first_user_text(s)) is marked
+    assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS["v4"]
+
+
+def test_has_signature_null_behaves_like_missing(setup):
+    s = setup([tool_use("sign", {})])
+    assert s.post("fírmalo", has_signature=None).status_code == 200
+    assert "signature" not in _first_user_text(s)
+
+
+@pytest.mark.parametrize("value", ["false", 0, 1, "true"])
+def test_has_signature_not_boolean_is_422_without_calling_the_model(setup, value):
+    s = setup([tool_use("sign", {})])
+    assert s.post("fírmalo", has_signature=value).status_code == 422
+    assert s.anthropic.kwargs is None

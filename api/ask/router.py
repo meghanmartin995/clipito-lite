@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from api.ask.application import (
     AnswerAsk,
@@ -52,6 +52,7 @@ class AskBody(BaseModel):
     pages: list[PageIn] | None = None
     current_page: int | None = Field(default=None, ge=1)
     translate_on_server: bool = False
+    has_signature: StrictBool | None = None
 
 
 class ToolCall(BaseModel):
@@ -96,6 +97,7 @@ def ask(
             pages=[PageText(p.page, p.text) for p in body.pages or []],
             current_page=body.current_page,
             translate_on_server=body.translate_on_server,
+            has_signature=body.has_signature,
         )
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:

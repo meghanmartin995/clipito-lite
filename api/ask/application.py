@@ -141,7 +141,13 @@ class ActionModel(Protocol):
     @property
     def prompt_version(self) -> str: ...
 
-    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply: ...
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int,
+        has_signature: bool | None = None,
+    ) -> ModelReply: ...
 
 
 class DocumentTranslator(Protocol):
@@ -277,7 +283,10 @@ class AnswerAsk:
             trace,
             month,
             lambda: self._model.plan(
-                masked.request, masked.page_text, command.page_count
+                masked.request,
+                masked.page_text,
+                command.page_count,
+                command.has_signature,
             ),
         )
         trace.model_tool_calls = reply.tool_calls

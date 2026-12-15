@@ -146,6 +146,7 @@ class AskCommand:
     client_id: str
     ip: str
     translate_on_server: bool = False
+    has_signature: bool | None = None
 
     @classmethod
     def create(
@@ -158,6 +159,7 @@ class AskCommand:
         pages: Sequence[PageText] | None = None,
         current_page: int | None = None,
         translate_on_server: bool = False,
+        has_signature: bool | None = None,
     ) -> AskCommand:
         if not request or not request.strip():
             raise invalid_request("La petición está vacía")
@@ -170,7 +172,9 @@ class AskCommand:
             text = compose_document(pages, current_page)
         else:
             text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
-        return cls(request, text, page_count, client_id, ip, translate_on_server)
+        return cls(
+            request, text, page_count, client_id, ip, translate_on_server, has_signature
+        )
 
     def with_texts(self, request: str, page_text: str) -> AskCommand:
         return replace(self, request=request, page_text=page_text)

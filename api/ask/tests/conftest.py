@@ -65,7 +65,13 @@ class FakeModel:
         self.calls: list[tuple[str, str]] = []
         self.page_counts: list[int] = []
 
-    def plan(self, request: str, page_text: str, page_count: int = 1) -> ModelReply:
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int = 1,
+        has_signature: bool | None = None,
+    ) -> ModelReply:
         self.calls.append((request, page_text))
         self.page_counts.append(page_count)
         if isinstance(self.error, Exception):
