@@ -279,7 +279,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 ## Success measures
 
 - Fill and sign in under 60 seconds.
-- The ask box handles the 45 eval cases correctly, including the 6 with several steps and the 7 questions with a checked quote (with `v5`, 45, 44 and 45 of 45 in the three final runs; median 45, worst 44).
+- The ask box handles the 45 eval cases correctly, including the 6 with several steps and the 7 questions with a checked quote (with `v5`, 45, 44 and 45 of 45 in the three final runs; median 45, worst 44). With the certificate rule of #121, `v5` solved 44, 44, 45 and 44 of 45 (median and worst 44; the misses were nor-40 without its quote, before the rule moved next to `ask_user`, and lim-22), so the 45 of 45 asked for in #121 is not met; see the model card.
 - The eval set scores at least 41 of its 45 cases, all 14 adversarial cases pass, and a new prompt version never solves fewer of the cases it shares with the one before (same id and same expected answer).
 - Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone. The end-to-end tests run on Chromium, Firefox, WebKit, an Android phone and an iPhone; the iPhone runs phone signing, filling a phone photo of a paper form and a timed open, fill and sign run that must take under 60 seconds.

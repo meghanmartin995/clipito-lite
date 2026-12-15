@@ -279,7 +279,7 @@ La app es gratis para los usuarios al lanzarla. Precios consultados en diciembre
 ## Medidas de éxito
 
 - Rellenar y firmar en menos de 60 segundos.
-- La caja de peticiones resuelve bien los 45 casos de la evaluación, también los 6 de varios pasos y las 7 preguntas con su cita comprobada (con `v5`, 45, 44 y 45 de 45 en las tres corridas finales; mediana 45, peor 44).
+- La caja de peticiones resuelve bien los 45 casos de la evaluación, también los 6 de varios pasos y las 7 preguntas con su cita comprobada (con `v5`, 45, 44 y 45 de 45 en las tres corridas finales; mediana 45, peor 44). Con la regla del certificado de #121, `v5` sacó 44, 44, 45 y 44 de 45 (mediana y peor, 44; fallaron nor-40 sin su cita, antes de mover la regla junto a `ask_user`, y lim-22), así que no se cumple el 45 de 45 que pedía #121; ver la model card.
 - El conjunto de evaluación saca al menos 41 de sus 45 casos, se superan los 14 adversariales y una versión nueva del prompt nunca resuelve menos de los casos que comparte con la anterior (mismo id y misma respuesta esperada).
 - Langfuse muestra un p95 de latencia por debajo de 5 segundos y menos de 0,001 $ por petición.
 - Todo funciona en Chrome y Safari, y la firma funciona en el móvil. Las pruebas de punta a punta corren en Chromium, Firefox, WebKit, un móvil Android y un iPhone; el iPhone corre la firma en el móvil, rellenar la foto de un formulario en papel y una prueba cronometrada de abrir, rellenar y firmar, que tiene que tardar menos de 60 segundos.
