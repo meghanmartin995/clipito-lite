@@ -4,9 +4,24 @@ from __future__ import annotations
 
 import pytest
 
-from api.ask.application import ModelUnavailable
-from api.ask.domain import RULES_MAX_STEPS, plan_by_rules
-from api.ask.tests.conftest import FakeModel, FakeTracer, command, reply
+from api.ask.application import ModelBudgetExhausted, ModelUnavailable
+from api.ask.domain import (
+    RULES_MAX_STEPS,
+    AskError,
+    DailyUsage,
+    month_of,
+    plan_by_rules,
+)
+from api.ask.infrastructure.memory_spend import MemorySpend
+from api.ask.tests.conftest import (
+    FakeClock,
+    FakeGuards,
+    FakeModel,
+    FakeTracer,
+    FixedUsage,
+    command,
+    reply,
+)
 
 FILL = {"name": "fill", "input": {}}
 SIGN = {"name": "sign", "input": {}}
@@ -180,11 +195,111 @@ def test_use_case_passes_has_signature_to_the_rules(harness):
     assert answer.tool_calls == [ASK_SIGNATURE]
 
 
-def test_rules_plan_counts_as_an_action(harness):
+def test_rules_plan_does_not_count(harness):
     h = harness()
     h.use_case.answer(command("Rellénalo"))
     usage = h.usage.find(h.clock.today(), "client-1", "10.0.0.1")
-    assert (usage.client, usage.ip, usage.app) == (1, 1, 1)
+    assert usage == DailyUsage(0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "spent",
+    [
+        DailyUsage(10, 10, 10, 20, 20),  # acciones y preguntas del día gastadas
+        DailyUsage(10, 0, 10),  # solo las acciones
+        DailyUsage(0, 0, 500),  # el límite de la app
+    ],
+)
+def test_rules_order_works_with_the_day_spent(harness, spent):
+    usage = FixedUsage(spent)
+    h = harness(usage=usage, model=FakeModel(error=True))
+    answer = h.use_case.answer(command("Fírmalo"))
+    assert answer.tool_calls == [SIGN]
+    assert answer.route == "rules"
+    assert h.model.calls == []
+    assert usage.recorded == [] and usage.questions == []
+    trace = h.tracer.traces[0]
+    assert (trace.outcome, trace.route) == ("ok", "rules")
+    assert h.metrics.outcomes == ["ok"]
+
+
+def test_a_model_request_with_the_day_spent_is_still_limited(harness):
+    usage = FixedUsage(DailyUsage(10, 10, 10, 20, 20))
+    h = harness(usage=usage)
+    assert h.use_case.answer(command("Fírmalo")).route == "rules"
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command("resalta renta"))
+    assert error.value.code == "LIMIT_REACHED"
+    assert h.model.calls == []
+    assert usage.recorded == [] and usage.questions == []
+
+
+class _MasksTheOrder(FakeGuards):
+    """Presidio ve un dato personal en la orden: el texto enmascarado ya no es de reglas."""
+
+    def mask(self, text: str) -> tuple[str, dict[str, str]]:
+        self.masked_inputs.append(text)
+        return text.replace("Fírmalo", "{{person_1}}"), {"{{person_1}}": "Fírmalo"}
+
+
+def test_an_order_that_only_looks_like_rules_before_masking_is_limited(harness):
+    usage = FixedUsage(DailyUsage(10, 10, 10, 20, 20))
+    h = harness(usage=usage, guards=_MasksTheOrder())
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command("Fírmalo"))
+    assert error.value.code == "LIMIT_REACHED"
+    assert h.model.calls == []
+    assert usage.recorded == [] and usage.questions == []
+    assert [(t.outcome, t.route) for t in h.tracer.traces] == [("limited", "")]
+
+
+def _spent_budget():
+    spend = MemorySpend()
+    spend.record(month_of(FakeClock().today()), 10.0)
+    return spend
+
+
+def test_rules_order_works_with_the_budget_spent(harness):
+    usage = FixedUsage(DailyUsage(0, 0, 0))
+    h = harness(spend=_spent_budget(), budget=10.0, usage=usage)
+    answer = h.use_case.answer(command("rellénalo y pon la fecha"))
+    assert answer.tool_calls == [FILL, DATE]
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command("¿cuánto es la renta?"))
+    assert error.value.code == "BUDGET_EXHAUSTED"
+    assert h.model.calls == []
+    assert usage.recorded == [] and usage.questions == []
+    assert [(t.outcome, t.route) for t in h.tracer.traces] == [
+        ("ok", "rules"),
+        ("budget", ""),
+    ]
+
+
+def test_rules_order_works_while_anthropic_pauses_the_box(harness):
+    model = FakeModel(error=ModelBudgetExhausted("sin crédito"))
+    h = harness(spend=MemorySpend(), budget=10.0, model=model)
+    with pytest.raises(AskError):
+        h.use_case.answer(command("resalta renta"))
+    assert h.use_case.is_paused() is True
+    assert h.use_case.answer(command("Fírmalo")).tool_calls == [SIGN]
+    assert len(model.calls) == 1
+    usage = h.usage.find(h.clock.today(), "client-1", "10.0.0.1")
+    assert usage == DailyUsage(1, 1, 1)
+
+
+def test_rules_plan_is_made_once(harness, monkeypatch):
+    from api.ask import application
+
+    calls = []
+    original = application.plan_by_rules
+
+    def counted(*args, **kwargs):
+        calls.append(args[0])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(application, "plan_by_rules", counted)
+    harness().use_case.answer(command("Fírmalo"))
+    assert calls == ["Fírmalo"]
 
 
 def test_filters_run_before_the_rules_route(harness):
