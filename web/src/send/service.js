@@ -125,8 +125,8 @@ export function buttonText(entry) {
   return 'Enviar';
 }
 
-/* The main button when sending is the next step: «Enviar a Laura» when the name is known. */
-export const mainText = entry => (entry?.signer ? `Enviar a ${entry.signer}` : 'Enviar');
+/* The main button when sending is the next step: «Enviar a Laura» when the name is known; after a refusal, the same text as Enviar. */
+export const mainText = entry => (entry?.status === 'declined' ? buttonText(entry) : entry?.signer ? `Enviar a ${entry.signer}` : 'Enviar');
 
 /* The state of the send on the card of a file; '' when it was not sent. */
 export function cardText(entry) {

@@ -125,7 +125,9 @@ describe('texts of the state', () => {
     expect(buttonText(entry('signed'))).toBe('Firmado por Laura');
     expect(buttonText(entry('declined'))).toBe('No firmado · Enviar de nuevo');
     expect(mainText(null)).toBe('Enviar');
-    expect(mainText(entry('declined'))).toBe('Enviar a Laura');
+    expect(mainText(entry('waiting'))).toBe('Enviar a Laura');
+    expect(mainText({ status: 'declined' })).toBe('No firmado · Enviar de nuevo');
+    expect(mainText(entry('declined'))).toBe('No firmado · Enviar de nuevo');
     expect(cardText(null)).toBe('');
     expect(cardText(entry('waiting'))).toBe('Esperando a Laura');
     expect(cardText(entry('signed'))).toBe('Firmado');

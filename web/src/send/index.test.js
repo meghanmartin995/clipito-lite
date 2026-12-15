@@ -333,7 +333,7 @@ describe('the main button', () => {
     expect(send.offersSend()).toBe(false);
     store.save('file-1', { signer: 'Laura', status: 'declined' });
     expect(send.offersSend()).toBe(true);
-    expect(send.mainText()).toBe('Enviar a Laura');
+    expect(send.mainText()).toBe('No firmado · Enviar de nuevo');
   });
 
   test('is not when I have not signed, and the answer is forgotten', async () => {

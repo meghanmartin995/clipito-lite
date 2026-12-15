@@ -44,6 +44,8 @@ export async function pressMain(page, name, reached) {
 
 export async function fillDetails(page, details = DETAILS) {
   const dialog = page.getByRole('dialog');
+  // The window moves the focus to its first field one frame after opening; a field filled before that gets the text of the next one.
+  await expect(dialog.locator('input').first()).toBeFocused();
   // The window can redraw while it is being filled on a slow machine, so each value is filled again until it holds.
   for (const [label, value] of Object.entries(details)) {
     const input = dialog.getByLabel(label, { exact: true });

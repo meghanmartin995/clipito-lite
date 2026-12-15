@@ -116,8 +116,9 @@ test('declining with a reason shows on the sender copy', async ({ page, context,
   await lookAtTheSend(page);
   await expect(page.getByText('Laura no va a firmar: «El importe no es el acordado»')).toBeVisible();
   // sending again is offered from the toast and from the main button
-  await expect(page.getByRole('button', { name: 'Enviar de nuevo' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Enviar a Laura', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enviar de nuevo', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'No firmado · Enviar de nuevo', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enviar a Laura', exact: true })).toHaveCount(0);
 
   // the card of the file in Archivos says it was not signed
   await page.getByRole('button', { name: 'Archivos' }).click();
@@ -133,7 +134,11 @@ test('after a refusal Enviar says «No firmado · Enviar de nuevo»', async ({ p
   await expect(laura.getByText('Respuesta enviada')).toBeVisible();
   await lookAtTheSend(page);
   await expect(page.getByText('Laura no va a firmar')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'No firmado · Enviar de nuevo' })).toBeVisible();
+  const main = page.getByRole('button', { name: 'No firmado · Enviar de nuevo', exact: true });
+  await expect(main).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enviar a Laura', exact: true })).toHaveCount(0);
+  await main.click();
+  await expect(page.getByRole('dialog').getByLabel('Quién firma')).toHaveValue('Laura');
 });
 
 test('an unknown link shows a clear message', async ({ page, api }) => {
