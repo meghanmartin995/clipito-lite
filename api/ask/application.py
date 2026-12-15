@@ -29,6 +29,7 @@ from api.ask.domain import (
     is_question_limit_reached,
     limit_reached,
     month_of,
+    plan_by_rules,
     restore_markers,
     restore_text,
     too_many_steps_answer,
@@ -109,6 +110,7 @@ class AskAnswer:
     trace_id: str | None = None
     model: str | None = None
     translation: dict[str, Any] | None = None
+    route: str | None = None
 
 
 @dataclass
@@ -127,6 +129,7 @@ class AskTrace:
     cost: float = 0.0
     model: str = ""
     prompt_version: str = ""
+    route: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -146,7 +149,13 @@ class ActionModel(Protocol):
     @property
     def prompt_version(self) -> str: ...
 
-    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply: ...
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int,
+        has_signature: bool | None = None,
+    ) -> ModelReply: ...
 
 
 class DocumentTranslator(Protocol):
@@ -278,13 +287,7 @@ class AnswerAsk:
                 self._usage.record(day, command.client_id, command.ip)
             else:
                 self._usage.record_question(day, command.client_id, command.ip)
-        reply = self._call_model(
-            trace,
-            month,
-            lambda: self._model.plan(
-                masked.request, masked.page_text, command.page_count
-            ),
-        )
+        reply = self._plan(command, masked, trace, month)
         trace.model_tool_calls = reply.tool_calls
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
@@ -309,6 +312,7 @@ class AnswerAsk:
                 message=None,
                 tool_calls=refusal,
                 model=reply.model or None,
+                route=trace.route,
             )
 
         for index, call in enumerate(valid):
@@ -323,7 +327,12 @@ class AnswerAsk:
                     }
                 )
                 self._metrics.guard_event("output", "off_topic")
-                return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
+                return AskAnswer(
+                    blocked=True,
+                    message=BLOCKED_MESSAGE,
+                    tool_calls=[],
+                    route=trace.route,
+                )
 
         translation = None
         language = self._translate_language(valid)
@@ -344,6 +353,31 @@ class AnswerAsk:
             tool_calls=restore_markers(valid, mapping, command.request),
             model=reply.model or None,
             translation=translation,
+            route=trace.route,
+        )
+
+    def _plan(
+        self, command: AskCommand, masked: AskCommand, trace: AskTrace, month: date
+    ) -> ModelReply:
+        """Plan de la ruta de reglas si la petición es una orden común; si no, el del modelo."""
+        by_rules = plan_by_rules(
+            masked.request, command.page_count, command.has_signature
+        )
+        if by_rules is not None:
+            trace.route = "rules"
+            return ModelReply(
+                tool_calls=by_rules, prompt_version=self._model.prompt_version
+            )
+        trace.route = "llm"
+        return self._call_model(
+            trace,
+            month,
+            lambda: self._model.plan(
+                masked.request,
+                masked.page_text,
+                command.page_count,
+                command.has_signature,
+            ),
         )
 
     def _call_model(

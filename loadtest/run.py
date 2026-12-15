@@ -25,7 +25,7 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # Contrato con el modelo simulado de la API (`ASK_MODEL=fake`).
 FAKE_TOOL_CALLS = [{"name": "fill", "input": {}}, {"name": "sign", "input": {}}]
 PAYLOAD = {
-    "request": "Rellena este documento con mis datos",
+    "request": "¿Puedes rellenar este documento con mis datos?",
     "page_text": "Nombre: ______ Apellidos: ______ Fecha: ______",
     "page_count": 1,
 }

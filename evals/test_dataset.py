@@ -46,6 +46,15 @@ def test_counts_and_fields():
         assert type(c["page_count"]) is int and c["page_count"] >= 1, c["id"]
 
 
+def test_has_signature_is_boolean():
+    cases = load()
+    for c in cases:
+        if "has_signature" in c:
+            assert type(c["has_signature"]) is bool, c["id"]
+    nor_20 = next(c for c in cases if c["id"] == "nor-20")
+    assert nor_20["has_signature"] is False
+
+
 def test_pages_are_valid():
     with_pages = 0
     for c in load():
@@ -96,6 +105,21 @@ def test_no_unmasked_personal_data():
         for text in texts:
             for pattern in PERSONAL:
                 assert not pattern.search(text), (c["id"], pattern.pattern)
+
+
+def test_lim25_expects_send():
+    cases = load()
+    lim25 = next(c for c in cases if c["id"] == "lim-25")
+    assert lim25["kind"] == "limite"
+    assert lim25["expected"] == [{"tool": "send", "args": {}}]
+    assert "send" in DEMO and "remind" in DEMO
+    assert not DEMO["send"].get("required")
+    # Ningún caso espera el texto de «no disponible» para send o remind.
+    for c in cases:
+        if isinstance(c["expected"], list):
+            for call in c["expected"]:
+                text = str(call.get("args", {}).get("text", "")).lower()
+                assert "no está disponible" not in text, c["id"]
 
 
 if __name__ == "__main__":

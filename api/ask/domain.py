@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Protocol
+from typing import Any, Protocol
 
 DAILY_LIMIT_PER_CLIENT = 10
 DAILY_LIMIT_PER_IP = 10
@@ -148,6 +149,7 @@ class AskCommand:
     client_id: str
     ip: str
     translate_on_server: bool = False
+    has_signature: bool | None = None
 
     @classmethod
     def create(
@@ -160,6 +162,7 @@ class AskCommand:
         pages: Sequence[PageText] | None = None,
         current_page: int | None = None,
         translate_on_server: bool = False,
+        has_signature: bool | None = None,
     ) -> AskCommand:
         if not request or not request.strip():
             raise invalid_request("La petición está vacía")
@@ -172,7 +175,9 @@ class AskCommand:
             text = compose_document(pages, current_page)
         else:
             text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
-        return cls(request, text, page_count, client_id, ip, translate_on_server)
+        return cls(
+            request, text, page_count, client_id, ip, translate_on_server, has_signature
+        )
 
     def with_texts(self, request: str, page_text: str) -> AskCommand:
         return replace(self, request=request, page_text=page_text)
@@ -224,6 +229,136 @@ def is_question_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
 def too_many_steps_answer() -> dict:
     """La llamada `answer` que sustituye a un plan de demasiados pasos."""
     return {"name": "answer", "input": {"text": TOO_MANY_STEPS_MESSAGE}}
+
+
+# Ruta de reglas: órdenes comunes que se resuelven sin llamar al modelo.
+RULES_MAX_STEPS = 8
+
+# Palabras que convierten una orden en duda (negación, condición o excepción).
+# Se buscan con tildes: «sí» afirma, «si» condiciona.
+_DOUBT_WORDS = re.compile(
+    r"\b(no|nunca|jamás|jamas|sin|si|cuando|pero|aunque|salvo|excepto|solo|sólo|"
+    r"not|never|don['’]?t|do not|without|if|unless|but|except|when|only)\b"
+)
+_STEP_SEPARATORS = re.compile(r",|;|\by\b|\band\b|\bthen\b")
+_POLITE = re.compile(r"\b(por favor|please)\b")
+
+_FILL_STEP = re.compile(
+    r"(rellen(a|alo|ala|ar)"
+    r"( (el|la|este|esta) (formulario|contrato|documento|autorizacion|solicitud))?"
+    r"( (con )?(mis|los) datos( guardados)?)?"
+    r"|fill( it)?( (in|out))?( the (form|contract|document))?"
+    r"( with my (details|data|information))?)"
+)
+_SIGN_STEP = re.compile(
+    r"(firma(r|lo|la)?"
+    r"( (el|la|este|esta) (documento|contrato|formulario|autorizacion|solicitud))?"
+    r"|sign( it)?( (the|this) (document|contract|form|authorization))?)"
+)
+_DATE_STEP = re.compile(
+    r"(pon(er)?|anade|anadir|agrega) (la )?fecha( de hoy)?"
+    r"|(add|put|insert) (the )?(today's |todays )?date( of today)?"
+)
+_CHECK_STEP = re.compile(
+    r"marc(a|ar) (la )?casilla\b.*|marc(a|ar) que .+"
+    r"|(tick|check) (the|a) ([a-z]+ )?(box|checkbox)\b.*|tick .+"
+)
+_DOWNLOAD_STEP = re.compile(
+    r"(descarga(lo|la)?|descargar)( (en|como) pdf)?"
+    r"|download( it)?( (as|in) (a )?pdf)?"
+)
+_DELETE_STEP = re.compile(
+    r"(?:borra|borrar|elimina|eliminar|quita|quitar) la pagina (?P<es>\d+)"
+    r"|(?:delete|remove) page (?P<en>\d+)"
+)
+_ROTATE_STEP = re.compile(
+    r"(?:gira|girar|rota|rotar) la pagina (?P<es>\d+)"
+    r"(?: (?P<es_deg>90|180|270|noventa|ciento ochenta|doscientos setenta))?(?: grados)?"
+    r"|rotate page (?P<en>\d+)(?: (?:by )?(?P<en_deg>90|180|270))?(?: degrees)?"
+)
+_DEGREES = {
+    "90": 90,
+    "noventa": 90,
+    "180": 180,
+    "ciento ochenta": 180,
+    "270": 270,
+    "doscientos setenta": 270,
+}
+
+
+def _plain(text: str) -> str:
+    """Minúsculas, sin tildes y sin puntuación final ni espacios repetidos."""
+    decomposed = unicodedata.normalize("NFD", text.casefold())
+    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", stripped).strip(" .!¡")
+
+
+def _page_step(
+    name: str, number: str, page_count: int, extra: dict[str, Any]
+) -> dict[str, Any] | None:
+    page = int(number)
+    if not 1 <= page <= page_count:
+        return None
+    return {"name": name, "input": {"pages": [page], **extra}}
+
+
+def _rule_for_step(
+    step: str, page_count: int, has_signature: bool | None
+) -> dict[str, Any] | None:
+    """La llamada de una orden que encaja entera con `step`, o `None`."""
+    item_page = {"page": 1} if page_count == 1 else {}
+    if _FILL_STEP.fullmatch(step):
+        return {"name": "fill", "input": {}}
+    if _SIGN_STEP.fullmatch(step):
+        if has_signature is False:
+            return {"name": "ask_user", "input": {"window": "signature"}}
+        return {"name": "sign", "input": {}}
+    if _DATE_STEP.fullmatch(step):
+        return {"name": "add_item", "input": {"type": "date", **item_page}}
+    if _CHECK_STEP.fullmatch(step):
+        return {"name": "add_item", "input": {"type": "check", **item_page}}
+    if _DOWNLOAD_STEP.fullmatch(step):
+        return {"name": "download", "input": {"format": "pdf"}}
+    found = _DELETE_STEP.fullmatch(step)
+    if found:
+        number = found.group("es") or found.group("en")
+        return _page_step("delete_pages", number, page_count, {})
+    found = _ROTATE_STEP.fullmatch(step)
+    if found:
+        number = found.group("es") or found.group("en")
+        degrees = found.group("es_deg") or found.group("en_deg")
+        return _page_step(
+            "rotate_pages", number, page_count, {"degrees": _DEGREES.get(degrees, 90)}
+        )
+    return None
+
+
+def plan_by_rules(
+    request: str, page_count: int, has_signature: bool | None = None
+) -> list[dict[str, Any]] | None:
+    """Plan de una petición de órdenes comunes y sin ambigüedad, sin llamar al modelo.
+
+    Parte la petición en pasos (comas, «y», «and», «then») y exige que cada uno encaje
+    entero en una orden cerrada: rellenar, firmar, poner la fecha, marcar una casilla,
+    descargar en PDF, borrar o girar una página. Ante cualquier duda devuelve `None` y
+    la petición va al modelo: negación, condición, pregunta, marcador de dato personal,
+    página fuera del documento, más de `RULES_MAX_STEPS` pasos o un paso sin orden.
+    """
+    if "{{" in request or "?" in request or "¿" in request:
+        return None
+    if _DOUBT_WORDS.search(request.casefold()):
+        return None
+    text = _POLITE.sub(" ", _plain(request))
+    steps = [_plain(part) for part in _STEP_SEPARATORS.split(text)]
+    steps = [step for step in steps if step]
+    if not steps or len(steps) > RULES_MAX_STEPS:
+        return None
+    calls = [_rule_for_step(step, page_count, has_signature) for step in steps]
+    if any(call is None for call in calls):
+        return None
+    if len({str(call) for call in calls}) != len(calls):
+        return None
+    return [call for call in calls if call is not None]
 
 
 def is_answer_only(tool_calls: Sequence[dict]) -> bool:
