@@ -8,7 +8,7 @@ import { createOwnKeyStore } from './own-key-store.js';
 import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createUsageStore } from './usage-store.js';
-import { WAKING_AFTER_MS, askUntilAwake, countAnswer, rate, remaining, runAsk } from './service.js';
+import { WAKING_AFTER_MS, askUntilAwake, countAnswer, rate, remaining, runAsk, stepsToUndo } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
@@ -20,7 +20,7 @@ const POLL_MS = 300;
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-export function startAsk({ groupUndo, details, pageText, pageCount, isIdle, toast, remember }) {
+export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -85,8 +85,16 @@ export function startAsk({ groupUndo, details, pageText, pageCount, isIdle, toas
       return result;
     },
   };
-  const deps = { groupUndo, client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
+  const deps = { client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
   let sending = false;
+
+  // Undoes what is left of the request, unless something else was done on top of it.
+  function undoAll(start, end) {
+    const now = undoDepth();
+    const count = stepsToUndo({ start, end, now });
+    if (count > 0) undoSteps(count);
+    else if (now <= start) toast(view.texts.nothingToUndo);
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -96,6 +104,7 @@ export function startAsk({ groupUndo, details, pageText, pageCount, isIdle, toas
     remember(request);
     view.clearInput();
     view.startWaiting();
+    const start = undoDepth();
     try {
       const outcome = await runAsk(request, deps);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
@@ -106,7 +115,8 @@ export function startAsk({ groupUndo, details, pageText, pageCount, isIdle, toas
         await run('answer', { text: view.summary(outcome.ran) });
       }
       view.showAnswerFeedback();
-      if (outcome.kind === 'done') view.finishSteps();
+      const end = undoDepth();
+      if (outcome.kind === 'done') view.finishSteps(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {});
       else view.hideSteps();
     } catch (error) {
       captureError(error);

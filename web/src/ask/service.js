@@ -98,7 +98,7 @@ export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {}
 
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps. */
 export async function runAsk(request, deps) {
-  const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError, groupUndo = task => task() } = deps;
+  const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const result = await client.ask({
     request,
     pageText: maskDetails(await pageText(), details()),
@@ -122,24 +122,27 @@ export async function runAsk(request, deps) {
 
   const steps = result.toolCalls.filter(call => call.name !== 'answer').length;
   const ran = [];
-  const stopped = await groupUndo(async () => {
-    let step = 0;
-    for (const { name, input } of result.toolCalls) {
-      while (!isIdle()) await wait();
-      if (name !== 'answer') onStep(++step, steps);
-      try {
-        const outcome = await run(name, unmaskDetails(input, details()));
-        if (outcome?.ok === false) {
-          if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
-          return { kind: 'stopped', steps: step, result };
-        }
-        if (name !== 'answer') ran.push(name);
-      } catch (error) {
-        captureError(error);
-        return { kind: 'error', result };
+  let step = 0;
+  for (const { name, input } of result.toolCalls) {
+    while (!isIdle()) await wait();
+    if (name !== 'answer') onStep(++step, steps);
+    try {
+      const outcome = await run(name, unmaskDetails(input, details()));
+      if (outcome?.ok === false) {
+        if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
+        return { kind: 'stopped', steps: step, result };
       }
+      if (name !== 'answer') ran.push(name);
+    } catch (error) {
+      captureError(error);
+      return { kind: 'error', result };
     }
-    return null;
-  });
-  return stopped || { kind: 'done', steps, ran, result };
+  }
+  return { kind: 'done', steps, ran, result };
+}
+
+/* How many undo entries «Undo all» removes: what is left of the request (entries start..end), or 0 when
+   something else was done on top of it or all of it is already undone. */
+export function stepsToUndo({ start, end, now }) {
+  return now > start && now <= end ? now - start : 0;
 }

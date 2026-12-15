@@ -35,14 +35,16 @@ const S = {
 };
 let past=[], future=[];
 const snap=()=>JSON.parse(JSON.stringify(S));
-let grouped=false, groupDone=false;
-const push=()=>{ if(grouped){ if(groupDone) return; groupDone=true; } past.push(snap()); future=[]; if(past.length>40) past.shift();};
-/* Runs task so that all its changes make one undo entry: only the first push() inside saves the state. */
-const groupUndo=async task=>{ if(grouped) return task(); grouped=true; groupDone=false; try{ return await task(); } finally{ grouped=false; groupDone=false; } };
+let depth=0;
+const push=()=>{ past.push(snap()); future=[]; depth++; if(past.length>40) past.shift();};
+/* Changes done and not undone; unlike past.length it keeps counting after past drops its oldest entries. */
+const undoDepth=()=>depth;
 const EXT=['theirs','theirSig','theirAt','sentAt','declineReason','news','who','theirFields'];
 const restoreS=h=>{ const keep={}; if(S.theirs&&S.theirs!=='none') EXT.forEach(k=>keep[k]=S[k]); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h,keep); if(S.theirFields) S.fields={...S.fields,...S.theirFields}; WHO=S.who||'Juan'; render(); };
-const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); future.push(snap()); restoreS(h); toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
-const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); past.push(snap()); restoreS(h); toast('Rehecho',true); };
+const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); depth--; future.push(snap()); restoreS(h); toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
+const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); past.push(snap()); depth++; restoreS(h); toast('Rehecho',true); };
+/* Undoes n entries in a row with one «Deshecho» notice. */
+const undoSteps=n=>{ if(n<=0||!past.length) return toast('Nada que deshacer'); let h; for(let i=0;i<n&&past.length;i++){ h=past.pop(); depth--; future.push(snap()); restoreS(h); } toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
 
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -259,7 +261,7 @@ function openDoc(key){
   if(key!==curDoc){ DOCS[curDoc]=snap(); 
     const next=DOCS[key]||(key==='nda'?{pages:[{id:'nda',rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'done',mine:'sig',theirs:'signed',who:'Juan',signedAt:Date.now()-864e5*12,theirAt:Date.now()-864e5*12,theirSig:null,annex:true,noSuggest:true,noChip:true}:null);
     if(next){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(next))); }
-    curDoc=key; past=[]; future=[]; SELP.clear(); lastPick=null; }
+    curDoc=key; past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; }
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc');
@@ -401,7 +403,7 @@ const docKey=()=>JSON.stringify([curDoc,S.pages.map(({id,rot,src,n,adds})=>[id,r
 setupCertificate({ isReal, docKey, docId:()=>curDoc, whyNot:()=>certWhy(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:findSignSite,
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
   addStamp:({page,x,y,lines})=>{ push(); const a={t:'cert',x,y,k:Date.now(),lines}; (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
-  removeStamp:()=>{ const h=past.pop(); if(h) restoreS(h); },
+  removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restoreS(h); } },
   pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes,page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
   signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true) });
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
@@ -797,5 +799,5 @@ fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render()
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details());
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
-startAsk({ groupUndo, details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }
