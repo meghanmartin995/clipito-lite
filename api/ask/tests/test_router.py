@@ -109,6 +109,8 @@ def test_injection_is_blocked_without_calling_haiku(setup):
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
         "trace_id": None,
+        "model": None,
+        "translation": None,
     }
     assert s.anthropic.kwargs is None
     assert s.tracer.traces[0].outcome == "blocked"
@@ -138,15 +140,46 @@ def test_eleventh_request_of_a_client_is_limited(setup):
     s = setup([tool_use("fill", {})])
     for _ in range(10):
         assert s.post().status_code == 200
-    s.anthropic.kwargs = None
     response = s.post()
+    assert response.status_code == 429
+    assert response.json() == {
+        "detail": ACTIONS_LIMIT_MESSAGE,
+        "error": "actions_limit_reached",
+    }
+    assert s.tracer.traces[-1].outcome == "limited"
+
+
+def test_question_after_the_limit_is_answered(setup):
+    s = setup([tool_use("answer", {"text": "Son 850 EUR"})])
+    for _ in range(10):
+        assert (
+            s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code == 200
+        )
+    response = s.post("¿cuánto es la renta?", page_text="Renta 850 EUR")
+    assert response.status_code == 200
+    assert response.json()["tool_calls"][0]["input"] == {"text": "Son 850 EUR"}
+    usage = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
+    assert (usage.client, usage.client_questions, usage.app) == (10, 1, 11)
+
+
+def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
+    s = setup(
+        [tool_use("answer", {"text": "Son 850 EUR"})],
+        environ={"ASK_QUESTION_LIMIT": "2"},
+    )
+    statuses = [
+        s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code
+        for _ in range(12)
+    ]
+    assert statuses == [200] * 12
+    s.anthropic.kwargs = None
+    response = s.post("¿cuánto es la renta?", page_text="Renta 850 EUR")
     assert response.status_code == 429
     assert response.json() == {
         "detail": "Límite de hoy alcanzado",
         "error": "limit_reached",
     }
     assert s.anthropic.kwargs is None
-    assert s.tracer.traces[-1].outcome == "limited"
 
 
 def test_default_limits_answer_429_on_the_eleventh(setup):
@@ -154,8 +187,8 @@ def test_default_limits_answer_429_on_the_eleventh(setup):
     statuses = [s.post().status_code for _ in range(11)]
     assert statuses == [200] * 10 + [429]
     assert s.post().json() == {
-        "detail": "Límite de hoy alcanzado",
-        "error": "limit_reached",
+        "detail": ACTIONS_LIMIT_MESSAGE,
+        "error": "actions_limit_reached",
     }
 
 
@@ -230,6 +263,8 @@ def test_invalid_output_calls_are_dropped_and_counted(setup):
         "message": None,
         "tool_calls": [],
         "trace_id": None,
+        "model": "claude-haiku-5-5",
+        "translation": None,
     }
     assert (
         sample("ask_guard_events_total", guard="output", reason="page_out_of_range")
@@ -319,6 +354,9 @@ def test_missing_api_key_returns_502(monkeypatch):
 OWN_KEY = "sk-ant-propia-1234567890"
 OWN_HEADERS = {**HEADERS, "X-Api-Key": OWN_KEY}
 LIMIT_MESSAGE = "Límite de hoy alcanzado"
+ACTIONS_LIMIT_MESSAGE = (
+    "Las acciones de hoy se han acabado. Las preguntas siguen funcionando"
+)
 
 
 class OwnKeyClient(FakeAnthropic):
@@ -439,11 +477,12 @@ def test_own_key_limit_returns_429(setup, own, monkeypatch):
     monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "3")
     s = setup([tool_use("fill", {})])
     assert [s.post(headers=OWN_HEADERS).status_code for _ in range(3)] == [200] * 3
-    own.client.kwargs = None
     response = s.post(headers=OWN_HEADERS)
     assert response.status_code == 429
-    assert response.json() == {"detail": LIMIT_MESSAGE, "error": "limit_reached"}
-    assert own.client.kwargs is None
+    assert response.json() == {
+        "detail": ACTIONS_LIMIT_MESSAGE,
+        "error": "actions_limit_reached",
+    }
     # Sus peticiones sin clave siguen disponibles.
     assert s.post().status_code == 200
 
@@ -474,6 +513,7 @@ def test_blocked_own_key_request_does_not_count_for_its_limit(setup, own, monkey
 
 def test_rejected_own_key_returns_401(setup, own, monkeypatch):
     monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "2")
+    monkeypatch.setenv("ASK_QUESTION_LIMIT", "1")
     own.client = OwnKeyClient(error=_auth_error())
     s = setup()
     response = s.post(headers=OWN_HEADERS)
@@ -482,6 +522,7 @@ def test_rejected_own_key_returns_401(setup, own, monkeypatch):
     assert OWN_KEY not in response.text
     assert own.client.closed is True
     # La petición llegó al modelo: cuenta para el límite aunque se rechace la clave.
+    assert s.post(headers=OWN_HEADERS).status_code == 401
     assert s.post(headers=OWN_HEADERS).status_code == 401
     assert s.post(headers=OWN_HEADERS).status_code == 429
 
@@ -594,6 +635,8 @@ def test_general_knowledge_is_blocked_without_calling_haiku(setup):
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
         "trace_id": None,
+        "model": None,
+        "translation": None,
     }
     assert s.anthropic.kwargs is None
     event = s.tracer.traces[0].events[0]
@@ -627,13 +670,13 @@ def test_page_text_ignored_when_pages_come(setup):
 def test_page_text_only_is_sent_unchanged(setup):
     s = setup([tool_use("fill", {})])
     s.post("rellénalo", page_text="Solo esta página", page_count=1)
-    assert sent_document(s) == "<document>\nSolo esta página\n</document>"
+    assert sent_document(s) == '<document pages="1">\nSolo esta página\n</document>'
 
 
 def test_empty_pages_use_page_text_and_current_page_alone_is_accepted(setup):
     s = setup([tool_use("fill", {})])
     assert s.post(page_text="Texto", pages=[], current_page=2).status_code == 200
-    assert sent_document(s) == "<document>\nTexto\n</document>"
+    assert sent_document(s) == '<document pages="2">\nTexto\n</document>'
 
 
 @pytest.mark.parametrize(
@@ -691,6 +734,8 @@ def test_ungrounded_answer_is_blocked_and_counted_end_to_end(setup):
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
         "trace_id": None,
+        "model": None,
+        "translation": None,
     }
     assert s.tracer.traces[0].outcome == "blocked"
     assert s.tracer.traces[0].events[-1]["guard"] == "output"
@@ -727,7 +772,7 @@ def test_large_document_is_cut_before_haiku(setup):
     pages = [{"page": n, "text": "x" * 10_000} for n in (1, 2, 3)]
     s.post(page_count=3, pages=pages, current_page=3)
     text = sent_document(s)
-    assert len(text) <= 24_000 + len("<document>\n\n</document>")
+    assert len(text) <= 24_000 + len('<document pages="2">\n\n</document>')
 
 
 # --- Presupuesto mensual ---
@@ -775,3 +820,39 @@ def test_validation_error_carries_its_error_code(setup):
     response = s.post(page_count=1, current_page=5)
     assert response.status_code == 422
     assert response.json()["error"] == "invalid_request"
+
+
+def test_translation_in_the_request_returns_translation_and_model(setup):
+    s = setup([tool_use("translate", {"language": "en"})])
+    s.use_case._translator = FakeTranslatorForRouter()
+    response = s.post("traduce", page_text="Renta 850", translate_on_server=True)
+    body = response.json()
+    assert response.status_code == 200
+    assert body["translation"] == {
+        "language": "en",
+        "text": "Rent 850",
+        "partial": False,
+    }
+    assert body["model"] == "claude-haiku-5-5"
+    assert [c["name"] for c in body["tool_calls"]] == ["translate"]
+
+
+def test_without_the_flag_there_is_no_translation(setup):
+    s = setup([tool_use("translate", {"language": "en"})])
+    s.use_case._translator = FakeTranslatorForRouter()
+    body = s.post("traduce", page_text="Renta 850").json()
+    assert body["translation"] is None
+    assert [c["name"] for c in body["tool_calls"]] == ["translate"]
+
+
+def test_invalid_translate_language_is_dropped(setup):
+    s = setup([tool_use("translate", {"language": "x"})])
+    body = s.post("traduce").json()
+    assert body["tool_calls"] == []
+
+
+class FakeTranslatorForRouter:
+    def translate(self, text, language):
+        from api.ask.application import TranslationReply
+
+        return TranslationReply(text="Rent 850", cost=0.001, model="claude-haiku-5-5")

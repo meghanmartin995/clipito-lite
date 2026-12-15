@@ -18,7 +18,7 @@ from api.ask.tests.conftest import FakeAnthropic, text_block, tool_use
 
 def test_request_shape():
     client = FakeAnthropic()
-    HaikuModel(client).plan("rellénalo", "Texto de la página")
+    HaikuModel(client).plan("rellénalo", "Texto de la página", 1)
     kwargs = client.kwargs
     assert kwargs["model"] == MODEL == "claude-haiku-5-5"
     assert kwargs["max_tokens"] == MAX_OUTPUT_TOKENS == 1024
@@ -41,22 +41,22 @@ def test_request_shape():
     (message,) = kwargs["messages"]
     assert message["role"] == "user"
     document, request = message["content"]
-    assert document["text"] == "<document>\nTexto de la página\n</document>"
+    assert document["text"] == '<document pages="1">\nTexto de la página\n</document>'
     assert request["text"] == "rellénalo"
 
 
 def test_empty_page_text_keeps_empty_document_block():
     client = FakeAnthropic()
-    HaikuModel(client).plan("hola", "")
+    HaikuModel(client).plan("hola", "", 1)
     document = client.kwargs["messages"][0]["content"][0]["text"]
-    assert document == "<document>\n\n</document>"
+    assert document == '<document pages="1">\n\n</document>'
 
 
 def test_v1_sends_the_v1_prompt_with_the_same_request_shape():
     client = FakeAnthropic()
     model = HaikuModel(client, prompt_version="v1")
     assert model.prompt_version == "v1"
-    assert model.plan("x", "y").prompt_version == "v1"
+    assert model.plan("x", "y", 1).prompt_version == "v1"
     kwargs = client.kwargs
     assert kwargs["system"] == PROMPTS["v1"]
     assert kwargs["model"] == MODEL
@@ -76,7 +76,7 @@ def test_v2_sends_its_prompt_and_returns_every_step_in_order():
     )
     model = HaikuModel(client, prompt_version="v2")
     assert model.prompt_version == "v2"
-    result = model.plan("rellénalo, fírmalo y pon la fecha", "Texto")
+    result = model.plan("rellénalo, fírmalo y pon la fecha", "Texto", 1)
     assert client.kwargs["system"] == PROMPTS["v2"]
     assert PROMPTS["v2"] != PROMPTS["v1"]
     assert [c["name"] for c in result.tool_calls] == ["fill", "sign", "add_item"]
@@ -108,7 +108,7 @@ def test_reply_maps_tool_use_usage_and_cost():
             tool_use("add_item", {"type": "date"}),
         ]
     )
-    result = HaikuModel(client).plan("x", "y")
+    result = HaikuModel(client).plan("x", "y", 1)
     assert result.tool_calls == [
         {"name": "fill", "input": {}},
         {"name": "add_item", "input": {"type": "date"}},
@@ -122,7 +122,7 @@ def test_reply_maps_tool_use_usage_and_cost():
 
 def test_missing_client_raises_model_unavailable():
     with pytest.raises(ModelUnavailable):
-        HaikuModel(None).plan("x", "y")
+        HaikuModel(None).plan("x", "y", 1)
 
 
 def test_sdk_error_is_translated_and_keeps_cause():
@@ -130,7 +130,7 @@ def test_sdk_error_is_translated_and_keeps_cause():
         request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
     )
     with pytest.raises(ModelUnavailable) as error:
-        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y", 1)
     assert error.value.__cause__ is cause
 
 
@@ -161,7 +161,7 @@ def test_authentication_error_raises_model_key_rejected():
         body=None,
     )
     with pytest.raises(ModelKeyRejected) as error:
-        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y", 1)
     assert error.value.__cause__ is cause
     assert "sk-propia" not in str(error.value)
     assert isinstance(error.value, ModelUnavailable)
@@ -194,7 +194,7 @@ def test_no_credit_or_spend_limit_raises_budget_exhausted(cause):
     from api.ask.application import ModelBudgetExhausted
 
     with pytest.raises(ModelBudgetExhausted) as error:
-        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y", 1)
     assert error.value.__cause__ is cause
 
 
@@ -212,7 +212,7 @@ def test_other_errors_stay_model_unavailable(cause):
     from api.ask.application import ModelBudgetExhausted
 
     with pytest.raises(ModelUnavailable) as error:
-        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y")
+        HaikuModel(FakeAnthropic(error=cause)).plan("x", "y", 1)
     assert not isinstance(error.value, ModelBudgetExhausted)
 
 
@@ -255,6 +255,58 @@ def test_sdk_retries_529_once_and_returns_the_second_reply():
         max_retries=1,
         http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
     )
-    reply = HaikuModel(client).plan("x", "y")
+    reply = HaikuModel(client).plan("x", "y", 1)
     assert len(calls) == 2
     assert reply.text == "ok"
+
+
+def test_plan_tags_the_document_with_its_page_count():
+    client = FakeAnthropic()
+    HaikuModel(client).plan("hola", "texto", 12)
+    assert client.kwargs["messages"][0]["content"][0]["text"].startswith(
+        '<document pages="12">'
+    )
+
+
+def test_translate_calls_the_model_without_tools():
+    from api.ask.infrastructure.anthropic_model import (
+        MAX_TRANSLATION_OUTPUT_TOKENS,
+        TIMEOUT_SECONDS,
+        TRANSLATION_TIMEOUT_SECONDS,
+    )
+    from api.ask.infrastructure.prompts import PROMPT_TRANSLATE
+
+    client = FakeAnthropic([text_block("Rent: 850")])
+    result = HaikuModel(client).translate("Renta: 850", "en")
+    kwargs = client.kwargs
+    assert "tools" not in kwargs and "tool_choice" not in kwargs
+    assert kwargs["system"] == PROMPT_TRANSLATE
+    assert kwargs["max_tokens"] == MAX_TRANSLATION_OUTPUT_TOKENS
+    assert kwargs["timeout"] == TRANSLATION_TIMEOUT_SECONDS > TIMEOUT_SECONDS
+    assert TRANSLATION_TIMEOUT_SECONDS < 40
+    document, language = kwargs["messages"][0]["content"]
+    assert document["text"] == "<document>\nRenta: 850\n</document>"
+    assert "en" in language["text"]
+    assert result.text == "Rent: 850"
+    assert result.model == MODEL
+    assert (result.input_tokens, result.output_tokens) == (1000, 200)
+    assert result.cost == pytest.approx(0.0002)
+
+
+def test_translate_without_key_is_unavailable():
+    with pytest.raises(ModelUnavailable):
+        HaikuModel(None).translate("x", "en")
+
+
+def test_translate_failure_is_unavailable():
+    cause = anthropic.APIConnectionError(request=httpx.Request("POST", "http://x"))
+    with pytest.raises(ModelUnavailable):
+        HaikuModel(FakeAnthropic(error=cause)).translate("x", "en")
+
+
+def test_v3_prompt_covers_pages_steps_and_translate():
+    prompt = PROMPTS["v3"]
+    assert PROMPT_VERSION == "v3"
+    assert "pages=" in prompt
+    assert "8 pasos" in prompt
+    assert "`translate`" in prompt
