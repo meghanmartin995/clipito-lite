@@ -9,12 +9,13 @@
 <link rel="icon" href="/landing/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/landing/landing.css">
 </head>
 <body class="lp">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <!-- Clipito's paper clip: a coated wire in the logo's colours, with a shadow side and a highlight. -->
     <linearGradient id="clipg" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#7fb6cf"/><stop offset="0.5" stop-color="#9b94f6"/><stop offset="1" stop-color="#ee9dbf"/></linearGradient>
     <linearGradient id="cliphi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.9"/><stop offset="0.6" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <path id="clipwire" d="M6.5 21V50.5a4.75 4.75 0 0 0 9.5 0V11a7 7 0 0 0-14 0v44a9 9 0 0 0 18 0V23" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -25,107 +26,165 @@
     </symbol>
   </defs>
 </svg>
+<!-- The site is a folder: its tab carries the name, the sections are sheets inside, and index tabs on its edge take you to each one. -->
 <div class="desk">
-  <header class="top-bar">
-    <a class="brand" href="#overview"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a>
-    <a class="lang" data-lang-switch href="/?lang=en">English</a>
+  <header class="folder-top">
+    <a class="folder-tab" href="#overview" aria-label="Clipito Lite"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a>
+    <div class="folder-actions"><a class="lang" data-lang-switch href="/?lang=en">English</a></div>
   </header>
-  <main>
-    <section class="hero" id="overview">
-      <h1 class="rv" data-l="lead">Tu asistente para el papeleo.</h1>
-      <p class="lede rv" style="--d:80ms" data-l="sub">Rellena y firma por ti. Tú solo revisas.</p>
-      <div class="hero-cta rv" style="--d:140ms">
-        <a class="btn" data-l="open" href="/app/">Abrir la app</a>
-        <span class="fine" data-l="fine">Gratis y sin cuenta.</span>
-      </div>
-      <figure class="frame hero-frame rv" style="--d:200ms">
-        <video class="hero-video" muted playsinline loop preload="metadata" width="1280" height="800" poster="/landing/media/hero-poster.jpg" aria-label="La app rellena un PDF con tus datos, lo firma y responde a una pregunta sobre el contrato." data-l-label="videoLabel">
-          <source src="/landing/media/hero.webm" type="video/webm">
-          <source src="/landing/media/hero.mp4" type="video/mp4">
-        </video>
-      </figure>
-    </section>
 
-    <section class="leaf" id="fill" data-feature="fill">
-      <div class="leaf-text rv">
-        <h2 data-l="fillT">Rellena tus datos</h2>
-        <p data-l="fillS">Cada campo, en segundos.</p>
-      </div>
-      <figure class="frame shot rv" style="--d:80ms">
-        <svg class="clip c-fill" aria-hidden="true" focusable="false" viewBox="0 0 22 67"><use href="#clip"/></svg>
-        <img src="/landing/media/shot-fill.png" width="660" height="340" loading="lazy" decoding="async" alt="La app con un contrato de alquiler rellenado con nombre, DNI, domicilio, correo, teléfono e IBAN." data-l-alt="altFill">
-      </figure>
-    </section>
+  <div class="folder" id="folder">
+    <nav class="itabs" aria-label="Secciones" data-l-label="tabsLabel"><div class="itabs-in">
+      <a class="itab" href="#overview" data-sheet="overview"><span data-l="tabHome">Inicio</span></a>
+      <a class="itab" href="#features" data-sheet="features"><span data-l="tabFeatures">Funciones</span></a>
+      <a class="itab" href="#free" data-sheet="free"><span data-l="tabFree">Gratis</span></a>
+      <a class="itab" href="#faq" data-sheet="faq"><span data-l="tabFaq">Preguntas</span></a>
+    </div></nav>
 
-    <section class="leaf" id="sign" data-feature="sign">
-      <div class="leaf-text rv">
-        <h2 data-l="signT">Firma donde toca</h2>
-        <p data-l="signS">Encuentra la línea y pone tu firma.</p>
-      </div>
-      <figure class="frame shot rv" style="--d:80ms">
-        <img src="/landing/media/shot-sign.png" width="660" height="260" loading="lazy" decoding="async" alt="La última página del contrato con una firma trazada sobre la línea de la arrendadora." data-l-alt="altSign">
-      </figure>
-    </section>
-
-    <section class="leaf" id="ask" data-feature="ask">
-      <div class="leaf-text rv">
-        <h2 data-l="askT">Pídeselo con tus palabras</h2>
-        <p><span data-l="askS">Solo trata tu documento.</span><i class="ai" data-l="ai">IA</i></p>
-      </div>
-      <figure class="frame shot rv" style="--d:80ms">
-        <svg class="clip c-ask" aria-hidden="true" focusable="false" viewBox="0 0 22 67"><use href="#clip"/></svg>
-        <img src="/landing/media/shot-ask.png" width="660" height="200" loading="lazy" decoding="async" alt="La caja de peticiones responde, con la etiqueta IA, que el contrato dura un año desde la firma." data-l-alt="altAsk">
-      </figure>
-    </section>
-
-    <section class="leaf" id="compare">
-      <div class="leaf-text rv"><h2 data-l="compareT">Ellas editan. Clipito lo hace.</h2></div>
-      <table class="compare rv">
-        <thead><tr><th scope="col" data-l="cTool">Herramienta</th><th scope="col" data-l="cLacks">Su punto fuerte</th><th scope="col" data-l="cLite">Clipito Lite</th></tr></thead>
-        <tbody>
-        <tr data-compare="acrobat">
-          <th scope="row" data-l="cAcrobatN">Adobe Acrobat</th>
-          <td class="lack" data-l="cAcrobatL">Edita cualquier PDF a fondo.</td>
-          <td class="gain" data-l="cAcrobatA">Rellena tus datos por ti.</td>
-        </tr>
-        <tr data-compare="ilovepdf">
-          <th scope="row" data-l="cIlovepdfN">iLovePDF</th>
-          <td class="lack" data-l="cIlovepdfL">Muchas herramientas, gratis.</td>
-          <td class="gain" data-l="cIlovepdfA">Pides el trámite, no la herramienta.</td>
-        </tr>
-        <tr data-compare="docusign">
-          <th scope="row" data-l="cDocusignN">DocuSign</th>
-          <td class="lack" data-l="cDocusignL">Envía a firmar a otros.</td>
-          <td class="gain" data-l="cDocusignA">Firma por ti en segundos.</td>
-        </tr>
-        </tbody>
-      </table>
-    </section>
-
-    <section class="leaf" id="data">
-      <div class="leaf-text rv">
-        <h2 data-l="dataT">Tus datos</h2>
-        <p data-l="dataS">Tus archivos se quedan en tu navegador.</p>
-        <a class="more" data-keep-lang data-l="dataMore" href="/privacidad">Cómo se tratan tus datos</a>
+    <main>
+    <section class="leaf leaf-hero" id="overview">
+      <div class="wrap">
+        <div class="hero-grid">
+          <div class="hero-main">
+            <h1 class="rv" style="--d:40ms" data-l="lead">Tu asistente para el papeleo.</h1>
+          </div>
+          <div class="hero-side">
+            <p class="lede rv" style="--d:120ms"><span class="lede-l" data-l="ledeA">Suelta tu papeleo y di lo que necesitas.</span><span class="lede-l" data-l="ledeB">Clipito lo rellena y lo firma por ti; tú revisas.</span></p>
+            <div class="cta rv" style="--d:180ms">
+              <a class="btn" data-open href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
+            </div>
+            <p class="fine rv" style="--d:220ms" data-l="fine">Gratis y sin cuenta.</p>
+          </div>
+        </div>
+        <!-- The app, playing what it does. Drawn in HTML so it stays sharp. -->
+        <div class="wrap demo-wrap rv" style="--d:260ms">
+          <div class="demo" id="demo" role="img" aria-label="La app rellena un contrato con tus datos, hace lo que le pides, lo firma y lo descarga." data-l-label="demoLabel">
+            <span class="beam" aria-hidden="true"></span>
+            <div class="stage" id="stage"><div class="app"></div></div>
+          </div>
+          <div class="steps" role="tablist" aria-label="Qué hace Clipito Lite" data-l-label="stepsLabel">
+          <button class="step" type="button" role="tab" aria-selected="true" data-i="0"><span class="bar"><i></i></span><b data-l="stepFillT">Rellena</b><span data-l="stepFillS">Tus datos en cada campo.</span></button>
+          <button class="step" type="button" role="tab" aria-selected="false" data-i="1"><span class="bar"><i></i></span><b data-l="stepAskT">Pide</b><span data-l="stepAskS">Dilo con tus palabras y lo hace.</span></button>
+          <button class="step" type="button" role="tab" aria-selected="false" data-i="2"><span class="bar"><i></i></span><b data-l="stepSignT">Firma</b><span data-l="stepSignS">Donde toca, o con tu certificado.</span></button>
+          <button class="step" type="button" role="tab" aria-selected="false" data-i="3"><span class="bar"><i></i></span><b data-l="stepDownT">Descarga</b><span data-l="stepDownS">Y ábrelo al momento.</span></button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="leaf leaf-close">
-      <svg class="clip c-close" aria-hidden="true" focusable="false" viewBox="0 0 22 67"><use href="#clip"/></svg>
-      <h2 class="rv" data-l="closeT">Dale tu papeleo.</h2>
-      <a class="btn rv" style="--d:80ms" data-l="open" href="/app/">Abrir la app</a>
+    <section class="leaf" id="features">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2 class="rv" data-l="featT">Lo que hace por ti con tu papeleo.</h2>
+        </div>
+        <div class="tiles">
+          <figure class="tile rv" style="--d:0ms">
+            <div class="mini pic-fill"><div class="ms"></div></div>
+            <figcaption><b><span data-l="tFillT">Rellena tus datos</span></b><span data-l="tFillS">Cada campo, con tu dato.</span></figcaption>
+          </figure>
+          <figure class="tile rv" style="--d:70ms">
+            <div class="mini pic-cert"><div class="ms"></div></div>
+            <figcaption><b><span data-l="tCertT">Firma digital</span></b><span data-l="tCertS">Con tu certificado FNMT, en el navegador.</span></figcaption>
+          </figure>
+          <figure class="tile rv" style="--d:140ms">
+            <div class="mini pic-sign"><div class="ms"></div></div>
+            <figcaption><b><span data-l="tSignT">Firma donde toca</span></b><span data-l="tSignS">Encuentra la línea y pone tu firma.</span></figcaption>
+          </figure>
+          <figure class="tile rv" style="--d:0ms">
+            <div class="mini pic-ask"><div class="ms"></div></div>
+            <figcaption><b><span data-l="tAskT">Pídelo con tus palabras</span><i class="ai" data-l="ai">IA</i></b><span data-l="tAskS">Solo trata tu documento.</span></figcaption>
+          </figure>
+          <figure class="tile rv" style="--d:70ms">
+            <div class="mini pic-scan"><div class="ms"></div></div>
+            <figcaption><b><span data-l="tScanT">Fotos y escaneos</span></b><span data-l="tScanS">Los lee en tu navegador.</span></figcaption>
+          </figure>
+          <figure class="tile rv" style="--d:140ms">
+            <div class="mini pic-open"><div class="ms"></div></div>
+            <figcaption><b><span data-l="tOpenT">Abre y ordena</span></b><span data-l="tOpenS">Word y fotos pasan a PDF.</span></figcaption>
+          </figure>
+        </div>
+        <div class="priv priv3 rv" style="--d:60ms">
+            <div class="pv"><span class="pv-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></svg></span><b data-l="privA">Se quedan en tu navegador</b><span data-l="privAS">Tus archivos se editan y se guardan en tu navegador.</span></div>
+            <div class="pv"><span class="pv-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg></span><b data-l="privB">Subir solo para convertir</b><span data-l="privBS">Un Word o una foto se sube una vez, sin guardarse, para pasarlo a PDF.</span></div>
+            <div class="pv"><span class="pv-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12h8.4L17 7M10.5 11v5M13.5 11v5"/></svg></span><b data-l="privC">Olvidar lo borra todo</b><span data-l="privCS">Un botón borra tus datos de este navegador.</span></div>
+        </div>
+        <div class="priv-row rv"><a class="priv-link" data-keep-lang data-l="dataMore" href="/privacidad">Cómo se tratan tus datos</a></div>
+      </div>
     </section>
-  </main>
+
+    <section class="leaf" id="free">
+      <div class="wrap">
+        <div class="sec-head center">
+          <h2 class="rv" style="--d:60ms" data-l="freeT">Gratis, en tu navegador.</h2>
+        </div>
+        <div class="plans rv" style="--d:160ms">
+          <div class="plan plan-free">
+            <div class="plan-top">
+              <p class="plan-name" data-l="freeName">Gratis</p>
+              <p class="price"><span class="amt" data-l="freeAmt">0 €</span></p>
+              <p class="alt" data-l="freeAlt">Sin cuenta</p>
+            </div>
+            <ul>
+              <li data-l="freeL1">Abre y ordena, también Word y fotos</li>
+              <li data-l="freeL2">Rellena tus datos y firma donde toca</li>
+              <li data-l="freeL3">Firma digital con certificado FNMT</li>
+              <li data-l="freeL4">10 peticiones al día a la caja</li>
+            </ul>
+            <a class="btn btn-wide btn-ghost" data-open href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
+          </div>
+          <div class="plan plan-pro"><span class="beam beam-slow" aria-hidden="true"></span><svg class="clip c-plan" aria-hidden="true" focusable="false" viewBox="0 0 22 67"><use href="#clip"/></svg>
+            <div class="plan-top">
+              <p class="plan-name" data-l="keyName">Con tu clave</p>
+              <p class="price"><span class="amt" data-l="keyAmt">Tu clave</span></p>
+              <p class="alt" data-l="keyAlt">De Anthropic, solo en tu navegador</p>
+            </div>
+            <ul>
+              <li data-l="keyL1">Usas tu propia clave de Anthropic</li>
+              <li data-l="keyL2">Se guarda solo en tu navegador y la quitas cuando quieras</li>
+              <li data-l="keyL3">Su propio límite diario: 100 peticiones</li>
+              <li data-l="keyL4">Todo lo de Gratis</li>
+            </ul>
+            <a class="btn btn-wide" data-open href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="leaf" id="faq">
+      <div class="wrap faq-wrap">
+        <div class="sec-head">
+          <h2 class="rv" style="--d:60ms" data-l="faqT">Conviene saber.</h2>
+        </div>
+        <div class="faq rv" style="--d:100ms">
+          <details><summary data-l="q1">¿Qué es gratis y cuál es el límite?</summary><div class="ans"><p data-l="a1">Todo es gratis y sin cuenta. La caja de peticiones admite 10 peticiones al día por persona y 500 al día entre todas las personas. Con tu propia clave tiene su propio límite diario.</p></div></details>
+          <details><summary data-l="q2">¿Se suben mis archivos?</summary><div class="ans"><p data-l="a2">No. Los archivos se editan en tu navegador y se quedan en él. Solo se suben, una vez y sin guardarse, los que no son PDF (un Word o una foto) para pasarlos a PDF. Y cuando usas la caja, el texto del documento, con tus datos enmascarados.</p></div></details>
+          <details><summary data-l="q3">¿Cómo firma sin subir mi PDF?</summary><div class="ans"><p data-l="a3">La app funciona dentro de la pestaña de tu navegador. Lee el PDF, dibuja las páginas y escribe tu firma en una copia nueva en su propia memoria, y Descargar la guarda. El PDF no pasa por ningún servidor.</p></div></details>
+          <details><summary data-l="q4">¿Las firmas tienen validez legal?</summary><div class="ans"><p data-l="a4">La firma electrónica es válida en la UE y en España. La que dibujas es una firma electrónica simple, válida para la mayoría de acuerdos privados. Con tu certificado de la FNMT (.p12 o .pfx) haces una firma digital, que tiene más peso.</p></div></details>
+          <details><summary data-l="q5">¿Qué hace la IA y tiene límite?</summary><div class="ans"><p data-l="a5">Lee lo que pides y el texto de tu documento, y propone los pasos: rellenar, firmar u ordenar. Cada respuesta lleva la etiqueta IA y puedes deshacer cada paso. Tiene un tope de 10 peticiones por persona y 500 por app al día.</p></div></details>
+          <details><summary data-l="q6">¿Puedo usar mi propia clave de IA?</summary><div class="ans"><p data-l="a6">Sí. Guardas tu clave de Anthropic en tu navegador desde la propia caja y la quitas desde el mismo panel. Esas peticiones no gastan el límite de la app y tienen su propio límite diario.</p></div></details>
+          <details><summary data-l="q7">¿Dónde se guardan mis datos y cómo se borran?</summary><div class="ans"><p data-l="a7">En tu navegador: tus archivos y Tus datos. El botón Olvidar borra tus datos. La política de privacidad lo explica con detalle.</p></div></details>
+          <details><summary data-l="q8">¿Dónde puedo usarlo?</summary><div class="ans"><p data-l="a8">En cualquier navegador actualizado, en ordenador o en móvil.</p></div></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="leaf leaf-close closing">
+      <div class="wrap closing-in"><svg class="clip c-close rv" aria-hidden="true" focusable="false" viewBox="0 0 22 67"><use href="#clip"/></svg>
+        <h2 class="rv" style="--d:60ms" data-l="closeT">Dale tu papeleo.</h2>
+        <a class="btn rv" data-open style="--d:140ms" href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
+      </div>
+    </section>
+    </main>
+  </div>
+
   <footer class="foot">
-    <a href="#overview" class="brand"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a>
-    <nav class="foot-links">
-      <a data-keep-lang data-l="linkLegal" href="/legal">Aviso legal</a>
-      <a data-keep-lang data-l="linkPrivacy" href="/privacidad">Privacidad</a>
-      <a data-keep-lang data-l="linkCookies" href="/cookies">Cookies</a>
-      <a data-keep-lang data-l="linkTerms" href="/condiciones">Condiciones</a>
-      <a data-l="linkAi" href="https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md">Política de IA</a>
-      <a data-l="linkCode" href="https://github.com/meghanmartin995/clipito-lite">Código (MIT)</a>
-    </nav>
+    <div class="wrap foot-in">
+      <div class="foot-brand"><a class="brand" href="#overview"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a><p data-l="tagline">Hacemos el papeleo sencillo.</p></div>
+      <div class="foot-col"><p data-l="colProduct">Producto</p><a data-open data-l="open" href="/app/">Abrir la app</a><a data-l="linkFeatures" href="#features">Funciones</a><a data-l="linkFaq" href="#faq">Preguntas</a></div>
+      <div class="foot-col"><p data-l="colLegal">Legal</p><a data-keep-lang data-l="linkLegal" href="/legal">Aviso legal</a><a data-keep-lang data-l="linkPrivacy" href="/privacidad">Privacidad</a><a data-keep-lang data-l="linkCookies" href="/cookies">Cookies</a><a data-keep-lang data-l="linkTerms" href="/condiciones">Condiciones</a></div>
+      <div class="foot-col"><p data-l="colCode">Código</p><a data-l="linkCode" href="https://github.com/meghanmartin995/clipito-lite">Código (MIT)</a><a data-l="linkAi" href="https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md">Política de IA</a></div>
+    </div>
+    <div class="wrap foot-base"><span>© 2026 Clipito Lite</span></div>
   </footer>
 </div>
 <script type="module" src="/landing/landing.js"></script>
