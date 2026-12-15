@@ -1,6 +1,7 @@
 # Monitor de disponibilidad: comprueba la API, la landing y la app cada 10 minutos, solo de día:
-# de 06:00 a 21:50 UTC (de 07:00 a 22:50 en Madrid en invierno, de 08:00 a 23:50 en verano).
-# De noche la API se duerme para ahorrar horas gratis de Render y no hay avisos; una caída
+# de 06:00 a 21:50 UTC. La última comprobación sale a las 21:50 UTC (22:50 en Madrid en invierno,
+# 23:50 en verano) y la API se duerme unos 15 minutos después, para ahorrar horas gratis de
+# Render. De noche no hay avisos; una caída
 # nocturna se detecta en la primera ejecución de las 06:00 UTC. El lanzamiento a mano vale a toda hora.
 # Abre la issue "Caída" si alguna URL falla en dos intentos seguidos, comenta mientras
 # dure y la cierra al recuperarse. Solo usa el GITHUB_TOKEN del workflow.
