@@ -374,38 +374,61 @@ class UsageRepository(Protocol):
     def record_question(self, day: date, client_id: str, ip: str) -> None: ...
 
 
-_KEEP_MASKED_TOOLS = frozenset({"answer", "ask_user"})
+# Herramientas cuyo texto ve la persona tal cual: la respuesta y la pregunta de vuelta.
+_TEXT_TOOLS = frozenset({"answer", "ask_user"})
+# Datos que identifican a alguien por un número o un código (los tipos de `api/guards/pii.py`).
+IDENTIFIER_KINDS = frozenset({"dni", "nie", "iban", "email", "phone", "card", "plate"})
+# Lo que ve la persona en lugar de un identificador del documento que no escribió ella.
+HIDDEN_VALUE = "•••"
+_API_MARKER = re.compile(r"\{\{([a-z]+)_\d+\}\}")
 
 
-def unmask_tool_inputs(
+def restore_text(text: str, mapping: dict[str, str]) -> str:
+    """Devuelve a su valor cada marcador `{{tipo_n}}` de `mapping`; deja los demás."""
+    return _API_MARKER.sub(lambda m: mapping.get(m.group(0), m.group(0)), text)
+
+
+def restore_markers(
     tool_calls: Sequence[dict], mapping: dict[str, str], request: str
 ) -> list[dict]:
-    """Devuelve copias de las llamadas con los datos que la persona escribió en la petición.
+    """Copias de las llamadas sin marcadores, para la respuesta al navegador.
 
-    `mapping` es `{marcador: valor}`. Solo se restauran los marcadores cuyo valor está en
-    `request`, la petición original; `answer` y `ask_user` no cambian.
+    `mapping` es `{marcador: valor}` y `request`, la petición original. En las entradas de
+    las herramientas, cada marcador vuelve a su valor. En el texto de `answer` y `ask_user`
+    vuelven los nombres, los lugares y las direcciones; un identificador del documento (DNI,
+    NIE, IBAN, tarjeta, matrícula, correo o teléfono) vuelve solo si la persona lo escribió en
+    su petición, y si no, se ve como `HIDDEN_VALUE`, igual que un marcador desconocido: la
+    caja no repite el número de otra persona y nunca enseña un marcador. Las llamadas de
+    entrada no cambian: la traza las guarda enmascaradas.
     """
-    restorable = {
-        marker: value for marker, value in mapping.items() if value and value in request
-    }
-    if not restorable:
-        return [dict(call) for call in tool_calls]
+    typed = {marker for marker, value in mapping.items() if value and value in request}
 
-    def restore(value):
+    def visible(match: re.Match) -> str:
+        marker = match.group(0)
+        if marker not in mapping:
+            return HIDDEN_VALUE
+        if match.group(1) in IDENTIFIER_KINDS and marker not in typed:
+            return HIDDEN_VALUE
+        return mapping[marker]
+
+    def restore(value, *, shown: bool):
         if isinstance(value, str):
-            for marker, original in restorable.items():
-                value = value.replace(marker, original)
-            return value
+            if shown:
+                return _API_MARKER.sub(visible, value)
+            return restore_text(value, mapping)
         if isinstance(value, list):
-            return [restore(item) for item in value]
+            return [restore(item, shown=shown) for item in value]
         if isinstance(value, dict):
-            return {key: restore(item) for key, item in value.items()}
+            return {key: restore(item, shown=shown) for key, item in value.items()}
         return value
 
     return [
-        dict(call)
-        if call.get("name") in _KEEP_MASKED_TOOLS
-        else {**call, "input": restore(call.get("input"))}
+        {
+            **call,
+            "input": restore(call["input"], shown=call.get("name") in _TEXT_TOOLS),
+        }
+        if "input" in call
+        else dict(call)
         for call in tool_calls
     ]
 
