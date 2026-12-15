@@ -107,6 +107,7 @@ Salen de `api/requirements.txt`. La API se ejecuta en un servidor; no se envía 
 | [annotated-types](https://github.com/annotated-types/annotated-types) | 0.8.0 | MIT |
 | [anthropic](https://github.com/anthropics/anthropic-sdk-python) | 2.20.0 | Apache Software License; Apache-2.0 |
 | [anyio](https://anyio.readthedocs.io/en/stable/versionhistory.html) | 4.16.0 | MIT |
+| [asn1crypto](https://github.com/wbond/asn1crypto) | 1.5.1 | MIT |
 | [backoff](https://github.com/litl/backoff) | 2.2.1 | MIT; MIT License |
 | [blis](https://github.com/explosion/cython-blis) | 1.3.4 | BSD; BSD License |
 | [catalogue](https://github.com/explosion/catalogue) | 2.0.10 | MIT; MIT License |
@@ -706,6 +707,30 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### asn1crypto 1.5.1
+
+```text
+Copyright (c) 2015-2022 Will Bond <will@wbond.net>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### base64-js 1.5.1

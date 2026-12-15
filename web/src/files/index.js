@@ -46,6 +46,18 @@ export async function saveFile(record) {
   await store.putFile({ ...record, createdAt: previous?.createdAt ?? now, updatedAt: now });
 }
 
+/* The signed PDF of a file: { key, bytes }. One copy per file; saving another replaces it. */
+export async function saveSignedCopy(id, { key, bytes }) {
+  const epoch = forgetCount;
+  if (!(await store.getFile(id)) || epoch !== forgetCount) return;
+  await store.putSigned({ id, key, bytes });
+}
+
+export async function findSignedCopy(id) {
+  const record = await store.getSigned(id);
+  return record ? { key: record.key, bytes: record.bytes } : null;
+}
+
 export const findFile = id => store.getFile(id);
 
 export async function listFiles() {
@@ -68,10 +80,12 @@ export async function removeFile(id) {
   const used = new Set(others.flatMap(f => f.sources ?? []));
   const orphans = (record.sources ?? []).filter(s => !used.has(s));
   const sources = (await Promise.all(orphans.map(s => store.getSource(s)))).filter(Boolean);
+  const signed = (await store.getSigned(id)) ?? null;
   await store.deleteFile(id);
   await store.deleteSources(orphans);
+  await store.deleteSigned(id);
   if (orphans.length) tellRemoved(orphans);
-  return { record, sources };
+  return { record, sources, signed };
 }
 
 export async function restoreFile(removed) {
@@ -83,6 +97,7 @@ export async function restoreFile(removed) {
   }
   if (epoch !== forgetCount) return;
   await store.putFile(removed.record);
+  if (removed.signed && epoch === forgetCount) await store.putSigned(removed.signed);
 }
 
 export function forgetFiles() {

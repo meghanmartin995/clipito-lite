@@ -50,11 +50,20 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 - **Sin disco:** la API lee el multipart en memoria con `python_multipart`, sin `UploadFile` ni `request.form()`, que pueden escribir ficheros temporales. Gotenberg recibe un nombre fijo, `document.<extensión>`, no el original. Ni el documento ni su nombre van a los logs, las trazas ni las métricas, y el PDF sale con `Cache-Control: no-store`.
 - **Gotenberg:** su URL es pública en `onrender.com`, porque un servicio gratis de Render no recibe tráfico de la red privada. Por eso arranca con `--api-enable-basic-auth`: todas sus rutas piden usuario y contraseña, salvo `/health`, y sin ellos responde 401. Las rutas de Chromium están apagadas (`--chromium-disable-routes=true`), así que no convierte URL ni HTML. El usuario es un valor fijo y no secreto de `render.yaml`. La contraseña la genera Render (`generateValue`) y la API la toma del conversor (`fromService`): nadie la escribe y no está en el repositorio; solo vive en las variables de Render de los dos servicios. La API solo acepta una respuesta que empieza por `%PDF-`, y cualquier fallo del conversor sale como 502 `converter_unavailable` con un mensaje genérico.
 
+## Sello de tiempo
+
+La firma con certificado lleva un sello de tiempo RFC 3161 (PAdES-B-T). La web pide el sello a `POST /api/timestamp`, y la API lo pide a la autoridad de `TIMESTAMP_URL`, por defecto la pública y gratuita de DigiCert.
+
+- **Qué sale del navegador:** solo la huella SHA-256 del valor de la firma, en hexadecimal. Ni el documento, ni el certificado, ni su clave, ni la contraseña salen del navegador. La API no registra la huella ni el token, y responde con `Cache-Control: no-store`.
+- **Límites:** 50 sellos por persona (`X-Client-Id`, de 1 a 100 caracteres) y 50 por IP al día, contados solo cuando la autoridad devuelve un sello. La API rechaza un cuerpo de más de 1 KB, por la cabecera o al leerlo. Fuera de límites responde 422 `invalid_hash` o 429 `limit_reached`, y un fallo de la autoridad sale como 502 `timestamp_unavailable` con un mensaje genérico.
+- **Autoridad:** la API habla con DigiCert por HTTP. El token va firmado por la autoridad, y la API solo lo acepta si el estado es de concesión, la huella es SHA-256 y coincide con la pedida, y el nonce aleatorio de 64 bits coincide con el de la petición. Si no, lo descarta y la web firma sin sello y lo avisa.
+- **Valor del sello:** el de DigiCert no es un sello cualificado según eIDAS. Prueba que la firma existía en esa fecha, sin la presunción legal de un sello cualificado.
+
 ## IP del cliente
 
-Render pone un proxy delante de la API, así que la conexión llega desde la dirección del proxy y no desde la de la persona. La API arranca con `--proxy-headers --forwarded-allow-ips=*` (`api/Dockerfile`): uvicorn toma la IP del cliente de la primera dirección de `X-Forwarded-For`, y con ella cuentan los límites por IP de `/api/ask` y `/api/convert`.
+Render pone un proxy delante de la API, así que la conexión llega desde la dirección del proxy y no desde la de la persona. La API arranca con `--proxy-headers --forwarded-allow-ips=*` (`api/Dockerfile`): uvicorn toma la IP del cliente de la primera dirección de `X-Forwarded-For`, y con ella cuentan los límites por IP de `/api/ask`, `/api/convert` y `/api/timestamp`.
 
-Riesgo que queda: el cliente puede mandar su propia cabecera `X-Forwarded-For` y elegir esa primera dirección, así que quien la cambia en cada petición esquiva el límite por IP. Ese límite es un respaldo del de `X-Client-Id`, que también elige el cliente. En `/api/ask`, lo que no depende del cliente es el tope de 500 peticiones por app al día y los 10 $ de saldo. En `/api/convert` no hay tope por app: quedan el tamaño máximo de 20 MB y la memoria del conversor en el plan gratis.
+Riesgo que queda: el cliente puede mandar su propia cabecera `X-Forwarded-For` y elegir esa primera dirección, así que quien la cambia en cada petición esquiva el límite por IP. Ese límite es un respaldo del de `X-Client-Id`, que también elige el cliente. En `/api/ask`, lo que no depende del cliente es el tope de 500 peticiones por app al día y los 10 $ de saldo. En `/api/convert` no hay tope por app: quedan el tamaño máximo de 20 MB y la memoria del conversor en el plan gratis. En `/api/timestamp` tampoco: queda el cuerpo de 1 KB, y quien abuse puede hacer que DigiCert limite las peticiones de la API; entonces la web firma sin sello.
 
 ## Si alguien saca el prompt del sistema
 

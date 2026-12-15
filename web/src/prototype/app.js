@@ -13,9 +13,9 @@ import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate } from '../motion/index.js';
 import '../motion/motion.css';
-import { setupCertificate, openCertificate, certificatePanel, findSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
+import { setupCertificate, openCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
-import { listFiles, saveFile, renameFile, removeFile, restoreFile, forgetFiles, recordOf, docOf } from '../files/index.js';
+import { listFiles, saveFile, renameFile, removeFile, restoreFile, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
 
 /* The prototype script, moved as is into one module. The state and the functions stay in this closure;
    what changed: the main button and the ask box run their actions through run(), and the actions are registered at the end. */
@@ -389,6 +389,8 @@ function addFile(f){
 async function openCard(k){
   const pages=(DOCS[k]?.pages||[]).filter(p=>p.src);
   if(pages.some(p=>!hasSource(p.src))){ try{ await reopenPdf({sources:[...new Set(pages.map(p=>p.src))],pages},{askPassword}); }catch(e){ return pdfFail(e); } }
+  let copy=null; if(FILES[k]){ try{ copy=await findSignedCopy(FILES[k]); }catch{ copy=null; } }
+  if(copy) rememberSignedPdf({docId:k,key:copy.key,bytes:copy.bytes});
   openDoc(k);
 }
 /* every render of a real document saves its page list; the original never changes */
@@ -402,17 +404,18 @@ function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(res
 async function prepareDownload({format,pages}){
   const base=NAMES[curDoc]+(S.stage==='done'?' (firmado)':''), all=S.pages.filter(p=>p.src), n=curPage(), pk=pickedIdx(), png=format==='png';
   if(!isReal()) return {filename:base+(pages==='current'?` p${n}.${png?'png':'pdf'}`:png?' (imágenes).zip':pages==='selected'?' (extracto).pdf':'.pdf')};
-  if(!png&&pages==='all'){ const bytes=findSignedPdf(docKey()); if(bytes) return preparePdfBytes(bytes,base); if(hasPlacedCert()) toast(RESIGN); }
+  if(!png&&pages==='all'){ const bytes=findSignedPdf(docKey(),curDoc); if(bytes) return preparePdfBytes(bytes,base); if(hasPlacedCert()) toast(RESIGN); }
   const whole=pages==='all'?all:pages==='selected'&&png?pk.map(i=>S.pages[i]):S.pages, items=await pdfItems(whole), marks={...fx.marksFor(S),items};
   if(pages==='current') return (png?preparePagePng:preparePage)(S.pages,n-1,base,marks);
   if(png) return preparePngs(whole,base,marks);
   return pages==='all'?preparePdf(all,base,marks):prepareSelection(S.pages,pk,base,marks);
 }
 /* what the certificate module needs from this page */
-const docKey=()=>JSON.stringify([curDoc,S.pages.map(({id,rot,src,n,adds})=>[id,rot,src,n,adds]),S.fills||{},S.pdfEdits||{},S.textEdits||{},S.fields]);
-setupCertificate({ isReal, docKey, docId:()=>curDoc, whyNot:()=>certWhy(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:findSignSite,
+const docKey=()=>JSON.stringify([S.pages.map(({id,rot,src,n,adds})=>[id,rot,src,n,adds]),S.fills||{},S.pdfEdits||{},S.textEdits||{},S.fields]);
+const keepSigned=async({key,bytes})=>{ const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ toast('No se ha podido guardar en este navegador'); } };
+setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, whyNot:()=>certWhy(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:findSignSite,
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
-  addStamp:({page,x,y,lines})=>{ push(); const a={t:'cert',x,y,k:Date.now(),lines}; (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
+  addStamp:({page,x,y,lines})=>{ push(); for(const pg of S.pages){ if(pg.adds) pg.adds=pg.adds.filter(i=>i.t!=='cert'); } const a={t:'cert',x,y,k:Date.now(),lines}; (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
   removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restoreS(h); } },
   pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes,page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
   signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true) });
