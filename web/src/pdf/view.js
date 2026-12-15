@@ -1,9 +1,47 @@
 /* Draws real pages and thumbnails when they scroll into view. Presentation. */
 import { captureError } from '../sentry.js';
-import { pageSize, pageGeometry, renderPage, findPageText } from './index.js';
+import { pageSize, pageGeometry, renderPage, findPageText, onPdfClosed } from './index.js';
 
+/* Drawn pages by key, least recently used first. Past MAX_CACHE_PIXELS the oldest go. */
+export const MAX_CACHE_PIXELS = 16_777_216;
 const cache = new Map();
+let cachedPixels = 0;
 const KEY = (p, w) => `${p.src}:${p.n}:${p.rot || 0}:${w}`;
+const pixelsOf = canvas => (canvas.width || 0) * (canvas.height || 0);
+
+/* An empty canvas gives its memory back; Safari counts canvases until they are emptied or collected. */
+function release(canvas) {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function drop(key) {
+  const canvas = cache.get(key);
+  if (!canvas) return;
+  cache.delete(key);
+  cachedPixels -= pixelsOf(canvas);
+  release(canvas);
+}
+
+function cached(key) {
+  const canvas = cache.get(key);
+  if (canvas) { cache.delete(key); cache.set(key, canvas); }
+  return canvas;
+}
+
+function keep(key, canvas) {
+  drop(key);
+  cache.set(key, canvas);
+  cachedPixels += pixelsOf(canvas);
+  for (const old of cache.keys()) {
+    if (cachedPixels <= MAX_CACHE_PIXELS || old === key) break;
+    drop(old);
+  }
+}
+
+onPdfClosed(src => {
+  for (const key of [...cache.keys()]) if (key.startsWith(`${src}:`)) drop(key);
+});
 
 const reported = new Set();
 
@@ -49,13 +87,14 @@ function paint(canvas, source) {
 
 async function fill(el, page, width) {
   const key = KEY(page, width);
-  let source = cache.get(key);
+  let source = cached(key);
   if (!source) {
     source = await renderPage(page, width);
-    cache.set(key, source);
+    keep(key, source);
   }
   const canvas = document.createElement('canvas');
   paint(canvas, source);
+  el.querySelectorAll(':scope > canvas').forEach(release);
   el.replaceChildren(canvas);
   if (el.classList.contains('pdfpage')) await addTextLayer(el, page);
 }

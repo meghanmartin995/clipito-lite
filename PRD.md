@@ -147,7 +147,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Load test | `python loadtest/run.py` sends 10 users at the API for 60 seconds with a simulated model: 12,680 requests, no errors, p95 of 72.5 ms against a goal of 2,000 ms (`docs/load-test.md`). |
 | Risks and incidents | `docs/risk-management.md` lists what can go wrong in the ask box and what stops it. `docs/incident-response.md` says what to do with a serious AI incident or a personal data breach, and by when. |
 | Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md`, `docs/security.md`, `docs/risk-management.md` and `docs/incident-response.md`, linked from the README, plus `THIRD_PARTY_NOTICES.md` with the licences of what is distributed. |
-| Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says which AI answered (Claude Haiku 5.5, the local model or Chrome's AI) and that it can be wrong. |
+| Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says which AI answered (Claude Haiku 5.5, the local model or Chrome's AI) and that it can be wrong. A PDF the box changed carries a machine-readable AI mark in its metadata (Info and XMP) when it is downloaded or sent. |
 
 ### Guardrails
 
@@ -183,7 +183,7 @@ The privacy (`/privacidad`) and cookies (`/cookies`) pages tell people all of th
 ## Decisions
 
 - **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
-- **The ask box never sends your saved details.** Before the document text goes to `/api/ask`, your saved details are swapped for placeholders, and put back in the answer.
+- **The ask box never sends your saved details.** Before your request and the document text go to `/api/ask`, your saved details are swapped for placeholders, whatever their case, accents or line breaks, and put back in the answer.
 - **A small API instead of Netlify Functions.** Module 8 needs `docker compose up`, a local model, `/metrics` and a Python eval pipeline. FastAPI in a container does all of that, and Netlify keeps serving the static web app.
 - **The guard runs on a local model.** It's a yes/no check, so a small model is enough. It costs nothing per request, and blocked requests never reach Anthropic.
 - **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser and is kept there after the first use; the password is never saved.

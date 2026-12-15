@@ -377,6 +377,36 @@ test.describe('RF-12: reparto del texto a 1440 px', () => {
   }
 });
 
+/* Escenario 3b: un texto nunca se ve sin su papel. Cada frame, durante el respaldo `show-anyway` (2,5 s) y después,
+   ningún `.a` ni `.rv` visible puede estar dentro de un contenedor oculto. */
+test.describe('un texto nunca se ve sin su fondo mientras entra', () => {
+  test.use({ reducedMotion: 'no-preference' });
+  for (const path of ['/', '/?lang=en']) {
+    test(`${path}: ningún .a ni .rv es visible con su contenedor oculto, tampoco en el respaldo`, async ({ page }) => {
+      await page.addInitScript(() => {
+        window.__loose = new Set();
+        window.__frames = 0;
+        const sample = () => {
+          window.__frames++;
+          for (const el of document.querySelectorAll('.ms .a, .rv')) {
+            const parent = el.parentElement;
+            if (getComputedStyle(el).visibility === 'visible' && parent && getComputedStyle(parent).visibility === 'hidden') {
+              window.__loose.add(`${el.className} @${Math.round(performance.now())}ms`);
+            }
+          }
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.waitForTimeout(4200);
+      expect(await page.evaluate(() => window.__frames)).toBeGreaterThan(60);
+      expect(await page.evaluate(() => [...window.__loose].slice(0, 10))).toEqual([]);
+    });
+  }
+});
+
 test.describe('sin scroll horizontal', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   for (const motion of ['reduce', 'no-preference']) {

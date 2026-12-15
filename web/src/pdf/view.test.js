@@ -5,6 +5,7 @@ vi.mock('./index.js', () => ({
   pageSize: vi.fn(page => (page.rot % 180 ? { w: 400, h: 300 } : { w: 300, h: 400 })),
   renderPage: vi.fn(async () => ({ width: 10, height: 10 })),
   pageGeometry: vi.fn(() => ({ w: 300, h: 400, rot: 0 })),
+  onPdfClosed: vi.fn(),
   findPageText: vi.fn(async () => [{ str: 'Nombre:', x: 30, y: 300, w: 60, h: 12, size: 12 }, { str: ' ', x: 100, y: 300, w: 3, h: 12, size: 12 }]),
 }));
 
@@ -237,5 +238,74 @@ describe('view failures', () => {
     expect(a.querySelector('canvas')).toBeNull();
     expect(b.querySelector('canvas')).not.toBeNull();
     expect(b.querySelector('.pdffail')).toBeNull();
+  });
+});
+
+describe('view memory', () => {
+  const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const drawInto = drawn => index.renderPage.mockImplementation(async () => {
+    const canvas = canvasOf(2000, 2000);
+    drawn.push(canvas);
+    return canvas;
+  });
+
+  test('the cache frees the least recently used canvases past its budget', async () => {
+    const drawn = [];
+    drawInto(drawn);
+    const els = mountAll(5); // 5 pages of 4 Mpx pass the 16.7 Mpx budget
+    for (const el of els.slice(0, 4)) { enter([el]); await settle(); }
+    const again = document.createElement('div');
+    document.body.appendChild(again);
+    view.mountPage(again, page(0), 600); // page 1 is used again, so page 2 is now the oldest
+    await settle();
+    enter([els[4]]);
+    await settle();
+    expect(drawn).toHaveLength(5);
+    expect(drawn[1].width).toBe(0);
+    expect(drawn[1].height).toBe(0);
+    for (const k of [0, 2, 3, 4]) expect(drawn[k].width).toBe(2000);
+    expect(view.MAX_CACHE_PIXELS).toBe(16_777_216);
+  });
+
+  test('a page whose canvas was freed is drawn again when it is mounted again', async () => {
+    const drawn = [];
+    drawInto(drawn);
+    const els = mountAll(5);
+    for (const el of els) { enter([el]); await settle(); }
+    expect(drawn[0].width).toBe(0);
+    const again = mountOne(0);
+    enter([again]);
+    await settle();
+    expect(index.renderPage).toHaveBeenCalledTimes(6);
+    expect(again.querySelector('canvas').width).toBe(2000);
+  });
+
+  test('painting a slot again frees the canvas it showed', async () => {
+    const [el] = mountAll(1);
+    enter([el]);
+    await settle();
+    const shown = el.querySelector('canvas');
+    expect(shown.width).toBe(10);
+    view.mountPage(el, page(0), 600);
+    await settle();
+    expect(shown.width).toBe(0);
+    expect(el.querySelector('canvas')).not.toBe(shown);
+  });
+
+  test('closing a source frees its canvases', async () => {
+    const drawn = [];
+    drawInto(drawn);
+    const [el] = mountAll(1);
+    enter([el]);
+    await settle();
+    const closed = index.onPdfClosed.mock.calls.at(-1)[0];
+    closed('other');
+    expect(drawn[0].width).toBe(2000);
+    closed('s');
+    expect(drawn[0].width).toBe(0);
+    const again = mountOne(0);
+    enter([again]);
+    await settle();
+    expect(index.renderPage).toHaveBeenCalledTimes(2);
   });
 });

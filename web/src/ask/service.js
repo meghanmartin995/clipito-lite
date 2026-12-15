@@ -9,11 +9,61 @@ export const DETAIL_KEYS = ['name', 'dni', 'address', 'email', 'phone', 'iban'];
 
 const hasValue = (details, key) => typeof details?.[key] === 'string' && details[key] !== '';
 
-/* Replaces each saved detail found in the text with its {{key}} marker, longest value first. */
+const COMPACT_KEYS = ['dni', 'phone', 'iban'];
+const ACCENTS = /[\u0300-\u036f]/g;
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/* The text without accents and in lower case, and where each of its characters starts in the original text. */
+function fold(text) {
+  let folded = '';
+  const at = [];
+  let i = 0;
+  for (const ch of text) {
+    const f = ch.normalize('NFD').replace(ACCENTS, '').toLowerCase();
+    for (let k = 0; k < f.length; k++) at.push(i);
+    folded += f;
+    i += ch.length;
+  }
+  at.push(text.length);
+  return { folded, at };
+}
+
+/* Finds a saved value in folded text with any spacing or line break between its words; DNI, phone and IBAN also
+   with or without spaces, dots or dashes between characters. Like the exact match before it, it also finds a value
+   glued to the next word, as text taken from a PDF often is («Ana Pérez RuizFdo.»). */
+function valuePattern(key, value) {
+  const { folded } = fold(value.trim());
+  const body = COMPACT_KEYS.includes(key)
+    ? [...folded.replace(/[\s.-]+/g, '')].map(escapeRegExp).join('[\\s.-]*')
+    : folded.split(/\s+/).filter(Boolean).map(escapeRegExp).join('\\s+');
+  return body ? new RegExp(body, 'gu') : null;
+}
+
+const MARKERS = /(\{\{\w+\}\})/;
+
+/* Masks one value outside the markers already in the text, so a short value never breaks a {{key}}. */
+function maskValue(text, key, value) {
+  const pattern = valuePattern(key, value);
+  if (!pattern) return text;
+  return text.split(MARKERS).map((part, i) => {
+    if (i % 2) return part;
+    const { folded, at } = fold(part);
+    let out = '';
+    let last = 0;
+    for (const match of folded.matchAll(pattern)) {
+      out += `${part.slice(last, at[match.index])}{{${key}}}`;
+      last = at[match.index + match[0].length];
+    }
+    return out + part.slice(last);
+  }).join('');
+}
+
+/* Replaces each saved detail found in the text with its {{key}} marker, longest value first. Case, accents and
+   line breaks do not hide a detail: «LAURA MARTIN\nRUIZ» is the saved «Laura Martín Ruiz». */
 export function maskDetails(text, details) {
   return DETAIL_KEYS.filter(key => hasValue(details, key))
     .sort((a, b) => details[b].length - details[a].length)
-    .reduce((masked, key) => masked.split(details[key]).join(`{{${key}}}`), String(text));
+    .reduce((masked, key) => maskValue(masked, key, details[key]), String(text));
 }
 
 /* Replaces {{key}} markers with the saved detail in a text, list or object, without changing the input. */
@@ -123,12 +173,20 @@ export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {}
   }
 }
 
-/* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps. */
+/* Tools that leave the document as it was: they answer, show, open a window or make a copy. */
+const LEAVES_DOCUMENT = new Set(['answer', 'find_text', 'ask_user', 'translate', 'download', 'open_file', 'send', 'remind']);
+
+/* True when a tool the AI runs changes the document, so the written PDF carries the AI mark (AI Act art. 50.2). */
+export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
+
+/* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
+   deps.onChange({ tool, model }), if given, runs after each step that changed the document. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
+  const saved = details();
   const result = await client.ask({
-    request,
-    pageText: maskDetails(await pageText(), details()),
+    request: maskDetails(request, saved),
+    pageText: maskDetails(await pageText(), saved),
     pageCount: pageCount(),
     ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
@@ -162,6 +220,7 @@ export async function runAsk(request, deps) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         return { kind: 'stopped', steps: step, result };
       }
+      if (changesDocument(name)) deps.onChange?.({ tool: name, model: result.model ?? null });
       if (name !== 'answer') ran.push(name);
     } catch (error) {
       captureError(error);

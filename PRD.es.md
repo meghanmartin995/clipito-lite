@@ -147,7 +147,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Prueba de carga | `python loadtest/run.py` lanza 10 usuarios contra la API durante 60 segundos con un modelo simulado: 12 680 peticiones, ningún error y p95 de 72,5 ms frente a un objetivo de 2000 ms (`docs/load-test.md`). |
 | Riesgos e incidentes | `docs/risk-management.md` recoge qué puede salir mal en la caja de peticiones y qué lo frena. `docs/incident-response.md` dice qué hacer ante un incidente grave de la IA o una brecha de datos personales, y en qué plazo. |
 | Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md`, `docs/security.md`, `docs/risk-management.md` y `docs/incident-response.md`, enlazados desde el README, y `THIRD_PARTY_NOTICES.md` con las licencias de lo que se distribuye. |
-| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. |
+| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. Un PDF que la caja cambió lleva al descargarse o enviarse una marca de IA legible por máquina en sus metadatos (Info y XMP). |
 
 ### Guardrails
 
@@ -183,7 +183,7 @@ Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan tod
 ## Decisiones
 
 - **Los seis datos se guardan igual.** Nombre, DNI/NIE, domicilio, correo, teléfono e IBAN se guardan solo en este navegador, así que *Rellenar por mí* funciona siempre. *Tus datos* los muestra y permite olvidarlos.
-- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
+- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar tu petición y el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, aunque cambien las mayúsculas, las tildes o los saltos de línea, y se vuelven a poner en la respuesta.
 - **Una API pequeña en vez de Netlify Functions.** El módulo 8 pide `docker compose up`, un modelo local, `/metrics` y una evaluación en Python. FastAPI en un contenedor lo cubre todo, y Netlify sigue sirviendo la app web estática.
 - **El filtro corre en un modelo local.** Es una comprobación de sí o no, así que basta un modelo pequeño. No cuesta nada por petición, y las peticiones bloqueadas nunca llegan a Anthropic.
 - **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador y se queda en él tras el primer uso; la contraseña no se guarda nunca.

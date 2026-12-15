@@ -13,6 +13,7 @@ import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDet
 
 export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
+import { noteAiChange } from '../pdf/index.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const GENERIC_WARNING = 'Algo ha fallado. Inténtalo de nuevo.';
@@ -97,7 +98,8 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
     },
   };
   const device = createOnDeviceClient(globalThis);
-  const deps = { client: countingClient, run, details, pageText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError };
+  // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
+  const deps = { client: countingClient, run, details, pageText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
@@ -115,7 +117,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
     let made = code ? await makeTranslation({ language: code, translation: input.translation }, { device, pageText: rawText }) : { ok: false, reason: 'unavailable' };
     if (!made.ok && made.reason === 'unavailable' && code) {
       const result = await countingClient.ask({
-        request: `Traduce el documento al idioma con código ${code}`,
+        request: maskDetails(`Traduce el documento al idioma con código ${code}`, details()),
         pageText: maskDetails(await pageText(), details()),
         pageCount: pageCount(),
         translateOnServer: true,
