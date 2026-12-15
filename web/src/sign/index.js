@@ -4,7 +4,7 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { chooseSpot, fitToLine, findDateSites, chooseDateSite, dateItems } from './spots.js';
+import { allSpots, chooseSpot, fitToLine } from './spots.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
@@ -20,7 +20,7 @@ const ok = () => ({ ok: true });
      state(): the document ({ pages: [{ src, n, rot, adds }] }), isReal(), details(): { name, dni },
      currentPage(): index of the page in view, putItem(page, item): an element on that page, selected,
      addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
-     hasSignature(), canSign(): the main button says Firmar por mí, signatureHtml(): the signature as markup,
+     hasSignature(), canSign(): Firmar por mí is on screen, signatureHtml(): the signature as markup, fillDate(page): today's date in the date blanks (true when there are),
      openSignature(then), signProto(): sign a prototype page, placeSignature({ page, x, y }), startPlace(type, data),
      askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning(),
      selected(): { page, index, item, el } of the selected element, push(): a step for undo, refreshItem(el, item): draws the element again,
@@ -75,7 +75,7 @@ async function choose() {
   try {
     const found = await findSignSpots(state.pages);
     lines = [...found.lines, ...added];
-    value = chooseSpot({ spots: found.spots, lines }, details);
+    value = chooseSpot({ spots: allSpots(found), lines }, details);
   } catch (e) {
     captureError(e);
     value = { none: true };
@@ -177,22 +177,19 @@ export async function showSignPreview() {
 
 const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };
 
-/* Today's date in its blank of the document ("a ___ de ___", "Fecha:"): true when it was put there, false when there is no blank, the document is no real PDF or the detection fails. page is 1-based, or undefined. */
+/* Today's date in the date blanks of the document, as part of what Rellenar por mí fills (host.fillDate, from fill/): true when it went there;
+   false when there is no blank, the document is no real PDF or it fails. page is 1-based, or undefined. */
 async function putDate(page) {
-  if (!host.isReal?.()) return false;
+  if (!host.isReal?.() || !host.fillDate) return false;
   try {
-    const choice = await choose();
-    const site = chooseDateSite(findDateSites(cache?.lines ?? []), { page: page === undefined ? undefined : page - 1, spot: choice.spot });
-    if (!site) return false;
-    dateItems(site, new Date(), host.signing?.().today ?? '').forEach(item => host.putItem(site.page, item));
-    return true;
+    return Boolean(await host.fillDate(page));
   } catch (e) {
     captureError(e);
     return false;
   }
 }
 
-/* add_item: text and date stay on the page, selected (the date in its blank when the document has one); the rest ask for a click where they go.
+/* add_item: text and date stay on the page, selected (the date goes in its blanks when the document has them, else it is an element to place); the rest ask for a click where they go.
    A page that does not exist, or all_pages on anything but initials, changes nothing. */
 export async function addItem({ type, page, text, all_pages: allPages } = {}) {
   const pages = host.state().pages;

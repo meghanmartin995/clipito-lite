@@ -169,7 +169,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, i
       }
       view.showAnswerFeedback();
       const end = undoDepth();
-      if (outcome.kind === 'done') view.finishSteps(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {});
+      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {}) });
       else view.hideSteps();
     } catch (error) {
       captureError(error);

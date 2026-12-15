@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { chooseDateSite, chooseSpot, dateItems, findDateSites, findRule, fitToLine, roleSide } from './spots.js';
+import { chooseSpot, findRule, fitToLine, roleSide } from './spots.js';
 
 const label = (text, x, y) => ({ page: 2, x: x + 14, y: y - 4, kind: 'label', label: text, box: { x0: x, x1: x + 12, y0: y - 1, y1: y + 1 } });
 const line = (text, y, page = 0, x = 10) => ({ page, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text });
@@ -199,93 +199,5 @@ describe('findRule and fitToLine', () => {
     const fitted = fitToLine(spot, [], { w: 200, h: 6 });
     expect(fitted.x - 200 * fitted.s / 2).toBeGreaterThanOrEqual(22 - 1e-9);
     expect(fitted.x + 200 * fitted.s / 2).toBeLessThanOrEqual(98 + 1e-9);
-  });
-});
-
-describe('date blanks', () => {
-  const at = (text, y = 15, page = 0) => ({ page, x: 10, x1: 10 + text.length * 0.9, y, y0: y - 0.5, y1: y + 0.5, text });
-  const day = new Date(2026, 11, 15);
-
-  test('"a ___ de ___ de 2026" has two blanks and "de"', () => {
-    const [d] = findDateSites([at('En Madrid, a ____ de ______________ de 2026.')]);
-    expect(d).toMatchObject({ kind: 'parts', sep: 'de', page: 0 });
-    expect(d.blanks).toHaveLength(2);
-    expect(d.blanks[0].x1).toBeLessThan(d.blanks[1].x0);
-  });
-
-  test('a year left blank gives three blanks', () => {
-    const [d] = findDateSites([at('En Madrid, a ____ de ________ de ______.')]);
-    expect(d.blanks).toHaveLength(3);
-  });
-
-  test('"Fecha: ___ / ___ / 2027" is numeric; "this ___ day of ___" is English', () => {
-    expect(findDateSites([at('Fecha: ____ / ____ / 2027')])[0]).toMatchObject({ kind: 'parts', sep: 'num' });
-    expect(findDateSites([at('Fecha: ___-___-2027')])[0]).toMatchObject({ kind: 'parts', sep: 'num' });
-    expect(findDateSites([at('Signed this ____ day of __________, 2027')])[0]).toMatchObject({ kind: 'parts', sep: 'of' });
-  });
-
-  test('a date label alone at the end of its line is a whole date after the label', () => {
-    for (const text of ['Fecha:', 'Lugar y fecha:', 'Date:']) {
-      const [d] = findDateSites([at(text)]);
-      expect(d, text).toMatchObject({ kind: 'whole', blanks: [], after: 10 + text.length * 0.9 });
-    }
-  });
-
-  test('a date label with one underline is a whole date over the underline', () => {
-    const [d] = findDateSites([at('Fecha: ____________')]);
-    expect(d).toMatchObject({ kind: 'whole' });
-    expect(d.blanks).toHaveLength(1);
-  });
-
-  test('CB-06: a date already written is no blank, nor are added texts or other lines', () => {
-    expect(findDateSites([at('Fecha: viernes 22 de enero de 2027'), at('Madrid, 22 de enero de 2027'), at('El plazo es de ____ días')])).toEqual([]);
-    expect(findDateSites([{ ...at('Fecha:'), added: true }])).toEqual([]);
-  });
-
-  test('the sites come in reading order', () => {
-    const sites = findDateSites([at('Fecha:', 40, 1), at('En Madrid, a ____ de ____ de 2026.', 20, 0), at('Date:', 30, 0)]);
-    expect(sites.map(s => [s.page, s.y])).toEqual([[0, 20], [0, 30], [1, 40]]);
-  });
-
-  test('the page asked for wins, then the one nearest the signature site, then the first', () => {
-    const sites = [{ page: 0, y: 30 }, { page: 1, y: 10 }, { page: 1, y: 60 }, { page: 2, y: 5 }];
-    expect(chooseDateSite(sites, { page: 2 })).toBe(sites[3]);
-    expect(chooseDateSite(sites, { page: 1, spot: { page: 1, y: 70 } })).toBe(sites[1]);
-    expect(chooseDateSite(sites, { spot: { page: 1, y: 70 } })).toBe(sites[2]);
-    expect(chooseDateSite(sites, { spot: { page: 3, y: 70 } })).toBe(sites[0]);
-    expect(chooseDateSite(sites, {})).toBe(sites[0]);
-  });
-
-  test('CB-07: a page without a blank falls back to the blank of another page', () => {
-    const sites = [{ page: 2, y: 10 }];
-    expect(chooseDateSite(sites, { page: 0 })).toBe(sites[0]);
-    expect(chooseDateSite([], { page: 0 })).toBeNull();
-  });
-
-  test('day on the first blank and the month name on the second, in the language of the separator', () => {
-    const blanks = [{ x0: 20, x1: 24, y: 15 }, { x0: 30, x1: 42, y: 15 }];
-    const items = dateItems({ kind: 'parts', sep: 'de', blanks, y: 15 }, day);
-    expect(items.map(i => i.text)).toEqual(['15', 'diciembre']);
-    expect(items.map(i => i.x)).toEqual([22, 36]);
-    expect(items.every(i => i.t === 'text' && i.align === 'center' && i.y < 15 && i.y > 14)).toBe(true);
-    expect(dateItems({ kind: 'parts', sep: 'of', blanks, y: 15 }, day).map(i => i.text)).toEqual(['15', 'December']);
-    expect(dateItems({ kind: 'parts', sep: 'num', blanks, y: 15 }, day).map(i => i.text)).toEqual(['15', '12']);
-  });
-
-  test('the year goes on a third blank only', () => {
-    const blanks = [{ x0: 20, x1: 24, y: 15 }, { x0: 30, x1: 42, y: 15 }, { x0: 48, x1: 54, y: 15 }];
-    expect(dateItems({ kind: 'parts', sep: 'de', blanks, y: 15 }, day).map(i => i.text)).toEqual(['15', 'diciembre', '2026']);
-  });
-
-  test('a whole date goes over its blank or after its label, inside the page', () => {
-    const over = dateItems({ kind: 'whole', blanks: [{ x0: 30, x1: 50, y: 15 }], after: 30, y: 15 }, day);
-    expect(over).toHaveLength(1);
-    expect(over[0]).toMatchObject({ t: 'date', x: 40 });
-    const after = dateItems({ kind: 'whole', blanks: [], after: 20, y: 15 }, day, '15 de diciembre de 2026');
-    expect(after).toHaveLength(1);
-    expect(after[0]).toMatchObject({ t: 'date', y: 15 });
-    expect(after[0].x).toBeGreaterThan(20);
-    const edge = dateItems({ kind: 'whole', blanks: [], after: 95, y: 15 }, day, '15 de diciembre de 2026');
-    expect(edge[0].x).toBeLessThanOrEqual(99);
   });
 });

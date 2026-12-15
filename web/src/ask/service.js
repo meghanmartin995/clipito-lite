@@ -180,7 +180,8 @@ const LEAVES_DOCUMENT = new Set(['answer', 'find_text', 'ask_user', 'translate',
 export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
-   deps.onChange({ tool, model }), if given, runs after each step that changed the document. */
+   deps.onChange({ tool, model }), if given, runs after each step that changed the document.
+   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date). */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
@@ -220,7 +221,7 @@ export async function runAsk(request, deps) {
         return { kind: 'stopped', steps: step, result };
       }
       if (changesDocument(name)) deps.onChange?.({ tool: name, model: result.model ?? null });
-      if (name !== 'answer') ran.push(name);
+      if (name !== 'answer') ran.push({ name, input });
     } catch (error) {
       captureError(error);
       return { kind: 'error', result };
