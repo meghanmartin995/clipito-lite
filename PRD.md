@@ -7,7 +7,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## TL;DR
 
-- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download. Send stays hidden until after the demo.
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
@@ -141,8 +141,10 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
 | Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
 | Ask-box model and key | Without `ANTHROPIC_API_KEY`, `/api/ask` uses the free local model (Ollama, `qwen2.5:1.5b`), so a self-hosted copy works with no key and no cost, with more mistakes; it has not been scored on the 42 eval cases. With your own Anthropic key in `.env` it uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`), the cheapest Claude model (38 of 42 eval cases with prompt `v3`). The hosted demo uses the owner's key, stored only as a Render secret, with Haiku 5.5. You can also save your own Anthropic key from the ask box: it stays only in your browser, goes with each request in `X-Api-Key` and is never stored on the server. Those requests use the same model, don't spend the $10 budget or count toward the app limits, and have their own limit of 100 per person and per IP a day (`ASK_OWN_KEY_LIMIT`). No key ships in the repository. |
-| Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app, and the API and the Gotenberg converter are two free web services on Render (Frankfurt), in the same Blueprint and workspace. |
-| Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`, linked from the README. |
+| Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app, and the API and the Gotenberg converter are two free web services on Render (Frankfurt), in the same Blueprint and workspace, with a free Render Postgres for the sends for signature (see `render.yaml`). A `/healthz` monitor and weekly export of the Langfuse metadata run as GitHub Actions (`docs/operations.md`). |
+| Load test | `python loadtest/run.py` sends 10 users at the API for 60 seconds with a simulated model: 12,680 requests, no errors, p95 of 72.5 ms against a goal of 2,000 ms (`docs/load-test.md`). |
+| Risks and incidents | `docs/risk-management.md` lists what can go wrong in the ask box and what stops it. `docs/incident-response.md` says what to do with a serious AI incident or a personal data breach, and by when. |
+| Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md`, `docs/security.md`, `docs/risk-management.md` and `docs/incident-response.md`, linked from the README, plus `THIRD_PARTY_NOTICES.md` with the licences of what is distributed. |
 | Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says which AI answered (Claude Haiku 5.5, the local model or Chrome's AI) and that it can be wrong. |
 
 ### Guardrails
@@ -155,22 +157,22 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, sent files are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+*Forget* in *Your details* deletes your six details, the saved certificate and the sends saved in this browser, and calls `DELETE /api/me`, which deletes from the server the documents you sent and the phone signatures you asked for. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, the server finds yours by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 
 - **AI Act:** limited risk. Clipito Lite makes none of the Annex III decisions (hiring, credit, education, public services), so its duty is the art. 50 transparency notice. Anthropic, as the model provider, carries the general-purpose AI duties.
-- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces, error logs and the daily request count. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render, Supabase and Sentry keep the data in the EU. Netlify hosts the web app as a processor and receives the IP address and browser of each visit, under legitimate interest (art. 6.1.f); its contract, location and log period are still `[pendiente]`.
+- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces, error logs and the daily request count. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render (API and database) and Sentry keep the data in the EU. Netlify hosts the web app as a processor and receives the IP address and browser of each visit, under legitimate interest (art. 6.1.f); its contract, location and log period are still `[pendiente]`.
 
 ## Where things are stored
 
 - **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
 - **Your files and their status (what was added, the step and the signature):** only in this browser (IndexedDB), so Files still shows them when you come back. *Forget* in *Your details* deletes them.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
-- **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
+- **Sent files:** uploaded only when you send for signature or sign with your phone, and kept encrypted in Render's Postgres in Frankfurt with the signer's name, the blanks and the reason if they decline. Deleted 7 days after the answer (signed or declined), or 30 days after sending if nobody answers. A phone signature is deleted when your computer picks it up, or after 15 minutes. This browser keeps the links and status of what you sent (localStorage) until *Forget* or until you remove the file.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
 - **Anonymous id and daily counter:** in this browser (localStorage), used only for the daily limit and for *Forget*.
-- **Daily request count:** the API counts requests per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
+- **Daily request and send count:** the API counts ask-box requests and sends for signature per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
 - **Certificate and password:** never leave the browser. The certificate is saved only in this browser (IndexedDB) after the first signature, until *Forget* in *Your details* deletes it; the password is never saved.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
 
@@ -199,7 +201,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 ## Tech
 
 - **Web app:** built from `prototype.html`: its screens, styles, texts and interactions become the app, with real PDFs in place of the sample document. Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
-- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Supabase free plan in Frankfurt, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
+- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Render's free Postgres in Frankfurt, declared in the Blueprint `render.yaml` with its encryption key, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
 - **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg is a free web service on Render (Frankfurt) in the API's Blueprint and workspace, with basic authentication, that sleeps when nobody converts; the first conversion after a pause waits up to a minute while it wakes. Files are capped at 20 MB and 20 conversions per person a day.
 - **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region). Ollama runs only here, and the evals and the demo use this setup.
 
@@ -216,7 +218,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Netlify (static web app) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
 | Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so under about $0.001 per request (see API budget). $5 of credit covers at least about 5,000 requests |
 | Render (API and Gotenberg converter, Frankfurt) | Two free web services in one free workspace that share its 750 hours a month: the API, awake only during the day, uses about 500 and leaves about 250 for the converter. Each sleeps after 15 minutes without traffic and takes about a minute to wake | $0 |
-| Supabase (sent files, Frankfurt) | Free: 500 MB database, 1 GB storage. Pauses after a week without use | $0 |
+| Render Postgres (sent files, Frankfurt) | Free: 1 GB, one per workspace, no backups. Expires 30 days after it's created and is deleted 14 days later; syncing the Blueprint creates a new one, and pending sends are lost | $0 |
 | Ollama with `qwen2.5:1.5b` | Open source | $0 per request; the guard and, without a key, the ask box |
 | Langfuse Cloud (EU) | Hobby: 50,000 units a month, 30 days of data | $0 |
 | Sentry | Developer: 1 user, 5,000 errors a month | $0 |
@@ -238,7 +240,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
 - **20 more questions per person per day** after the 10 (`ASK_QUESTION_LIMIT`), inside the app limit; actions stay limited.
 - When a limit is reached, the ask box says "Limit reached for today"; when only the actions are used up, it says that questions still work. Everything else still works, because that limit counts only ask-box requests.
-- Sent PDFs are deleted 30 days after signing.
+- Sent PDFs are deleted 7 days after they're signed or declined, or 30 days after sending if nobody answers.
 
 ## Risks
 
@@ -253,7 +255,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
 | OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |
 | Chrome's built-in AI isn't available on every browser or device | Use it only when it's there; Haiku answers everywhere else |
-| GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
+| GDPR | Store only sent PDFs, encrypted, in the EU, and delete them within 30 days |
 | API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
