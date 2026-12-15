@@ -36,13 +36,16 @@ test('the box sends the request and the number of pages of the open document', a
   expect(call.headers['x-client-id']).toMatch(/\S/);
 });
 
-test('the box sends the text of the PDF in page_text', async ({ page, api }) => {
+test('the box sends the text of the PDF as pages, with the current page', async ({ page, api }) => {
   api.replyAsk(answer('Es un contrato de servicios.'));
   await ask(page, '¿De qué va este documento?');
 
   await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
   const [call] = api.callsTo('POST', '/api/ask');
-  expect(call.body.page_text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
+  expect(call.body.pages.map(p => p.page)).toEqual(Array.from({ length: call.body.page_count }, (_, i) => i + 1));
+  expect(call.body.pages[0].text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
+  expect(call.body.current_page).toBe(1);
+  expect(call.body.page_text).toBe('');
 });
 
 test('a request with several steps shows each step, changes the document and can be undone', async ({ page, api }) => {

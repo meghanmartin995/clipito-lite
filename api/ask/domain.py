@@ -334,6 +334,11 @@ def _cue_scores(
     return cues
 
 
+def _with_note(text: str, note: str) -> str:
+    """El texto con la nota detrás, separada por una línea en blanco; sin nota, igual."""
+    return "\n\n".join(part for part in (text, note) if part)
+
+
 def _pages_in(text: str, numbers: Sequence[int]) -> tuple[int, ...]:
     """Las páginas de `numbers` cuya marca entró en `text` tras el recorte."""
     return tuple(n for n in numbers if f"[Página {n}]" in text)
@@ -448,11 +453,21 @@ class AskCommand:
         if not pages:
             text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
             return replace(command, page_text=text)
+        # Con `pages`, `page_text` es lo que no es una página (el estado del envío a
+        # firmar): va detrás de las páginas de la parte fija, dentro del tope.
+        note = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
+        limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
         choice = choose_pages(pages, current_page, request)
         if choice.whole:
-            return replace(command, page_text=compose_document(pages, current_page))
+            whole = compose_document(pages, current_page, max(limit, 0))
+            return replace(command, page_text=_with_note(whole, note))
         by_number = {page.number: page for page in pages}
-        fixed = compose_document([by_number[n] for n in choice.fixed], current_page)
+        fixed = _with_note(
+            compose_document(
+                [by_number[n] for n in choice.fixed], current_page, max(limit, 0)
+            ),
+            note,
+        )
         room = MAX_DOCUMENT_CHARS - len(fixed) - 2
         extra = ""
         if choice.chosen and room > 0:

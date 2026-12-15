@@ -151,12 +151,13 @@ def test_current_page_over_the_limit_is_cut_alone():
     assert "otra" not in command.page_text
 
 
-def test_command_with_pages_ignores_page_text_and_uses_composed_document():
+def test_command_with_pages_puts_page_text_after_the_pages():
+    # #129: con `pages`, `page_text` es lo que no es una página (el estado del envío).
     command = AskCommand.create(
-        "hola", "ignorado", 2, "c", "ip", pages=pages(1, 2), current_page=2
+        "hola", "nota  del  envío", 2, "c", "ip", pages=pages(1, 2), current_page=2
     )
-    assert "ignorado" not in command.page_text
     assert "1111" in command.page_text and "2222" in command.page_text
+    assert command.page_text.endswith("\n\nnota del envío")
 
 
 def test_empty_pages_use_page_text():

@@ -10,7 +10,7 @@ import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
-import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 export { quoteList } from './view.js';
@@ -42,8 +42,9 @@ export function forgetOwnKey() {
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-/* pageText(max): the text of the pages in at most max characters; sendStatus(): the state of the open document's send as text, '' when it was not sent. */
-export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus = () => '', pageCount, hasSignature, isIdle, toast, remember }) {
+/* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
+   (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent. */
+export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -111,8 +112,15 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
   const device = createOnDeviceClient(globalThis);
   // What the box reads: the pages and, after them, who signed this document and when (only this document's send). A translation reads only the pages.
   const askText = () => withSendStatus(pageText, sendStatus());
+  // The API reads the pages and chooses the ones the model needs; the state of the send goes with them.
+  const askDocument = pages
+    ? async () => {
+        const read = await pages();
+        return { pages: askPages(read.pages, read.current), current: read.current, status: sendStatus() };
+      }
+    : undefined;
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
-  const deps = { client: countingClient, run, details, pageText: askText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.

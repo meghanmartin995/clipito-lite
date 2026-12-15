@@ -17,6 +17,19 @@ describe('ask client', () => {
     expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }], route: null, model: null, translation: null });
   });
 
+  test('posts the pages and the current page when they come, with page_text for what is not a page', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    const pages = [{ n: 1, text: 'Uno' }, { n: 2, text: 'Dos' }];
+    await make(fetch).ask({ ...input, pageText: 'Enviado a Laura.', pages, currentPage: 2 });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      request: 'fill it',
+      page_text: 'Enviado a Laura.',
+      page_count: 2,
+      pages: [{ page: 1, text: 'Uno' }, { page: 2, text: 'Dos' }],
+      current_page: 2,
+    });
+  });
+
   test('reads the route, null when absent or unknown', async () => {
     const route = value => make(reply(200, { blocked: false, tool_calls: [], route: value })).ask(input).then(result => result.route);
     expect(await route('rules')).toBe('rules');
