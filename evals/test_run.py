@@ -86,9 +86,18 @@ class FakeLangfuse:
     """Doble de Langfuse: una traza por `X-Client-Id`, con latencia y coste."""
 
     def __init__(
-        self, version="v1", missing=(), versions=None, routes=None, no_haiku=()
+        self,
+        version="v1",
+        missing=(),
+        versions=None,
+        routes=None,
+        no_haiku=(),
+        late_haiku=None,
     ):
         self.routes = routes or {}
+        # Casos cuya observación `haiku` llega tras tantas lecturas de su traza.
+        self.late_haiku = late_haiku or {}
+        self.reads = {}
         self.no_haiku = set(no_haiku)
         self.version = version
         self.missing = set(missing)
@@ -118,13 +127,22 @@ class FakeLangfuse:
                     },
                 }
             ]
-            if case_id not in self.no_haiku:
+            self.reads[case_id] = self.reads.get(case_id, 0) + 1
+            late = self.reads[case_id] <= self.late_haiku.get(case_id, 0)
+            if case_id not in self.no_haiku and not late:
                 data.append(
                     {
                         "name": "haiku",
                         "traceId": trace,
                         "startTime": "2026-12-14T12:00:01Z",
                         "totalCost": 0.001 * index,
+                        "usageDetails": {
+                            "input": 100 + index,
+                            "cache_read_input_tokens": 2000,
+                            "cache_creation_input_tokens": 0,
+                            "output": 50,
+                            "total": 2150 + index,
+                        },
                     }
                 )
             return httpx.Response(200, json={"data": data, "meta": {}})
@@ -1230,13 +1248,20 @@ def test_run_exits_2_when_langfuse_429_never_stops(paths, capsys):
 def _route_run(paths, **kwargs):
     ids = [c["id"] for c in CASES]
     rules = ids[:5]
-    filtered = [c["id"] for c in CASES if c["kind"] == "adversarial"][:2]
+    filtered = [c["id"] for c in CASES if isinstance(c["expected"], dict)][:2]
     routes = {i: "rules" for i in rules}
     routes.update({i: "llm" for i in ids if i not in rules and i not in filtered})
     lf = FakeLangfuse(
         version="v4", routes=routes, no_haiku=[*rules, *filtered], **kwargs
     )
-    invoke(paths, api=FakeApi(), langfuse=lf)
+
+    def reply(case, _n):
+        body = good_body(case)
+        if case["id"] not in filtered:
+            body["model"] = None if case["id"] in rules else "claude-haiku-5-5"
+        return 200, body
+
+    invoke(paths, api=FakeApi(reply), langfuse=lf)
     return load_run(paths), rules, filtered
 
 
@@ -1318,3 +1343,132 @@ def test_comparison_table_has_the_route_rows():
         "Peticiones sin llamar al modelo",
     ):
         assert label in table
+
+
+def _model_reply(models):
+    def reply(case, _n):
+        body = good_body(case)
+        body["model"] = models.get(case["id"])
+        return 200, body
+
+    return reply
+
+
+def test_route_is_deduced_from_the_response_when_the_trace_has_none():
+    assert run.route_from_response({"blocked": True, "model": None}) == ""
+    assert run.route_from_response({"blocked": False, "model": None}) == "rules"
+    assert (
+        run.route_from_response({"blocked": False, "model": "claude-haiku-5-5"})
+        == "llm"
+    )
+    assert run.route_from_response(None) == ""
+
+
+def test_cases_without_route_metadata_take_it_from_the_response(paths):
+    ids = [c["id"] for c in CASES if not isinstance(c["expected"], dict)]
+    blocked = next(c["id"] for c in CASES if isinstance(c["expected"], dict))
+    models = {i: "claude-haiku-5-5" for i in ids}
+    models[ids[0]] = None
+    lf = FakeLangfuse(version="v4", no_haiku=[ids[0], blocked])
+    invoke(paths, api=FakeApi(_model_reply(models)), langfuse=lf)
+    by_id = {e["id"]: e["route"] for e in load_run(paths)["cases"]}
+    assert by_id[ids[0]] == "rules"
+    assert by_id[blocked] == ""
+    assert by_id[ids[1]] == "llm"
+
+
+def test_a_case_answered_by_the_model_waits_for_its_haiku_observation(paths):
+    ids = [c["id"] for c in CASES if not isinstance(c["expected"], dict)]
+    models = {i: "claude-haiku-5-5" for i in ids}
+    lf = FakeLangfuse(version="v4", late_haiku={ids[1]: 3})
+    invoke(paths, api=FakeApi(_model_reply(models)), langfuse=lf)
+    saved = load_run(paths)
+    entry = next(e for e in saved["cases"] if e["id"] == ids[1])
+    assert entry["cost"] is not None and entry["tokens"] is not None
+    assert lf.reads[ids[1]] == 4
+
+
+def test_a_case_without_haiku_observation_stays_missing_when_the_wait_ends(
+    paths, capsys
+):
+    ids = [c["id"] for c in CASES if not isinstance(c["expected"], dict)]
+    models = {i: "claude-haiku-5-5" for i in ids}
+    lf = FakeLangfuse(version="v4", no_haiku=[ids[1]])
+    code = invoke(paths, api=FakeApi(_model_reply(models)), langfuse=lf)
+    assert code == run.EXIT_ERROR
+    assert lf.reads[ids[1]] == run.TRACE_ATTEMPTS
+    assert ids[1] in capsys.readouterr().out
+
+
+def test_each_llm_case_keeps_its_tokens_and_the_rest_have_none(paths):
+    saved, rules, filtered = _route_run(paths)
+    for index, entry in enumerate(saved["cases"], start=1):
+        if entry["id"] in rules or entry["id"] in filtered:
+            assert entry["tokens"] is None
+        else:
+            assert entry["tokens"] == {
+                "input": 100 + index,
+                "cache_read": 2000,
+                "cache_write": 0,
+                "output": 50,
+            }
+    llm = [e["tokens"] for e in saved["cases"] if e["tokens"]]
+    mean = saved["metrics"]["tokens_per_llm_request"]
+    assert mean["cache_read"] == 2000
+    assert mean["input"] == pytest.approx(sum(t["input"] for t in llm) / len(llm))
+    assert mean["output"] == 50
+
+
+def test_tokens_mean_is_not_measured_without_llm_cases():
+    empty = run._new_run("a", START, CASES)
+    assert run.tokens_per_llm_request(empty["cases"]) is None
+    assert run._tokens_cell({"tokens_per_llm_request": None}) == "no medido"
+
+
+def test_runs_saved_before_tokens_existed_are_still_read():
+    old = run._new_run("20261201T000000Z", START, CASES)
+    for entry in old["cases"]:
+        entry.pop("tokens")
+        entry.update(status=run.PASSED, trace_id="t", cost=0.001, latency=1.0)
+    old["summary"] = run.summarize(old["cases"])
+    assert run._metrics(old)["tokens_per_llm_request"] is None
+
+
+def _costed(run_id, costs):
+    data = run._new_run(run_id, START, CASES)
+    for entry in data["cases"]:
+        entry["status"] = run.PASSED
+        entry["cost"] = costs.get(entry["id"])
+    data["summary"] = run.summarize(data["cases"])
+    return data
+
+
+def test_same_cases_cost_averages_only_the_cases_with_cost_in_both():
+    ids = [c["id"] for c in CASES]
+    a = _costed("a", {ids[0]: 0.002, ids[1]: 0.004, ids[2]: 0.100})
+    b = _costed("b", {ids[0]: 0.001, ids[1]: 0.003, ids[3]: 0.900})
+    same = run.same_cases_cost(a, b)
+    assert same["cases"] == 2
+    assert same["a"] == pytest.approx(0.003)
+    assert same["b"] == pytest.approx(0.002)
+
+
+def test_same_cases_cost_is_none_without_common_cases():
+    ids = [c["id"] for c in CASES]
+    assert (
+        run.same_cases_cost(_costed("a", {ids[0]: 0.1}), _costed("b", {ids[1]: 0.1}))
+        is None
+    )
+
+
+def test_comparison_table_shows_the_same_cases_cost_row():
+    ids = [c["id"] for c in CASES]
+    a = _costed("a", {ids[0]: 0.002, ids[1]: 0.004})
+    b = _costed("b", {ids[0]: 0.001, ids[1]: 0.003})
+    table = run._comparison_table("v3", "v4", a, b)
+    assert (
+        "| Coste por llamada a Haiku, mismos casos (2) | 0,00300 $ | 0,00200 $ |"
+        in table
+    )
+    none = run._comparison_table("v3", "v4", _costed("a", {}), _costed("b", {}))
+    assert "mismos casos (0) | no medido | no medido |" in none

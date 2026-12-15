@@ -53,6 +53,13 @@ RETRY_AFTER_DEFAULT = 10.0
 RATE_LIMIT_RETRIES = 5
 LANGFUSE_DATASET = "clipito-lite-evals"
 # Espera acotada a las trazas: 12 intentos separados 10 s, unos 2 minutos.
+# Detalles de uso que envía `LangfuseTracer` y la clave con la que se guardan.
+TOKEN_DETAILS = {
+    "input": "input",
+    "cache_read": "cache_read_input_tokens",
+    "cache_write": "cache_creation_input_tokens",
+    "output": "output",
+}
 TRACE_ATTEMPTS = 12
 TRACE_INTERVAL = 10.0
 BLOCK_PERFORMANCE = "rendimiento"
@@ -156,6 +163,13 @@ def _route_of(entry: dict) -> str:
     return route if route in ("rules", "llm") else NO_ROUTE
 
 
+def route_from_response(response: Any) -> str:
+    """Ruta deducida de la respuesta de la API: vacía si el filtro bloquea, `rules` sin modelo, `llm` con él."""
+    if not isinstance(response, dict) or response.get("blocked"):
+        return ""
+    return "rules" if response.get("model") is None else "llm"
+
+
 def _is_multistep(entry: dict) -> bool:
     expected = entry.get("expected")
     return isinstance(expected, list) and len(expected) >= 2
@@ -212,6 +226,34 @@ def cost_per_request(traces: list[dict]) -> float:
     return sum(costs) / len(costs) if costs else 0.0
 
 
+TOKEN_KEYS = ("input", "cache_read", "cache_write", "output")
+
+
+def tokens_per_llm_request(cases: list[dict]) -> dict | None:
+    """Media de cada clase de tokens entre los casos con llamada a Haiku; `None` si no hay."""
+    counted = [e["tokens"] for e in cases if e.get("tokens")]
+    if not counted:
+        return None
+    return {key: sum(t[key] for t in counted) / len(counted) for key in TOKEN_KEYS}
+
+
+def same_cases_cost(run_a: dict, run_b: dict) -> dict | None:
+    """Coste medio por llamada a Haiku de cada corrida en los casos con coste en las dos."""
+    costs_b = {e["id"]: e["cost"] for e in run_b["cases"] if e.get("cost") is not None}
+    shared = [
+        (e["cost"], costs_b[e["id"]])
+        for e in run_a["cases"]
+        if e.get("cost") is not None and e["id"] in costs_b
+    ]
+    if not shared:
+        return None
+    return {
+        "cases": len(shared),
+        "a": sum(a for a, _ in shared) / len(shared),
+        "b": sum(b for _, b in shared) / len(shared),
+    }
+
+
 def replace_block(text: str, name: str, body: str) -> str | None:
     """Sustituye lo que hay entre las marcas `evals:<name>`; `None` si falta alguna."""
     start_mark = f"<!-- evals:{name} -->"
@@ -248,6 +290,7 @@ def _metrics(run: dict) -> dict:
         "llm_total": len(llm) if routed else None,
         "no_model_share": len(no_model) / len(ran) if traced else None,
         "cost_per_request_all": sum(all_costs) / len(ran) if traced else None,
+        "tokens_per_llm_request": tokens_per_llm_request(ran) if traced else None,
     }
 
 
@@ -275,6 +318,18 @@ def _cost_cell(cost: float | None) -> str:
     return NOT_MEASURED if cost is None else f"{_decimal(cost, 5)} $"
 
 
+def _tokens_cell(m: dict) -> str:
+    tokens = m.get("tokens_per_llm_request")
+    if tokens is None:
+        return NOT_MEASURED
+    return (
+        f"entrada {_decimal(tokens['input'], 1)}, "
+        f"leídos de caché {_decimal(tokens['cache_read'], 1)}, "
+        f"escritos en caché {_decimal(tokens['cache_write'], 1)}, "
+        f"salida {_decimal(tokens['output'], 1)}"
+    )
+
+
 def _performance_block(run: dict) -> str:
     m = run["metrics"]
     adversarial = f"{m['adversarial_passed']} de {m['adversarial_total']}"
@@ -297,6 +352,7 @@ def _performance_block(run: dict) -> str:
         f"| Latencia p95 (Langfuse) | {p95_text} s |",
         f"| Coste por petición que llama a Haiku (Langfuse) | {cost_text} $ |",
         f"| Coste por petición, media de todas (Langfuse) | {cost_all_text} |",
+        f"| Tokens por petición que llega a Haiku (Langfuse) | {_tokens_cell(m)} |",
     ]
     return "\n".join(rows)
 
@@ -437,10 +493,23 @@ def _trace_from_observations(observations: list[dict]) -> dict | None:
         for o in observations
         if o.get("name") == "haiku" and o.get("traceId") == trace_id
     ]
+    haikus = [
+        o
+        for o in observations
+        if o.get("name") == "haiku" and o.get("traceId") == trace_id
+    ]
+    tokens = None
+    if haikus:
+        tokens = {key: 0 for key in TOKEN_KEYS}
+        for o in haikus:
+            usage = o.get("usageDetails") or {}
+            for key, name in TOKEN_DETAILS.items():
+                tokens[key] += int(usage.get(name) or 0)
     return {
         "trace_id": trace_id,
         "latency": float(latency) if latency is not None else None,
         "cost": float(sum(costs)) if costs else None,
+        "tokens": tokens,
         "prompt_version": str(metadata.get("prompt_version") or ""),
         "route": str(metadata.get("route") or ""),
     }
@@ -455,12 +524,20 @@ def _read_traces(
     """Busca la traza de cada caso por `X-Client-Id`; espera de forma acotada."""
     found: dict[str, dict] = {}
     pending = [e["id"] for e in run["cases"] if e["status"] != NOT_RUN]
+    # Un caso que respondió el modelo espera a su observación `haiku`.
+    answered_by_model = {
+        e["id"]: isinstance(e.get("response"), dict)
+        and e["response"].get("model") is not None
+        for e in run["cases"]
+    }
     for attempt in range(TRACE_ATTEMPTS):
         for case_id in list(pending):
             trace = _trace_from_observations(
                 lf.observations(f"eval-{run['id']}-{case_id}", since)
             )
-            if trace is not None:
+            if trace is not None and (
+                trace["tokens"] is not None or not answered_by_model[case_id]
+            ):
                 found[case_id] = trace
                 pending.remove(case_id)
         if not pending or attempt == TRACE_ATTEMPTS - 1:
@@ -594,7 +671,8 @@ def _finish_with_langfuse(
             entry["trace_id"] = trace["trace_id"]
             entry["latency"] = trace["latency"]
             entry["cost"] = trace["cost"]
-            entry["route"] = trace["route"]
+            entry["tokens"] = trace["tokens"]
+            entry["route"] = trace["route"] or route_from_response(entry["response"])
     missing = [e["id"] for e in run["cases"] if e["id"] not in traces]
     if missing:
         _save_run(results_dir, run)
@@ -676,6 +754,7 @@ def _new_run(run_id: str, now: datetime, cases: list[dict]) -> dict:
                 "trace_id": None,
                 "latency": None,
                 "cost": None,
+                "tokens": None,
                 "route": "",
             }
             for case in cases
@@ -718,6 +797,7 @@ def _print_report(run: dict) -> None:
         )
         print(f"Casos resueltos de la ruta llm: {_llm_cell(metrics)}")
         print(f"Peticiones sin llamar al modelo: {_share_cell(metrics)}")
+        print(f"Tokens por petición que llega a Haiku: {_tokens_cell(metrics)}")
     if summary["failed"]:
         print("Casos que fallan:")
         for item in summary["failed"]:
@@ -840,6 +920,16 @@ def _comparison_table(a: str, b: str, run_a: dict, run_b: dict) -> str:
         f"| {_cost_cell(metrics_a['cost_per_request_all'])} "
         f"| {_cost_cell(metrics_b['cost_per_request_all'])} |"
     )
+    same = same_cases_cost(run_a, run_b)
+    if same is None:
+        rows.append(
+            f"| Coste por llamada a Haiku, mismos casos (0) | {NOT_MEASURED} | {NOT_MEASURED} |"
+        )
+    else:
+        rows.append(
+            f"| Coste por llamada a Haiku, mismos casos ({same['cases']}) "
+            f"| {_decimal(same['a'], 5)} $ | {_decimal(same['b'], 5)} $ |"
+        )
     rows.append(
         f"| Casos resueltos de la ruta llm | {_llm_cell(metrics_a)} "
         f"| {_llm_cell(metrics_b)} |"
