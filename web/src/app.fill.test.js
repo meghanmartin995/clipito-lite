@@ -81,9 +81,10 @@ const press = async () => {
 describe('the sample document keeps working', () => {
   test('fill asks for the details the contract needs, fills the blanks and Tus datos updates them', async () => {
     expect(label()).toBe('Rellenar por mí');
-    await actions.run('fill', {});
+    const filling = actions.run('fill', {}); // fill waits for the window of the details
     await vi.waitFor(() => expect($('#layer h2').textContent).toBe('Este documento pide 4 datos'));
     await fillWindow(ANA);
+    await expect(filling).resolves.toEqual({ ok: true });
     await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
     expect($('#pages').textContent).toContain(ANA.d_name);
     expect(JSON.parse(localStorage.getItem('clipito.details')).name).toBe(ANA.d_name);
@@ -120,6 +121,45 @@ describe('Rellenar por mí on real PDFs', () => {
     expect(spots()).toEqual([]);
     expect(localStorage.getItem('clipito.details')).toBeNull();
     expect(label()).toBe('Rellenar por mí');
+  });
+
+  test('the fill action waits for the window and answers cancelled when it closes without the details', async () => {
+    await open(await formPdf());
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    const byButton = actions.run('fill', {});
+    await vi.waitFor(() => expect($('#dx')).not.toBeNull());
+    $('#dx').click();
+    await expect(byButton).resolves.toEqual({ ok: false, reason: 'cancelled' });
+    const byEscape = actions.run('fill', {});
+    await vi.waitFor(() => expect($('#dx')).not.toBeNull());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await expect(byEscape).resolves.toEqual({ ok: false, reason: 'cancelled' });
+    const filled = actions.run('fill', {});
+    await fillWindow(ANA);
+    await expect(filled).resolves.toEqual({ ok: true });
+    await actions.run('undo', {});
+  });
+
+  test('a value too long for its blank is cut, marked and told in one line; one that fits is not', async () => {
+    const rows = [['DNI/NIE: ____________________', 330], ['Domicilio: ____________________', 312], ['Correo: ____________________', 294]];
+    const pdf = await makePdf({ pages: 1, lines: rows.map(([text, y]) => ({ text, x: 20, y, size: 10 })) });
+    const long = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos Encantados número 123, bloque 4, escalera B, piso 5º puerta C, 47008 Valladolid';
+    localStorage.setItem('clipito.details', JSON.stringify({ name: '', dni: ANA.d_dni, address: long, email: ANA.d_email, phone: '', iban: '' }));
+    await open(pdf);
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await vi.waitFor(() => expect(toast()).toContain('Rellenado. Un dato no cabe entero.'));
+    const address = $('#pages .fillspot[data-k="address"]');
+    expect(address.classList.contains('cut')).toBe(true);
+    expect(address.title).toBe('No cabe entero');
+    expect(address.textContent).toBe(long); // the value stays whole in the spot; only what is shown is cut
+    expect($('#pages .fillspot[data-k="email"]').classList.contains('cut')).toBe(false);
+    await actions.run('undo', {});
+    localStorage.setItem('clipito.details', JSON.stringify({ name: '', dni: ANA.d_dni, address: ANA.d_address, email: ANA.d_email, phone: '', iban: '' }));
+    await press();
+    await vi.waitFor(() => expect(toast()).toContain('Rellenado con tus datos'));
+    expect($('#pages .fillspot.cut')).toBeNull();
+    await actions.run('undo', {});
   });
 
   test('Deshacer takes the whole fill out in one step', async () => {
@@ -284,7 +324,7 @@ describe('Tus datos', () => {
     // the documents of the tests above are saved files, which Olvidar deletes too: they go first, so nothing is saved
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
     fake.mockClear();
     $('#myData').click();
@@ -297,7 +337,7 @@ describe('Tus datos', () => {
 
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(fake).toHaveBeenCalledTimes(1));
     const [url, init] = fake.mock.calls[0];
     expect(url).toMatch(/\/api\/me$/);
@@ -344,7 +384,7 @@ describe('Tus datos', () => {
     localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(toast()).toContain('No se ha podido borrar en el servidor'));
     expect(localStorage.getItem('clipito.details')).toBeNull();
     expect(localStorage.getItem('clipito.forget-pending')).toBe('1');
@@ -373,7 +413,7 @@ describe('Tus datos', () => {
     localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
   };
 
@@ -418,7 +458,7 @@ describe('Tus datos', () => {
     expect($('#myData').hidden).toBe(false);
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
     expect($('#myData').hidden).toBe(true);
     vi.unstubAllGlobals();
@@ -432,7 +472,7 @@ describe('Tus datos', () => {
     localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(toast()).toContain('No se ha podido borrar en el servidor'));
     expect(await savedFiles()).toEqual([]);
     goStart();
@@ -454,7 +494,7 @@ describe('Tus datos', () => {
     $('#myData').click();
     await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
     expect(localStorage.getItem('clipito.details')).toBeNull();
-    $('#dForget').click();
+    $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
     expect(await savedFiles()).toEqual([]);
     expect($('#myData').hidden).toBe(true);
@@ -473,7 +513,7 @@ describe('Tus datos', () => {
       expect($('#myData').hidden, key).toBe(false);
       $('#myData').click();
       await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
-      $('#dForget').click();
+      $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
       await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull());
       await vi.waitFor(() => expect($('#myData').hidden).toBe(true));
     }
@@ -488,7 +528,7 @@ describe('Tus datos', () => {
       await vi.waitFor(() => expect($('#layer h2').textContent).toBe('Tus datos'));
       expect(localStorage.getItem('clipito.details')).toBeNull();
       expect($('#dForget')).not.toBeNull();
-      $('#dForget').click();
+      $('#dForget').click(); $('#dForgetYes').click(); // Olvidar asks first
       await vi.waitFor(() => expect(localStorage.getItem('clipito.signing')).toBeNull());
       await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
     } finally {
@@ -496,6 +536,33 @@ describe('Tus datos', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  test('Olvidar asks first in the same window; Cancelar keeps everything and Borrar forgets', async () => {
+    const fake = stubFetch(204);
+    localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    $('#dForget').click();
+    expect($('.forgetask p').textContent).toBe('¿Borrar tus datos, archivos y envíos de este navegador y del servidor?');
+    expect($$('.forgetask button').map(b => b.textContent)).toEqual(['Cancelar', 'Borrar']);
+    expect($('#ds').closest('[hidden]')).not.toBeNull();
+    expect(document.activeElement).toBe($('#dForgetNo'));
+    // Enter in a field presses nothing while the question shows
+    $('#d_name').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect($('.forgetask')).not.toBeNull();
+    expect(fake).not.toHaveBeenCalled();
+    $('#dForgetNo').click();
+    expect($('.forgetask')).toBeNull();
+    expect($('#ds').closest('[hidden]')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('clipito.details')).name).toBe('Ana');
+    expect(fake).not.toHaveBeenCalled();
+    $('#dForget').click();
+    $('#dForgetYes').click();
+    await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
+    expect(localStorage.getItem('clipito.details')).toBeNull();
+    expect(fake.mock.calls.some(([url, init]) => String(url).endsWith('/api/me') && init?.method === 'DELETE')).toBe(true);
+  });
+
 });
 
 describe('actions', () => {

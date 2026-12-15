@@ -399,7 +399,7 @@ describe('signing with a certificate in the app', () => {
     const text = document.querySelector('#layer').textContent;
     expect(text).toContain('Ada Prueba');
     expect(text).toMatch(/\d{4}/);
-    document.querySelector('#dForget').click();
+    document.querySelector('#dForget').click(); document.querySelector('#dForgetYes').click(); // Olvidar asks first
     await vi.waitFor(async () => expect(await store.findStoredCertificate()).toBeNull());
     await actions.run('ask_user', { window: 'certificate' });
     await vi.waitFor(() => expect(panel()?.querySelector('#p12')).toBeTruthy());

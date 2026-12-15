@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  LINE_GAP, MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, matchBox, missingKeys, neededKeys, placeOnSheet,
+  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -307,49 +307,138 @@ describe('fitSize', () => {
 describe('fitLines', () => {
   const measure = (text, size) => text.length * size * 0.5;
   const address = 'Calle del Doctor Fernández de la Vega número 14, 3.º B, 28004 Madrid, España, junto a la plaza mayor del barrio';
+  // A blank at base 500, 10 pt, with free room from 470 to 530.
+  const room = { top: 530, bottom: 470 };
+  const inside = (fitted, base, r) => {
+    const first = base + fitted.lift;
+    expect(first + fitted.size).toBeLessThanOrEqual(r.top + 1e-6);
+    expect(first - (fitted.lines.length - 1) * LINE_GAP * fitted.size - 0.2 * fitted.size).toBeGreaterThanOrEqual(r.bottom - 1e-6);
+  };
 
   test('the minimum is 7 pt', () => {
     expect(MIN_FILL_SIZE).toBe(7);
   });
   test('a value that fits stays in one line, at its size or a smaller one not under the minimum', () => {
-    expect(fitLines('abc', 10, 100, measure)).toEqual({ size: 10, lines: ['abc'] });
-    const fitted = fitLines('Calle del Pez 14, 28004', 10, 100, measure);
+    expect(fitLines('abc', 10, 100, measure)).toEqual({ size: 10, lines: ['abc'], lift: 0, cut: false });
+    const fitted = fitLines('Calle del Pez 14, 28004', 10, 100, measure, { room, base: 500 });
     expect(fitted.lines).toHaveLength(1);
     expect(fitted.size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
     expect(measure(fitted.lines[0], fitted.size)).toBeLessThanOrEqual(100);
   });
-  test('a long value is split by words at the minimum, every line inside the width, and the lines give the text back', () => {
-    const { size, lines } = fitLines(address, 10, 100, measure);
-    expect(size).toBe(MIN_FILL_SIZE);
-    expect(lines.length).toBeGreaterThan(1);
-    for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(100);
-    expect(lines.join(' ')).toBe(address);
+  test('a long value wraps inside the free room, lifted only as needed', () => {
+    const fitted = fitLines(address, 10, 100, measure, { room, base: 500 });
+    expect(fitted.cut).toBe(false);
+    expect(fitted.size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
+    expect(fitted.lines.length).toBeGreaterThan(1);
+    for (const line of fitted.lines) expect(measure(line, fitted.size)).toBeLessThanOrEqual(100);
+    expect(fitted.lines.join(' ')).toBe(address);
+    inside(fitted, 500, room);
+    // with room enough below the blank, the lines start on its baseline
+    const low = fitLines(address, 10, 100, measure, { room: { top: 510, bottom: 300 }, base: 500 });
+    expect(low.lift).toBe(0);
+    expect(low.size).toBe(10);
+  });
+  test('the largest size whose lines fit is taken, from the size of the blank down', () => {
+    // 3 lines at 9 pt need 32.4 pt of room; at 9.5 pt the value takes 3 lines too, which need 34.2 pt
+    const value = 'x'.repeat(10) + ' ' + 'y'.repeat(10) + ' ' + 'z'.repeat(10);
+    const fitted = fitLines(value, 10, 60, measure, { room: { top: 520, bottom: 487.5 }, base: 500 });
+    expect(fitted).toMatchObject({ size: 9, cut: false });
+    expect(fitted.lines).toEqual(['x'.repeat(10), 'y'.repeat(10), 'z'.repeat(10)]);
+  });
+  test('a value that does not fit is cut with an ellipsis and never leaves its room', () => {
+    const tight = { top: 512, bottom: 494 };
+    const fitted = fitLines(address, 10, 100, measure, { room: tight, base: 500 });
+    expect(fitted.cut).toBe(true);
+    expect(fitted.size).toBe(MIN_FILL_SIZE);
+    expect(fitted.lines.at(-1).endsWith('…')).toBe(true);
+    expect(fitted.lines.length).toBe(Math.floor(18 / (LINE_GAP * MIN_FILL_SIZE)));
+    for (const line of fitted.lines) expect(measure(line, fitted.size)).toBeLessThanOrEqual(100);
+    inside(fitted, 500, tight);
+  });
+  test('without a room a long value stays in one line, cut with an ellipsis', () => {
+    const fitted = fitLines(address, 10, 100, measure);
+    expect(fitted).toMatchObject({ size: MIN_FILL_SIZE, lift: 0, cut: true });
+    expect(fitted.lines).toHaveLength(1);
+    expect(fitted.lines[0].endsWith('…')).toBe(true);
+    expect(measure(fitted.lines[0], MIN_FILL_SIZE)).toBeLessThanOrEqual(100);
   });
   test('a word wider than the width is cut by characters', () => {
-    const { size, lines } = fitLines('x'.repeat(100), 10, 20, measure);
-    expect(size).toBe(MIN_FILL_SIZE);
+    const { size, lines } = fitLines('x'.repeat(40), 10, 20, measure, { room: { top: 600, bottom: 300 }, base: 500 });
+    expect(size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
     for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(20);
-    expect(lines.join('')).toBe('x'.repeat(100));
+    expect(lines.join('')).toBe('x'.repeat(40));
   });
-  test('a gap with a long value gets its lines, and a fill without value or a field is the same fill', () => {
-    const gap = { kind: 'gap', value: address, size: 10, w: 102 };
+  test('a gap with a long value gets its lines; a form field shrinks in one line; a fill without value is the same fill', () => {
+    const gap = { kind: 'gap', value: address, size: 10, w: 102, base: 500, room };
     expect(fitFill(gap, measure).lines.length).toBeGreaterThan(1);
     expect(fitFill({ ...gap, value: 'Ana' }, measure)).toMatchObject({ size: 10, lines: ['Ana'] });
     const empty = { kind: 'gap', value: '', size: 10, w: 102 };
     expect(fitFill(empty, measure)).toBe(empty);
-    const field = { kind: 'field', value: address, size: 10, w: 102 };
-    expect(fitFill(field, measure)).toBe(field);
+    const field = { kind: 'field', value: 'Calle del Pez 14, 28004 Madrid', size: 10, w: 104 };
+    const shrunk = fitFill(field, measure);
+    expect(shrunk).toMatchObject({ lines: [field.value], cut: false, full: 10 });
+    expect(shrunk.size).toBeLessThan(10);
+    expect(measure(field.value, shrunk.size)).toBeLessThanOrEqual(100);
+    expect(fitFill({ ...field, value: address }, measure)).toMatchObject({ size: MIN_FIELD_SIZE, cut: true });
   });
-  test('a long value is written as one text mark per line, going down inside the spot', () => {
+  test('a fitted value written again starts from the size of its blank', () => {
+    const once = fitFill({ kind: 'gap', value: address, size: 10, w: 102, base: 500, room }, measure);
+    expect(fitFill({ ...once, value: 'Ana' }, measure)).toMatchObject({ size: 10, lines: ['Ana'], cut: false });
+  });
+  test('linesBox is the blank itself for one line and the block of the lines otherwise', () => {
+    const spot = { kind: 'gap', x: 100, y: 498, w: 102, h: 12, base: 500, size: 10 };
+    expect(linesBox({ ...spot, lines: ['Ana'], lift: 0, cut: false })).toEqual({ x: 100, y: 498, w: 102, h: 12 });
+    const fitted = fitFill({ ...spot, value: address, room }, measure);
+    const box = linesBox(fitted);
+    expect(box.y + box.h).toBeCloseTo(500 + fitted.lift + fitted.size);
+    expect(box.h).toBeCloseTo(fitted.lines.length * LINE_GAP * fitted.size);
+    expect(box.y).toBeGreaterThanOrEqual(room.bottom - 1e-6);
+  });
+  test('a long value is written as one text mark per line, as the screen shows it, inside its room', () => {
     const pages = [{ id: 'a:0', src: 'a', n: 0 }];
-    const fills = { 'a:0': [{ id: '1', kind: 'gap', key: 'address', value: address, x: 100, base: 500, size: 10, w: 102 }] };
-    const texts = toMarks({ pages, fills }, measure).pages['a:0'];
-    expect(texts.length).toBeGreaterThan(1);
+    const fill = { id: '1', kind: 'gap', key: 'address', value: address, x: 100, base: 500, size: 10, w: 102, room };
+    const fitted = fitFill(fill, measure);
+    const texts = toMarks({ pages, fills: { 'a:0': [fill] } }, measure).pages['a:0'];
+    expect(texts.length).toBe(fitted.lines.length);
     texts.forEach((mark, i) => {
-      expect(mark).toMatchObject({ kind: 'text', x: 101, size: MIN_FILL_SIZE });
-      expect(mark.y).toBeCloseTo(500 - i * LINE_GAP * MIN_FILL_SIZE);
-      expect(measure(mark.text, mark.size)).toBeLessThanOrEqual(100);
+      expect(mark).toMatchObject({ kind: 'text', x: 101, size: fitted.size, text: fitted.lines[i] });
+      expect(mark.y).toBeCloseTo(500 + fitted.lift - i * LINE_GAP * fitted.size);
+      expect(mark.y + mark.size).toBeLessThanOrEqual(room.top + 1e-6);
+      expect(mark.y - 0.2 * mark.size).toBeGreaterThanOrEqual(room.bottom - 1e-6);
     });
     expect(texts.map(m => m.text).join(' ')).toBe(address);
   });
 });
+
+describe('the room of a blank', () => {
+  const lines = [
+    item('DNI/NIE: ____________', 60, 612, 110, 10.5),
+    item('Domicilio: ____________', 60, 593.5, 110, 10.5),
+    item('Correo: ____________', 60, 575, 110, 10.5),
+  ];
+  test('goes from the foot of the text above to the head of the text below', () => {
+    const address = findSpots({ text: lines }).find(s => s.key === 'address');
+    expect(address.room.top).toBeCloseTo(612 - 0.2 * 10.5);
+    expect(address.room.bottom).toBeCloseTo(575 + 10.5);
+  });
+  test('text that does not overlap the blank across does not limit it, and the page margin does', () => {
+    const [spot] = findSpots({ text: [item('Domicilio: ________', 60, 400, 95), item('nota al margen', 400, 390, 60)], size: { w: 612, h: 792 } });
+    expect(spot.room).toEqual({ top: 792 - 36, bottom: 36 });
+  });
+  test('is never less than the line of the blank', () => {
+    const [spot] = findSpots({ text: [item('Domicilio: ________', 60, 400, 95), item('pegado', 60, 394, 95)] });
+    expect(spot.room.bottom).toBeLessThanOrEqual(400 - 0.2 * 10);
+    expect(spot.room.top).toBeGreaterThanOrEqual(400 + 10);
+  });
+  test('a value too long for the room of the storage contract never reaches «Correo» or «DNI/NIE»', () => {
+    const measure = (text, size) => text.length * size * 0.5;
+    const address = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos Encantados número 123, bloque 4, escalera B, piso 5º puerta C, 47008 Valladolid';
+    const [spot] = findSpots({ text: lines }).filter(s => s.key === 'address');
+    const fitted = fitFill({ ...spot, value: address }, measure);
+    expect(fitted.size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
+    const first = spot.base + fitted.lift;
+    expect(first + fitted.size).toBeLessThanOrEqual(612 - 0.2 * 10.5 + 1e-6);
+    expect(first - (fitted.lines.length - 1) * LINE_GAP * fitted.size - 0.2 * fitted.size).toBeGreaterThanOrEqual(575 + 10.5 - 1e-6);
+  });
+});
+

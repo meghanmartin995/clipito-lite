@@ -1,6 +1,7 @@
 """`POST /api/ask` con guardrails reales (sin Ollama), Haiku falso y métricas reales."""
 
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1013,7 +1014,17 @@ def test_response_route_is_null_when_the_request_never_reaches_planning(setup):
 
 
 def test_web_off_topic_text_is_the_blocked_message_of_the_api():
+    """El mismo texto exacto, punto final incluido, en la API, la web, su diccionario
+    inglés y la API falsa de las pruebas de punta a punta (#127)."""
     from api.ask.domain import BLOCKED_MESSAGE
 
-    service = (Path(__file__).parents[3] / "web/src/ask/service.js").read_text("utf-8")
+    root = Path(__file__).parents[3]
+    service = (root / "web/src/ask/service.js").read_text("utf-8")
+    app = (root / "web/src/prototype/app.js").read_text("utf-8")
+    fake = (root / "e2e/fixtures/fake-api.js").read_text("utf-8")
     assert f"export const OFF_TOPIC_MESSAGE = '{BLOCKED_MESSAGE}';" in service
+    assert f"export const BLOCKED_MESSAGE = '{BLOCKED_MESSAGE}';" in fake
+    assert f'"{BLOCKED_MESSAGE}":' in app
+    for text in (service, app, fake):
+        variants = re.findall(r"Solo puedo ayudarte con este documento[^'\"]*", text)
+        assert set(variants) == {BLOCKED_MESSAGE}
