@@ -186,3 +186,4 @@ def test_prod_check_runs_weekly_and_by_hand_without_secrets():
     assert "workflow_dispatch:" in text
     assert "python scripts/prod_check.py" in text
     assert "secrets." not in text
+

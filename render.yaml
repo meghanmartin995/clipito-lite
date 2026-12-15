@@ -27,13 +27,15 @@ services:
         sync: false
       - key: ANTHROPIC_MODEL
         value: claude-haiku-5-5
-      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). Una clase en la misma
-      # wifi sale por una sola IP: súbelo ese día (por ejemplo, a 300). El límite por persona,
-      # ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10.
+      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). 300 para que una clase en la
+      # misma wifi, que sale por una sola IP, pueda usar la demo. El gasto sigue acotado por el límite
+      # por persona (ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10), el de la app (500 al día), el
+      # presupuesto del mes (ASK_MONTHLY_BUDGET_USD, 10 $) y el saldo prepago de 10 $ de Anthropic.
+      # Un cambio aquí se aplica al sincronizar el Blueprint (push a staging o Manual sync).
       - key: ASK_LIMIT_PER_IP
-        value: "10"
-      # Conversiones diarias de /api/convert por IP (vacía o no válida: 20). Como ASK_LIMIT_PER_IP,
-      # súbelo el día de una clase en la misma wifi. El límite por persona sigue en 20.
+        value: "300"
+      # Conversiones diarias de /api/convert por IP (vacía o no válida: 20). Súbelo el día de una
+      # clase en la misma wifi. El límite por persona sigue en 20.
       - key: CONVERT_LIMIT_PER_IP
         value: "20"
       - key: LANGFUSE_PUBLIC_KEY
