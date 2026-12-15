@@ -16,8 +16,9 @@ describe('certificate service', () => {
     }
   });
 
-  test('the stamp says it is digitally signed, by whom and when', () => {
-    expect(stampLines('Ada Prueba', new Date(2026, 11, 14, 9, 5))).toEqual(['Firmado digitalmente', 'Ada Prueba', '2026-12-14 09:05']);
+  test('the stamp uses AutoFirma\'s default text: holder CN, day and issuer CN', () => {
+    expect(stampLines('MARTIN RUIZ LAURA - 12345678Z', 'AC FNMT Usuarios', new Date(2026, 11, 4, 9, 5)))
+      .toEqual(['Firmado por MARTIN RUIZ LAURA - 12345678Z el día 04/12/2026 con un certificado emitido por AC FNMT Usuarios']);
   });
 
   test('the summary names holder, issuer and expiry', () => {

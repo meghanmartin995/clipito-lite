@@ -88,6 +88,12 @@ describe('toDrawable', () => {
     expect(toDrawable({ t: 'stamp', name: '', x: 70, y: 80 }, saved)).toBeNull();
     expect(toDrawable({ t: 'cert', x: 1, y: 1 }, saved)).toBeNull();
   });
+
+  test('a certificate stamp is black text in a box as wide as on screen, like AutoFirma', () => {
+    const lines = ['Firmado por ADA PRUEBA el día 04/12/2026 con un certificado emitido por AC Prueba'];
+    expect(toDrawable({ t: 'cert', x: 40, y: 80, lines }, { withCertificate: true })).toEqual({ x: 0.4, y: 0.8, kind: 'certstamp', size: 0.0145, width: 0.36, lines, color: '#000000' });
+    expect(toDrawable({ t: 'cert', x: 40, y: 80, lines }, {})).toBeNull();
+  });
 });
 
 describe('signatureWidth', () => {

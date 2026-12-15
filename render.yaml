@@ -1,4 +1,5 @@
-# API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico.
+# API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico; el monitor
+# (.github/workflows/monitor.yml) la mantiene despierta 22 horas al día. Cuentas de horas en docs/operations.md.
 # Las claves de terceros se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
 # La base de los envíos y su clave de cifrado las crea el Blueprint: basta sincronizarlo.
 # Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
@@ -26,13 +27,15 @@ services:
         sync: false
       - key: ANTHROPIC_MODEL
         value: claude-haiku-5-5
-      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). Una clase en la misma
-      # wifi sale por una sola IP: súbelo ese día (por ejemplo, a 300). El límite por persona,
-      # ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10.
+      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). 300 para que una clase en la
+      # misma wifi, que sale por una sola IP, pueda usar la demo. El gasto sigue acotado por el límite
+      # por persona (ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10), el de la app (500 al día), el
+      # presupuesto del mes (ASK_MONTHLY_BUDGET_USD, 10 $) y el saldo prepago de 10 $ de Anthropic.
+      # Un cambio aquí se aplica al sincronizar el Blueprint (push a staging o Manual sync).
       - key: ASK_LIMIT_PER_IP
-        value: "10"
-      # Conversiones diarias de /api/convert por IP (vacía o no válida: 20). Como ASK_LIMIT_PER_IP,
-      # súbelo el día de una clase en la misma wifi. El límite por persona sigue en 20.
+        value: "300"
+      # Conversiones diarias de /api/convert por IP (vacía o no válida: 20). Súbelo el día de una
+      # clase en la misma wifi. El límite por persona sigue en 20.
       - key: CONVERT_LIMIT_PER_IP
         value: "20"
       - key: LANGFUSE_PUBLIC_KEY
@@ -52,8 +55,10 @@ services:
         fromDatabase:
           name: clipito-lite-db
           property: connectionString
-      # Clave que cifra lo enviado en la base: la genera Render la primera vez y no se escribe en ninguna parte.
-      # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan en unos 37 días como mucho).
+      # Clave que cifra lo enviado en la base y de la que sale la clave HMAC de los contadores: la genera
+      # Render la primera vez y no se escribe en ninguna parte.
+      # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan en unos 37 días como mucho)
+      # y los contadores del día y el gasto del mes empiezan de cero.
       - key: SIGN_STORE_KEY
         generateValue: true
       # Token de /metrics (Authorization: Bearer): lo genera Render. Nadie llama a /metrics en producción; el monitor usa /healthz.
@@ -90,7 +95,9 @@ services:
       # Render la crea si no existe y la conserva al sincronizar.
       - key: GOTENBERG_API_BASIC_AUTH_PASSWORD
         generateValue: true
-# Postgres gratis de Render, en Fráncfort: 1 GB, una por workspace y caduca a los 30 días.
+# Postgres gratis de Render, en Fráncfort: 1 GB, una por workspace y caduca a los 30 días. Guarda los envíos
+# y los contadores de límites y gasto. La de ahora se creó el 2026-12-15 y caduca el 2027-01-14;
+# .github/workflows/db-expiry.yml abre una issue 7 días antes.
 # docs/operations.md dice cómo recrearla sincronizando de nuevo el Blueprint.
 databases:
   - name: clipito-lite-db

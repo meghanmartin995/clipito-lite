@@ -464,3 +464,16 @@ def test_translate_has_no_cache_control_but_counts_cache_tokens():
         7,
         9,
     )
+
+
+def test_v5_names_the_certificate_window():
+    """#121: firmar con certificado, firma digital o FNMT abre la ventana del certificado."""
+    prompt = PROMPTS["v5"]
+    sentence = next(line for line in prompt.split(". ") if "`certificate`" in line)
+    for words in ("certificado", "firma digital", "FNMT", "`ask_user`"):
+        assert words in sentence
+    # Va con `ask_user`, antes de las citas: el final de v5 queda como se midió.
+    assert prompt.index("`certificate`") < prompt.index("`evidence`")
+    tail = prompt[prompt.index("«Marca que sí") :]
+    assert "`certificate`" not in tail
+    assert "`certificate`" not in PROMPTS["v4"]

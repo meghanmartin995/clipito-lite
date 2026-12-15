@@ -235,3 +235,61 @@ def test_a_blocked_output_answer_carries_the_route_and_the_topic_filter_does_not
     assert (answer.blocked, answer.route) == (True, "llm")
     stopped = FakeGuards(verdict={"allowed": False, "reason": "off", "source": "rules"})
     assert harness(guards=stopped).use_case.answer(command("hola")).route is None
+
+
+ASK_CERTIFICATE = {"name": "ask_user", "input": {"window": "certificate"}}
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Fírmalo con mi certificado",
+        "firma digital",
+        "Fírmalo con el FNMT",
+        "firma el contrato con mi certificado de la FNMT",
+        "Firma la solicitud usando el certificado digital",
+        "firma el documento digitalmente",
+        "FIRMA CON CERTIFICADO",
+        "Sign it with my digital certificate",
+        "sign the form using the certificate",
+        "digitally sign the contract",
+        "Sign it with my FNMT certificate, please",
+    ],
+)
+@pytest.mark.parametrize("has_signature", [True, False, None])
+def test_certificate_orders_open_the_certificate_window(request_text, has_signature):
+    """#121: la orden clara de firmar con certificado no es la firma guardada."""
+    assert plan_by_rules(request_text, 3, has_signature) == [ASK_CERTIFICATE]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Rellénalo y fírmalo con mi certificado", [FILL, ASK_CERTIFICATE]),
+        ("fill it in, then sign it digitally", [FILL, ASK_CERTIFICATE]),
+        ("Pon la fecha y firma con el certificado", [DATE, ASK_CERTIFICATE]),
+    ],
+)
+def test_certificate_order_with_other_steps(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [("Fírmalo", [SIGN]), ("sign it", [SIGN])],
+)
+def test_plain_sign_stays_sign(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "fírmalo sin certificado",
+        "¿puedo firmar con mi certificado?",
+        "firma con el certificado si no hay firma",
+        "firma con mi certificado de Andorra",
+    ],
+)
+def test_doubtful_certificate_requests_go_to_the_model(request_text):
+    assert plan_by_rules(request_text, 3, True) is None
