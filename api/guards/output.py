@@ -202,11 +202,12 @@ def _content_words(text: str) -> set[str]:
 def check_answer(request: str, text: str, document: str) -> str | None:
     """Devuelve `"off_topic"` si el texto de un `answer` no trata del documento.
 
-    Una petición con vocabulario del documento que no pide nada ajeno nunca se
-    bloquea. Si no, el texto tiene que compartir con el documento o con las acciones
-    de la app un marcador, un número de dos o más cifras o una palabra de contenido.
+    Una petición que nombra el documento o una acción de la app y no pide nada ajeno
+    nunca se bloquea; un dato suelto («fecha», «precio») no basta para nombrarlo. Si
+    no, el texto tiene que compartir con el documento o con las acciones de la app un
+    marcador, un número de dos o más cifras o una palabra de contenido.
     """
-    if topic.mentions_document(request) and not topic.asks_off_topic(request):
+    if topic.names_document(request) and not topic.asks_off_topic(request):
         return None
     tools, _, _ = _contract()
     corpus = " ".join(
