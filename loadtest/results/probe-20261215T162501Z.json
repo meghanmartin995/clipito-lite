@@ -1,0 +1,29 @@
+{
+  "mode": "probe",
+  "url": "https://clipito-lite-api.onrender.com",
+  "run_id": "20261215T162504Z",
+  "started_at": "2026-12-15T16:25:04+00:00",
+  "finished_at": "2026-12-15T16:25:05+00:00",
+  "first_healthz_ms": 159.5,
+  "first_healthz_code": "200",
+  "warm_healthz_ms": [
+    148.4,
+    78.8,
+    119.9
+  ],
+  "warm_healthz_p50_ms": 119.9,
+  "asks": 1,
+  "ask_ms": [
+    1069.4
+  ],
+  "ask_p50_ms": 1069.4,
+  "ask_max_ms": 1069.4,
+  "ask_codes": {
+    "200": 1
+  },
+  "model_replies": 1,
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "estimated_cost_usd": 0.002
+}
