@@ -12,11 +12,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
-    "deps": "depcruise src --config .dependency-cruiser.cjs",
-    "record:landing": "node landing/scripts/record.mjs"
+    "deps": "depcruise src --config .dependency-cruiser.cjs"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
+    "@fontsource/caveat": "5.3.1",
+    "@fontsource/inter": "5.3.2",
     "@sentry/browser": "11.27.0",
     "@signpdf/signpdf": "4.1.0",
     "@signpdf/utils": "4.1.0",

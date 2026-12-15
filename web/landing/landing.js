@@ -1,4 +1,5 @@
 import { STRINGS } from './strings.js';
+import { startDemo } from './demo.js';
 
 export function langFrom(search) {
   return new URLSearchParams(search).get('lang') === 'en' ? 'en' : 'es';
@@ -11,7 +12,7 @@ export function applyLang(doc, lang) {
     if (text !== undefined) el.textContent = text;
   }
   const en = lang === 'en';
-  for (const open of doc.querySelectorAll('a[data-l="open"]')) {
+  for (const open of doc.querySelectorAll('a[data-open], a[data-l="open"]')) {
     open.setAttribute('href', en ? '/app/?lang=en' : '/app/');
   }
   for (const el of doc.querySelectorAll('[data-l-label]')) {
@@ -43,6 +44,8 @@ export function applyLang(doc, lang) {
   }
 }
 
+/* Reveal and sheets. Hidden only when the script runs, motion is allowed and IntersectionObserver exists:
+   `.rv` blocks fade up when seen, and each sheet (`.leaf`) slides up out of the folder the first time it is seen. */
 export function startMotion(doc, win) {
   if (!win.IntersectionObserver || !win.matchMedia) return false;
   if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
@@ -54,44 +57,111 @@ export function startMotion(doc, win) {
       entry.target.classList.add('in');
       reveal.unobserve(entry.target);
     }
-  }, { threshold: 0.12 });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
   for (const el of doc.querySelectorAll('.rv')) reveal.observe(el);
 
-  const tabs = new Map();
-  for (const tab of doc.querySelectorAll('.itab[data-sheet]')) tabs.set(tab.dataset.sheet, tab);
-  const current = new win.IntersectionObserver((entries) => {
+  const rise = new win.IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      for (const [id, tab] of tabs) tab.classList.toggle('on', id === entry.target.id);
+      entry.target.classList.add('in');
+      rise.unobserve(entry.target);
     }
-  }, { rootMargin: '-35% 0px -55% 0px' });
+  }, { threshold: 0.06 });
+  for (const sheet of doc.querySelectorAll('.leaf')) rise.observe(sheet);
+  return true;
+}
+
+/* The folder: the index tab of the sheet in the middle of the screen comes to the front. */
+export function startFolder(doc, win) {
+  const tabs = new Map();
+  for (const tab of doc.querySelectorAll('.itab[data-sheet]')) tabs.set(tab.dataset.sheet, tab);
+  if (!tabs.size) return false;
+  let current = null;
+  const front = (id) => {
+    if (!id || id === current || !tabs.has(id)) return;
+    current = id;
+    for (const [key, tab] of tabs) {
+      tab.classList.toggle('on', key === id);
+      if (key === id) tab.setAttribute('aria-current', 'true');
+      else tab.removeAttribute('aria-current');
+    }
+  };
+  front('overview');
+  if (!win.IntersectionObserver) return true;
+  const watch = new win.IntersectionObserver((entries) => {
+    for (const entry of entries) if (entry.isIntersecting) front(entry.target.id);
+  }, { rootMargin: '-45% 0px -50% 0px' });
   for (const id of tabs.keys()) {
     const sheet = doc.getElementById(id);
-    if (sheet) current.observe(sheet);
-  }
-
-  const video = doc.querySelector('.hero-video');
-  if (video) {
-    const play = new win.IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const started = video.play?.();
-          if (started && started.catch) started.catch(() => {}); // the browser refused: the poster stays
-        } else {
-          video.pause?.();
-        }
-      }
-    }, { threshold: 0.35 });
-    play.observe(video);
+    if (sheet) watch.observe(sheet);
   }
   return true;
 }
 
+/* Questions open and close with a height transition; with reduced motion the browser toggles them at once. */
+export function startFaq(doc, win) {
+  const reduced = !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const items = [...doc.querySelectorAll('.faq details')];
+  if (reduced) return items.length;
+  for (const item of items) {
+    const summary = item.querySelector('summary');
+    const answer = item.querySelector('.ans');
+    if (!summary || !answer || !answer.animate) continue;
+    summary.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (item.dataset.busy) return;
+      item.dataset.busy = '1';
+      const done = () => { delete item.dataset.busy; };
+      if (item.open) {
+        const an = answer.animate([{ height: `${answer.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.65,0,.35,1)' });
+        an.onfinish = () => { item.open = false; done(); };
+      } else {
+        item.open = true;
+        const an = answer.animate([{ height: '0px', opacity: 0 }, { height: `${answer.offsetHeight}px`, opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.16,1,.3,1)' });
+        an.onfinish = done;
+      }
+    });
+  }
+  return items.length;
+}
+
+/* Fill in: hovering the picture empties each field and types the detail back, one character at a time. */
+export function startFill(doc, win) {
+  const tile = doc.querySelector('.pic-fill')?.closest('.tile');
+  if (!tile) return false;
+  if (win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+  const boxes = [...tile.querySelectorAll('.pp-box')].map((box) => ({ node: box.firstChild, value: box.firstChild.textContent }));
+  let busy = false;
+  const wait = (ms) => new Promise((r) => win.setTimeout(r, ms));
+  tile.addEventListener('mouseenter', async () => {
+    if (busy) return;
+    busy = true;
+    for (const { node, value } of boxes) {
+      while (node.textContent.length) { node.textContent = node.textContent.slice(0, -1); await wait(30); }
+      for (const ch of value) { node.textContent += ch; await wait(70); }
+    }
+    busy = false;
+  });
+  return true;
+}
+
+/* The pictures are drawn at 360 x 225 and scaled to their tile with --k. */
+export function startFit(doc, win) {
+  const minis = [...doc.querySelectorAll('.mini')];
+  const fit = (mini) => mini.style.setProperty('--k', String((mini.clientWidth || 360) / 360));
+  for (const mini of minis) fit(mini);
+  if (win.ResizeObserver) {
+    const watch = new win.ResizeObserver((entries) => entries.forEach((entry) => fit(entry.target)));
+    for (const mini of minis) watch.observe(mini);
+  }
+  return minis.length;
+}
+
 /* Clips you can move. Pick one up and it lifts, swinging under the pointer. Over a picture or a section, a thin line
    marks the edge where it will go; let go and it snaps on with a small knock. Anywhere else it glides home.
-   A click makes it shake. Never on the hero video. */
+   A click makes it shake. Never on the demo. */
 const CLIP = { w: 15, h: 46, hit: 8 };
-const HOSTS = ['figure.shot', 'section.leaf'];
+const HOSTS = ['.tile .mini', '.plan', 'section.leaf'];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const at = (cx, cy, rot, k = 1) => `translate(${cx - CLIP.w / 2 - CLIP.hit}px, ${cy - CLIP.h / 2 - CLIP.hit}px) rotate(${rot}deg) scale(${k})`;
 
@@ -107,6 +177,7 @@ export function startClips(doc, win) {
     };
     const hostAt = (x, y) => {
       const stack = doc.elementsFromPoint ? doc.elementsFromPoint(x, y) : [];
+      if (stack.some((el) => el.closest?.('#demo'))) return null;
       for (const el of stack) for (const sel of HOSTS) { const h = el.closest?.(sel); if (h) return h; }
       return null;
     };
@@ -239,8 +310,19 @@ export function startClips(doc, win) {
   return clips.length;
 }
 
-if (typeof document !== 'undefined') {
-  applyLang(document, langFrom(location.search));
-  startMotion(document, window);
-  startClips(document, window);
+/* Each start checks its own elements and, if it fails, warns and leaves the rest of the page working. */
+function boot(doc, win) {
+  const run = (name, start) => {
+    try { start(doc, win); } catch (e) { console.warn(name, e); }
+  };
+  run('lang', (d) => applyLang(d, langFrom(win.location.search)));
+  run('motion', startMotion);
+  run('folder', startFolder);
+  run('faq', startFaq);
+  run('fit', startFit);
+  run('demo', startDemo);
+  run('fill', startFill);
+  run('clips', startClips);
 }
+
+if (typeof document !== 'undefined') boot(document, window);
