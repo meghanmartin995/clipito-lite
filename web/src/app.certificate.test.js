@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makePdf, asFile } from './test-support/fixtures.js';
 import { makeTestCertificate } from './test-support/test-certificate.js';
 import { inspectSignature } from './test-support/pades.js';
+import { makeTestTsa } from './test-support/test-tsa.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -34,6 +35,7 @@ vi.mock('./sentry.js', () => ({ captureError: vi.fn(), initSentry: vi.fn() }));
 const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
 const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
 const made = makeTestCertificate();
+const tsa = makeTestTsa();
 const other = makeTestCertificate({ cn: 'Otra Persona', password: 'otra-clave', keySlot: 3 });
 let actions;
 let store;
@@ -64,6 +66,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   downloads = [];
   control.failSigning = false;
+  fetchSpy.mockImplementation(() => Promise.reject(new Error('no network in this test')));
   captureError.mockClear();
   document.querySelectorAll('.toast').forEach(e => e.remove());
   document.querySelector('#layer').innerHTML = '';
@@ -374,10 +377,15 @@ describe('signing with a certificate in the app', () => {
     for (const i of [0, 1, 2]) expect(placed(i)).toHaveLength(0);
   });
 
-  test('signing makes no network call', async () => {
+  test('signing only sends the hash of the signature to /api/timestamp and the download makes no call', async () => {
     await openPdfFile(contract, 'contrato-red.pdf', 3);
     fetchSpy.mockClear();
     await signAndWait();
+    const calls = fetchSpy.mock.calls.map(([url, init]) => [String(url), init]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toMatch(/\/api\/timestamp$/);
+    expect(Object.keys(JSON.parse(calls[0][1].body))).toEqual(['hash']);
+    fetchSpy.mockClear();
     await download();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -451,5 +459,182 @@ describe('signing with a certificate in the app', () => {
     expect(hasSignature(out)).toBe(false);
     expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
     expect(toasts.seen.join(' | ')).toMatch(/volver a firmar con el certificado/i);
+  });
+});
+
+/* /api/timestamp answers with a token from the test authority; anything else fails like the rest of this file. */
+const answerTimestamp = (answer = digest => ({ status: 200, json: async () => ({ token: Buffer.from(tsa.timestamp(digest)).toString('base64') }) })) => {
+  fetchSpy.mockImplementation(async (url, init) => {
+    if (!String(url).endsWith('/api/timestamp')) throw new Error('no network in this test');
+    return answer(Uint8Array.from(Buffer.from(JSON.parse(init.body).hash, 'hex')));
+  });
+};
+const card = name => [...document.querySelectorAll('[data-open]')].find(c => c.querySelector('b').textContent === name);
+const reopen = async name => {
+  document.querySelector('[data-go="start"]').click();
+  await vi.waitFor(() => expect(card(name)).toBeTruthy());
+  card(name).click();
+  await vi.waitFor(() => expect(document.querySelector('#fname').textContent).toBe(name), { timeout: 4000 });
+  await vi.waitFor(() => expect(document.querySelectorAll('#pages .sheet').length).toBeGreaterThan(0), { timeout: 4000 });
+};
+const settle = () => new Promise(r => setTimeout(r, 700)); // the saved file record is written 400 ms after each render
+const reload = () => import('./certificate/index.js').then(m => m.setupCertificate(control.host)); // the module starts without a signed PDF in memory
+const certStamps = () => [...document.querySelectorAll('#pages .pl')].filter(e => /Firmado digitalmente/.test(e.textContent));
+
+describe('timestamp and the saved signed PDF', () => {
+  test('signs with a timestamp when /api/timestamp answers and the notice stays as before', async () => {
+    answerTimestamp();
+    await openPdfFile(contract, 'contrato-sello.pdf', 3);
+    const toasts = watchToasts();
+    await signAndWait();
+    toasts.stop();
+    const info = inspectSignature(await download(), made.certificate);
+    expect(info.unsignedAttributes).toEqual(['1.2.840.113549.1.9.16.2.14']);
+    expect(info.signatureValid).toBe(true);
+    expect(info.digestMatches).toBe(true);
+    expect(toasts.seen.join(' | ')).toMatch(/Firmado con certificado/);
+    expect(toasts.seen.join(' | ')).not.toMatch(/sin sello/);
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(Object.keys(body)).toEqual(['hash']);
+    expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(fetchSpy.mock.calls[0][1].headers['X-Client-Id']).toBeTruthy();
+  });
+
+  test.each([
+    ['the network fails', () => fetchSpy.mockImplementation(() => Promise.reject(new Error('offline')))],
+    ['the API answers 502', () => answerTimestamp(() => ({ status: 502, json: async () => ({ error: 'timestamp_unavailable' }) }))],
+    ['the API answers a body without token', () => answerTimestamp(() => ({ status: 200, json: async () => ({}) }))],
+  ])('signs without timestamp and warns when %s', async (title, arrange) => {
+    arrange();
+    await openPdfFile(contract, `contrato-sin-sello-${title.length}.pdf`, 3);
+    const toasts = watchToasts();
+    await signAndWait();
+    toasts.stop();
+    expect(toasts.seen.join(' | ')).toMatch(/sin sello de tiempo/i);
+    expect(toasts.seen.join(' | ')).not.toMatch(/no se ha guardado/i);
+    const info = inspectSignature(await download(), made.certificate);
+    expect(info.unsignedAttributes).toEqual([]);
+    expect(info.signatureValid).toBe(true);
+    expect(captureError).not.toHaveBeenCalled(); // CB-06
+    expect(certStamps()).toHaveLength(1); // the visible stamp stays
+  });
+
+  test('the notice says both things when the timestamp and the certificate storage fail (CB-05)', async () => {
+    await openPdfFile(contract, 'contrato-doble-aviso.pdf', 3);
+    const original = IDBDatabase.prototype.transaction;
+    const toasts = watchToasts();
+    IDBDatabase.prototype.transaction = function (name, mode) {
+      if (mode === 'readwrite') throw new Error('QuotaExceededError');
+      return original.call(this, name, mode);
+    };
+    try {
+      await signAndWait();
+    } finally {
+      IDBDatabase.prototype.transaction = original;
+      toasts.stop();
+    }
+    expect(toasts.seen.join(' | ')).toMatch(/sin sello de tiempo, y el certificado no se ha guardado/i);
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  test('keeps the signed PDF across a reload', async () => {
+    answerTimestamp();
+    await openPdfFile(contract, 'contrato-recargado.pdf', 3);
+    await settle();
+    await signAndWait();
+    const first = await download();
+    await settle();
+    await reload();
+    const opening = watchToasts();
+    await reopen('contrato-recargado');
+    // the scan of the reopened document finishes after it opens: its key matches the saved one when it settles
+    const { findSignedPdf } = await import('./certificate/index.js');
+    await vi.waitFor(() => expect(findSignedPdf(control.host.docKey(), control.host.docId())).toBeTruthy(), { timeout: 4000 });
+    opening.stop();
+    expect(opening.seen.join(' | ')).not.toMatch(/ya no es válida/i);
+    const toasts = watchToasts();
+    const again = await download();
+    toasts.stop();
+    expect(Buffer.from(again).equals(Buffer.from(first))).toBe(true);
+    const info = inspectSignature(again, made.certificate);
+    expect(info.signatureValid).toBe(true);
+    expect(info.unsignedAttributes).toEqual(['1.2.840.113549.1.9.16.2.14']);
+    expect(toasts.seen.join(' | ')).not.toMatch(/volver a firmar/i);
+  });
+
+  test('does not download a stale signed PDF', async () => {
+    await openPdfFile(contract, 'contrato-cambiado.pdf', 3);
+    await settle();
+    await signAndWait();
+    await settle();
+    await actions.run('add_item', { type: 'text', text: 'Cambio posterior', page: 1 });
+    await vi.waitFor(() => expect(toastText()).toMatch(/ya no es válida/i));
+    await settle();
+    await reload();
+    await reopen('contrato-cambiado');
+    const toasts = watchToasts();
+    const out = await download();
+    toasts.stop();
+    expect(hasSignature(out)).toBe(false);
+    expect(toasts.seen.join(' | ')).toMatch(/volver a firmar con el certificado/i);
+  });
+
+  test('each card gets its own signed PDF', async () => {
+    await openPdfFile(contract, 'contrato-gemelo-a.pdf', 3);
+    await settle();
+    await signAndWait();
+    await settle();
+    await openPdfFile(contract, 'contrato-gemelo-b.pdf', 3);
+    await settle();
+    await reload();
+    await reopen('contrato-gemelo-b');
+    expect(hasSignature(await download())).toBe(false);
+    await reopen('contrato-gemelo-a');
+    expect(hasSignature(await download())).toBe(true);
+    await reopen('contrato-gemelo-b');
+    expect(hasSignature(await download())).toBe(false);
+  });
+
+  test('a document that is not saved keeps no signed PDF but still signs (CB-09)', async () => {
+    const files = await import('./files/index.js');
+    const spy = vi.spyOn(files, 'saveSignedCopy');
+    await openPdfFile(contract, 'contrato-demo.pdf', 3);
+    await signAndWait();
+    expect(hasSignature(await download())).toBe(true);
+    spy.mockRestore();
+  });
+
+  test('re-signing leaves one certificate stamp and undo brings back the old one', async () => {
+    await openPdfFile(contract, 'contrato-resigno.pdf', 3);
+    await signAndWait();
+    expect(certStamps()).toHaveLength(1);
+    const firstDate = certStamps()[0].textContent;
+    await actions.run('add_item', { type: 'text', text: 'Cambio posterior', page: 1 });
+    await vi.waitFor(() => expect(toastText()).toMatch(/ya no es válida/i));
+    vi.useFakeTimers({ toFake: ['Date'] }); // the stamp date has minute resolution: the second signature happens two minutes later
+    vi.setSystemTime(Date.now() + 120000);
+    try { await signAndWait(); } finally { vi.useRealTimers(); }
+    expect(certStamps()).toHaveLength(1);
+    const second = await download();
+    expect((await stampText(second.slice())).join(' ').match(/Firmado digitalmente/g)).toHaveLength(1);
+    expect(inspectSignature(second, made.certificate).signatureValid).toBe(true);
+    expect(certStamps()[0].textContent).not.toBe(firstDate);
+    key('z');
+    await vi.waitFor(() => expect(certStamps()[0].textContent).toBe(firstDate));
+    expect(certStamps()).toHaveLength(1);
+  });
+
+  test('a failed re-signing leaves the document with its previous stamp (RF-13)', async () => {
+    await openPdfFile(contract, 'contrato-resigno-falla.pdf', 3);
+    await signAndWait();
+    const firstDate = certStamps()[0].textContent;
+    await actions.run('add_item', { type: 'text', text: 'Cambio posterior', page: 1 });
+    await vi.waitFor(() => expect(toastText()).toMatch(/ya no es válida/i));
+    control.failSigning = true;
+    await sign();
+    await vi.waitFor(() => expect(panel().querySelector('.certerr').hidden).toBe(false), { timeout: 15000 });
+    expect(certStamps()).toHaveLength(1);
+    expect(certStamps()[0].textContent).toBe(firstDate);
+    document.querySelector('#cx').click();
   });
 });
