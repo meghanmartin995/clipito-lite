@@ -83,7 +83,7 @@ describe('estructura', () => {
     expect(document.querySelectorAll('footer .foot-col').length).toBe(3);
     expect(document.querySelector('footer .foot-base').textContent.trim()).toBe('© 2026 Clipito Lite');
     // Lo que se quita.
-    for (const gone of ['.platforms', '.more-row', '.plan-plus', 'video', 'figure.shot', '#compare', '[data-compare]', '[data-soon]', 'script:not([src])', '[data-spaces]']) {
+    for (const gone of ['.platforms', '.priv-row', '.priv-link', '.plan-plus', 'video', 'figure.shot', '#compare', '[data-compare]', '[data-soon]', 'script:not([src])', '[data-spaces]']) {
       expect(document.querySelectorAll(gone).length, gone).toBe(0);
     }
     expect(html).not.toMatch(/application\/ld\+json|hreflang|og:image|<video|\.mp4|\.webm|\/landing\/media\//);
@@ -235,13 +235,25 @@ describe('contenido', () => {
     }
   });
 
-  it('tus datos enlaza la privacidad en cada idioma', () => {
+  it('bajo las funciones hay un botón píldora a /privacidad con el idioma', () => {
     load();
-    const link = document.querySelector('.priv-link');
+    const row = document.querySelector('#features .more-row');
+    expect(row).not.toBeNull();
+    expect(document.querySelectorAll('.more-link').length).toBe(1);
+    const link = row.querySelector('a.more-link');
+    expect(link).not.toBeNull();
+    expect(link.querySelector('svg')).not.toBeNull(); // la flecha
     applyLang(document, 'en');
     expect(link.getAttribute('href')).toBe('/privacidad?lang=en');
+    expect(link.textContent.trim()).toBe(STRINGS.en.dataMore);
     applyLang(document, 'es');
     expect(link.getAttribute('href')).toBe('/privacidad');
+    expect(link.textContent.trim()).toBe(STRINGS.es.dataMore);
+    // Píldora: radio completo y sin subrayado en ningún estado.
+    const pill = plainCss.match(/\.more-link\s*\{([^}]*)\}/)[1];
+    expect(pill).toMatch(/border-radius:\s*999px/);
+    expect(pill).toMatch(/text-decoration:\s*none/);
+    expect(plainCss).toMatch(/\.more-link:visited[^{]*\{[^}]*text-decoration:\s*none/);
   });
 });
 
@@ -312,9 +324,9 @@ describe('RF-10: botones y pestañas sin subrayado', () => {
     // La base: todo enlace sin subrayado.
     const base = rules.find((r) => r.sel === 'a');
     expect(base.body).toMatch(/text-decoration:\s*none/);
-    const buttons = [...document.querySelectorAll('a.btn, .lang, .folder-tab, .itab')];
-    expect(buttons.length).toBe(10); // cuatro botones (hero, dos tarjetas y cierre), el selector, la pestaña de la carpeta y cuatro de índice
-    for (const cls of ['.btn', '.lang', '.folder-tab', '.itab']) expect(buttons.some((b) => b.matches(cls)), cls).toBe(true);
+    const buttons = [...document.querySelectorAll('a.btn, .more-link, .lang, .folder-tab, .itab')];
+    expect(buttons.length).toBe(11); // cuatro botones (hero, dos tarjetas y cierre), el botón píldora, el selector, la pestaña de la carpeta y cuatro de índice
+    for (const cls of ['.btn', '.more-link', '.lang', '.folder-tab', '.itab']) expect(buttons.some((b) => b.matches(cls)), cls).toBe(true);
     expect(buttons.some((b) => b.matches('a.btn[data-open]') && b.querySelector('[data-l="open"]'))).toBe(true);
 
     const offenders = [];
@@ -332,7 +344,7 @@ describe('RF-10: botones y pestañas sin subrayado', () => {
     expect(offenders).toEqual([]);
     // Y ninguna regla de estado de esos elementos pide subrayar con text-decoration-line ni border-bottom de pestaña.
     for (const { sel, body } of rules) {
-      if (/^\.(?:btn|lang|folder-tab|itab)(?:[:.\s,]|$)/.test(sel)) expect(body, sel).not.toMatch(/underline|text-decoration-line:\s*(?!none)/);
+      if (/^\.(?:btn|more-link|lang|folder-tab|itab)(?:[:.\s,]|$)/.test(sel)) expect(body, sel).not.toMatch(/underline|text-decoration-line:\s*(?!none)/);
     }
   });
 

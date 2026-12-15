@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures/fake-api.js';
 const TITLE = { es: 'Tu asistente para el papeleo · Clipito Lite', en: 'Your paperwork assistant · Clipito Lite' };
 const H1 = { es: 'Tu asistente para el papeleo.', en: 'Your paperwork assistant.' };
 const LEGAL = ['/legal', '/privacidad', '/cookies', '/condiciones'];
-const NO_UNDERLINE = ['a.btn', '.lang', '.folder-tab', '.itab'];
+const NO_UNDERLINE = ['a.btn', '.more-link', '.lang', '.folder-tab', '.itab'];
 
 const underline = (loc) => loc.evaluate((el) => getComputedStyle(el).textDecorationLine);
 const content = (loc) => loc.evaluate((el) => [el, ...el.querySelectorAll('*')].map((n) => getComputedStyle(n).textDecorationLine));
@@ -46,7 +46,8 @@ test.describe('la landing', () => {
     await expect(page.locator('.plan')).toHaveCount(2);
     await expect(page.locator('.faq details')).toHaveCount(8);
     await expect(page.locator('.foot-col')).toHaveCount(3);
-    await expect(page.locator('video, .platforms, .more-row, #compare')).toHaveCount(0);
+    await expect(page.locator('video, .platforms, .priv-link, #compare')).toHaveCount(0);
+    await expect(page.locator('#features .more-row a.more-link[href="/privacidad"]')).toHaveCount(1);
     await expect(page.locator('body')).not.toContainText(/pr[oó]ximamente|\bMac\b|suscripci|plantilla|enviar a firmar/i);
     for (const route of LEGAL) await expect(page.locator(`footer a[href="${route}"]`)).toHaveCount(1);
     // Cada hoja se ve con movimiento reducido (el de la configuración): nada oculto.
@@ -240,6 +241,52 @@ test.describe('RF-10: botones sin subrayado', () => {
     await tab.hover();
     await expect.poll(() => tab.evaluate((el) => getComputedStyle(el).color)).not.toBe(tcolor);
   });
+});
+
+test.describe('RF-12: reparto del texto a 1440 px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  for (const lang of ['', '?lang=en']) {
+    test(`el H1 ocupa dos líneas, cada punto de las tarjetas una y los nombres de la barra lateral no se cortan${lang ? ' (en)' : ''}`, async ({ page, isMobile }) => {
+      test.skip(isMobile, 'el reparto a 1440 px no aplica al móvil');
+      await page.goto(`/${lang}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Líneas = filas distintas de rectángulos del texto del elemento.
+      const lines = (loc) => loc.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4))).size;
+      });
+      expect(await lines(page.locator('.hero-main h1')), 'H1').toBe(2);
+      const points = page.locator('.plan li');
+      const n = await points.count();
+      expect(n).toBe(8);
+      for (let i = 0; i < n; i++) expect(await lines(points.nth(i)), `punto ${i}: ${await points.nth(i).textContent()}`).toBe(1);
+      const names = page.locator('.side-i span');
+      expect(await names.count()).toBe(5);
+      for (let i = 0; i < 5; i++) {
+        const cut = await names.nth(i).evaluate((el) => ({ text: el.textContent, clipped: el.scrollWidth > el.clientWidth, row: el.parentElement.scrollWidth > el.parentElement.clientWidth }));
+        expect(cut.text, 'sin puntos suspensivos').not.toMatch(/…|\.\.\./);
+        expect(cut.clipped, cut.text).toBe(false);
+        expect(cut.row, cut.text).toBe(false);
+      }
+      // La línea de cada paso bajo la demo no acaba en una palabra sola.
+      const steps = page.locator('.step > span:last-child');
+      for (let i = 0; i < await steps.count(); i++) {
+        const last = await steps.nth(i).evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+          const bottom = Math.max(...rects.map((r) => r.bottom));
+          const lastLine = rects.filter((r) => Math.abs(r.bottom - bottom) < 2);
+          const right = Math.max(...lastLine.map((r) => r.right));
+          const left = Math.min(...rects.map((r) => r.left));
+          return { lines: new Set(rects.map((r) => Math.round(r.bottom))).size, width: right - left, full: el.getBoundingClientRect().width, words: el.textContent.trim().split(/\s+/).length };
+        });
+        if (last.lines > 1) expect(last.width, `paso ${i}: última línea`).toBeGreaterThan(last.full * 0.25);
+      }
+    });
+  }
 });
 
 test.describe('sin scroll horizontal', () => {
