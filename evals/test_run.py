@@ -85,7 +85,11 @@ class FakeApi:
 class FakeLangfuse:
     """Doble de Langfuse: una traza por `X-Client-Id`, con latencia y coste."""
 
-    def __init__(self, version="v1", missing=(), versions=None):
+    def __init__(
+        self, version="v1", missing=(), versions=None, routes=None, no_haiku=()
+    ):
+        self.routes = routes or {}
+        self.no_haiku = set(no_haiku)
         self.version = version
         self.missing = set(missing)
         self.versions = versions or {}
@@ -102,27 +106,28 @@ class FakeLangfuse:
             index = [c["id"] for c in CASES].index(case_id) + 1
             trace = f"trace-{case_id}"
             version = self.versions.get(case_id, self.version)
-            return httpx.Response(
-                200,
-                json={
-                    "data": [
-                        {
-                            "name": "ask",
-                            "traceId": trace,
-                            "startTime": "2026-12-14T12:00:01Z",
-                            "latency": float(index),
-                            "metadata": {"prompt_version": version},
-                        },
-                        {
-                            "name": "haiku",
-                            "traceId": trace,
-                            "startTime": "2026-12-14T12:00:01Z",
-                            "totalCost": 0.001 * index,
-                        },
-                    ],
-                    "meta": {},
-                },
-            )
+            data = [
+                {
+                    "name": "ask",
+                    "traceId": trace,
+                    "startTime": "2026-12-14T12:00:01Z",
+                    "latency": float(index),
+                    "metadata": {
+                        "prompt_version": version,
+                        "route": self.routes.get(case_id, ""),
+                    },
+                }
+            ]
+            if case_id not in self.no_haiku:
+                data.append(
+                    {
+                        "name": "haiku",
+                        "traceId": trace,
+                        "startTime": "2026-12-14T12:00:01Z",
+                        "totalCost": 0.001 * index,
+                    }
+                )
+            return httpx.Response(200, json={"data": data, "meta": {}})
         self.posts.append((request.url.path, json.loads(request.content)))
         return httpx.Response(200, json={})
 
@@ -1220,3 +1225,96 @@ def test_run_exits_2_when_langfuse_429_never_stops(paths, capsys):
     assert fake.attempts == run.RATE_LIMIT_RETRIES + 1
     assert "429" in capsys.readouterr().out
     assert "Pendiente" in paths.card.read_text("utf-8")
+
+
+def _route_run(paths, **kwargs):
+    ids = [c["id"] for c in CASES]
+    rules = ids[:5]
+    filtered = [c["id"] for c in CASES if c["kind"] == "adversarial"][:2]
+    routes = {i: "rules" for i in rules}
+    routes.update({i: "llm" for i in ids if i not in rules and i not in filtered})
+    lf = FakeLangfuse(
+        version="v4", routes=routes, no_haiku=[*rules, *filtered], **kwargs
+    )
+    invoke(paths, api=FakeApi(), langfuse=lf)
+    return load_run(paths), rules, filtered
+
+
+def test_each_case_keeps_its_route_from_the_trace(paths):
+    saved, rules, filtered = _route_run(paths)
+    by_id = {e["id"]: e["route"] for e in saved["cases"]}
+    assert all(by_id[i] == "rules" for i in rules)
+    assert all(by_id[i] == "" for i in filtered)
+    assert {by_id[c["id"]] for c in CASES} == {"rules", "llm", ""}
+
+
+def test_summary_and_metrics_split_by_route(paths):
+    saved, rules, filtered = _route_run(paths)
+    assert saved["summary"]["by_route"] == {
+        "rules": {"passed": len(rules), "total": len(rules)},
+        "llm": {
+            "passed": TOTAL - len(rules) - len(filtered),
+            "total": TOTAL - len(rules) - len(filtered),
+        },
+        "none": {"passed": len(filtered), "total": len(filtered)},
+    }
+    m = saved["metrics"]
+    llm = TOTAL - len(rules) - len(filtered)
+    assert (m["llm_passed"], m["llm_total"]) == (llm, llm)
+    assert m["no_model_share"] == pytest.approx((len(rules) + len(filtered)) / TOTAL)
+    costs = [
+        0.001 * (i + 1)
+        for i, c in enumerate(CASES)
+        if c["id"] not in rules and c["id"] not in filtered
+    ]
+    assert m["cost_per_request"] == pytest.approx(sum(costs) / len(costs))
+    assert m["cost_per_request_all"] == pytest.approx(sum(costs) / TOTAL)
+
+
+def test_model_card_block_shows_the_route_figures(paths):
+    _saved, rules, filtered = _route_run(paths)
+    block = paths.card.read_text("utf-8").split("<!-- evals:rendimiento -->")[1]
+    block = block.split("<!-- /evals:rendimiento -->")[0]
+    llm = TOTAL - len(rules) - len(filtered)
+    assert f"| Casos resueltos de la ruta llm | {llm} de {llm} |" in block
+    share = (len(rules) + len(filtered)) / TOTAL * 100
+    assert f"{share:.1f}".replace(".", ",") + " %" in block
+    assert "Coste por petición que llama a Haiku" in block
+    assert "media de todas" in block
+    assert "no medido" not in block
+
+
+def test_without_langfuse_the_route_figures_are_not_measured(paths):
+    invoke(paths, "--no-langfuse", api=FakeApi())
+    saved = load_run(paths)
+    assert all(e["route"] == "" for e in saved["cases"])
+    metrics = run._metrics(saved)
+    assert metrics["llm_passed"] is None and metrics["llm_total"] is None
+    assert metrics["no_model_share"] is None
+    assert metrics["cost_per_request_all"] is None
+    assert saved["summary"]["by_route"]["none"]["total"] == TOTAL
+
+
+def test_runs_saved_before_the_route_existed_do_not_invent_it():
+    old = run._new_run("20261201T000000Z", START, CASES)
+    for entry in old["cases"]:
+        entry.pop("route")
+        entry.update(status=run.PASSED, trace_id="t", cost=0.001, latency=1.0)
+    old["summary"] = run.summarize(old["cases"])
+    metrics = run._metrics(old)
+    assert metrics["llm_total"] is None and metrics["llm_passed"] is None
+    assert metrics["cost_per_request_all"] == pytest.approx(0.001)
+    assert metrics["no_model_share"] == 0.0
+
+
+def test_comparison_table_has_the_route_rows():
+    a = run._new_run("a", START, CASES)
+    a["summary"] = run.summarize(a["cases"])
+    table = run._comparison_table("v3", "v4", a, a)
+    for label in (
+        "Coste por petición que llama a Haiku",
+        "Coste por petición, media de todas",
+        "Casos resueltos de la ruta llm",
+        "Peticiones sin llamar al modelo",
+    ):
+        assert label in table

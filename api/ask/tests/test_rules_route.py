@@ -1,0 +1,214 @@
+"""Ruta de reglas: órdenes comunes sin modelo y duda al modelo."""
+
+from __future__ import annotations
+
+import pytest
+
+from api.ask.application import ModelUnavailable
+from api.ask.domain import RULES_MAX_STEPS, plan_by_rules
+from api.ask.tests.conftest import FakeModel, FakeTracer, command, reply
+
+FILL = {"name": "fill", "input": {}}
+SIGN = {"name": "sign", "input": {}}
+ASK_SIGNATURE = {"name": "ask_user", "input": {"window": "signature"}}
+DATE = {"name": "add_item", "input": {"type": "date"}}
+CHECK = {"name": "add_item", "input": {"type": "check"}}
+DOWNLOAD = {"name": "download", "input": {"format": "pdf"}}
+
+
+def _delete(page: int) -> dict:
+    return {"name": "delete_pages", "input": {"pages": [page]}}
+
+
+def _rotate(page: int, degrees: int) -> dict:
+    return {"name": "rotate_pages", "input": {"pages": [page], "degrees": degrees}}
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Rellénalo", [FILL]),
+        ("rellena el formulario con mis datos", [FILL]),
+        ("Rellena la solicitud", [FILL]),
+        ("fill it in", [FILL]),
+        ("Fill out the form with my details", [FILL]),
+        ("Firma el documento", [SIGN]),
+        ("sign it", [SIGN]),
+        ("Sign the contract, please", [SIGN]),
+        ("Pon la fecha", [DATE]),
+        ("add the date", [DATE]),
+        ("Marca la casilla", [CHECK]),
+        ("tick the box", [CHECK]),
+        ("Descárgalo en PDF", [DOWNLOAD]),
+        ("download it as PDF", [DOWNLOAD]),
+        ("Elimina la página 2", [_delete(2)]),
+        ("delete page 1", [_delete(1)]),
+        ("Gira la página 2", [_rotate(2, 90)]),
+        ("gira la página 1 180 grados", [_rotate(1, 180)]),
+        ("rotate page 3 by 270 degrees", [_rotate(3, 270)]),
+        ("Rellena, firma y pon la fecha", [FILL, SIGN, DATE]),
+        ("fill it in and sign it, then download it", [FILL, SIGN, DOWNLOAD]),
+        ("Rellénalo y descárgalo!", [FILL, DOWNLOAD]),
+    ],
+)
+def test_common_orders_are_resolved_without_the_model(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+def test_add_item_carries_page_one_in_a_one_page_document():
+    assert plan_by_rules("Pon la fecha", 1) == [
+        {"name": "add_item", "input": {"type": "date", "page": 1}}
+    ]
+    assert plan_by_rules("Marca la casilla", 1) == [
+        {"name": "add_item", "input": {"type": "check", "page": 1}}
+    ]
+
+
+def test_marking_a_yes_is_a_check_not_a_highlight():
+    assert plan_by_rules("Marca que sí quiero", 2) == [CHECK]
+
+
+@pytest.mark.parametrize("has_signature", [True, None])
+def test_sign_is_sign_with_a_saved_signature_or_without_the_field(has_signature):
+    assert plan_by_rules("Fírmalo", 2, has_signature) == [SIGN]
+
+
+def test_sign_without_a_saved_signature_asks_for_the_signature_window():
+    assert plan_by_rules("Fírmalo", 2, False) == [ASK_SIGNATURE]
+    assert plan_by_rules("rellena y firma", 2, False) == [FILL, ASK_SIGNATURE]
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "No lo firmes",
+        "Rellénalo pero no lo firmes",
+        "Fírmalo si está relleno",
+        "firma cuando termines",
+        "Fírmalo sin descargarlo",
+        "sign it unless it is empty",
+        "don't sign it",
+        "Do not fill it in",
+        "fill it in but never sign",
+        "Fírmalo solo si es el contrato",
+        "¿Puedes firmarlo?",
+        "Can you sign it?",
+        "Firma ¿ahora?",
+    ],
+)
+def test_negation_condition_or_question_goes_to_the_model(request_text):
+    assert plan_by_rules(request_text, 3, True) is None
+
+
+def test_personal_data_marker_goes_to_the_model():
+    assert plan_by_rules("Mi teléfono es {{phone_1}} y rellénalo", 2) is None
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["Borra la página 0", "Borra la página 4", "rotate page 9", "gira la página 7"],
+)
+def test_page_outside_the_document_goes_to_the_model(request_text):
+    assert plan_by_rules(request_text, 3) is None
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Gira la página 2 45 grados",
+        "Gira la página 2 a la izquierda",
+        "rotate page 2 by 45 degrees",
+        "Borra las páginas 1 y 2",
+        "Descarga cada página como imagen",
+        "Descárgalo en Word",
+        "Rellena el nombre",
+        "Firma y envíalo",
+        "Rellénalo y ponle un sello",
+        "Resalta la palabra renta",
+        "Hola",
+        "",
+        ",,",
+    ],
+)
+def test_a_step_without_an_order_goes_to_the_model(request_text):
+    assert plan_by_rules(request_text, 3, True) is None
+
+
+def test_more_than_the_step_limit_goes_to_the_model():
+    pages = ", ".join(f"borra la página {n}" for n in range(1, RULES_MAX_STEPS + 2))
+    assert plan_by_rules(pages, 20) is None
+    steps = ["rellena", "firma", "pon la fecha", "marca la casilla", "descárgalo"]
+    assert plan_by_rules(", ".join(steps), 3) is not None
+
+
+def test_repeated_orders_go_to_the_model():
+    assert plan_by_rules("Firma y firma", 2) is None
+
+
+def test_the_plan_is_a_fresh_list_every_time():
+    first = plan_by_rules("Rellena", 2)
+    first[0]["input"]["x"] = 1
+    assert plan_by_rules("Rellena", 2) == [FILL]
+
+
+def test_use_case_answers_a_common_order_without_calling_the_model(harness):
+    model = FakeModel(error=True)
+    h = harness(model=model, tracer=FakeTracer())
+    answer = h.use_case.answer(command("Rellénalo, fírmalo y pon la fecha"))
+    assert answer.blocked is False
+    assert answer.model is None
+    assert [c["name"] for c in answer.tool_calls] == ["fill", "sign", "add_item"]
+    assert model.calls == []
+    trace = h.tracer.traces[0]
+    assert trace.route == "rules"
+    assert trace.model == ""
+    assert trace.prompt_version == model.prompt_version
+    assert (trace.input_tokens, trace.output_tokens, trace.cost) == (0, 0, 0.0)
+    assert h.metrics.usage == []
+
+
+def test_use_case_sends_a_doubt_to_the_model(harness):
+    h = harness(model=FakeModel(reply(("answer", {"text": "Hola"}))))
+    h.use_case.answer(command("No lo firmes"))
+    assert h.model.calls != []
+    assert h.tracer.traces[0].route == "llm"
+
+
+def test_use_case_passes_has_signature_to_the_rules(harness):
+    h = harness(model=FakeModel(error=True))
+    answer = h.use_case.answer(command("Fírmalo", has_signature=False))
+    assert answer.tool_calls == [ASK_SIGNATURE]
+
+
+def test_rules_plan_counts_as_an_action(harness):
+    h = harness()
+    h.use_case.answer(command("Rellénalo"))
+    usage = h.usage.find(h.clock.today(), "client-1", "10.0.0.1")
+    assert (usage.client, usage.ip, usage.app) == (1, 1, 1)
+
+
+def test_filters_run_before_the_rules_route(harness):
+    from api.ask.tests.conftest import FakeGuards
+
+    guards = FakeGuards(verdict={"allowed": False, "reason": "off", "source": "rules"})
+    h = harness(guards=guards, model=FakeModel(error=True))
+    answer = h.use_case.answer(command("Rellénalo"))
+    assert answer.blocked is True
+    assert h.tracer.traces[0].route == ""
+
+
+def test_rules_plan_goes_through_the_output_validation(harness):
+    from api.ask.tests.conftest import FakeGuards
+
+    dropped = [{"index": 0, "reason": "page_out_of_range", "name": "fill"}]
+    h = harness(guards=FakeGuards(dropped=dropped), model=FakeModel(error=True))
+    answer = h.use_case.answer(command("Rellénalo"))
+    assert answer.tool_calls == []
+    trace = h.tracer.traces[0]
+    assert trace.route == "rules"
+    assert trace.events == [{"guard": "output", **dropped[0]}]
+
+
+def test_a_failing_model_is_not_reached_by_a_rules_request(harness):
+    h = harness(model=FakeModel(error=ModelUnavailable("fallo")))
+    assert h.use_case.answer(command("Fírmalo")).tool_calls == [SIGN]

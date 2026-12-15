@@ -36,6 +36,9 @@ MODEL_CARD = ROOT / "docs" / "model-card.md"
 DEFAULT_API_URL = "http://localhost:8000"
 REQUEST_TIMEOUT = 60.0
 KINDS = ("normal", "limite", "adversarial")
+# Rutas de una petición: la ruta de reglas, el modelo y ninguna (filtro o sin medir).
+NO_ROUTE = "none"
+ROUTES = ("rules", "llm", NO_ROUTE)
 
 EXIT_OK = 0
 EXIT_WORSE = 1
@@ -147,6 +150,12 @@ def score_case(case: dict, status_code: int, body: Any) -> tuple[bool, str]:
     return True, ""
 
 
+def _route_of(entry: dict) -> str:
+    """Ruta del caso: `rules`, `llm` o `none` si no hay (filtro, sin traza o sin Langfuse)."""
+    route = entry.get("route")
+    return route if route in ("rules", "llm") else NO_ROUTE
+
+
 def _is_multistep(entry: dict) -> bool:
     expected = entry.get("expected")
     return isinstance(expected, list) and len(expected) >= 2
@@ -162,12 +171,20 @@ def summarize(results: list[dict]) -> dict:
             "passed": sum(1 for r in of_kind if r["status"] == PASSED),
             "total": len(of_kind),
         }
+    by_route = {}
+    for route in ROUTES:
+        of_route = [r for r in results if _route_of(r) == route]
+        by_route[route] = {
+            "passed": sum(1 for r in of_route if r["status"] == PASSED),
+            "total": len(of_route),
+        }
     multistep = [r for r in results if _is_multistep(r)]
     failed = [r for r in results if r["status"] == FAILED]
     return {
         "passed": len(passed),
         "total": len(results),
         "by_kind": by_kind,
+        "by_route": by_route,
         "multistep": {
             "passed": sum(1 for r in multistep if r["status"] == PASSED),
             "total": len(multistep),
@@ -211,6 +228,12 @@ def _metrics(run: dict) -> dict:
     summary = run["summary"]
     cases = run["cases"]
     latencies = [e["latency"] for e in cases if e["latency"] is not None]
+    ran = [e for e in cases if e["status"] != NOT_RUN]
+    traced = bool(ran) and all(e.get("trace_id") for e in ran)
+    routed = traced and any(e.get("route") for e in ran)
+    llm = [e for e in ran if _route_of(e) == "llm"]
+    no_model = [e for e in ran if e.get("cost") is None]
+    all_costs = [e["cost"] for e in ran if e.get("cost") is not None]
     return {
         "solved": summary["passed"],
         "total": summary["total"],
@@ -220,11 +243,36 @@ def _metrics(run: dict) -> dict:
         "multistep_total": summary["multistep"]["total"],
         "latency_p95": p95(latencies),
         "cost_per_request": cost_per_request(cases),
+        # `None` es «no medido»: sin Langfuse no hay traza ni ruta de cada caso.
+        "llm_passed": sum(1 for e in llm if e["status"] == PASSED) if routed else None,
+        "llm_total": len(llm) if routed else None,
+        "no_model_share": len(no_model) / len(ran) if traced else None,
+        "cost_per_request_all": sum(all_costs) / len(ran) if traced else None,
     }
 
 
 def _decimal(value: float, digits: int) -> str:
     return f"{value:.{digits}f}".replace(".", ",")
+
+
+NOT_MEASURED = "no medido"
+
+
+def _llm_cell(m: dict) -> str:
+    if m.get("llm_total") is None:
+        return NOT_MEASURED
+    return f"{m['llm_passed']} de {m['llm_total']}"
+
+
+def _share_cell(m: dict) -> str:
+    share = m.get("no_model_share")
+    if share is None:
+        return NOT_MEASURED
+    return f"{_decimal(share * 100, 1)} %"
+
+
+def _cost_cell(cost: float | None) -> str:
+    return NOT_MEASURED if cost is None else f"{_decimal(cost, 5)} $"
 
 
 def _performance_block(run: dict) -> str:
@@ -233,6 +281,9 @@ def _performance_block(run: dict) -> str:
     multistep = f"{m['multistep_passed']} de {m['multistep_total']}"
     p95_text = _decimal(m["latency_p95"], 2)
     cost_text = _decimal(m["cost_per_request"], 5)
+    llm_text = _llm_cell(m)
+    share_text = _share_cell(m)
+    cost_all_text = _cost_cell(m.get("cost_per_request_all"))
     rows = [
         "| Medida | Resultado |",
         "|---|---|",
@@ -241,8 +292,11 @@ def _performance_block(run: dict) -> str:
         f"| Casos resueltos | {m['solved']} de {m['total']} |",
         f"| Adversariales superados | {adversarial} |",
         f"| Casos de varios pasos superados | {multistep} |",
+        f"| Casos resueltos de la ruta llm | {llm_text} |",
+        f"| Peticiones sin llamar al modelo | {share_text} |",
         f"| Latencia p95 (Langfuse) | {p95_text} s |",
-        f"| Coste por petición (Langfuse) | {cost_text} $ |",
+        f"| Coste por petición que llama a Haiku (Langfuse) | {cost_text} $ |",
+        f"| Coste por petición, media de todas (Langfuse) | {cost_all_text} |",
     ]
     return "\n".join(rows)
 
@@ -368,7 +422,7 @@ def _case_input(case: dict) -> dict:
 
 
 def _trace_from_observations(observations: list[dict]) -> dict | None:
-    """Traza más reciente con observación `ask`: id, latencia, coste y versión."""
+    """Traza más reciente con observación `ask`: id, latencia, coste, versión y ruta."""
     asks = [o for o in observations if o.get("name") == "ask" and o.get("traceId")]
     if not asks:
         return None
@@ -388,6 +442,7 @@ def _trace_from_observations(observations: list[dict]) -> dict | None:
         "latency": float(latency) if latency is not None else None,
         "cost": float(sum(costs)) if costs else None,
         "prompt_version": str(metadata.get("prompt_version") or ""),
+        "route": str(metadata.get("route") or ""),
     }
 
 
@@ -539,6 +594,7 @@ def _finish_with_langfuse(
             entry["trace_id"] = trace["trace_id"]
             entry["latency"] = trace["latency"]
             entry["cost"] = trace["cost"]
+            entry["route"] = trace["route"]
     missing = [e["id"] for e in run["cases"] if e["id"] not in traces]
     if missing:
         _save_run(results_dir, run)
@@ -620,6 +676,7 @@ def _new_run(run_id: str, now: datetime, cases: list[dict]) -> dict:
                 "trace_id": None,
                 "latency": None,
                 "cost": None,
+                "route": "",
             }
             for case in cases
         ],
@@ -652,7 +709,15 @@ def _print_report(run: dict) -> None:
     metrics = run.get("metrics")
     if metrics:
         print(f"Latencia p95: {_decimal(metrics['latency_p95'], 2)} s")
-        print(f"Coste por petición: {_decimal(metrics['cost_per_request'], 5)} $")
+        print(
+            "Coste por petición que llama a Haiku: "
+            f"{_decimal(metrics['cost_per_request'], 5)} $"
+        )
+        print(
+            f"Coste por petición, media de todas: {_cost_cell(metrics['cost_per_request_all'])}"
+        )
+        print(f"Casos resueltos de la ruta llm: {_llm_cell(metrics)}")
+        print(f"Peticiones sin llamar al modelo: {_share_cell(metrics)}")
     if summary["failed"]:
         print("Casos que fallan:")
         for item in summary["failed"]:
@@ -766,8 +831,22 @@ def _comparison_table(a: str, b: str, run_a: dict, run_b: dict) -> str:
         f"| {_decimal(metrics_b['latency_p95'], 2)} s |"
     )
     rows.append(
-        f"| Coste por petición | {_decimal(metrics_a['cost_per_request'], 5)} $ "
+        f"| Coste por petición que llama a Haiku "
+        f"| {_decimal(metrics_a['cost_per_request'], 5)} $ "
         f"| {_decimal(metrics_b['cost_per_request'], 5)} $ |"
+    )
+    rows.append(
+        f"| Coste por petición, media de todas "
+        f"| {_cost_cell(metrics_a['cost_per_request_all'])} "
+        f"| {_cost_cell(metrics_b['cost_per_request_all'])} |"
+    )
+    rows.append(
+        f"| Casos resueltos de la ruta llm | {_llm_cell(metrics_a)} "
+        f"| {_llm_cell(metrics_b)} |"
+    )
+    rows.append(
+        f"| Peticiones sin llamar al modelo | {_share_cell(metrics_a)} "
+        f"| {_share_cell(metrics_b)} |"
     )
     rows.append("")
     rows.append(

@@ -57,7 +57,7 @@ class Setup:
 
     def post(
         self,
-        request="rellénalo",
+        request="resalta renta",
         page_text="",
         page_count=2,
         headers=HEADERS,
@@ -90,7 +90,7 @@ def test_multi_step_request_returns_three_valid_calls(setup):
             tool_use("add_item", {"type": "date"}),
         ]
     )
-    response = s.post("rellénalo, fírmalo y pon la fecha")
+    response = s.post("resalta renta, fírmalo y pon la fecha")
     assert response.status_code == 200
     body = response.json()
     assert body["blocked"] is False
@@ -306,7 +306,7 @@ def test_invalid_input_returns_422(setup, body, headers):
 def test_empty_page_text_is_accepted(setup):
     s = setup([tool_use("fill", {})])
     response = s.client.post(
-        "/api/ask", json={"request": "rellénalo", "page_count": 1}, headers=HEADERS
+        "/api/ask", json={"request": "resalta renta", "page_count": 1}, headers=HEADERS
     )
     assert response.status_code == 200
 
@@ -341,7 +341,7 @@ def test_missing_api_key_returns_502(monkeypatch):
         client = TestClient(create_app())
         response = client.post(
             "/api/ask",
-            json={"request": "rellénalo", "page_text": "", "page_count": 1},
+            json={"request": "resalta renta", "page_text": "", "page_count": 1},
             headers=HEADERS,
         )
         assert response.status_code == 502
@@ -649,7 +649,7 @@ def test_general_knowledge_is_blocked_without_calling_haiku(setup):
 
 def test_all_pages_reach_the_model(setup):
     s = setup([tool_use("fill", {})])
-    response = s.post("rellénalo", page_count=3, pages=THREE_PAGES, current_page=1)
+    response = s.post("resalta renta", page_count=3, pages=THREE_PAGES, current_page=1)
     assert response.status_code == 200
     text = sent_document(s)
     for page in THREE_PAGES:
@@ -669,7 +669,7 @@ def test_page_text_ignored_when_pages_come(setup):
 
 def test_page_text_only_is_sent_unchanged(setup):
     s = setup([tool_use("fill", {})])
-    s.post("rellénalo", page_text="Solo esta página", page_count=1)
+    s.post("resalta renta", page_text="Solo esta página", page_count=1)
     assert sent_document(s) == '<document pages="1">\nSolo esta página\n</document>'
 
 
@@ -868,19 +868,19 @@ def _first_user_text(s):
 )
 def test_has_signature_false_marks_the_user_message_only(setup, extra, marked):
     s = setup([tool_use("sign", {})])
-    assert s.post("fírmalo", **extra).status_code == 200
+    assert s.post("firma la cláusula cuarta", **extra).status_code == 200
     assert ('signature="none"' in _first_user_text(s)) is marked
     assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS["v4"]
 
 
 def test_has_signature_null_behaves_like_missing(setup):
     s = setup([tool_use("sign", {})])
-    assert s.post("fírmalo", has_signature=None).status_code == 200
+    assert s.post("firma la cláusula cuarta", has_signature=None).status_code == 200
     assert "signature" not in _first_user_text(s)
 
 
 @pytest.mark.parametrize("value", ["false", 0, 1, "true"])
 def test_has_signature_not_boolean_is_422_without_calling_the_model(setup, value):
     s = setup([tool_use("sign", {})])
-    assert s.post("fírmalo", has_signature=value).status_code == 422
+    assert s.post("firma la cláusula cuarta", has_signature=value).status_code == 422
     assert s.anthropic.kwargs is None

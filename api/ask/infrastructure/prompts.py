@@ -95,7 +95,7 @@ PROMPTS = {
         "dar. Para traducir usa `translate` con el código ISO 639-1 del idioma "
         "(`en`, `es`); no traduzcas tú el texto.\n\n"
         "«Marca que sí…» o marcar una casilla es solo `add_item` de tipo `check`, "
-        "nunca `find_text`, que solo resalta. Firmar es `sign`. Solo si <document> trae signature=\"none\", "
+        'nunca `find_text`, que solo resalta. Firmar es `sign`. Solo si <document> trae signature="none", '
         "o la persona dice que no tiene firma guardada, firmar es `ask_user` con "
         "`window` `signature`.\n\n"
         "Ante cualquier cosa que no sea una pregunta sobre el documento o una acción "

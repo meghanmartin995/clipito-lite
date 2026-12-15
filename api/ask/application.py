@@ -29,6 +29,7 @@ from api.ask.domain import (
     is_question_limit_reached,
     limit_reached,
     month_of,
+    plan_by_rules,
     too_many_steps_answer,
     unmask_tool_inputs,
 )
@@ -126,6 +127,7 @@ class AskTrace:
     cost: float = 0.0
     model: str = ""
     prompt_version: str = ""
+    route: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -283,16 +285,7 @@ class AnswerAsk:
                 self._usage.record(day, command.client_id, command.ip)
             else:
                 self._usage.record_question(day, command.client_id, command.ip)
-        reply = self._call_model(
-            trace,
-            month,
-            lambda: self._model.plan(
-                masked.request,
-                masked.page_text,
-                command.page_count,
-                command.has_signature,
-            ),
-        )
+        reply = self._plan(command, masked, trace, month)
         trace.model_tool_calls = reply.tool_calls
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
@@ -346,6 +339,30 @@ class AnswerAsk:
             tool_calls=unmask_tool_inputs(valid, mapping, command.request),
             model=reply.model or None,
             translation=translation,
+        )
+
+    def _plan(
+        self, command: AskCommand, masked: AskCommand, trace: AskTrace, month: date
+    ) -> ModelReply:
+        """Plan de la ruta de reglas si la petición es una orden común; si no, el del modelo."""
+        by_rules = plan_by_rules(
+            masked.request, command.page_count, command.has_signature
+        )
+        if by_rules is not None:
+            trace.route = "rules"
+            return ModelReply(
+                tool_calls=by_rules, prompt_version=self._model.prompt_version
+            )
+        trace.route = "llm"
+        return self._call_model(
+            trace,
+            month,
+            lambda: self._model.plan(
+                masked.request,
+                masked.page_text,
+                command.page_count,
+                command.has_signature,
+            ),
         )
 
     def _call_model(

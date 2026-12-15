@@ -302,6 +302,18 @@ def test_translate_calls_the_model_without_tools():
     assert result.cost == pytest.approx(0.0002)
 
 
+SAMPLING = ("temperature", "top_p", "top_k")
+
+
+def test_plan_and_translate_send_no_sampling_parameters():
+    planner = FakeAnthropic()
+    HaikuModel(planner).plan("resalta renta", "texto", 1)
+    translator = FakeAnthropic([text_block("Rent")])
+    HaikuModel(translator).translate("Renta", "en")
+    for client in (planner, translator):
+        assert not any(name in client.kwargs for name in SAMPLING)
+
+
 def test_translate_without_key_is_unavailable():
     with pytest.raises(ModelUnavailable):
         HaikuModel(None).translate("x", "en")
