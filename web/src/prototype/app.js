@@ -1,6 +1,6 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { startAsk, pageLines, documentText, translateDocument } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -775,7 +775,7 @@ const views=['start','doc'];
 function go(v){ show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
 const sweepFirst=()=>sweepPage(document.querySelector('#pages .sheet'));
 function show(v){
-  if(!views.includes(v)) v='start';
+  if(!views.includes(v)||(v==='doc'&&!isReal())){ v='start'; try{ if(location.hash!=='#start') window.history.replaceState(null,'','#start'); }catch(e){} } // the sample is never shown: no real PDF, no #doc
   close(); cancelPlace(true); setAddMenu(false); endEditText();
   if(v==='doc'&&isReal()) send?.sync(); // the state of this file's send, kept in this browser
   views.forEach(x=>$('#'+x).classList.toggle('on',x===v));
@@ -788,7 +788,7 @@ window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) 
 show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render(); chg(message); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
-  certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; }); RECENT.length=0; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; }); RECENT.length=0; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, signed:()=>S.stage==='done', docName:()=>NAMES[curDoc], senderName:()=>ME.name||'', lang:()=>LANG,
   sentPdf:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return bytes; },

@@ -47,6 +47,9 @@ services:
       # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan a los 30 días).
       - key: SIGN_STORE_KEY
         generateValue: true
+      # Token de /metrics (Authorization: Bearer): lo genera Render. Nadie llama a /metrics en producción; el monitor usa /healthz.
+      - key: METRICS_TOKEN
+        generateValue: true
       # Conversor del mismo Blueprint. Un servicio gratis no recibe tráfico de la red privada,
       # así que va por su URL pública. Si Render añade un sufijo al nombre del servicio porque
       # ya está ocupado, cambia esta URL por la que lleva el sufijo.

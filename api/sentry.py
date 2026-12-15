@@ -5,12 +5,14 @@ from typing import Any
 import sentry_sdk
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 
+_PRIVATE_HEADERS = {"x-sign-token", "x-client-id"}
+
 
 def drop_sign_token(event: dict[str, Any], hint: object = None) -> dict[str, Any]:
-    """Quita `X-Sign-Token` de las cabeceras del evento: el token no sale de la API."""
+    """Quita `X-Sign-Token` y `X-Client-Id` de las cabeceras del evento: ni el token ni el id salen de la API."""
     headers = (event.get("request") or {}).get("headers")
     if isinstance(headers, dict):
-        for name in [name for name in headers if name.lower() == "x-sign-token"]:
+        for name in [name for name in headers if name.lower() in _PRIVATE_HEADERS]:
             del headers[name]
     return event
 

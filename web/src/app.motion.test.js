@@ -3,6 +3,7 @@ import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { makePdf, asFile } from './test-support/fixtures.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -63,19 +64,7 @@ const fillWindow = async () => {
 };
 
 describe('motion in the sample document', () => {
-  test('abrir el documento pasa la luz por la primera página', async () => {
-    await goTo('start');
-    await goTo('doc');
-    const first = $$('#pages .sheet')[0];
-    expect(first.querySelectorAll(':scope > .mo-sweep')).toHaveLength(1);
-    expect(first.querySelector('.mo-sweep').getAttribute('aria-hidden')).toBe('true');
-    expect($$('#pages .mo-sweep')).toHaveLength(1);
-    await new Promise(r => setTimeout(r, 950));
-    expect($$('#pages .mo-sweep')).toHaveLength(0);
-  });
-
   test('rellenar escalona los huecos', async () => {
-    await goTo('doc');
     await actions.run('fill', {});
     await fillWindow();
     await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
@@ -135,16 +124,12 @@ describe('motion in the sample document', () => {
     await actions.run('rotate_pages', { pages: [1], degrees: 90 });
     expect($$('.mo-glow')).toHaveLength(0);
     expect(animateCalls).toHaveLength(0);
-    await goTo('start');
-    await goTo('doc');
-    expect($$('#pages .mo-sweep')).toHaveLength(0);
     await actions.run('move_page', { from: 1, to: 2 });
     expect($$('.mo-glow, .mo-fill')).toHaveLength(0);
   });
 
   test('con reducir movimiento quitar una página y añadir un anexo no llaman a Element.animate', async () => {
     reduce(true);
-    await goTo('doc');
     const before = $$('#pages .sheet').length;
     animateCalls = [];
     await actions.run('delete_pages', { pages: [1] });
@@ -157,7 +142,6 @@ describe('motion in the sample document', () => {
   });
 
   test('sin reducir movimiento añadir un anexo y quitar una página pasan por animate', async () => {
-    await goTo('doc');
     animateCalls = [];
     addAnnex();
     expect(animateCalls.some(c => c.args[1]?.duration === 400)).toBe(true);
@@ -173,5 +157,50 @@ describe('motion in the sample document', () => {
     const next = src.findIndex((l, n) => n > at && /^\S/.test(l) && !l.startsWith('}'));
     const outside = src.map((l, n) => [l, n + 1]).filter(([l, n]) => /\.animate\(/.test(l) && (n <= at || n > next));
     expect(outside.map(([, n]) => n)).toEqual([]);
+  });
+});
+
+describe('motion on a real PDF', () => {
+  const openPdf = async () => {
+    const input = $('#fileIn');
+    Object.defineProperty(input, 'files', { value: [asFile(await makePdf({ pages: 3 }), 'tres.pdf')], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => {
+      expect($('#fname').textContent).toBe('tres');
+      expect($$('#pages .sheet')).toHaveLength(3);
+      expect($('#doc').classList.contains('on')).toBe(true);
+    }, { timeout: 4000 });
+  };
+
+  test('abrir un PDF pasa la luz por la primera página y con reducir movimiento no', async () => {
+    await openPdf();
+    const first = $$('#pages .sheet')[0];
+    expect(first.querySelectorAll(':scope > .mo-sweep')).toHaveLength(1);
+    expect(first.querySelector('.mo-sweep').getAttribute('aria-hidden')).toBe('true');
+    expect($$('#pages .mo-sweep')).toHaveLength(1);
+    await vi.waitFor(() => expect($$('#pages .mo-sweep')).toHaveLength(0), { timeout: 3000 });
+    reduce(true);
+    await goTo('start');
+    await goTo('doc');
+    expect($$('#pages .mo-sweep')).toHaveLength(0);
+  });
+
+  test('con reducir movimiento quitar una página y mover no llaman a Element.animate', async () => {
+    reduce(true);
+    const before = $$('#pages .sheet').length;
+    animateCalls = [];
+    await actions.run('delete_pages', { pages: [1] });
+    await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before - 1));
+    await actions.run('move_page', { from: 1, to: 2 });
+    expect(animateCalls).toHaveLength(0);
+    expect($$('.mo-glow, .mo-fill, .mo-sweep')).toHaveLength(0);
+  });
+
+  test('sin reducir movimiento quitar una página pasa por animate', async () => {
+    const before = $$('#pages .sheet').length;
+    animateCalls = [];
+    await actions.run('delete_pages', { pages: [1] });
+    await vi.waitFor(() => expect(animateCalls.some(c => c.args[1]?.duration === 180)).toBe(true));
+    await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before - 1));
   });
 });

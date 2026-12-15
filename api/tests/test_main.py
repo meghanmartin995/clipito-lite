@@ -214,6 +214,42 @@ def test_sentry_event_hides_api_key_header(monkeypatch):
     assert secret not in repr(events)
 
 
-def test_feedback_router_included():
+def test_feedback_router_included(monkeypatch):
+    monkeypatch.setenv("API_DOCS", "true")
     paths = TestClient(create_app()).get("/openapi.json").json()["paths"]
     assert "post" in paths["/api/feedback"]
+
+
+@pytest.mark.parametrize("value", [None, "", "false", "1"])
+def test_docs_only_with_api_docs(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("API_DOCS", raising=False)
+    else:
+        monkeypatch.setenv("API_DOCS", value)
+    client = TestClient(create_app())
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
+def test_docs_served_with_api_docs_true(monkeypatch):
+    monkeypatch.setenv("API_DOCS", "true")
+    client = TestClient(create_app())
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 200
+
+
+def test_metrics_needs_the_token_when_set(monkeypatch):
+    monkeypatch.setenv("METRICS_TOKEN", "s3cret")
+    client = TestClient(create_app())
+    assert client.get("/metrics").status_code == 401
+    assert client.get("/metrics", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.get("/metrics", headers={"Authorization": "s3cret"}).status_code == 401
+    ok = client.get("/metrics", headers={"Authorization": "Bearer s3cret"})
+    assert ok.status_code == 200
+    assert ok.headers["content-type"].startswith("text/plain")
+    assert client.get("/healthz").status_code == 200
+
+
+def test_metrics_open_without_token(monkeypatch):
+    monkeypatch.delenv("METRICS_TOKEN", raising=False)
+    assert TestClient(create_app()).get("/metrics").status_code == 200

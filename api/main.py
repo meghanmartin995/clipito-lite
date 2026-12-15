@@ -1,11 +1,12 @@
 """Punto de entrada de la API: `api.main:app`."""
 
+import hmac
 import importlib
 import os
 import pkgutil
 from types import ModuleType
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 import api
@@ -48,7 +49,13 @@ def allowed_origins() -> list[str]:
 
 def create_app() -> FastAPI:
     init_sentry(os.environ.get("SENTRY_DSN"))
-    app = FastAPI(title="clipito-lite")
+    docs = os.environ.get("API_DOCS", "").strip().lower() == "true"
+    app = FastAPI(
+        title="clipito-lite",
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+    )
     install_metrics(app)
     app.add_middleware(
         CORSMiddleware,
@@ -61,9 +68,16 @@ def create_app() -> FastAPI:
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    app.add_api_route(
-        "/metrics", render_metrics, methods=["GET"], include_in_schema=False
-    )
+    def metrics(request: Request) -> Response:
+        token = os.environ.get("METRICS_TOKEN", "")
+        if token:
+            sent = request.headers.get("authorization", "")
+            expected = f"Bearer {token}"
+            if not hmac.compare_digest(sent.encode(), expected.encode()):
+                raise HTTPException(status_code=401, detail="Unauthorized")
+        return render_metrics()
+
+    app.add_api_route("/metrics", metrics, methods=["GET"], include_in_schema=False)
     include_parts(app)
     return app
 

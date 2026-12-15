@@ -396,6 +396,16 @@ describe('ask box with an own key', () => {
     expect($('#askIn').value).toBe('rellénalo');
   });
 
+  test('forgetOwnKey clears the stored key and leaves the panel empty', async () => {
+    saveKey(KEY);
+    expect(keyButton().classList.contains('on')).toBe(true);
+    const { forgetOwnKey } = await import('./index.js');
+    forgetOwnKey();
+    expect(localStorage.getItem('clipito.own-key')).toBeNull();
+    expect(keyButton().classList.contains('on')).toBe(false);
+    expect(keyField().value).toBe('');
+  });
+
   test('does not save a key with invalid characters and warns', () => {
     saveKey('clave con espacios');
     expect(localStorage.getItem('clipito.own-key')).toBeNull();

@@ -111,6 +111,21 @@ describe('web app', () => {
     vi.unstubAllGlobals();
   });
 
+  const hashTo = async hash => {
+    location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await vi.waitFor(() => expect($('#start').classList.contains('on') || $('#doc').classList.contains('on')).toBe(true));
+  };
+
+  test('a doc hash without a real pdf shows the start view', async () => {
+    for (const hash of ['#doc', '#nope']) {
+      await hashTo(hash);
+      expect($('#start').classList.contains('on')).toBe(true);
+      expect($('#doc').classList.contains('on')).toBe(false);
+      expect(location.hash).toBe('#start');
+    }
+  });
+
   describe('con un PDF real firmado', () => {
     const contract = new Uint8Array(readFileSync(resolve(root, 'docs/samples/contrato-servicios.pdf')));
 
@@ -310,5 +325,20 @@ describe('web app', () => {
         expect(sends()).toHaveLength(1);
       });
     });
+  });
+});
+
+describe('forgetting', () => {
+  test('forget removes the own key', async () => {
+    localStorage.setItem('clipito.own-key', 'sk-ant-propia-123456');
+    localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 204 })));
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    $('#dForget').click();
+    await vi.waitFor(() => expect(localStorage.getItem('clipito.details')).toBeNull());
+    expect(localStorage.getItem('clipito.own-key')).toBeNull();
+    expect($('#askForm .ownkey-btn')?.classList.contains('on') ?? false).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
