@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import re
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -25,7 +26,7 @@ from api.ask.infrastructure import anthropic_model
 from api.ask.infrastructure.anthropic_model import HaikuModel, build_client
 from api.ask.infrastructure.fake_model import FakeModel
 from api.ask.infrastructure.guards import GuardsAdapter
-from api.ask.infrastructure.langfuse_tracer import build_tracer
+from api.ask.infrastructure.langfuse_tracer import DEFAULT_ENVIRONMENT, build_tracer
 from api.ask.infrastructure.memory_spend import MemorySpend
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
@@ -35,6 +36,9 @@ from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 logger = logging.getLogger(__name__)
 
 OWN_KEY_LIMIT = 100
+PRODUCTION_ENVIRONMENT = "production"
+# Formato de entorno que acepta Langfuse: minúsculas, cifras, `-` y `_`, sin `langfuse` delante.
+_ENVIRONMENT_PATTERN = re.compile(r"^(?!langfuse)[a-z0-9_-]{1,40}$")
 
 
 class SystemClock:
@@ -115,6 +119,21 @@ def anthropic_model_from_env(environ: Mapping[str, str]) -> str:
     return raw
 
 
+def tracing_environment_from_env(environ: Mapping[str, str]) -> str:
+    """Entorno de Langfuse del proceso: la variable si es válida; si no, por dónde corre."""
+    raw = (environ.get("LANGFUSE_TRACING_ENVIRONMENT") or "").strip()
+    if raw:
+        if _ENVIRONMENT_PATTERN.match(raw):
+            return raw
+        logger.warning(
+            "LANGFUSE_TRACING_ENVIRONMENT no es un entorno válido de Langfuse: se ignora"
+        )
+    production = "RENDER" in environ or (
+        (environ.get("APP_ENV") or "").strip().lower() == PRODUCTION_ENVIRONMENT
+    )
+    return PRODUCTION_ENVIRONMENT if production else DEFAULT_ENVIRONMENT
+
+
 def model_from_env(
     environ: Mapping[str, str],
 ) -> HaikuModel | OllamaModel | FakeModel:
@@ -149,6 +168,7 @@ def _shared_parts() -> dict[str, object]:
             os.environ.get("LANGFUSE_PUBLIC_KEY"),
             os.environ.get("LANGFUSE_SECRET_KEY"),
             os.environ.get("LANGFUSE_HOST"),
+            tracing_environment_from_env(os.environ),
         ),
         "metrics": PrometheusAskMetrics(),
         "clock": SystemClock(),

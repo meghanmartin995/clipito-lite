@@ -1,0 +1,46 @@
+{
+  "ceiling_usd": 0.5,
+  "runs": [
+    {
+      "kind": "probe",
+      "id": "20261215T160724Z",
+      "url": "https://clipito-lite-api.onrender.com",
+      "requests": 3,
+      "spent_usd": 0.006,
+      "cost_source": "estimate"
+    },
+    {
+      "kind": "ratelimit-check",
+      "id": "20261215T161053Z",
+      "url": "https://api.anthropic.com/v1/messages",
+      "requests": 1,
+      "spent_usd": 2e-06,
+      "cost_source": "usage"
+    },
+    {
+      "kind": "real",
+      "id": "20261215T161125Z",
+      "url": "http://localhost:8000",
+      "requests": 542,
+      "spent_usd": 0.059841,
+      "cost_source": "metrics"
+    },
+    {
+      "kind": "real",
+      "id": "20261215T161242Z",
+      "url": "http://localhost:8000",
+      "requests": 139,
+      "spent_usd": 0.015651,
+      "cost_source": "metrics"
+    },
+    {
+      "kind": "probe",
+      "id": "20261215T162504Z",
+      "url": "https://clipito-lite-api.onrender.com",
+      "requests": 1,
+      "spent_usd": 0.002,
+      "cost_source": "estimate"
+    }
+  ],
+  "spent_usd": 0.083494
+}

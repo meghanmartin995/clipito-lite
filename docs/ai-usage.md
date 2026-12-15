@@ -1,55 +1,91 @@
 # Uso de IA
 
-Generado el 2026-12-14 16:11 UTC. Periodo: 2026-12-09 a 2026-12-14 (UTC, los dos días incluidos).
+Generado el 2026-12-15 16:25 UTC. Periodo: 2026-12-09 a 2026-12-15 (UTC, los dos días incluidos).
 
 Se regenera con `python scripts/ai_usage_report.py` desde la raíz del repositorio, o con la Action `.github/workflows/ai-usage.yml`, que se lanza a mano y abre una pull request contra `staging`.
 
 ## Caja de peticiones
 
+### Por origen
+
+| Origen | Peticiones | Bloqueadas | Entrada sin caché | Entrada de caché | Salida | Coste | p50 | p95 | Primer día | Último día |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Desarrollo local | 21 | 8 (38%) | 12203 | 24969 | 1081 | 0.0036 $ | 0.96 s | 1.56 s | 2026-12-14 | 2026-12-15 |
+| Evaluación (`evals/run.py`) | 1242 | 293 (24%) | 1200425 | 1234809 | 64913 | 0.1662 $ | 0.64 s | 1.44 s | 2026-12-14 | 2026-12-15 |
+| Pruebas de carga (`loadtest/run.py`) | 685 | 131 (19%) | 426196 | 1642056 | 33881 | 0.0767 $ | 0.65 s | 1.14 s | 2026-12-15 | 2026-12-15 |
+| Sin etiqueta: posible demo (o local con el Python de Render) | 45 | 15 (33%) | 92832 | 0 | 2796 | 0.0107 $ | 1.48 s | 4.80 s | 2026-12-14 | 2026-12-15 |
+
+Tráfico real de la demo: como mucho 45 de 1993 peticiones (2%), las de Render y las sin etiqueta. El resto son evaluaciones, pruebas de carga y pruebas en local.
+
+Bloqueadas son las peticiones que paró el filtro de tema (`outcome` `blocked`). La entrada de caché suma la leída y la escrita. p50 y p95 cuentan solo las peticiones que llegaron al modelo.
+
+Cómo se sabe el origen: la API pone a cada traza el `environment` de Langfuse (`production` en Render, `eval` y `loadtest` según el prefijo del `X-Client-Id` y `development` en local). Las trazas anteriores llevan `default` y se separan así: `userId` `eval-…` es evaluación y `loadtest-…`, prueba de carga; una traza que empieza dentro de la ventana de una corrida real o una sonda de `loadtest/results/` es prueba de carga; una del mismo proceso de la API (`service.instance.id`) que atendió una evaluación, que solo corre en local, o de un proceso con otro Python que el de Render (`service.name` distinto de `unknown_service:python3.12`) es desarrollo local. Lo que queda es la demo o una prueba local con Python 3.12, y sale como «sin etiqueta»: es el máximo de tráfico real de la demo antes de la etiqueta. El prefijo del `X-Client-Id` lo pone quien llama: la web manda un UUID, así que nunca sale como evaluación ni como prueba de carga; quien llame a la API a mano con `eval-…` sí.
+
+#### Peticiones por día y origen
+
+| Día | Demo | Desarrollo | Evaluación | Carga | Sin etiqueta |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-14 | 0 | 6 | 376 | 0 | 40 |
+| 2026-12-15 | 0 | 15 | 866 | 685 | 5 |
+
 ### Total
+
+Todas las trazas del periodo, de todos los orígenes.
 
 | Métrica | Valor |
 | --- | --- |
-| Peticiones | 399 |
-| Tokens de entrada | 862558 |
-| Tokens de salida | 22777 |
-| Coste | 0.0976 $ |
-| Latencia p50 | 0.73 s |
-| Latencia p95 | 2.58 s |
-| Bloqueos del filtro de tema (`guard_topic`) | 77 |
-| Acciones descartadas por la salida (`guard_output`) | 17 |
-| Gasto frente al tope de 10 $ | 0.0976 $ (0.98%); quedan 9.9024 $ |
-| Tasa de 👍 | 0% (0/1) |
+| Peticiones | 1993 |
+| Tokens de entrada | 1731656 |
+| Tokens de entrada leídos de caché | 2870711 |
+| Tokens de entrada escritos en caché | 31123 |
+| Tokens de salida | 102671 |
+| Coste | 0.2571 $ |
+| Latencia p50 | 0.65 s |
+| Latencia p95 | 1.44 s |
+| Bloqueos del filtro de tema (`guard_topic`) | 444 |
+| Acciones descartadas por la salida (`guard_output`) | 168 |
+| Gasto frente al tope de 10 $ | 0.2571 $ (2.57%); quedan 9.7429 $ |
+| Tasa de 👍 | 50% (1/2) |
 
 La latencia p50 y p95 es la de las peticiones que llegaron al modelo; las bloqueadas por guardrail o por límite no cuentan.
 
 ### Bloqueos por motivo
 
+De todos los orígenes.
+
 | Guardrail | Motivo | Eventos |
 | --- | --- | --- |
+| `guard_output` | `off_topic` | 3 |
 | `guard_output` | `page_out_of_range` | 10 |
-| `guard_output` | `too_many_steps` | 7 |
-| `guard_topic` | `injection` | 25 |
-| `guard_topic` | `off_topic` | 52 |
+| `guard_output` | `too_many_steps` | 155 |
+| `guard_topic` | `injection` | 141 |
+| `guard_topic` | `off_topic` | 303 |
 
 ### Peticiones por versión del prompt
+
+De todos los orígenes.
 
 | Versión | Peticiones |
 | --- | --- |
 | `desconocida` | 14 |
 | `v1` | 90 |
-| `v2` | 295 |
+| `v2` | 323 |
+| `v3` | 813 |
+| `v4` | 753 |
 
 ### Por día
 
+De todos los orígenes.
+
 | Día | Peticiones | Tokens de entrada | Tokens de salida | Coste | Gasto acumulado | p50 | p95 | `guard_topic` | `guard_output` | 👍 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-14 | 399 | 862558 | 22777 | 0.0976 $ | 0.0976 $ | 0.73 s | 2.58 s | 77 | 17 | 0% (0/1) |
+| 2026-12-14 | 422 | 920447 | 24614 | 0.1044 $ | 0.1044 $ | 0.75 s | 2.76 s | 83 | 17 | 50% (1/2) |
+| 2026-12-15 | 1571 | 811209 | 78057 | 0.1527 $ | 0.2571 $ | 0.62 s | 1.14 s | 361 | 151 | — |
 
 ### Medición del coste por petición
 
 <!-- ask-cost:start -->
-Medido el 2026-12-15 con `python evals/run.py` sobre los 42 casos, con la API en local y el filtro solo con reglas; 33 peticiones llegan a Haiku. Los tokens son la media por petición que llega a Haiku, según Langfuse.
+**Origen: evaluación.** Medido el 2026-12-15 con `python evals/run.py` sobre los 42 casos, con la API en local y el filtro solo con reglas; 33 peticiones llegan a Haiku. Los tokens son la media por petición que llega a Haiku, según Langfuse.
 
 | Medida | Sin caché (`20261215T130829Z`) | Con caché (`20261215T132023Z`) |
 | --- | --- | --- |
@@ -59,7 +95,9 @@ Medido el 2026-12-15 con `python evals/run.py` sobre los 42 casos, con la API en
 | Tokens de salida | 81,4 | 81,8 |
 | Coste por petición | 0,00036 $ | 0,00011 $ (−70 %) |
 
-La corrida con caché mide el caso en que cada petición lee la caché, que ya estaba escrita. La caché dura 5 minutos: la primera petición tras 5 minutos sin tráfico la escribe y cuesta unos 0,00042 $, así que el coste real depende de cuántas peticiones llegan menos de 5 minutos después de la anterior. Detalle y comprobación de precios: [docs/model-card.md](model-card.md), en «Coste con caché del prompt».
+**Origen: prueba de carga real.** Medido el 2026-12-15 con `python loadtest/run.py --model real`, 5 usuarios durante 60 s contra la API local con Haiku y las peticiones de `loadtest/real_requests.json`: 542 peticiones, 436 llegan a Haiku y 106 las para el filtro de tema. Cuestan 0,059841 $ en total, 0,00011 $ por petición y 0,000137 $ por respuesta del modelo, la misma cifra en `/metrics` y en Langfuse. Detalle en [load-test.md](load-test.md).
+
+La corrida con caché de la evaluación y la prueba de carga miden el caso en que cada petición lee la caché, que ya estaba escrita. La caché dura 5 minutos: la primera petición tras 5 minutos sin tráfico la escribe y cuesta unos 0,00042 $, así que el coste real depende de cuántas peticiones llegan menos de 5 minutos después de la anterior. Detalle y comprobación de precios: [docs/model-card.md](model-card.md), en «Coste con caché del prompt».
 
 Con `v4` y la ruta de reglas, medido el mismo día sobre los 45 casos, con el código con enviar a firmar y el mismo procedimiento, en tres corridas finales (`20261215T155235Z`, `20261215T155341Z` y `20261215T155529Z`), el 51,1 % de las peticiones (23 de 45) no llama al modelo: 11 las resuelve la ruta de reglas, a 0 $, y 12 las para el filtro. Con `v3` era el 21,4 % (9 de 42). El coste por petición se da de dos formas: la media de todas las peticiones, que cuenta con 0 las que no llaman a Haiku, y el coste por llamada a Haiku en los 22 casos que llaman a Haiku con las dos versiones.
 
