@@ -256,7 +256,7 @@ El dataset mide versiones del prompt antes de publicarlas; la evaluación online
 ## Limitaciones conocidas
 
 - Solo español e inglés, con documentos de España.
-- En producción el filtro usa reglas, porque Ollama no cabe en el plan gratis de Render.
+- En producción el filtro usa reglas, porque Ollama no cabe en el plan gratis de Render. Una petición que las reglas no deciden pasa al planificador y queda contada (`ask_topic_doubtful_total` y `topic_doubtful_month` de `/healthz/details`); por qué no se añade una comprobación con Haiku, en [operations.md](operations.md), «Filtro de tema en producción».
 - El chequeo de salida mira si la respuesta comparte palabras, números o marcadores con el documento, no si lo que dice es cierto.
 - La web envía el texto de todas las páginas, cada una con su número y la actual marcada, hasta 12.000 caracteres (unos 3.000 tokens). La API acepta lo mismo: compacta el texto (une espacios seguidos, deja como mucho una línea vacía seguida y deja solo la primera aparición de una línea de 12 caracteres o más que se repite 3 veces o más, sin quitar nunca las marcas de página) y lo recorta a 12.000 caracteres con la página actual primero. En documentos largos entran la página actual y las más cercanas a ella; el resto no lo ve.
 - Puede elegir mal un hueco en PDF planos; todo se puede deshacer.
