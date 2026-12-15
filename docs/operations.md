@@ -63,7 +63,7 @@ En local, con las claves de Langfuse en el `.env` y el entorno de `scripts/` de 
 
 | Cabecera | Qué hace |
 |---|---|
-| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), el worker de pdf.js y las URL `blob:` y `data:`. `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR y el del decodificador de .heic. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
+| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), el worker de pdf.js y las URL `blob:` y `data:`. Las fuentes y las hojas de estilo solo pueden venir del propio origen (`font-src` y `style-src`). `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR y el del decodificador de .heic. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
 | `Strict-Transport-Security` | Solo HTTPS durante un año, también en los subdominios |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
@@ -113,7 +113,7 @@ Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una
 
 **API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`.
 
-**Métricas y documentación de la API.** El Blueprint genera `METRICS_TOKEN` (`generateValue: true`) al sincronizarlo, y con ella `/metrics` pide la cabecera `Authorization: Bearer <METRICS_TOKEN>`; sin esa cabecera o con otro token responde 401. Para leerla, se copia el valor de **clipito-lite-api > Environment** y se llama `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://clipito-lite-api.onrender.com/metrics`. En producción nadie llama a `/metrics`: el monitor usa `/healthz`. `/docs`, `/redoc` y `/openapi.json` no existen en Render, porque `render.yaml` no declara `API_DOCS`; solo se activan en local, con `API_DOCS=true` de `.env.example`.
+**Métricas y documentación de la API.** El Blueprint genera `METRICS_TOKEN` (`generateValue: true`) al sincronizarlo. Con ese token definido, `/metrics` pide la cabecera `Authorization: Bearer <METRICS_TOKEN>`; sin esa cabecera o con otro token responde 401. Sin `METRICS_TOKEN` (local, Docker Compose y tests), `/metrics` queda abierta. Para leerla, se copia el valor de **clipito-lite-api > Environment** y se llama `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://clipito-lite-api.onrender.com/metrics`. En producción nadie llama a `/metrics`: el monitor usa `/healthz`. `/docs`, `/redoc` y `/openapi.json` no existen en Render, porque `render.yaml` no declara `API_DOCS`; solo se activan en local, con `API_DOCS=true` de `.env.example`.
 
 **Base de los envíos.** [`render.yaml`](../render.yaml) declara la base `clipito-lite-db` (Postgres gratis de Render, Fráncfort) y da a la API `DATABASE_URL`, tomada de la base con `fromDatabase`, y `SIGN_STORE_KEY`, que Render genera (`generateValue: true`). Las crea el Blueprint al sincronizarlo: **Blueprints > clipito-lite > Manual sync**, o su despliegue automático cuando cambia `render.yaml` en la rama enlazada. Ninguna de las dos se escribe a mano. La tabla `sign_requests` se crea sola con la primera petición.
 
@@ -196,7 +196,8 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
 | `DATABASE_URL` | Render, desde `render.yaml` (`fromDatabase` de `clipito-lite-db`) | La pone el Blueprint al sincronizarlo |
 | `SIGN_STORE_KEY` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio. Si se borra o cambia, los envíos guardados dejan de poder leerse (ver «Base de los envíos») |
-| `METRICS_TOKEN` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio; se lee en el panel de Render para llamar a `/metrics`. Sin valor, `/metrics` queda abierta |
+| `METRICS_TOKEN` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio; se lee en el panel de Render para llamar a `/metrics` (ver «Métricas y documentación de la API») |
+| `APP_ENV` | Opcional; no está en `render.yaml` ni en Render | En Render no hace falta: la API sabe que está en producción porque Render pone `RENDER`. Fuera de Render, `APP_ENV=production` hace lo mismo (ver «Base de los envíos») |
 
 El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tampoco: activa el modelo simulado y es solo para la [prueba de carga](load-test.md). Sin `SIGN_LIMIT_PER_CLIENT`, la API admite 20 envíos y firmas por móvil al día por id anónimo y por IP.
 
@@ -205,6 +206,8 @@ El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tam
 - **Caducidad:** la Postgres gratis de Render caduca 30 días después de crearse. Render avisa por correo; tras caducar hay 14 días para pasarla a un plan de pago, y después Render la borra con sus datos. Para seguir gratis, borrar la base caducada y sincronizar el Blueprint: crea otra y vuelve a dar `DATABASE_URL` al servicio. Los envíos pendientes se pierden y quien esperaba una firma tiene que enviar de nuevo.
 - **Límites del plan free:** 1 GB fijo, una sola Postgres gratis activa por workspace y sin copias de seguridad. Render puede reiniciarla o pararla por mantenimiento en cualquier momento.
 - **Si cambia `SIGN_STORE_KEY`:** lo guardado con la clave anterior deja de poder abrirse. Las rutas de esos envíos responden 502 hasta que caducan, en 30 días como mucho; los nuevos funcionan con la clave nueva.
+- **Borrado de lo vencido:** la API borra los envíos y las firmas por móvil vencidos al arrancar, en cada creación y lectura de `/api/sign-requests` y, como mucho una vez por hora, en segundo plano tras una llamada a `/healthz`. El monitor llama a `/healthz` de 06:00 a 21:50 UTC (ver «Monitor»), así que de noche lo vencido puede esperar a la primera petición. La limpieza no retrasa la respuesta, y un fallo del almacén se registra en el log sin cambiar el 200 de `/healthz`.
+- **Si falta `DATABASE_URL` en producción:** la API está en producción si existe `RENDER` o si `APP_ENV=production`. Sin `DATABASE_URL`, arranca igual (la caja de peticiones, la conversión y el sello siguen), registra el error en el log, manda un evento a Sentry y `/api/sign-requests` responde 503 `not_configured` sin guardar nada en memoria. Se arregla sincronizando el Blueprint, que vuelve a dar `DATABASE_URL` al servicio.
 - **Si falta `SIGN_STORE_KEY`:** con `DATABASE_URL` y sin clave, `/api/sign-requests` y `DELETE /api/me` responden 502 sin guardar ni borrar nada, y el log de Render dice que falta la clave, sin su valor. Se arregla sincronizando el Blueprint.
 
 ### Volver a desplegar desde cero
@@ -269,6 +272,8 @@ Cómo responde la API:
 - **429 `limit_reached`:** ese cliente o esa IP ya pidieron 50 sellos hoy.
 
 La web corta la petición a los 20 segundos. Ante cualquier fallo firma sin sello y lo avisa («Firmado, pero sin sello de tiempo»); no manda el error a Sentry, porque es un caso esperado. Los fallos se ven en los **Logs** de `clipito-lite-api` como respuestas 502 de `POST /api/timestamp`. Si duran, se comprueba que la autoridad responde y, si hay que cambiarla, se define `TIMESTAMP_URL` en Render con otra autoridad RFC 3161 que use SHA-256.
+
+Al firmar un envío, la API sella también el SHA-256 del documento firmado con la misma autoridad, sin pasar por `POST /api/timestamp` ni gastar su cupo diario, y guarda el sello cifrado con el envío. Si la autoridad no responde en 10 segundos o falla, la firma se guarda igual, sin sello: el registro de firma dice que no hay sello y el log de `clipito-lite-api` muestra «Firma sin sello de tiempo», sin aviso a Sentry.
 
 ## Si llega una issue `Caída`
 

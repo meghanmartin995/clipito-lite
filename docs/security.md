@@ -51,10 +51,10 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 - **Fuera de la URL:** el enlace lleva el token tras `#` (`/firmar/#…`), así que no llega a Netlify ni a sus registros. La web lo manda a la API en la cabecera `X-Sign-Token`, nunca en la ruta ni en la consulta. `/firmar/` lleva `<meta name="referrer" content="no-referrer">` y Netlify le añade `X-Robots-Tag: noindex, nofollow`.
 - **Sin pistas:** un token erróneo, vencido o de un envío borrado responde 404 `not_found`, igual en los tres casos.
 - **Sentry:** `api/sentry.py` quita `X-Sign-Token` y `X-Client-Id` de las cabeceras de cada evento (`before_send`), y la web manda a Sentry las direcciones sin lo que va tras `#`. Ni los registros ni las respuestas de error llevan tokens, nombres, motivos ni documentos.
-- **Cifrado en reposo:** el documento original y el firmado, la firma por móvil, los nombres, los huecos, el sitio de la firma y el motivo se guardan cifrados con Fernet. La clave Fernet se deriva de `SIGN_STORE_KEY` con HKDF-SHA256; Render genera esa variable desde el Blueprint y no se escribe en ninguna parte. Sin clave, con `DATABASE_URL`, la API responde 502 y no guarda nada. Sin cifrar quedan solo el estado, las fechas, las huellas SHA-256 de los documentos y de los tokens y el SHA-256 del id anónimo.
+- **Cifrado en reposo:** el documento original y el firmado, la firma por móvil, los nombres, los huecos, el sitio de la firma, el motivo y el sello de tiempo del documento firmado se guardan cifrados con Fernet. La clave Fernet se deriva de `SIGN_STORE_KEY` con HKDF-SHA256; Render genera esa variable desde el Blueprint y no se escribe en ninguna parte. Sin clave, con `DATABASE_URL`, la API responde 502 y no guarda nada. En producción (`RENDER` o `APP_ENV=production`) y sin `DATABASE_URL`, `/api/sign-requests` responde 503 `not_configured` y no guarda nada en memoria; la API lo registra y avisa a Sentry. Sin cifrar quedan solo el estado, las fechas, las huellas SHA-256 de los documentos y de los tokens y el SHA-256 del id anónimo.
 - **Límites:** el PDF enviado hasta 10 MB, el firmado hasta 12 MB, la firma por móvil un PNG de hasta 300 KB y hasta 20 huecos por envío. El cuerpo de cada ruta admite el archivo en base64 y 64 KB más, y el de rechazar, 16 KB; uno mayor recibe 413 antes de leerse entero. Hasta 20 envíos y firmas por móvil al día por id anónimo y por IP (`SIGN_LIMIT_PER_CLIENT`), contados en memoria; al pasarse, 429 `rate_limited`.
 - **Una sola respuesta:** firmar o rechazar cambia el envío solo si sigue esperando. Si llegan dos respuestas a la vez, la segunda recibe 409 `already_answered`.
-- **Plazos:** un envío sin respuesta se borra a los 30 días y uno respondido a los 7; una firma por móvil, al recogerla o a los 15 minutos. Cada creación y cada lectura borran lo vencido.
+- **Plazos:** un envío sin respuesta se borra a los 30 días y uno respondido a los 7; una firma por móvil, al recogerla o a los 15 minutos. Pasado el plazo, la API responde como si no existiera. Lo vencido se borra en cada creación y cada lectura, al arrancar la API y, como mucho una vez por hora, tras `/healthz` (detalle en «Base de los envíos» de [operations.md](operations.md#base-de-los-envíos)).
 - **Contenido del PDF firmado:** la API comprueba que es un PDF y su tamaño, no lo que lleva dentro. El registro de firma que se añade a la copia de quien envió lleva la huella SHA-256 del documento enviado y la del firmado, para que se puedan comparar.
 
 ## Conversión de documentos
@@ -72,7 +72,12 @@ La firma con certificado lleva un sello de tiempo RFC 3161 (PAdES-B-T). La web p
 - **Qué sale del navegador:** solo la huella SHA-256 del valor de la firma, en hexadecimal. Ni el documento, ni el certificado, ni su clave, ni la contraseña salen del navegador. La API no registra la huella ni el token, y responde con `Cache-Control: no-store`.
 - **Límites:** 50 sellos por persona (`X-Client-Id`, de 1 a 100 caracteres) y 50 por IP al día, contados solo cuando la autoridad devuelve un sello. La API rechaza un cuerpo de más de 1 KB, por la cabecera o al leerlo. Fuera de límites responde 422 `invalid_hash` o 429 `limit_reached`, y un fallo de la autoridad sale como 502 `timestamp_unavailable` con un mensaje genérico.
 - **Autoridad:** la API habla con DigiCert por HTTP. El token va firmado por la autoridad, y la API solo lo acepta si el estado es de concesión, la huella es SHA-256 y coincide con la pedida, y el nonce aleatorio de 64 bits coincide con el de la petición. Si no, lo descarta y la web firma sin sello y lo avisa.
+- **Sello del registro de firma:** al firmar un envío, la API manda a la autoridad de `TIMESTAMP_URL` solo la huella SHA-256 del documento firmado, sin pasar por `POST /api/timestamp` ni gastar su cupo, con las mismas comprobaciones del token. Guarda el sello cifrado con el envío, y el registro de firma lo muestra como «Sello de tiempo RFC 3161 (no cualificado)» con su hora y su autoridad. Si la autoridad no responde en 10 segundos o falla, la firma se guarda igual y el registro dice que no lleva sello.
 - **Valor del sello:** el de DigiCert no es un sello cualificado según eIDAS. Prueba que la firma existía en esa fecha, sin la presunción legal de un sello cualificado.
+
+## Recursos de la web
+
+La web sirve desde su propio origen sus scripts, sus hojas de estilo y sus fuentes (Inter, Caveat y Allura, empaquetadas desde `@fontsource`): ninguna página carga recursos de Google. La CSP de `netlify.toml` no admite otros orígenes en `style-src` ni en `font-src`; cómo se ajusta, en [operations.md](operations.md#ajustar-la-csp).
 
 ## IP del cliente
 
@@ -83,7 +88,7 @@ Riesgo que queda: si Render dejara de pasar por Cloudflare, quien llamara desde 
 ## Documentación y métricas de la API
 
 - **Documentación:** `/docs`, `/redoc` y `/openapi.json` solo existen con `API_DOCS=true`. `.env.example` la pone para el entorno local; `render.yaml` no la declara, así que en Render esas rutas responden 404 y nadie ve el esquema de la API.
-- **Métricas:** con `METRICS_TOKEN`, `/metrics` pide `Authorization: Bearer <token>` y responde 401 si falta o no coincide; la API compara con `hmac.compare_digest`. El Blueprint genera el token (`generateValue`). Sin valor, `/metrics` queda abierta, como en local. En producción nadie llama a `/metrics`: el monitor usa `/healthz`.
+- **Métricas:** con `METRICS_TOKEN`, `/metrics` pide `Authorization: Bearer <token>` y responde 401 si falta o no coincide; la API compara con `hmac.compare_digest`. El Blueprint genera el token (`generateValue`). Qué pasa sin token y cómo leer las métricas, en [operations.md](operations.md#desplegar) («Métricas y documentación de la API»).
 
 ## Si alguien saca el prompt del sistema
 
