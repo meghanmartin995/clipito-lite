@@ -86,3 +86,26 @@ def test_generation_carries_cache_tokens_and_total_cost() -> None:
         "cache_creation_input_tokens": 300,
     }
     assert generation["cost_details"] == {"total": 0.0123}
+
+
+@pytest.mark.parametrize("route", ["rules", "llm", ""])
+def test_ask_observation_carries_the_route(route: str) -> None:
+    client = _client()
+    trace = _trace("browser-1")
+    trace.route = route
+    LangfuseTracer(client).record(trace)
+    ask = client.start_as_current_observation.call_args_list[0].kwargs
+    assert ask["name"] == "ask"
+    assert ask["metadata"]["route"] == route
+
+
+def test_rules_route_creates_no_haiku_observation() -> None:
+    client = _client()
+    trace = _trace("browser-1")
+    trace.route = "rules"
+    trace.model = ""
+    LangfuseTracer(client).record(trace)
+    names = [
+        c.kwargs["name"] for c in client.start_as_current_observation.call_args_list
+    ]
+    assert names == ["ask"]

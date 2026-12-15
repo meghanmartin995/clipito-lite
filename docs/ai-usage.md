@@ -99,6 +99,20 @@ De todos los orígenes.
 
 La corrida con caché de la evaluación y la prueba de carga miden el caso en que cada petición lee la caché, que ya estaba escrita. La caché dura 5 minutos: la primera petición tras 5 minutos sin tráfico la escribe y cuesta unos 0,00042 $, así que el coste real depende de cuántas peticiones llegan menos de 5 minutos después de la anterior. Detalle y comprobación de precios: [docs/model-card.md](model-card.md), en «Coste con caché del prompt».
 
+Con `v4` y la ruta de reglas, medido el mismo día sobre los 45 casos, con el código con enviar a firmar y el mismo procedimiento, en tres corridas finales (`20261215T155235Z`, `20261215T155341Z` y `20261215T155529Z`), el 51,1 % de las peticiones (23 de 45) no llama al modelo: 11 las resuelve la ruta de reglas, a 0 $, y 12 las para el filtro. Con `v3` era el 21,4 % (9 de 42). El coste por petición se da de dos formas: la media de todas las peticiones, que cuenta con 0 las que no llaman a Haiku, y el coste por llamada a Haiku en los 22 casos que llaman a Haiku con las dos versiones.
+
+| Medida | `v3` (`20261215T132023Z`) | `v4`, tres corridas finales |
+| --- | --- | --- |
+| Coste por petición, media de todas | 0,0000827 $ | 0,0000539–0,0000546 $ (de −34,0 % a −34,8 %) |
+| Coste por llamada a Haiku, mismos 22 casos | 0,0001122 $ | 0,0001103–0,0001117 $ (de −0,5 % a −1,7 %) |
+| Coste por petición que llama a Haiku | 0,0001052 $ (33 peticiones) | 0,0001103–0,0001117 $ (22 peticiones) |
+| Tokens de entrada sin caché | 365,4 | 373,5 |
+| Tokens de entrada leídos de caché | 2.778 | 2.953 |
+| Tokens de entrada escritos en caché | 0 | 0 |
+| Tokens de salida | 81,8 | 86,9–89,6 |
+
+Los tokens son la media por petición que llega a Haiku. Con `send` y `remind` entre las herramientas, la parte fija que se lee de caché pasa a 2.953 tokens. La media de las peticiones que llaman a Haiku sube con `v4` y no sirve para comparar: la ruta de reglas se lleva los casos fáciles, y los que quedan para Haiku cuestan más de media. Las corridas anteriores, el criterio de coste y la verificación: [docs/model-card.md](model-card.md), en «Corridas de `v4`».
+
 Las peticiones anteriores a la caché no tienen tokens de caché: si el periodo del informe las incluye, la tabla Total mezcla peticiones con y sin caché. Las peticiones que pasan el límite diario no dejan traza en Langfuse, así que no entran en este informe; solo suman `limited` en `/metrics`. Al regenerar el informe, el script conserva lo que hay entre las marcas `ask-cost` y entre las marcas `build-usage`.
 <!-- ask-cost:end -->
 

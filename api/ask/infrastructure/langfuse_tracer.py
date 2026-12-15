@@ -51,6 +51,7 @@ class LangfuseTracer:
                 output={"tool_calls": trace.valid_tool_calls},
                 metadata={
                     "prompt_version": trace.prompt_version,
+                    "route": trace.route,
                     "outcome": trace.outcome,
                     "latency_seconds": trace.latency_seconds,
                     "events": trace.events,

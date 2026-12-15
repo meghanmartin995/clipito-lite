@@ -36,7 +36,7 @@ def classroom(environ):
     client = TestClient(app)
 
     def post(student: str) -> int:
-        body = {"request": "rellénalo", "page_text": "", "page_count": 2}
+        body = {"request": "resalta renta", "page_text": "", "page_count": 2}
         response = client.post("/api/ask", json=body, headers={"X-Client-Id": student})
         return response.status_code
 
