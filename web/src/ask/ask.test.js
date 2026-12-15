@@ -99,6 +99,8 @@ describe('ask box with the real actions', () => {
     expect(labels[0]).toContain('IA');
     expect(labels.findIndex(l => l.includes('Paso 1 de 3'))).toBeLessThan(labels.findIndex(l => l.includes('Paso 2 de 3')));
     expect(labels.findIndex(l => l.includes('Paso 2 de 3'))).toBeLessThan(labels.findIndex(l => l.includes('Paso 3 de 3')));
+    // the step bar names what each running step does, next to «Paso k de n»
+    expect(labels).toEqual(expect.arrayContaining(['IAPaso 1 de 3Rellenando los huecos', 'IAPaso 2 de 3Firmando', 'IAPaso 3 de 3Poniendo la fecha']));
     expect(fetchFake).toHaveBeenCalledTimes(1);
     // one line says what was done, with the AI tag, because the reply has no answer call
     await vi.waitFor(() => expect(answerText()).toContain('rellenar los huecos'), { timeout: 3000 });

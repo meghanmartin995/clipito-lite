@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: './tests',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  globalTimeout: CI ? 8 * 60_000 : 0,
+  globalTimeout: CI ? 11 * 60_000 : 0,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   workers: CI ? 2 : undefined,
@@ -26,6 +26,8 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    // Safari on an iPhone (WebKit with the iPhone's screen, touch and user agent): signing on a phone, the phone photo and the timed run
+    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: /\/(sign|send|fill-sign-date|photo|timed)\.spec\.js$/ },
   ],
   webServer: {
     command: `npm --prefix ../web run build && npm --prefix ../web run preview -- --port ${PORT} --strictPort`,

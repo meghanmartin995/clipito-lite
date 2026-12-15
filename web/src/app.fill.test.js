@@ -187,19 +187,40 @@ describe('Rellenar por mí on real PDFs', () => {
     localStorage.removeItem('clipito.signing'); // the next tests start with nothing saved
   });
 
+  test('a document whose only blanks are dates opens on Rellenar por mí and writes today\'s date', async () => {
+    const now = new Date();
+    await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
+    // PRD 96 and 104: today's date is fill work, so the button does not skip to Firmar por mí
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await vi.waitFor(() => expect(spots()).toEqual([['date', String(now.getDate())], ['date', now.toLocaleDateString('es-ES', { month: 'long' })]]));
+    expect($('#layer .modal')).toBeNull(); // no detail is asked for: only the date
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    // a date blank emptied by hand is a missing detail again
+    const day = $('#pages .fillspot[data-k="date"]');
+    day.textContent = '';
+    day.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(label()).toBe('Falta 1 dato'));
+    await actions.run('undo', {});
+    await actions.run('undo', {});
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+  });
+
   test('pon la fecha writes today\'s date in its blank, as part of the fill, and only once', async () => {
     const now = new Date();
     await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
-    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     expect(await actions.run('add_item', { type: 'date' })).toEqual({ ok: true });
     await vi.waitFor(() => expect(spots()).toEqual([['date', String(now.getDate())], ['date', now.toLocaleDateString('es-ES', { month: 'long' })]]));
     expect($$('#pages .pl')).toHaveLength(0);
     expect(toast()).toContain('Fecha puesta');
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
     // already dated: nothing changes and no undo step is added
     await actions.run('add_item', { type: 'date' });
     expect(spots()).toHaveLength(2);
     await actions.run('undo', {});
     expect(spots()).toEqual([]);
+    expect(label()).toBe('Rellenar por mí');
   });
 
   test('pon la fecha without a date blank adds a date to place, as before', async () => {
@@ -260,6 +281,12 @@ describe('Tus datos', () => {
 
   test('shows the six details, saves them and forgets them with DELETE /api/me', async () => {
     const fake = stubFetch(204);
+    // the documents of the tests above are saved files, which Olvidar deletes too: they go first, so nothing is saved
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    $('#dForget').click();
+    await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
+    fake.mockClear();
     $('#myData').click();
     await vi.waitFor(() => expect($('#layer h2').textContent).toBe('Tus datos'));
     expect($$('#layer .field input')).toHaveLength(6);
@@ -411,6 +438,45 @@ describe('Tus datos', () => {
     goStart();
     expect($('#myData').hidden).toBe(false);
     expect(localStorage.getItem('clipito.forget-pending')).toBe('1');
+    vi.unstubAllGlobals();
+  });
+
+  test('with only a saved file, Tus datos and Olvidar show and Olvidar removes it', async () => {
+    stubFetch(204);
+    await forgetNow(); // nothing left from the tests above
+    wipe('clipito.details', 'clipito.signing', 'clipito.forget-pending', 'clipito.sends', 'clipito.own-key');
+    goStart();
+    expect($('#myData').hidden).toBe(true);
+    await open(await formPdf());
+    await vi.waitFor(async () => expect((await savedFiles()).length).toBe(1));
+    goStart();
+    expect($('#myData').hidden).toBe(false);
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    expect(localStorage.getItem('clipito.details')).toBeNull();
+    $('#dForget').click();
+    await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
+    expect(await savedFiles()).toEqual([]);
+    expect($('#myData').hidden).toBe(true);
+    expect($$('[data-open]').filter(c => !c.hidden)).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  test('Olvidar also shows with only a saved send or an own key', async () => {
+    stubFetch(204);
+    const kept = [['clipito.sends', JSON.stringify({ f1: { signer: 'Laura', status: 'waiting', sentAt: 1 } })], ['clipito.own-key', 'sk-ant-123']];
+    for (const [key, value] of kept) {
+      goStart();
+      expect($('#myData').hidden).toBe(true);
+      localStorage.setItem(key, value);
+      goStart();
+      expect($('#myData').hidden, key).toBe(false);
+      $('#myData').click();
+      await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+      $('#dForget').click();
+      await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+      await vi.waitFor(() => expect($('#myData').hidden).toBe(true));
+    }
     vi.unstubAllGlobals();
   });
 

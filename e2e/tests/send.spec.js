@@ -1,11 +1,15 @@
-import { test, expect } from '../fixtures/fake-api.js';
+import { test, expect, answer } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain, readPdf, thumbnails } from '../fixtures/app.js';
+import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, thumbnails } from '../fixtures/app.js';
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
+/* On the iPhone only the whole signing on a phone runs; the rest of the send is the same code the Android phone already tries. */
+const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures']);
+
 test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile', 'The send is tried on a phone, with who sends and who signs as two pages');
+  test.skip(!['mobile', 'iphone'].includes(testInfo.project.name), 'The send is tried on a phone (Android and iPhone), with who sends and who signs as two pages');
+  test.skip(testInfo.project.name === 'iphone' && !ON_IPHONE.has(testInfo.title), 'On the iPhone only the whole signing on a phone runs');
 });
 
 /* The storage contract opened, filled and signed by the sender; the main button is then Enviar. */
@@ -99,6 +103,29 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await expect(record.getByText('Laura', { exact: false }).first()).toBeVisible();
   await expect(record.getByText('Huella del documento enviado')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+});
+
+test('the ask box gets who signed and when, so «¿ha firmado Laura?» can be answered', async ({ page, context, api }) => {
+  await signedByMe(page);
+  const link = await sendTo(page, 'Laura');
+  const laura = await openAsSigner(context, api, link);
+  await signAsSigner(laura);
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+  await laura.close();
+  await lookAtTheSend(page);
+  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+
+  api.replyAsk(answer('Sí, Laura firmó el documento.'));
+  await askBox(page).fill('¿Ha firmado Laura?');
+  await page.getByRole('button', { name: 'Enviar petición' }).click();
+  await expect(page.locator('#askOut').getByText('Sí, Laura firmó el documento.')).toBeVisible();
+  const [call] = api.callsTo('POST', '/api/ask');
+  const text = call.body.page_text;
+  // after the pages, the state of this document's send: to whom, when, and when she signed
+  expect(text).toMatch(/Enviado a Laura el \d{1,2} de \p{L}+ de \d{4}, a las \d{2}:\d{2}\./u);
+  expect(text).toMatch(/Laura firmó el \d{1,2} de \p{L}+ de \d{4}, a las \d{2}:\d{2}\./u);
+  expect(text.indexOf('Página 1')).toBeGreaterThanOrEqual(0);
+  expect(text.indexOf('Página 1')).toBeLessThan(text.indexOf('Estado del envío a firmar de este documento'));
 });
 
 test('the signer page links the privacy policy', async ({ page, context, api }) => {

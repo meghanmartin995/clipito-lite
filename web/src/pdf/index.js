@@ -32,7 +32,8 @@ export async function convertDocument(file, { onSlow } = {}) {
   return new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' });
 }
 
-/* srcId -> { pdf, bytes, password, sizes, name }. Memory only: the password is never stored anywhere else. */
+/* srcId -> { pdf, bytes, password, sizes, name, signed }. Memory only: the password is never stored anywhere else.
+   signed: the original carries a digital signature, which any change breaks. */
 const open = new Map();
 
 const MAX_OCR_PIXELS = 3000;
@@ -67,7 +68,7 @@ export async function openPdf(file, { askPassword } = {}) {
     srcId = localId();
     saved = false;
   }
-  open.set(srcId, { pdf: loaded.pdf, bytes, password: loaded.password, sizes: loaded.sizes, name });
+  open.set(srcId, { pdf: loaded.pdf, bytes, password: loaded.password, sizes: loaded.sizes, name, signed: loaded.signed });
   const pages = pagesOf(srcId, loaded.pageCount);
   return { srcId, name: stem(name), pages, signed: loaded.signed, saved, scanned: await needsOcr(pages[0]) };
 }
@@ -78,20 +79,24 @@ export async function addPdf(file, { askPassword } = {}) {
   return pages;
 }
 
-/* record: a saved file { sources, pages }. Loads its originals (asking the password once each). */
+/* record: a saved file { sources, pages }. Loads its originals (asking the password once each).
+   signed: one of its originals carries a digital signature. */
 export async function reopenPdf(record, { askPassword } = {}) {
   for (const id of record.sources) {
     if (open.has(id)) continue;
     const source = await findSource(id);
     if (!source) throw notPdf();
     const loaded = await loadPdf(source.bytes, { askPassword });
-    open.set(id, { pdf: loaded.pdf, bytes: source.bytes, password: loaded.password, sizes: loaded.sizes, name: source.name });
+    open.set(id, { pdf: loaded.pdf, bytes: source.bytes, password: loaded.password, sizes: loaded.sizes, name: source.name, signed: loaded.signed });
     if (source.ai) aiChanged.set(id, source.ai);
   }
-  return { pages: record.pages, signed: false };
+  return { pages: record.pages, signed: record.sources.some(id => open.get(id)?.signed === true) };
 }
 
 export const hasSource = id => open.has(id);
+
+/* True when an original of these pages, open in memory, carries a digital signature. */
+export const isSignedSource = pages => sourceIds(pages).some(id => open.get(id)?.signed === true);
 
 const closedListeners = new Set();
 
