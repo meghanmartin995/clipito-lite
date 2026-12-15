@@ -125,7 +125,9 @@ Six features, in this order. Parts that don't depend on each other are built at 
 
 ### 6. Firma digital
 - **Adds:** the *Certificate* tab in the signature window, and *Digital signature* in **+**.
-- **Build:** choose or drop a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Nothing is uploaded. Any later change warns that the signature is no longer valid.
+- **Build:** choose or drop a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Neither the document nor the certificate is uploaded. Any later change warns that the signature is no longer valid.
+  - **Timestamp:** the signature carries a free RFC 3161 timestamp from DigiCert's public authority (PAdES-B-T). Only the SHA-256 hash of the signature goes to `/api/timestamp`, and from there to DigiCert. The timestamp is not qualified under eIDAS. If it fails, the document is signed without it and a notice says so.
+  - **Kept with the file:** the signed PDF is saved with its file in this browser (IndexedDB), so it is still there after a reload, until you remove the file or use *Forget*. Signing again replaces it and leaves a single stamp.
   - **Choose it once:** a web page can't read the certificates installed on the computer (Keychain or the Windows store), so you choose the file the first time. *Where is my certificate?* shows how to export it on Mac or Windows. After that it stays in this browser (IndexedDB) and only the password is asked, every time. *Your details* shows it and can forget it.
   - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours. For the same reason, once you've signed with a certificate, *Send* explains why it can't send.
 - **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.
@@ -165,7 +167,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 ## Where things are stored
 
 - **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
-- **Your files and their status (what was added, the step and the signature):** only in this browser (IndexedDB), so Files still shows them when you come back. *Forget* in *Your details* deletes them.
+- **Your files and their status (what was added, the step and the signature), and the PDF signed with a certificate:** only in this browser (IndexedDB), so Files still shows them when you come back. *Forget* in *Your details* deletes them.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
@@ -199,7 +201,7 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 ## Tech
 
 - **Web app:** built from `prototype.html`: its screens, styles, texts and interactions become the app, with real PDFs in place of the sample document. Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
-- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Supabase free plan in Frankfurt, because Render's free disk is wiped when it sleeps), `/api/convert`, `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
+- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Supabase free plan in Frankfurt, because Render's free disk is wiped when it sleeps), `/api/convert`, `/api/timestamp` (the RFC 3161 timestamp of a certificate signature, from DigiCert's free public authority), `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
 - **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg is a free web service on Render (Frankfurt) in the API's Blueprint and workspace, with basic authentication, that sleeps when nobody converts; the first conversion after a pause waits up to a minute while it wakes. Files are capped at 20 MB and 20 conversions per person a day.
 - **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region). Ollama runs only here, and the evals and the demo use this setup.
 
