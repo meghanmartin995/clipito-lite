@@ -7,8 +7,17 @@ import { damaged, notPdf, passwordCancelled } from './errors.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-const base = new URL('../../node_modules/pdfjs-dist/', import.meta.url).href;
 const NEEDED = pdfjs.PasswordResponses?.NEED_PASSWORD ?? 1;
+
+/* Safari on iPhone draws nothing on a canvas over this many pixels. */
+export const MAX_CANVAS_PIXELS = 16_777_216;
+
+/* pdf.js cmaps (text of CJK and other CID fonts) and standard fonts (PDFs that do not embed them), served from /pdfjs/
+   of the app's own origin: scripts/copy-ocr-assets.mjs copies them from node_modules to public/. */
+export function pdfjsAssets(origin = globalThis.location?.origin) {
+  const base = new URL('/pdfjs/', origin).href;
+  return { cMapUrl: `${base}cmaps/`, standardFontDataUrl: `${base}standard_fonts/` };
+}
 
 /* askPassword(reason) resolves with the password or null; reason is "needed" or "incorrect". */
 export async function loadPdf(bytes, { askPassword, password } = {}) {
@@ -18,9 +27,8 @@ export async function loadPdf(bytes, { askPassword, password } = {}) {
   const task = pdfjs.getDocument({
     data: bytes.slice(),
     password,
-    cMapUrl: `${base}cmaps/`,
+    ...pdfjsAssets(),
     cMapPacked: true,
-    standardFontDataUrl: `${base}standard_fonts/`,
   });
   task.onPassword = (update, reason) => {
     if (!askPassword) return task.destroy();
@@ -42,7 +50,8 @@ export async function loadPdf(bytes, { askPassword, password } = {}) {
     const [x0, y0, x1, y1] = page.view;
     sizes.push({ w: x1 - x0, h: y1 - y0, rot: page.rotate || 0 });
   }
-  return { pdf, pageCount: pdf.numPages, sizes, signed: await hasSignature(bytes, used), password: used };
+  // pdf.js opens a file with only an owner password without asking; pdf-lib decrypts it only with a defined password, so it is ''.
+  return { pdf, pageCount: pdf.numPages, sizes, signed: await hasSignature(bytes, used), password: used ?? '' };
 }
 
 /* True when a signature field has a /V entry. pdf.js leaves fieldValue null on signature fields, so the dictionaries are read directly. */
@@ -58,12 +67,18 @@ async function hasSignature(bytes, password) {
   return false;
 }
 
-/* Draws page n (0-based) at the given CSS width plus an extra rotation. Returns a canvas. */
-export async function drawPage(pdf, n, width, rot = 0) {
+/* Draws page n (0-based) at the given CSS width plus an extra rotation. Returns a canvas.
+   dpr multiplies the width (the screen's by default); the canvas never has more than MAX_CANVAS_PIXELS. */
+export async function drawPage(pdf, n, width, rot = 0, { dpr = globalThis.devicePixelRatio || 1 } = {}) {
   const page = await pdf.getPage(n + 1);
   const rotation = ((page.rotate || 0) + rot) % 360;
   const natural = page.getViewport({ scale: 1, rotation });
-  const scale = (width / natural.width) * (globalThis.devicePixelRatio || 1);
+  const pixelsAt = s => Math.ceil(natural.width * s) * Math.ceil(natural.height * s);
+  let scale = (width / natural.width) * dpr;
+  if (pixelsAt(scale) > MAX_CANVAS_PIXELS) {
+    scale *= Math.sqrt(MAX_CANVAS_PIXELS / pixelsAt(scale));
+    while (pixelsAt(scale) > MAX_CANVAS_PIXELS) scale *= 0.999;
+  }
   const viewport = page.getViewport({ scale, rotation });
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(viewport.width);

@@ -64,6 +64,35 @@ describe('saved files', () => {
     expect(await files.findSource(src)).toBeUndefined();
   });
 
+  test('tells its listeners which originals it deletes, and null on forget', async () => {
+    const heard = vi.fn();
+    const stop = files.onSourcesRemoved(heard);
+    const own = await files.saveSource('a.pdf', bytes(5));
+    const shared = await files.saveSource('b.pdf', bytes(6));
+    await files.saveFile({ id: 'f1', name: 'a', pages: [], sources: [own, shared] });
+    await files.saveFile({ id: 'f2', name: 'b', pages: [], sources: [shared] });
+    await files.removeFile('f1');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith([own]);
+    await files.removeFile('f2');
+    expect(heard).toHaveBeenLastCalledWith([shared]);
+    await files.removeFile('nope');
+    await files.forgetFiles();
+    expect(heard).toHaveBeenLastCalledWith(null);
+    expect(heard).toHaveBeenCalledTimes(3);
+    stop();
+    await files.forgetFiles();
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+
+  test('a listener that throws does not stop a removal', async () => {
+    files.onSourcesRemoved(() => { throw new Error('listener'); });
+    const src = await files.saveSource('a.pdf', bytes(7));
+    await files.saveFile({ id: 'f1', name: 'a', pages: [], sources: [src] });
+    expect((await files.removeFile('f1')).record.id).toBe('f1');
+    await expect(files.forgetFiles()).resolves.not.toThrow();
+  });
+
   test('keepStorage asks the browser once', async () => {
     const persist = vi.fn(async () => true);
     vi.stubGlobal('navigator', { ...navigator, storage: { persist } });
@@ -126,5 +155,61 @@ describe('recordOf y docOf', () => {
     await files.forgetFiles();
     await restoring;
     expect(await files.listFiles()).toEqual([]);
+  });
+});
+
+describe('PDF firmado guardado', () => {
+  const copy = n => ({ key: `k${n}`, bytes: bytes(n) });
+
+  test('se recupera tras una sesión nueva y guardar otro lo sustituye', async () => {
+    await files.saveFile({ id: 's1', name: 'a', pages: [], sources: [] });
+    await files.saveSignedCopy('s1', copy(1));
+    await files.saveSignedCopy('s1', copy(2));
+    await fresh();
+    const found = await files.findSignedCopy('s1');
+    expect(found.key).toBe('k2');
+    expect(Array.from(found.bytes)).toEqual(Array.from(bytes(2)));
+  });
+
+  test('sin copia guardada devuelve null y no guarda la de un archivo que no existe', async () => {
+    await files.saveFile({ id: 's2', name: 'a', pages: [], sources: [] });
+    expect(await files.findSignedCopy('s2')).toBeNull();
+    await files.saveSignedCopy('nadie', copy(3));
+    expect(await files.findSignedCopy('nadie')).toBeNull();
+  });
+
+  test('quitar el archivo borra la copia y restaurarlo la devuelve', async () => {
+    await files.saveFile({ id: 's3', name: 'a', pages: [], sources: [] });
+    await files.saveSignedCopy('s3', copy(4));
+    const removed = await files.removeFile('s3');
+    expect(await files.findSignedCopy('s3')).toBeNull();
+    await files.restoreFile(removed);
+    expect((await files.findSignedCopy('s3')).key).toBe('k4');
+  });
+
+  test('forgetFiles borra las copias firmadas', async () => {
+    await files.saveFile({ id: 's4', name: 'a', pages: [], sources: [] });
+    await files.saveSignedCopy('s4', copy(5));
+    await files.forgetFiles();
+    expect(await files.findSignedCopy('s4')).toBeNull();
+  });
+
+  test('una base de la versión 1 se abre con sus archivos y sin PDF firmado', async () => {
+    const name = 'clipito';
+    const { IDBFactory } = await import('fake-indexeddb');
+    globalThis.indexedDB = new IDBFactory(); // a clean factory: no open connection holds the old database
+    await new Promise((res, rej) => {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore('files', { keyPath: 'id' });
+        r.result.createObjectStore('sources', { keyPath: 'id' });
+        r.transaction.objectStore('files').put({ id: 'v1', name: 'viejo', pages: [], sources: [], updatedAt: 1 });
+      };
+      r.onsuccess = () => { r.result.close(); res(); };
+      r.onerror = () => rej(r.error);
+    });
+    await fresh();
+    expect((await files.listFiles()).map(f => f.id)).toEqual(['v1']);
+    expect(await files.findSignedCopy('v1')).toBeNull();
   });
 });

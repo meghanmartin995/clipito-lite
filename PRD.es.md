@@ -127,7 +127,9 @@ Seis funciones, en este orden. Las partes que no dependen unas de otras las hace
 
 ### 6. Firma digital
 - **Añade:** la pestaña *Certificado* en la ventana de firma, y *Firma digital* en **+**.
-- **Hacer:** eliges o sueltas un .p12/.pfx, escribes la contraseña y firma en el navegador (PAdES) con un sello visible. No se sube nada. Cualquier cambio posterior avisa de que la firma deja de ser válida.
+- **Hacer:** eliges o sueltas un .p12/.pfx, escribes la contraseña y firma en el navegador (PAdES) con un sello visible. No se suben ni el documento ni el certificado. Cualquier cambio posterior avisa de que la firma deja de ser válida.
+  - **Sello de tiempo:** la firma lleva un sello de tiempo RFC 3161 gratuito de la autoridad pública de DigiCert (PAdES-B-T). Solo la huella SHA-256 de la firma va a `/api/timestamp`, y de ahí a DigiCert. El sello no es cualificado según eIDAS. Si falla, el documento se firma sin sello y un aviso lo dice.
+  - **Se guarda con el archivo:** el PDF firmado se guarda con su archivo en este navegador (IndexedDB), así que sigue ahí tras recargar, hasta que quitas el archivo o usas *Olvidar*. Volver a firmar lo sustituye y deja un solo sello.
   - **Se elige una vez:** una página web no puede leer los certificados instalados en el ordenador (Llavero o el almacén de Windows), así que la primera vez eliges el archivo. *¿Dónde está mi certificado?* explica cómo exportarlo en Mac o Windows. Después se queda en este navegador (IndexedDB) y solo se pide la contraseña, siempre. *Tus datos* lo muestra y permite olvidarlo.
   - **Va la última:** si alguien aún tiene que firmar por enlace, la app te pide firmar con el certificado después, porque su firma rompería la tuya. Por lo mismo, si ya has firmado con certificado, *Enviar* explica por qué no puede enviarlo.
 - **Terminada cuando:** el PDF firmado se valida en Adobe Acrobat y en VALIDe.
@@ -147,7 +149,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Prueba de carga | `python loadtest/run.py` lanza 10 usuarios contra la API durante 60 segundos con un modelo simulado: 12 680 peticiones, ningún error y p95 de 72,5 ms frente a un objetivo de 2000 ms (`docs/load-test.md`). |
 | Riesgos e incidentes | `docs/risk-management.md` recoge qué puede salir mal en la caja de peticiones y qué lo frena. `docs/incident-response.md` dice qué hacer ante un incidente grave de la IA o una brecha de datos personales, y en qué plazo. |
 | Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md`, `docs/security.md`, `docs/risk-management.md` y `docs/incident-response.md`, enlazados desde el README, y `THIRD_PARTY_NOTICES.md` con las licencias de lo que se distribuye. |
-| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. |
+| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. Un PDF que la caja cambió lleva al descargarse o enviarse una marca de IA legible por máquina en sus metadatos (Info y XMP). |
 
 ### Guardrails
 
@@ -169,7 +171,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 ## Dónde se guarda cada cosa
 
 - **Tus datos, tu firma, tus iniciales y tu sello:** solo en este navegador. *Olvidar* en *Tus datos* los borra.
-- **Tus archivos y su estado (lo añadido, la etapa y la firma):** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. *Olvidar* en *Tus datos* los borra.
+- **Tus archivos y su estado (lo añadido, la etapa y la firma), y el PDF firmado con certificado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. *Olvidar* en *Tus datos* los borra.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, y se guardan cifrados en la Postgres de Render en Fráncfort, con el nombre de quien firma, los huecos y el motivo si lo rechaza. Se borran 7 días después de la respuesta (firmado o rechazado), o 30 días después del envío si nadie responde. Una firma por móvil se borra cuando la recoge tu ordenador, o a los 15 minutos. Este navegador guarda los enlaces y el estado de lo que enviaste (localStorage) hasta *Olvidar* o hasta que quitas el archivo.
 - **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE), sin el id anónimo del navegador; Langfuse la borra a los 30 días.
@@ -183,7 +185,7 @@ Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan tod
 ## Decisiones
 
 - **Los seis datos se guardan igual.** Nombre, DNI/NIE, domicilio, correo, teléfono e IBAN se guardan solo en este navegador, así que *Rellenar por mí* funciona siempre. *Tus datos* los muestra y permite olvidarlos.
-- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
+- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar tu petición y el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, aunque cambien las mayúsculas, las tildes o los saltos de línea, y se vuelven a poner en la respuesta.
 - **Una API pequeña en vez de Netlify Functions.** El módulo 8 pide `docker compose up`, un modelo local, `/metrics` y una evaluación en Python. FastAPI en un contenedor lo cubre todo, y Netlify sigue sirviendo la app web estática.
 - **El filtro corre en un modelo local.** Es una comprobación de sí o no, así que basta un modelo pequeño. No cuesta nada por petición, y las peticiones bloqueadas nunca llegan a Anthropic.
 - **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador y se queda en él tras el primer uso; la contraseña no se guarda nunca.
@@ -203,7 +205,7 @@ Cuentas, chip del DNIe, códigos SMS, sellos de tiempo cualificados, pagos, plan
 ## Tecnología
 
 - **App web:** sale de `prototype.html`: sus pantallas, estilos, textos e interacciones pasan a la app, con PDF reales en lugar del documento de ejemplo. Vite y JS sin framework, pdf.js, pdf-lib, node-forge con @signpdf, Tesseract.js para leer escaneos y fotos, y las APIs de IA que trae Chrome (Summarizer, Prompt, Translator, Language Detector) donde el navegador las tiene. Los datos van en localStorage y los archivos en IndexedDB. Las páginas se dibujan al hacer scroll, para que los PDF largos abran rápido. Una web estática en Netlify.
-- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas con la clave de la autora en la demo, o el modelo local gratis sin clave, detrás de los tres guardrails), `/api/feedback` (el 👍 o 👎 de una respuesta, como puntuación de Langfuse), `/api/guard` (Ollama), `/api/sign-requests` (la Postgres gratis de Render en Fráncfort, declarada en el Blueprint `render.yaml` con su clave de cifrado, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
+- **API:** Python y FastAPI en Docker, en el plan gratis de Render (Fráncfort). Sirve `/api/ask` (Haiku con herramientas con la clave de la autora en la demo, o el modelo local gratis sin clave, detrás de los tres guardrails), `/api/feedback` (el 👍 o 👎 de una respuesta, como puntuación de Langfuse), `/api/guard` (Ollama), `/api/sign-requests` (la Postgres gratis de Render en Fráncfort, declarada en el Blueprint `render.yaml` con su clave de cifrado, porque el disco gratis de Render se borra cuando se duerme), `/api/convert`, `/api/timestamp` (el sello de tiempo RFC 3161 de una firma con certificado, de la autoridad pública y gratuita de DigiCert), `DELETE /api/me`, `/healthz` y `/metrics`. Usa el SDK de Langfuse para las trazas, Presidio para los datos personales y Sentry para los errores.
 - **Conversor:** `/api/convert` manda los documentos a Gotenberg (LibreOffice en un contenedor) y devuelve el PDF sin guardar nada. En producción Gotenberg es un servicio web gratis de Render (Fráncfort) en el Blueprint y el workspace de la API, con autenticación básica, que se duerme cuando nadie convierte; la primera conversión tras una pausa espera hasta un minuto a que despierte. Archivos de hasta 20 MB y 20 conversiones por persona al día.
 - **En local:** `docker compose up` arranca la app web, la API, Ollama y Gotenberg. Langfuse es Langfuse Cloud (región UE). Ollama solo corre aquí, y la evaluación y la demo usan este montaje.
 

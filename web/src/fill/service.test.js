@@ -191,6 +191,13 @@ describe('details', () => {
     expect(detailKey('iban')).toBe('iban');
   });
 
+  test('set_detail rejects a value with a {{…}} marker the API left', () => {
+    expect(cleanDetail('{{phone_1}}')).toBeNull();
+    expect(cleanDetail(' {{dni}} ')).toBeNull();
+    expect(cleanDetail('Calle {{address_1}} 3')).toBeNull();
+    expect(cleanDetail('Piso {B}')).toBe('Piso {B}');
+  });
+
   test('the letter of the DNI/NIE is checked', () => {
     expect(validId('12345678Z')).toBe(true);
     expect(validId('x1234567l')).toBe(true);

@@ -2,8 +2,10 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import forge from 'node-forge';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { signPdf, SIGNATURE_BYTES } from './pdf-signer.js';
+import { makeTestTsa } from '../test-support/test-tsa.js';
 import { readCertificate } from './p12-reader.js';
 import { makeTestCertificate } from '../test-support/test-certificate.js';
 import { inspectSignature, OIDS } from '../test-support/pades.js';
@@ -15,8 +17,8 @@ const signedAt = new Date(Date.UTC(2026, 11, 14, 9, 30, 15));
 async function sign(bytes, opts = {}) {
   const made = makeTestCertificate(opts.cert);
   const read = readCertificate(made.bytes, made.password);
-  const signed = await signPdf(bytes, { key: read.key, chain: read.chain, page: opts.page ?? 0, name: read.holder, signedAt });
-  return { signed, made };
+  const out = await signPdf(bytes, { key: read.key, chain: read.chain, page: opts.page ?? 0, name: read.holder, signedAt, timestamp: opts.timestamp });
+  return { signed: out.bytes, timestamped: out.timestamped, made };
 }
 
 describe('pdf signer', () => {
@@ -82,5 +84,50 @@ describe('pdf signer', () => {
     globalThis.fetch = (...a) => { calls.push(a); return real(...a); };
     try { await sign(await makePdf({ pages: 1 })); } finally { globalThis.fetch = real; }
     expect(calls).toEqual([]);
+  });
+
+  describe('timestamp', () => {
+    const token = forge.asn1.toDer(forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SEQUENCE, true, [
+      forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.OCTETSTRING, false, 'fake-token'),
+    ])).getBytes();
+    const tokenBytes = forge.util.binary.raw.decode(token);
+
+    test('adds the signature-time-stamp unsigned attribute over the SHA-256 of the signature value', async () => {
+      let asked;
+      const { signed, timestamped, made } = await sign(await makePdf({ pages: 1 }), { timestamp: async d => { asked = d; return tokenBytes; } });
+      const info = inspectSignature(signed, made.certificate);
+      expect(timestamped).toBe(true);
+      expect(info.unsignedAttributes).toEqual([OIDS.signatureTimeStamp]);
+      expect(info.timestampToken).toBe(token);
+      expect(forge.util.binary.raw.encode(asked)).toBe(info.signatureValueDigest);
+      expect(info.signedAttributes).not.toContain(OIDS.signingTime);
+      expect(info.signatureValid).toBe(true);
+      expect(info.digestMatches).toBe(true);
+    });
+
+    test('a token from the test authority carries the SHA-256 of the signature value as its messageImprint', async () => {
+      const tsa = makeTestTsa();
+      const { signed, timestamped, made } = await sign(await makePdf({ pages: 1 }), { timestamp: async d => tsa.timestamp(d, { nonce: 42 }) });
+      const info = inspectSignature(signed, made.certificate);
+      expect(timestamped).toBe(true);
+      const content = forge.asn1.fromDer(info.timestampToken).value[1].value[0]; // ContentInfo > [0] > SignedData
+      const encapsulated = content.value[2].value[1].value[0].value; // encapContentInfo > [0] > OCTET STRING (the TSTInfo)
+      const tstInfo = forge.asn1.fromDer(encapsulated);
+      const imprint = tstInfo.value[2].value[1].value; // messageImprint > hashedMessage
+      expect(imprint).toBe(info.signatureValueDigest);
+      expect(info.signatureValid).toBe(true);
+    });
+
+    test.each([
+      ['returns null', async () => null],
+      ['throws', async () => { throw new Error('down'); }],
+      ['does not fit', async () => new Uint8Array(SIGNATURE_BYTES + 10).fill(0)],
+    ])('signs without timestamp when the function %s', async (_, timestamp) => {
+      const { signed, timestamped, made } = await sign(await makePdf({ pages: 1 }), { timestamp });
+      const info = inspectSignature(signed, made.certificate);
+      expect(timestamped).toBe(false);
+      expect(info.unsignedAttributes).toEqual([]);
+      expect(info.signatureValid).toBe(true);
+    });
   });
 });

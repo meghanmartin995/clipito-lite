@@ -69,7 +69,8 @@ describe('Archivos al cargar la app', () => {
   test('un archivo guardado antes del cambio se abre sin elementos y con la etapa de filledOnce', async () => {
     await openCard('antiguo');
     expect(pl(0)).toHaveLength(0);
-    expect($('#main').textContent.trim()).toBe('Rellenar por mí');
+    // still in the fill stage: once the scan finds nothing to fill, the button reads Firmar por mí
+    await vi.waitFor(() => expect($('#main').textContent.trim()).toMatch(/^(Rellenar|Firmar) por mí$/), { timeout: 4000 });
     $('[data-go="start"]').click();
   });
 });

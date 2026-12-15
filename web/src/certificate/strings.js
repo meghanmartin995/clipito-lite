@@ -14,6 +14,8 @@ export const CANCEL = 'Cancelar';
 export const NEED_P12 = 'Usa un archivo .p12 o .pfx';
 export const SIGNED = 'Firmado con certificado';
 export const SIGNED_NOT_SAVED = 'Firmado, pero el certificado no se ha guardado en este navegador';
+export const SIGNED_NO_TIMESTAMP = 'Firmado, pero sin sello de tiempo';
+export const SIGNED_NOT_SAVED_NO_TIMESTAMP = 'Firmado sin sello de tiempo, y el certificado no se ha guardado en este navegador';
 export const INVALID = 'La firma digital ya no es válida';
 export const RESIGN = 'Hay que volver a firmar con el certificado: la descarga no lleva ni la firma ni el sello';
 export const GENERIC = 'Algo ha fallado. Inténtalo de nuevo.';
@@ -41,6 +43,8 @@ export const CERT_EN = {
   [NEED_P12]: 'Use a .p12 or .pfx file',
   [SIGNED]: 'Signed with a certificate',
   [SIGNED_NOT_SAVED]: 'Signed, but the certificate was not saved in this browser',
+  [SIGNED_NO_TIMESTAMP]: 'Signed, but without a timestamp',
+  [SIGNED_NOT_SAVED_NO_TIMESTAMP]: 'Signed without a timestamp, and the certificate was not saved in this browser',
   [INVALID]: 'The digital signature is no longer valid',
   [RESIGN]: 'Sign again with the certificate: the download has neither the signature nor the stamp',
   [ERROR_TEXT.wrong_password]: 'The password is not correct',

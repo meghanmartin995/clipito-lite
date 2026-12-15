@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { applyLang } from './landing.js';
+import { describe, expect, it, vi } from 'vitest';
+import { applyLang, startClips, startFaq, startFill, startFit, startFolder, startMotion } from './landing.js';
 
 const PAGES = { legal: '/legal', privacidad: '/privacidad', cookies: '/cookies', condiciones: '/condiciones' };
+const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const read = (name) => readFileSync(resolve(__dirname, `../${name}.html`), 'utf8');
 
 function load(name) {
@@ -55,10 +56,14 @@ describe('páginas legales', () => {
     });
   }
 
-  it('el aviso legal deja los cuatro datos del titular como [pendiente]', () => {
-    const html = read('legal');
-    expect(html.match(/\[pendiente\]/g).length).toBeGreaterThanOrEqual(8);
-    expect(html).toMatch(/MIT/);
+  it('el aviso legal y la privacidad dicen el titular y el contacto', () => {
+    const legal = read('legal');
+    const privacy = read('privacidad');
+    for (const value of ['Meghan Martin', 'Y6859680J', 'meghanxmartin@gmail.com']) expect(legal.split(value)).toHaveLength(3);
+    for (const value of ['Meghan Martin', 'meghanxmartin@gmail.com']) expect(privacy).toContain(value);
+    expect(legal.match(/\[pendiente\]/g)).toHaveLength(2); // el domicilio, en ES y EN
+    expect(privacy).not.toMatch(/(Contacto|Contact|escribe a|write to):? \[pendiente\]/);
+    expect(legal).toMatch(/MIT/);
   });
 
   it('las condiciones dicen los límites, la IA y la firma simple', () => {
@@ -76,4 +81,35 @@ describe('páginas legales', () => {
     }
     expect(text).toMatch(/no pone cookies/);
   });
+
+  for (const name of Object.keys(PAGES)) {
+    it(`${name}: las clases que usa existen en landing.css`, () => {
+      const used = new Set([...read(name).matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)));
+      for (const cls of ['top', 'legal', 'foot', 'brand', 'upd']) {
+        expect(css, `.${cls}`).toMatch(new RegExp(`\\.${cls}(?![\\w-])[^{}]*\\{`));
+      }
+      for (const cls of used) {
+        if (['wrap', 'lang'].includes(cls)) continue;
+        expect(css, `${name} .${cls}`).toMatch(new RegExp(`\\.${cls}(?![\\w-])`));
+      }
+    });
+
+    it(`${name}: landing.js arranca sin demo, imágenes ni clips y sin avisos`, () => {
+      load(name);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const win = { matchMedia: () => ({ matches: false }), IntersectionObserver: class { observe() {} }, ResizeObserver: class { observe() {} }, location: { search: '' } };
+      expect(() => {
+        applyLang(document, 'es');
+        startMotion(document, win);
+        expect(startFolder(document, win)).toBe(false);
+        expect(startFaq(document, win)).toBe(0);
+        expect(startFit(document, win)).toBe(0);
+        expect(startFill(document, win)).toBe(false);
+        expect(startClips(document, win)).toBe(0);
+      }).not.toThrow();
+      expect(warn).not.toHaveBeenCalled();
+      document.documentElement.classList.remove('js');
+      warn.mockRestore();
+    });
+  }
 });

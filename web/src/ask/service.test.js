@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askUntilAwake, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails } from './service.js';
+import { askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -11,6 +11,28 @@ describe('masking', () => {
 
   test('masks the longest value first', () => {
     expect(maskDetails('ana@x.es', { name: 'ana', email: 'ana@x.es' })).toBe('{{email}}');
+  });
+
+  test('masks a saved detail whatever its case, accents and line breaks', () => {
+    const saved = { name: 'Laura Martín Ruiz', address: 'Calle del Pez 14, 28004 Madrid' };
+    expect(maskDetails('Firmado: LAURA MARTIN\nRUIZ.', saved)).toBe('Firmado: {{name}}.');
+    expect(maskDetails('laura  martín ruiz y Laura Martín Ruiz', saved)).toBe('{{name}} y {{name}}');
+    expect(maskDetails('Domicilio: Calle del Pez 14,\n28004 MADRID', saved)).toBe('Domicilio: {{address}}');
+    // text already in decomposed form keeps the rest as it was
+    expect(maskDetails('Sra. Lau\u0301ra Marti\u0301n Ruiz, vecina', saved)).toBe('Sra. {{name}}, vecina');
+  });
+
+  test('DNI, phone and IBAN are found with or without spaces, dots or dashes', () => {
+    const saved = { dni: '12345678Z', phone: '600 111 222', iban: 'ES91 2100 0418 4502 0005 1332' };
+    expect(maskDetails('DNI 12.345.678-z, tel. 600111222', saved)).toBe('DNI {{dni}}, tel. {{phone}}');
+    expect(maskDetails('Móvil: 600-11-12-22', saved)).toBe('Móvil: {{phone}}');
+    expect(maskDetails('IBAN: ES9121000418450200051332.', saved)).toBe('IBAN: {{iban}}.');
+  });
+
+  test('a detail glued to the next word is masked, and a marker already in the text is left alone', () => {
+    expect(maskDetails('Ana Pérez RuizFdo. El profesional', { name: 'Ana Pérez Ruiz' })).toBe('{{name}}Fdo. El profesional');
+    expect(maskDetails('DNI12345678Z', { dni: '12345678Z' })).toBe('DNI{{dni}}');
+    expect(maskDetails('ema@x.es y Ema', { email: 'ema@x.es', name: 'Ema' })).toBe('{{email}} y {{name}}');
   });
 
   test('unmasks deeply without changing the input', () => {
@@ -74,6 +96,37 @@ describe('runAsk', () => {
     expect(deps.run).toHaveBeenNthCalledWith(2, 'add_item', { type: 'text', text: 'Ana Pérez' });
     expect(deps.onStep.mock.calls).toEqual([[1, 2], [2, 2]]);
     expect(out).toMatchObject({ kind: 'done', steps: 2 });
+  });
+
+  test('masks the saved details in the request too', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }]));
+    await runAsk('Rellena con ANA PEREZ y su teléfono', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith({ request: 'Rellena con {{name}} y su teléfono', pageText: '{{name}} vive aquí', pageCount: 2 });
+  });
+
+  test('tells which steps changed the document, with the model, for the AI mark', async () => {
+    const { deps } = setup({ ...ok([
+      { name: 'fill', input: {} },
+      { name: 'find_text', input: { text: 'x' } },
+      { name: 'add_item', input: { type: 'text', text: 'hola' } },
+      { name: 'download', input: {} },
+      { name: 'answer', input: { text: 'hecho' } },
+    ]), model: 'claude-haiku-5-5' });
+    deps.onChange = vi.fn();
+    await runAsk('hazlo', deps);
+    expect(deps.onChange.mock.calls).toEqual([[{ tool: 'fill', model: 'claude-haiku-5-5' }], [{ tool: 'add_item', model: 'claude-haiku-5-5' }]]);
+  });
+
+  test('a step that fails does not count as a change', async () => {
+    const { deps } = setup(ok([{ name: 'replace_text', input: { find: 'a', replace: 'b' } }]), async () => ({ ok: false, reason: 'invalid_input' }));
+    deps.onChange = vi.fn();
+    await runAsk('cambia', deps);
+    expect(deps.onChange).not.toHaveBeenCalled();
+  });
+
+  test('only tools that leave the document as it was are not changes', () => {
+    for (const name of ['answer', 'find_text', 'ask_user', 'translate', 'download', 'open_file', 'send', 'remind']) expect(changesDocument(name)).toBe(false);
+    for (const name of ['delete_pages', 'rotate_pages', 'move_page', 'fill', 'set_detail', 'sign', 'add_item', 'replace_text', 'undo', 'redo']) expect(changesDocument(name)).toBe(true);
   });
 
   test('waits until nothing is open', async () => {

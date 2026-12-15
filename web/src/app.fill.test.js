@@ -439,6 +439,7 @@ describe('actions', () => {
     expect(await actions.run('set_detail', { key: 'name', value: '' })).toEqual({ ok: false, reason: 'invalid_input' });
     expect(await actions.run('set_detail', { key: 'name', value: 'a'.repeat(201) })).toEqual({ ok: false, reason: 'invalid_input' });
     expect(await actions.run('set_detail', { key: 'color', value: 'x' })).toEqual({ ok: false, reason: 'invalid_input' });
+    expect(await actions.run('set_detail', { key: 'phone', value: '{{phone_1}}' })).toEqual({ ok: false, reason: 'invalid_input' });
   });
 
   test('ask_user with details opens Tus datos; the other windows stay as they were', async () => {

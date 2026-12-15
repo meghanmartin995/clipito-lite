@@ -59,10 +59,11 @@ Las listas de paquetes salen de `scripts/third_party_notices.py` (`license-check
 
 ### Fuentes (SIL OFL 1.1)
 
-La web no incluye ficheros de fuentes: el navegador los pide a Google Fonts al abrir la landing y la pantalla de firma.
+La landing y las páginas legales sirven Inter y Caveat desde la propia web, empaquetadas por Vite desde `@fontsource/inter` y `@fontsource/caveat`. La app pide Allura a Google Fonts al abrirse.
 
-- **Inter**, de Rasmus Andersson y el proyecto Inter, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Landing.
-- **Allura**, de TypeSETit (Robert Leuschke), bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Firma manuscrita.
+- **Inter**, de Rasmus Andersson y el proyecto Inter, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Landing y páginas legales, por `@fontsource/inter`, desde la propia web.
+- **Caveat**, de Impallari Type, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Nota adhesiva de la landing, por `@fontsource/caveat`, desde la propia web.
+- **Allura**, de TypeSETit (Robert Leuschke), bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Firma manuscrita de la app, que la pide a Google Fonts.
 
 El resto del texto usa las fuentes del sistema (San Francisco, Helvetica, Arial).
 
@@ -72,7 +73,7 @@ El resto del texto usa las fuentes del sistema (San Francisco, Helvetica, Arial)
 
 ### pdf.js (Apache-2.0)
 
-[pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist` 6.5.438), de Mozilla, bajo la **Apache License 2.0**. Clipito sirve su worker desde su propio origen. Su texto va al final.
+[pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist` 6.5.438), de Mozilla, bajo la **Apache License 2.0**. Clipito sirve su worker desde su propio origen. Su texto va al final. `web/scripts/copy-ocr-assets.mjs` copia además a `/pdfjs/` sus cmaps, de Adobe con licencia BSD de 3 cláusulas, y sus fuentes estándar: las Foxit, de PDFium con licencia BSD de 3 cláusulas, y las Liberation, de Red Hat con la GPL v2 y su excepción para documentos que incrustan la fuente. Cada carpeta lleva su licencia (`LICENSE`, `LICENSE_FOXIT` y `LICENSE_LIBERATION`).
 
 ### Modelo `qwen2.5:1.5b` (Apache-2.0)
 
