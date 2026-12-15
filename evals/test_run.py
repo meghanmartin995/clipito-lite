@@ -851,7 +851,7 @@ def test_compare_worse_exits_one_but_still_writes(paths, capsys):
     assert code == 1
     assert (paths.results / "compare-v1-v2.md").is_file()
     assert "evals:comparacion" in paths.card.read_text("utf-8")
-    assert "v2 saca menos que v1" in capsys.readouterr().out
+    assert "v2 saca menos que v1 en los casos comunes" in capsys.readouterr().out
 
 
 def test_compare_same_version_uses_two_latest_runs(paths):
@@ -1364,6 +1364,15 @@ def test_route_is_deduced_from_the_response_when_the_trace_has_none():
     assert run.route_from_response(None) == ""
 
 
+def test_route_from_response_reads_the_route_of_the_api_first():
+    assert run.route_from_response({"route": "rules", "model": "x"}) == "rules"
+    assert run.route_from_response({"route": "llm", "model": None}) == "llm"
+    assert run.route_from_response({"route": "llm", "blocked": True}) == "llm"
+    assert run.route_from_response({"route": None, "blocked": True}) == ""
+    assert run.route_from_response({"route": "otra", "model": None}) == "rules"
+    assert run.route_from_response([]) == ""
+
+
 def test_cases_without_route_metadata_take_it_from_the_response(paths):
     ids = [c["id"] for c in CASES if not isinstance(c["expected"], dict)]
     blocked = next(c["id"] for c in CASES if isinstance(c["expected"], dict))
@@ -1472,3 +1481,79 @@ def test_comparison_table_shows_the_same_cases_cost_row():
     )
     none = run._comparison_table("v3", "v4", _costed("a", {}), _costed("b", {}))
     assert "mismos casos (0) | no medido | no medido |" in none
+
+
+def _scored(run_id, failed=(), expected=None):
+    data = run._new_run(run_id, START, CASES)
+    for entry in data["cases"]:
+        entry["status"] = run.FAILED if entry["id"] in failed else run.PASSED
+        if expected and entry["id"] in expected:
+            entry["expected"] = expected[entry["id"]]
+    data["summary"] = run.summarize(data["cases"])
+    return data
+
+
+def test_common_cases_score_counts_the_cases_with_the_same_expected():
+    ids = [c["id"] for c in CASES]
+    a = _scored("a", failed=[ids[0]])
+    b = _scored("b", failed=[ids[1]], expected={ids[2]: [{"tool": "otra", "args": {}}]})
+    score = run.common_cases_score(a, b)
+    assert ids[2] not in score["cases"]
+    assert len(score["cases"]) == len(ids) - 1
+    assert (score["a"], score["b"]) == (len(ids) - 2, len(ids) - 2)
+
+
+def test_common_cases_score_skips_the_cases_only_one_run_has():
+    ids = [c["id"] for c in CASES]
+    b = _scored("b")
+    b["cases"] = b["cases"][:2]
+    score = run.common_cases_score(_scored("a"), b)
+    assert score == {"cases": ids[:2], "a": 2, "b": 2}
+
+
+def test_comparison_table_shows_the_common_cases_row():
+    ids = [c["id"] for c in CASES]
+    table = run._comparison_table(
+        "v3", "v4", _scored("a"), _scored("b", failed=[ids[0]])
+    )
+    n = len(ids)
+    assert f"| Casos comunes ({n}) | {n}/{n} | {n - 1}/{n} |" in table
+    b = _scored("b")
+    b["cases"] = []
+    assert (
+        "| Casos comunes (0) | sin casos comunes | sin casos comunes |"
+        in run._comparison_table("v3", "v4", _scored("a"), b)
+    )
+
+
+def test_compare_decides_by_the_common_cases_not_the_totals(paths, capsys):
+    ids = [c["id"] for c in CASES]
+    save_fake_run(paths, "20261214T100000Z", "v1")
+    save_fake_run(paths, "20261214T110000Z", "v2")
+    # B tiene menos aciertos en total, pero su fallo es de un caso cuyo `expected` cambió: no es común.
+    path = paths.results / "run-20261214T110000Z.json"
+    data = json.loads(path.read_text("utf-8"))
+    for entry in data["cases"]:
+        if entry["id"] == ids[1]:
+            entry["status"] = run.FAILED
+            entry["expected"] = [{"tool": "otra", "args": {}}]
+    data["summary"] = run.summarize(data["cases"])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert invoke(paths, "--compare", "v1", "v2") == 0
+    assert "saca menos" not in capsys.readouterr().out
+
+
+def test_compare_without_common_cases_does_not_exit_worse(paths, capsys):
+    save_fake_run(paths, "20261214T100000Z", "v1")
+    save_fake_run(paths, "20261214T110000Z", "v2")
+    path = paths.results / "run-20261214T110000Z.json"
+    data = json.loads(path.read_text("utf-8"))
+    for entry in data["cases"]:
+        entry["id"] = "x-" + entry["id"]
+        entry["status"] = run.FAILED
+    data["summary"] = run.summarize(data["cases"])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert invoke(paths, "--compare", "v1", "v2") == 0
+    assert "sin casos comunes" in (paths.results / "compare-v1-v2.md").read_text(
+        "utf-8"
+    )

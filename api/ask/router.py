@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -78,6 +78,7 @@ class AskResponse(BaseModel):
     trace_id: str | None = None
     model: str | None = None
     translation: TranslationOut | None = None
+    route: Literal["rules", "llm"] | None = None
 
 
 @router.post("/api/ask", response_model=AskResponse, max_body_size=MAX_BODY_BYTES)
@@ -129,4 +130,5 @@ def ask(
         translation=(
             TranslationOut(**answer.translation) if answer.translation else None
         ),
+        route=answer.route,
     )

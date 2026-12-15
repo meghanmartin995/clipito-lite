@@ -61,6 +61,13 @@ describe('counter', () => {
     expect(countAnswer(usage, 'b', { ok: true, blocked: false })).toEqual({ day: 'b', used: 1 });
   });
 
+  test('a blocked answer counts only when it carries a route', () => {
+    const usage = { day: 'a', used: 7 };
+    expect(countAnswer(usage, 'a', { ok: true, blocked: true, route: 'llm' })).toEqual({ day: 'a', used: 8 });
+    expect(countAnswer(usage, 'a', { ok: true, blocked: true, route: 'rules' })).toEqual({ day: 'a', used: 8 });
+    expect(countAnswer(usage, 'a', { ok: true, blocked: true, route: null })).toEqual({ day: 'a', used: 7 });
+  });
+
   test('limited fills the day', () => {
     expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'limited' })).toEqual({ day: 'a', used: 10 });
   });
@@ -122,6 +129,25 @@ describe('runAsk', () => {
     deps.onChange = vi.fn();
     await runAsk('hazlo', deps);
     expect(deps.onChange.mock.calls).toEqual([[{ tool: 'fill', model: 'claude-haiku-5-5' }], [{ tool: 'add_item', model: 'claude-haiku-5-5' }]]);
+  });
+
+  test('steps planned by rules leave no AI mark, the ones from the model do', async () => {
+    const calls = [{ name: 'fill', input: {} }, { name: 'add_item', input: { type: 'text', text: 'hola' } }];
+    const rules = setup({ ...ok(calls), route: 'rules', model: null });
+    rules.deps.onChange = vi.fn();
+    await runAsk('rellena', rules.deps);
+    expect(rules.deps.onChange).not.toHaveBeenCalled();
+    const llm = setup({ ...ok(calls), route: 'llm', model: 'claude-haiku-5-5' });
+    llm.deps.onChange = vi.fn();
+    await runAsk('rellena', llm.deps);
+    expect(llm.deps.onChange).toHaveBeenCalledTimes(2);
+  });
+
+  test('a response without route is treated as an AI one', async () => {
+    const { deps } = setup({ ...ok([{ name: 'fill', input: {} }]), model: 'claude-haiku-5-5' });
+    deps.onChange = vi.fn();
+    await runAsk('rellena', deps);
+    expect(deps.onChange).toHaveBeenCalledTimes(1);
   });
 
   test('a step that fails does not count as a change', async () => {

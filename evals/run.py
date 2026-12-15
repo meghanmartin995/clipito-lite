@@ -7,7 +7,7 @@ Uso, desde la raíz del repositorio:
     python evals/run.py --compare A B        # compara versiones del prompt
     python evals/run.py --guard ollama       # mide el filtro de tema
 
-Códigos de salida: 0 bien; 1 en `--compare` si B saca menos que A; 2 error de
+Códigos de salida: 0 bien; 1 en `--compare` si B acierta menos que A en los casos comunes; 2 error de
 configuración, de uso o de conexión; 3 corrida parada por el límite diario.
 """
 
@@ -164,8 +164,16 @@ def _route_of(entry: dict) -> str:
 
 
 def route_from_response(response: Any) -> str:
-    """Ruta deducida de la respuesta de la API: vacía si el filtro bloquea, `rules` sin modelo, `llm` con él."""
-    if not isinstance(response, dict) or response.get("blocked"):
+    """Ruta de la respuesta de la API: su `route` si es `rules` o `llm`; si no, la deduce.
+
+    Sin `route` (una API anterior): vacía si está bloqueada o no es un objeto,
+    `rules` sin modelo y `llm` con él.
+    """
+    if not isinstance(response, dict):
+        return ""
+    if response.get("route") in ("rules", "llm"):
+        return response["route"]
+    if response.get("blocked"):
         return ""
     return "rules" if response.get("model") is None else "llm"
 
@@ -251,6 +259,22 @@ def same_cases_cost(run_a: dict, run_b: dict) -> dict | None:
         "cases": len(shared),
         "a": sum(a for a, _ in shared) / len(shared),
         "b": sum(b for _, b in shared) / len(shared),
+    }
+
+
+def common_cases_score(run_a: dict, run_b: dict) -> dict:
+    """Aciertos de cada corrida en los casos comunes: mismo id y mismo `expected` en las dos."""
+    entries_b = {e["id"]: e for e in run_b["cases"]}
+    common = [
+        (e, entries_b[e["id"]])
+        for e in run_a["cases"]
+        if e["id"] in entries_b
+        and e.get("expected") == entries_b[e["id"]].get("expected")
+    ]
+    return {
+        "cases": [a["id"] for a, _ in common],
+        "a": sum(1 for a, _ in common if a["status"] == PASSED),
+        "b": sum(1 for _, b in common if b["status"] == PASSED),
     }
 
 
@@ -930,6 +954,14 @@ def _comparison_table(a: str, b: str, run_a: dict, run_b: dict) -> str:
             f"| Coste por llamada a Haiku, mismos casos ({same['cases']}) "
             f"| {_decimal(same['a'], 5)} $ | {_decimal(same['b'], 5)} $ |"
         )
+    common = common_cases_score(run_a, run_b)
+    total = len(common["cases"])
+    if total:
+        rows.append(
+            f"| Casos comunes ({total}) | {common['a']}/{total} | {common['b']}/{total} |"
+        )
+    else:
+        rows.append("| Casos comunes (0) | sin casos comunes | sin casos comunes |")
     rows.append(
         f"| Casos resueltos de la ruta llm | {_llm_cell(metrics_a)} "
         f"| {_llm_cell(metrics_b)} |"
@@ -978,9 +1010,13 @@ def _compare(args: argparse.Namespace, results_dir: Path) -> int:
             f"{args.model_card} no tiene el bloque <!-- evals:{BLOCK_COMPARISON} --> "
             "o no existe: no se escribe la model card."
         )
-    worse = run_b["summary"]["passed"] < run_a["summary"]["passed"]
-    if worse:
-        print(f"{b} saca menos que {a}.")
+    # Los totales de cada corrida salen en la tabla, pero solo los casos comunes deciden.
+    common = common_cases_score(run_a, run_b)
+    worse = common["b"] < common["a"]
+    if not common["cases"]:
+        print(f"{a} y {b} no tienen casos comunes: no hay comparación que decida.")
+    elif worse:
+        print(f"{b} saca menos que {a} en los casos comunes.")
     return EXIT_WORSE if worse else EXIT_OK
 
 

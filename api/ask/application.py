@@ -109,6 +109,7 @@ class AskAnswer:
     trace_id: str | None = None
     model: str | None = None
     translation: dict[str, Any] | None = None
+    route: str | None = None
 
 
 @dataclass
@@ -310,6 +311,7 @@ class AnswerAsk:
                 message=None,
                 tool_calls=refusal,
                 model=reply.model or None,
+                route=trace.route,
             )
 
         for index, call in enumerate(valid):
@@ -324,7 +326,12 @@ class AnswerAsk:
                     }
                 )
                 self._metrics.guard_event("output", "off_topic")
-                return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
+                return AskAnswer(
+                    blocked=True,
+                    message=BLOCKED_MESSAGE,
+                    tool_calls=[],
+                    route=trace.route,
+                )
 
         translation = None
         language = self._translate_language(valid)
@@ -339,6 +346,7 @@ class AnswerAsk:
             tool_calls=unmask_tool_inputs(valid, mapping, command.request),
             model=reply.model or None,
             translation=translation,
+            route=trace.route,
         )
 
     def _plan(

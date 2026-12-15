@@ -1,6 +1,7 @@
 """`POST /api/ask` con guardrails reales (sin Ollama), Haiku falso y métricas reales."""
 
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import anthropic
@@ -111,6 +112,7 @@ def test_injection_is_blocked_without_calling_haiku(setup):
         "trace_id": None,
         "model": None,
         "translation": None,
+        "route": None,
     }
     assert s.anthropic.kwargs is None
     assert s.tracer.traces[0].outcome == "blocked"
@@ -265,6 +267,7 @@ def test_invalid_output_calls_are_dropped_and_counted(setup):
         "trace_id": None,
         "model": "claude-haiku-5-5",
         "translation": None,
+        "route": "llm",
     }
     assert (
         sample("ask_guard_events_total", guard="output", reason="page_out_of_range")
@@ -637,6 +640,7 @@ def test_general_knowledge_is_blocked_without_calling_haiku(setup):
         "trace_id": None,
         "model": None,
         "translation": None,
+        "route": None,
     }
     assert s.anthropic.kwargs is None
     event = s.tracer.traces[0].events[0]
@@ -736,6 +740,7 @@ def test_ungrounded_answer_is_blocked_and_counted_end_to_end(setup):
         "trace_id": None,
         "model": None,
         "translation": None,
+        "route": "llm",
     }
     assert s.tracer.traces[0].outcome == "blocked"
     assert s.tracer.traces[0].events[-1]["guard"] == "output"
@@ -884,3 +889,26 @@ def test_has_signature_not_boolean_is_422_without_calling_the_model(setup, value
     s = setup([tool_use("sign", {})])
     assert s.post("firma la cláusula cuarta", has_signature=value).status_code == 422
     assert s.anthropic.kwargs is None
+
+
+def test_response_carries_the_route_of_the_request(setup):
+    llm = setup([tool_use("fill", {})]).post("resalta renta, fírmalo")
+    assert llm.json()["route"] == "llm"
+    rules = setup([tool_use("fill", {})])
+    answer = rules.post("Rellénalo")
+    assert answer.json()["route"] == "rules"
+    assert answer.json()["model"] is None
+    assert rules.anthropic.kwargs is None
+
+
+def test_response_route_is_null_when_the_request_never_reaches_planning(setup):
+    response = setup([tool_use("fill", {})]).post("¿cuál es la capital de Francia?")
+    assert response.json()["blocked"] is True
+    assert response.json()["route"] is None
+
+
+def test_web_off_topic_text_is_the_blocked_message_of_the_api():
+    from api.ask.domain import BLOCKED_MESSAGE
+
+    service = (Path(__file__).parents[3] / "web/src/ask/service.js").read_text("utf-8")
+    assert f"export const OFF_TOPIC_MESSAGE = '{BLOCKED_MESSAGE}';" in service

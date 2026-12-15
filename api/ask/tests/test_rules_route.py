@@ -212,3 +212,26 @@ def test_rules_plan_goes_through_the_output_validation(harness):
 def test_a_failing_model_is_not_reached_by_a_rules_request(harness):
     h = harness(model=FakeModel(error=ModelUnavailable("fallo")))
     assert h.use_case.answer(command("Fírmalo")).tool_calls == [SIGN]
+
+
+def test_every_answer_after_planning_carries_its_route(harness):
+    rules = harness(model=FakeModel(error=True)).use_case.answer(command("Rellénalo"))
+    assert rules.route == "rules"
+    llm = harness(model=FakeModel(reply(("answer", {"text": "Hola"})))).use_case.answer(
+        command("No lo firmes")
+    )
+    assert llm.route == "llm"
+
+
+def test_a_blocked_output_answer_carries_the_route_and_the_topic_filter_does_not(
+    harness,
+):
+    from api.ask.tests.conftest import FakeGuards
+
+    off_topic = FakeGuards()
+    off_topic.answer_verdict = "off_topic"
+    h = harness(guards=off_topic, model=FakeModel(reply(("answer", {"text": "París"}))))
+    answer = h.use_case.answer(command("cuéntame algo"))
+    assert (answer.blocked, answer.route) == (True, "llm")
+    stopped = FakeGuards(verdict={"allowed": False, "reason": "off", "source": "rules"})
+    assert harness(guards=stopped).use_case.answer(command("hola")).route is None

@@ -14,7 +14,16 @@ describe('ask client', () => {
     expect(init.method).toBe('POST');
     expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Client-Id': 'id-1' });
     expect(JSON.parse(init.body)).toEqual({ request: 'fill it', page_text: 'Hola {{name}}', page_count: 2 });
-    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }], model: null, translation: null });
+    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }], route: null, model: null, translation: null });
+  });
+
+  test('reads the route, null when absent or unknown', async () => {
+    const route = value => make(reply(200, { blocked: false, tool_calls: [], route: value })).ask(input).then(result => result.route);
+    expect(await route('rules')).toBe('rules');
+    expect(await route('llm')).toBe('llm');
+    expect(await route(null)).toBeNull();
+    expect(await route('other')).toBeNull();
+    expect((await make(reply(200, { blocked: false, tool_calls: [] })).ask(input)).route).toBeNull();
   });
 
   test('maps trace_id to traceId, null when absent or not a string', async () => {

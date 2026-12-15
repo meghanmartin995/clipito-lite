@@ -114,7 +114,8 @@ export function documentText(pages, current, max = MAX_PAGE_TEXT) {
 }
 
 export const MAX_ANSWER_LENGTH = 600;
-export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento.';
+/* The same text as BLOCKED_MESSAGE of the API (api/ask/domain.py), which a test of the API compares with this one. */
+export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento';
 export const DEVICE_MODEL = 'chrome-on-device';
 
 const baseLanguage = code => String(code || '').toLowerCase().split('-')[0];
@@ -144,11 +145,12 @@ export function remaining(usage, today) {
   return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
 }
 
-/* New usage after an answer: 200 not blocked and 502 count, 429 fills the day. */
+/* New usage after an answer: 200 not blocked and 502 count, 429 fills the day. A blocked 200 counts only when it
+   carries a route, which means the API planned it and already counted it (the output check); the topic filter does not. */
 export function countAnswer(usage, today, result) {
   const used = usage.day === today ? usage.used : 0;
   if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT };
-  const counts = result.ok ? !result.blocked : result.counted === true;
+  const counts = result.ok ? !result.blocked || Boolean(result.route) : result.counted === true;
   return { day: today, used: counts ? used + 1 : used };
 }
 
@@ -180,7 +182,8 @@ const LEAVES_DOCUMENT = new Set(['answer', 'find_text', 'ask_user', 'translate',
 export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
-   deps.onChange({ tool, model }), if given, runs after each step that changed the document. */
+   deps.onChange({ tool, model }), if given, runs after each step that changed the document, except the steps
+   that rules without AI planned (route «rules»): the PDF does not get the AI mark for them. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
@@ -220,7 +223,7 @@ export async function runAsk(request, deps) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         return { kind: 'stopped', steps: step, result };
       }
-      if (changesDocument(name)) deps.onChange?.({ tool: name, model: result.model ?? null });
+      if (changesDocument(name) && result.route !== 'rules') deps.onChange?.({ tool: name, model: result.model ?? null });
       if (name !== 'answer') ran.push(name);
     } catch (error) {
       captureError(error);

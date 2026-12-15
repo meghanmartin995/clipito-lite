@@ -15,6 +15,9 @@ const TEXTS = {
   es: {
     aiAnswers: name => (name ? `Responde una IA (${name}). Puede equivocarse.` : 'Responde una IA. Puede equivocarse.'),
     chromeAnswers: 'Responde la IA de Chrome. Puede equivocarse.',
+    localModel: 'modelo local',
+    rulesLabel: 'Reglas',
+    rulesTitle: 'Planeado con reglas, sin IA.',
     onlyQuestions: 'Hoy ya solo preguntas',
     translationHeading: name => `Traducción al ${name}`,
     pageLabel: 'Página',
@@ -40,6 +43,9 @@ const TEXTS = {
   en: {
     aiAnswers: name => (name ? `An AI (${name}) answers. It can be wrong.` : 'An AI answers. It can be wrong.'),
     chromeAnswers: "Chrome's AI answers. It can be wrong.",
+    localModel: 'local model',
+    rulesLabel: 'Rules',
+    rulesTitle: 'Planned by rules, no AI.',
     onlyQuestions: 'Only questions for today',
     translationHeading: name => `${name} translation`,
     pageLabel: 'Page',
@@ -64,16 +70,18 @@ const TEXTS = {
   },
 };
 
-/* The name shown for a model id: «Claude Haiku 5.5» for claude-haiku-5-5, the id itself for any other, none for no id (the device model has its own sentence). */
-export function modelName(model) {
+/* The name shown for a model id: «Claude Haiku 5.5» for claude-haiku-5-5, `local` («modelo local») for any other id,
+   none for no id (the device model has its own sentence). The id itself stays in the AI mark of the PDF. */
+export function modelName(model, local = TEXTS.es.localModel) {
   if (typeof model !== 'string' || !model) return '';
   const claude = /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/.exec(model);
-  return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : model;
+  return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : local;
 }
 
 export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   let currentModel = null;
+  let currentRoute = null;
   const input = root.querySelector('#askIn');
   const out = root.querySelector('#askOut');
   const send = root.querySelector('#askForm .go');
@@ -130,9 +138,10 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   /* The tooltip of the IA label: which AI answers, by the model that did. */
-  function aiTitle(model, language = lang) {
+  function aiTitle(model, language = lang, route = null) {
     const t = TEXTS[language === 'en' ? 'en' : 'es'];
-    return model === DEVICE_MODEL ? t.chromeAnswers : t.aiAnswers(modelName(model));
+    if (route === 'rules') return t.rulesTitle;
+    return model === DEVICE_MODEL ? t.chromeAnswers : t.aiAnswers(modelName(model, t.localModel));
   }
 
   /* Heading and note of a translated copy, and the text of each reason it could not be made. */
@@ -152,20 +161,26 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     return reason === 'same_language' ? texts.sameLanguage : reason === 'no_text' ? texts.noText : texts.translationFailed;
   }
 
-  /* Names the model that answered in the IA label of the answer and of the step bar. */
-  function showModel(model) {
+  /* Names the model that answered in the IA label of the answer and of the step bar. With route «rules» the label
+     says that rules planned it, without AI. */
+  function showModel(model, route = null) {
     currentModel = typeof model === 'string' && model ? model : null;
-    const title = aiTitle(currentModel);
-    out.querySelectorAll('.answer .ai').forEach(tag => { tag.title = title; });
-    bar?.querySelectorAll('.ai').forEach(tag => { tag.title = title; });
+    currentRoute = route === 'rules' ? 'rules' : null;
+    const title = aiTitle(currentModel, lang, currentRoute);
+    const mark = tag => {
+      tag.title = title;
+      if (currentRoute) tag.textContent = texts.rulesLabel;
+    };
+    out.querySelectorAll('.answer .ai').forEach(mark);
+    bar?.querySelectorAll('.ai').forEach(mark);
   }
 
   function aiTag() {
     const tag = root.createElement('abbr');
     tag.className = 'ai';
     tag.tabIndex = 0;
-    tag.title = aiTitle(currentModel);
-    tag.textContent = 'IA';
+    tag.title = aiTitle(currentModel, lang, currentRoute);
+    tag.textContent = currentRoute ? texts.rulesLabel : 'IA';
     tag.onclick = () => onTip(tag.title);
     return tag;
   }

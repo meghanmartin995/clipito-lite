@@ -91,7 +91,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
       if (result.reason !== 'asleep') awake = true;
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
-      view.showModel(result.ok ? result.model : null);
+      view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
       showRemaining();
       view.stopWaiting();
       return result;
@@ -159,7 +159,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
       }
       const translateOnServer = !(features.translator && features.detector);
       const outcome = await runAsk(request, { ...deps, translateOnServer });
-      view.showModel(outcome.result?.model ?? null);
+      view.showModel(outcome.result?.model ?? null, outcome.result?.route ?? null);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);

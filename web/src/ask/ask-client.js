@@ -62,6 +62,7 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
         message: body.message,
         traceId: typeof body.trace_id === 'string' ? body.trace_id : null,
         toolCalls: Array.isArray(body.tool_calls) ? body.tool_calls : [],
+        route: body.route === 'rules' || body.route === 'llm' ? body.route : null,
         model: typeof body.model === 'string' && body.model ? body.model : null,
         translation: readTranslation(body.translation),
       };
