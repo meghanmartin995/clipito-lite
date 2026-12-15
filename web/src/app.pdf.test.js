@@ -215,6 +215,19 @@ describe('real pdf in the app', () => {
     await vi.waitFor(async () => expect(await savedNames()).toContain('Contrato nuevo'));
   });
 
+  test('Tus archivos aparece con el primer archivo y se oculta al quitarlo', async () => {
+    await files.forgetFiles();
+    await openPdfFile(await makePdf({ pages: 1 }), 'seccion.pdf', 1);
+    document.querySelector('[data-go="start"]').click();
+    const section = document.querySelector('.files');
+    expect(section.hidden).toBe(false);
+    expect(cards().length).toBeGreaterThan(0);
+    expect(document.querySelector('#noFiles').hidden).toBe(true);
+    cards().forEach(c => c.querySelector('.frm').click());
+    expect(cards()).toHaveLength(0);
+    expect(section.hidden).toBe(true);
+  });
+
   test('a rename made right after a page change is still the saved name', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'carrera.pdf', 3);
     await vi.waitFor(async () => expect(await savedNames()).toContain('carrera'));
@@ -350,7 +363,7 @@ describe('real pdf in the app', () => {
       localStorage.removeItem('clipito.details');
     }
   });
-  test('Firmar por mí firma en la columna del profesional del contrato de ejemplo', async () => {
+  test('Firmar por mí firma en la columna del cliente del contrato de ejemplo', async () => {
     const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
     const pdf = await import('./pdf/index.js');
     const { pages } = await pdf.openPdf(asFile(contract, 'contrato-referencia.pdf'));
@@ -358,9 +371,10 @@ describe('real pdf in the app', () => {
     const client = spots.find(s => s.label === 'Fdo. El cliente');
     const pro = spots.find(s => s.label === 'Fdo. El profesional');
     expect(pro.x).toBeGreaterThan(client.x);
-    const rule = lines.find(l => l.page === pro.page && /^_{3,}$/.test(l.text) && l.x < pro.x && l.x1 > pro.x && l.y0 > pro.box.y1);
-    expect(pro.y).toBeGreaterThan(pro.box.y1);
-    expect(pro.y).toBeLessThan(rule.y0);
+    // the client receives the contract: the signature goes on the client's line, centred on it
+    const rule = lines.find(l => l.page === client.page && /^_{3,}$/.test(l.text) && l.x < client.x && l.x1 > client.x && l.y0 > client.box.y1);
+    expect(client.y).toBeGreaterThan(client.box.y1);
+    expect(client.y).toBeLessThan(rule.y0);
 
     const details = { name: 'Ana García López', dni: '00000000T', address: 'Calle de la Princesa de Éboli, número 123, 4.º B, 28050 Madrid, España', email: 'ana@example.com', phone: '600123123', iban: 'ES9121000418450200051332' };
     for (const [k, v] of Object.entries(details)) expect(await actions.run('set_detail', { key: k, value: v })).toEqual({ ok: true });
@@ -385,9 +399,10 @@ describe('real pdf in the app', () => {
       const placedEl = sheet().querySelector('.pl');
       const left = parseFloat(placedEl.style.left);
       const top = parseFloat(placedEl.style.top);
-      expect(left).toBeCloseTo(pro.x, 0);
-      expect(left).toBeGreaterThan(client.x + 10);
-      expect(top).toBeCloseTo(pro.y, 0);
+      expect(left).toBeCloseTo((rule.x + rule.x1) / 2, 0);
+      expect(left).toBeLessThan(pro.x - 10);
+      expect(top).toBeGreaterThan(client.box.y1);
+      expect(top).toBeLessThan(rule.y1);
     } finally {
       localStorage.removeItem('clipito.details');
       document.querySelector('#layer').innerHTML = '';
@@ -401,11 +416,7 @@ describe('real pdf in the app', () => {
     const spot = spots.find(s => s.label === 'Firma del titular:');
     expect(spot.align).toBe('start');
 
-    // jsdom lays nothing out: the signature is 240 px wide on a 600 px page, wider than the fixed width of the spot
-    const sigW = 240;
-    const pageW = 600;
-    const own = name => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
-    const saved = { offsetWidth: own('offsetWidth'), offsetParent: own('offsetParent'), clientWidth: own('clientWidth') };
+    // jsdom lays nothing out: the width of the signature is the one the sign module measures for the saved signature
     try {
       for (const [k, v] of Object.entries({ name: 'Ana García López', dni: '00000000T', address: 'Calle del Pez 14, 28004 Madrid', iban: 'ES9121000418450200051332', email: 'ana@example.com', phone: '600123123' })) expect(await actions.run('set_detail', { key: k, value: v })).toEqual({ ok: true });
       await openPdfFile(form, 'formulario-titular.pdf', 1);
@@ -414,9 +425,6 @@ describe('real pdf in the app', () => {
       document.querySelector('#main').click();
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
       await new Promise(r => setTimeout(r, 500));
-      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return this.classList.contains('pl') ? sigW : 0; } });
-      Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentElement; } });
-      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return pageW; } });
       document.querySelector('#main').click();
       // a signature saved by an earlier test is placed at once; otherwise the window asks for one
       await vi.waitFor(() => expect(document.querySelector('#sigTxt') || document.querySelector('#pages .pl')).not.toBeNull(), { timeout: 4000 });
@@ -428,13 +436,19 @@ describe('real pdf in the app', () => {
       const sheet = () => document.querySelectorAll('#pages .sheet')[0];
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       const placed = sheet().querySelector('.pl');
-      // the left edge is set once the image has been decoded
-      await vi.waitFor(() => expect(parseFloat(placed.style.left) - sigW / 2 / pageW * 100).toBeGreaterThanOrEqual(spot.box.x1), { timeout: 4000 });
-      const edge = parseFloat(placed.style.left) - sigW / 2 / pageW * 100;
+      const { recallSigning } = await import('./sign/index.js');
+      const { handWidth, readPngDataUrl } = await import('./sign/render.js');
+      const { signatureWidth } = await import('./sign/items.js');
+      const mine = recallSigning().signature;
+      const width = signatureWidth(mine, { handEm: mine.text ? await handWidth(mine.text) : 0, png: mine.png ? readPngDataUrl(mine.png) : null });
+      expect(width).toBeGreaterThan(30);
+      // a wide signature starts where the site says, after the label, and ends inside the margin
+      const edge = parseFloat(placed.style.left) - width / 2;
+      expect(edge).toBeGreaterThanOrEqual(spot.box.x1);
       expect(edge).toBeCloseTo(spot.x, 0);
+      expect(edge + width).toBeLessThanOrEqual(98);
       expect(parseFloat(placed.style.top)).toBeCloseTo(spot.y, 0);
     } finally {
-      for (const [name, d] of Object.entries(saved)) d ? Object.defineProperty(HTMLElement.prototype, name, d) : delete HTMLElement.prototype[name];
       localStorage.removeItem('clipito.details');
       document.querySelector('#layer').innerHTML = '';
     }

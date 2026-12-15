@@ -45,6 +45,15 @@ export async function handPng(text, ink) {
   return { png: await pngOf(canvas), w: wEm, h: hEm };
 }
 
+/* The width in em handPng gives the signature or the initials, without making the image. */
+export async function handWidth(text) {
+  const font = `${SCALE}px ${HAND}`;
+  await fontReady(font, text);
+  const probe = canvasOf(1, 1).ctx;
+  probe.font = font;
+  return probe.measureText(text).width / SCALE + 0.6;
+}
+
 /* A block of text in the standard look: lines, bold, ink and alignment inside a box at least minWidth em wide (em of the text). */
 export async function textPng({ lines, bold, color, align, minWidth = 0 }) {
   const font = `${bold ? 'bold ' : ''}${SCALE}px ${UI}`;
@@ -73,4 +82,18 @@ export function readPngDataUrl(src) {
   const view = new DataView(bytes.buffer);
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
   return { bytes, w: isPng ? view.getUint32(16) : 0, h: isPng ? view.getUint32(20) : 0 };
+}
+
+/* Parts of a page that are not an empty spot: the document text, what was added, fill spots, signature sites and controls. */
+const NOT_EMPTY = [
+  '.pl', '.pdftext span[data-item]', '.filllayer', '.blank', '.signerfill', '.pg > h1', '.pg > h2', '.pg > p',
+  '.sigrow', '.sigbox', '.sig', '.stamp-box', '.cert', '.tsig', '.signprev', '.addpdf',
+  'button', 'a', 'input', 'textarea', 'select', '[contenteditable]',
+].join(', ');
+
+/* True when target is inside a page of the document and not on anything in NOT_EMPTY. Presentation (reads the DOM). */
+export function isEmptySpot(target) {
+  const el = target?.closest ? target : target?.parentElement;
+  if (!el?.closest('#pages .sheet .content')) return false;
+  return !el.closest(NOT_EMPTY);
 }

@@ -33,4 +33,5 @@ export const PDF_EN = {
   [CONVERT_MESSAGES.limit_reached]: "You've reached today's conversion limit",
   [CONVERT_MESSAGES.conversion_failed]: 'This file cannot be converted',
   [CONVERT_MESSAGES.converter_unavailable]: 'The converter is not responding. Try again in a minute.',
+  'No se ha podido mostrar esta página': 'This page could not be displayed',
 };

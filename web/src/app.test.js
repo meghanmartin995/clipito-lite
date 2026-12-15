@@ -53,8 +53,11 @@ describe('web app', () => {
   test('título Clipito Lite y Archivos sin ejemplos', () => {
     expect(new DOMParser().parseFromString(indexHtml, 'text/html').title).toBe('Clipito Lite');
     expect($$('[data-open]')).toHaveLength(0);
-    expect($('#noFiles').hidden).toBe(false);
-    expect($('#noFiles').textContent).toContain('Aquí aparecerán los documentos que abras');
+  });
+
+  test('el inicio sin archivos oculta Tus archivos y su aviso', () => {
+    expect($('.files').hidden).toBe(true);
+    expect($('#noFiles').hidden).toBe(true);
   });
 
   test('prototype registers valid tool names', () => {

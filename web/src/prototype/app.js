@@ -8,14 +8,14 @@ import { findPageText, findPageReading, isDocument, convertDocument, BAD_IMAGE, 
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate } from '../motion/index.js';
 import '../motion/motion.css';
 import { setupCertificate, openCertificate, certificatePanel, findSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
-import { listFiles, saveFile, renameFile, removeFile, restoreFile } from '../files/index.js';
+import { listFiles, saveFile, renameFile, removeFile, restoreFile, forgetFiles, recordOf, docOf } from '../files/index.js';
 
 /* The prototype script, moved as is into one module. The state and the functions stay in this closure;
    what changed: the main button and the ask box run their actions through run(), and the actions are registered at the end. */
@@ -172,7 +172,7 @@ function render(opts={}){
   $('#split').classList.add('solo');
   watchPages(); saveReal(); showSignPreview(); if(isReal()) noticeChange(docKey(),curDoc);
 }
-function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('#noFiles').hidden=vis.length>0; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0); });
+function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('.files').hidden=!vis.length; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0); });
   document.querySelectorAll('[data-mini]').forEach(el=>{ const rp=(el.dataset.mini===curDoc?S:DOCS[el.dataset.mini])?.pages?.[0]; if(rp?.src){ if(hasSource(rp.src)) mountMini(el,rp); return; } const key=el.dataset.mini==='1'?'contrato':el.dataset.mini, id=key==='nda'?'nda':1; const st=key===curDoc?null:(DOCS[key]||{pages:[{id,rot:0}],fields:{}}); let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
 function bindDrag(){
   let from=null;
@@ -387,7 +387,7 @@ async function openCard(k){
 }
 /* every render of a real document saves its page list; the original never changes */
 function saveReal(){ const k=curDoc, id=FILES[k]; if(!id||!isReal()) return;
-  const pages=S.pages.filter(p=>p.src).map(({id,rot,src,n})=>({id,rot,src,n})), rec={id,pages,sources:[...new Set(pages.map(p=>p.src))],fills:S.fills||{},pdfEdits:S.pdfEdits||{},filledOnce:!!S.filledOnce,filledAt:S.filledAt||null};
+  const rec={id,...recordOf(S)};
   clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile({...rec,name:NAMES[k]}).catch(()=>toast('No se ha podido guardar en este navegador')); },400); }
 function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
@@ -412,7 +412,7 @@ setupCertificate({ isReal, docKey, docId:()=>curDoc, whyNot:()=>certWhy(), toast
   signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true) });
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
 listFiles().then(files=>{ if(!files.length) return;
-  [...files].reverse().forEach(rec=>{ const key='d'+(++docSeq); NAMES[key]=rec.name; DOCS[key]={...freshDoc(),pages:rec.pages,fills:rec.fills||{},pdfEdits:rec.pdfEdits||{},filledOnce:!!rec.filledOnce,filledAt:rec.filledAt||undefined,stage:rec.filledOnce?'sign':'fill'}; FILES[key]=rec.id; addCard(key); });
+  [...files].reverse().forEach(rec=>{ const key='d'+(++docSeq); NAMES[key]=rec.name; DOCS[key]={...freshDoc(),...docOf(rec)}; FILES[key]=rec.id; addCard(key); });
   minis(); files.forEach(rec=>reopenPdf(rec,{askPassword:async()=>null}).then(minis,()=>{})); }).catch(()=>{});
 
 /* ---------- drop a certificate on the document ---------- */
@@ -499,7 +499,9 @@ document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){
 const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
 function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); toast(`${TAPW} donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
 function cancelPlace(silent){ if(!placing) return; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
+let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||!!document.activeElement?.closest?.('[contenteditable]'); },true);
 $('#pages').addEventListener('click',e=>{
+  if(!placing&&!BUSY&&!editingText&&!SIGNER&&e.detail===1&&getSelection().isCollapsed&&!selPl&&isEmptySpot(e.target)) placing={t:'text'};
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [px,py]=localPct(c,e.clientX,e.clientY);
   const x=Math.max(4,Math.min(96,px)), y=Math.max(3,Math.min(97,py));
@@ -788,7 +790,7 @@ function show(v){
   if(!views.includes(v)) v='start';
   close(); cancelPlace(true); setAddMenu(false); endEditText();
   views.forEach(x=>$('#'+x).classList.toggle('on',x===v));
-  if(v==='start') minis();
+  if(v==='start'){ minis(); if(fx) $('#myData').hidden=!fx.hasSavedData(); }
   if(v==='doc'&&S.news==='declined'){ S.news=false; render({enter:true}); sweepFirst(); setTimeout(()=>toast(`${WHO} no va a firmar${S.declineReason?': «'+S.declineReason+'»':''}`,false,{label:'Enviar de nuevo',fn:openSend}),250); return; }
   if(v==='doc'){ if(S.news) JUST='theirs'; render({enter:true}); sweepFirst(); if(S.news){ S.news=false; setTimeout(()=>{toSig(); toast(S.stage==='done'?`${WHO} ha firmado. Ya están las dos firmas.`:`${WHO} ha firmado. Te toca a ti.`); if(S.stage==='done') setTimeout(()=>celebrate($('#pages .sigrow')),500);},250);} }
   if(v==='signer') renderSigner();
@@ -798,8 +800,8 @@ window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) 
 show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render(); chg(message); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
-  certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
-Object.assign(ME,fx.details());
+  certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; }); RECENT.length=0; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 startAsk({ details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }

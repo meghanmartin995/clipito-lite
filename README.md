@@ -35,9 +35,9 @@ Dónde está cada requisito del curso en este repositorio.
 
 In build order. The [PRD](PRD.md) lists what each one must do now and what waits.
 
-1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo (.jpg, .png, .webp or .heic, which becomes a PDF page in the browser; a .heic opens only if the browser can decode it, as Safari does, and otherwise the app asks you to open it as JPG or PNG), and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
-2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
-3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. On scans and phone photos, the text is read in the browser (OCR) first, so *Fill for me* works the same; if a photo is too blurry to read, the app says so and you type in the blanks.
+1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo (.jpg, .png, .webp or .heic, which becomes a PDF page in the browser; if the browser can't decode a .heic, the app decodes it in the page, and the photo never leaves the browser; if the browser has no WebAssembly or the decoder fails to load, the app asks you to open it as JPG or PNG), and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
+2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours: the one with your details when the document shows them, and otherwise the side of whoever receives the document (tenant, client, buyer…) when the labels name the roles. When neither decides, it asks you to choose, showing all the spots. It scales the signature to fit the width of its line and centres it there. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark where you click. A date asked for in the ask box goes into the document's date blank ("a ___ de ___", "Fecha:", "this ___ day of ___"), or to the middle of the page when there is none. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
+3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them; it shows up in *Files* once something is saved. Click any text to edit it, or an empty spot on the page to type there. On scans and phone photos, the text is read in the browser (OCR) first, so *Fill for me* works the same; if a photo is too blurry to read, the app says so and you type in the blanks.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
 5. **Ask box.** "Say what you need" in plain words. The web app sends it through `/api/ask` to the planner (the local Ollama model without a key, or Claude Haiku 5.5 with the server key or your own; see [Choose the AI model](#choose-the-ai-model)) with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag. Answering questions and translating on the device in Chrome are planned, not built yet.
 6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma, from the *Certificate* tab of the signature window or the **+** button. The signature is PAdES and covers the visible stamp. The certificate is saved in this browser after the first signature; the password never is. Editing a signed document warns that the signature is no longer valid, and *Forget* in *Your details* deletes the saved certificate.
@@ -45,11 +45,11 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 ## Tech
 
 - Vite and plain JavaScript:
-  - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them with the filled fields and the added items drawn on the pages, and fflate zips PNG downloads;
-  - `web/src/files/` keeps open files and their originals in the browser's IndexedDB;
+  - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them with the filled fields and the added items drawn on the pages, and fflate zips PNG downloads. PDFs open in Chrome and Edge 120+, Safari 16.4+ and Firefox ESR 115 and 128: `compat.js` runs before pdf.js in the page and in the pdf.js worker and adds the JavaScript methods pdf.js uses that the browser lacks, never over a native one. A page that fails to draw shows a notice in its place and the error goes to Sentry;
+  - `web/src/files/` keeps open files, their originals and their status (what was added, the step and the signature) in the browser's IndexedDB, so they reopen as you left them;
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
   - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
-  - `web/src/ocr/` turns photos into PDF pages and reads the text of scans and photos with tesseract.js in the browser, with its worker and language data served from the site's own `/ocr/` path; only `web/src/pdf/` imports it;
+  - `web/src/ocr/` turns photos into PDF pages (a .heic the browser can't decode goes through heic-to, libheif in WebAssembly under LGPL-3.0, loaded only when needed) and reads the text of scans and photos with tesseract.js in the browser, with its worker and language data served from the site's own `/ocr/` path; only `web/src/pdf/` imports it;
   - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open;
   - `web/src/certificate/` reads the .p12/.pfx file with node-forge, signs the PDF in the browser (PAdES, `ETSI.CAdES.detached` subfilter with `signing-certificate-v2`) with @signpdf, and keeps the certificate file in the browser's IndexedDB, without the password; the `buffer` package provides `Buffer` for @signpdf. The rest of the app imports only `certificate/index.js` and `certificate/strings.js`.
 - Planned: Chrome's built-in AI (Summarizer, Prompt, Translator) to answer questions and translate on the device; today Haiku handles every request.
@@ -78,7 +78,7 @@ Compliance documents (in Spanish):
 - [Threat model](docs/security.md), against the OWASP Top 10 for LLMs
 - [AI usage report](docs/ai-usage.md): real requests, tokens, cost and latency from Langfuse, regenerated by hand with `python scripts/ai_usage_report.py` or the manual `ai-usage` Action
 
-Your details and files stay in the browser. A file is uploaded only when you send it for signature (deleted 30 days after signing), or once to turn a Word or other document into a PDF (never stored).
+Your details and files stay in the browser, and *Forget* in *Your details* deletes both. The files section on the start screen shows up once there are files. A file is uploaded only when you send it for signature (deleted 30 days after signing), or once to turn a Word or other document into a PDF (never stored).
 
 ## Run locally
 
@@ -147,6 +147,13 @@ npm run deps
 ```
 
 `npm run deps` checks the web app's module boundaries with dependency-cruiser. It needs Node 24, the version in `web/Dockerfile`; dependency-cruiser does not support Node 25.
+
+`npm test` skips the check that opens a PDF in real browsers against the production build and its CSP. To run it, build first, point `CHROMIUM_PATH` at a Chromium 143 executable (a browser without the new methods, so the polyfills are exercised in the page and the worker) and install Playwright's WebKit (`npx playwright-core install webkit`):
+
+```sh
+npm run build
+PDF_BROWSERS=1 CHROMIUM_PATH=/path/to/chromium-143 npx vitest run src/pdf/render.browser.test.js
+```
 
 The API on its own, its tests, the linter (`ruff`) and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
 
