@@ -227,9 +227,17 @@ def reply(*calls: tuple[str, dict], **kwargs: Any) -> ModelReply:
 class FakeAnthropic:
     """Cliente falso: guarda los argumentos y devuelve bloques fijos."""
 
-    def __init__(self, content: list | None = None, error: Exception | None = None):
+    def __init__(
+        self,
+        content: list | None = None,
+        error: Exception | None = None,
+        usage: SimpleNamespace | None = None,
+    ):
         self.content = content or []
         self.error = error
+        self.usage_fields = usage or SimpleNamespace(
+            input_tokens=1000, output_tokens=200
+        )
         self.kwargs: dict[str, Any] | None = None
         self.messages = SimpleNamespace(create=self._create)
 
@@ -239,7 +247,7 @@ class FakeAnthropic:
             raise self.error
         return SimpleNamespace(
             content=self.content,
-            usage=SimpleNamespace(input_tokens=1000, output_tokens=200),
+            usage=self.usage_fields,
         )
 
 

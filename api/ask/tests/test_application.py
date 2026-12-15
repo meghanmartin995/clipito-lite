@@ -110,14 +110,12 @@ def test_limit_resets_on_a_new_day(harness):
     assert h.use_case.answer(command()).blocked is False
 
 
-def test_limited_request_is_traced_masked(harness):
+def test_limited_request_skips_masking_and_trace(harness):
     h = harness(usage=FixedUsage(DailyUsage(10, 0, 0, 20, 0)))
     with pytest.raises(AskError):
         h.use_case.answer(command(f"mi dni es {DNI}", page_text=f"DNI {DNI}"))
-    trace = h.tracer.traces[0]
-    assert trace.outcome == "limited"
-    assert DNI not in trace.request + trace.page_text
-    assert "{{dni_1}}" in trace.request
+    assert h.guards.masked_inputs == []
+    assert h.tracer.traces == []
     assert h.metrics.outcomes == ["limited"]
 
 
@@ -269,6 +267,9 @@ def test_every_trace_has_prompt_version(harness, result, version):
     else:
         with pytest.raises((AskError, ModelUnavailable)):
             h.use_case.answer(command())
+    if result == "limited":
+        assert h.tracer.traces == []
+        return
     trace = h.tracer.traces[0]
     assert trace.outcome == result
     assert trace.prompt_version == version

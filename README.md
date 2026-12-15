@@ -10,8 +10,9 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake during the day by a monitor that checks it every 10 minutes from 06:00 to 21:50 UTC; at night it sleeps and the first request takes about a minute
 - Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It is laid out as a folder with index tabs (home, features, free, FAQ). The hero holds a demo of the app that fills a contract with your data, answers a request, signs it and downloads it. Below come six real features, a section on your data, the free plan and the plan with your own Anthropic key, the FAQ and paper clips you can drag. The hero demo (`web/landing/demo.js`) and the feature images are drawn in HTML and CSS; the landing has no video or screenshots. [landing.html](landing.html) is the landing of the paid Clipito.
-- Build plan: [docs/build-plan.md](docs/build-plan.md) · Demo script: [docs/demo.md](docs/demo.md)
-- Operations (monitor, alerts, deploy, rollback): [docs/operations.md](docs/operations.md), in Spanish
+- Presentation: [docs/presentacion.pdf](docs/presentacion.pdf), in Spanish · Demo script for the video: [docs/demo.md](docs/demo.md)
+- Build plan: [docs/build-plan.md](docs/build-plan.md)
+- Operations (monitor, alerts, deploy, rollback, Langfuse export): [docs/operations.md](docs/operations.md), in Spanish · Incident response: [docs/incident-response.md](docs/incident-response.md) · Risk management: [docs/risk-management.md](docs/risk-management.md)
 
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
 
@@ -25,11 +26,17 @@ Dónde está cada requisito del curso en este repositorio.
 | GitHub bien estructurado, normativa europea y documentación | Estructura en [Tech](#tech). [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), plantillas de issue y de pull request en [.github](.github). Cumplimiento: [AI Act](docs/ai-act.md), [DPIA](docs/dpia.md), [model card](docs/model-card.md), [data card](docs/data-card.md), [system card](docs/system-card.md), [modelo de amenazas](docs/security.md). Páginas legales en la web (aviso legal, privacidad, cookies, condiciones). Licencia [MIT](LICENSE) |
 | Visual o frontend | App web: https://lite.clipito.app/app/ · Landing: https://lite.clipito.app · Código en [web/](web/) |
 | Métricas de uso de IA a nivel de proyecto | Cada petición es una traza de Langfuse (UE) con tokens, coste, latencia, versión del prompt y bloqueos. Informe del proyecto: [docs/ai-usage.md](docs/ai-usage.md). Métricas Prometheus en `/metrics` |
-| Set de tests | Tests de la web (Vitest), de la API y de la evaluación (pytest), pruebas de punta a punta (Playwright, tres navegadores y accesibilidad) y CI en cada pull request ([.github/workflows](.github/workflows)). Evaluación de la IA: [evals/](evals/) con `python evals/run.py` y la comparación v2/v3 en la [model card](docs/model-card.md) |
+| Set de tests | Tests de la web (Vitest), de la API, de la evaluación y de los scripts (pytest), pruebas de punta a punta (Playwright, Chromium, Firefox, WebKit y un móvil, con accesibilidad) y CI en cada pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Evaluación de la IA: [evals/](evals/) con `python evals/run.py`: 38 de 42 casos con el prompt `v3` (37 con `v2`), comparación en [evals/results/compare-v2-v3.md](evals/results/compare-v2-v3.md) y en la [model card](docs/model-card.md) |
+| Prueba de carga | [docs/load-test.md](docs/load-test.md) y [loadtest/](loadtest/): 10 usuarios durante 60 s contra la API con un modelo simulado, 12 680 peticiones, 0 errores y p95 de 72,5 ms (objetivo: 2000 ms) |
 | Guardrails, inyección de prompt y control del consumo de IA | Tres guardrails en [api/guards/](api/guards/): datos personales enmascarados (Presidio), filtro de tema e inyección (reglas y Ollama), validación de la salida (Pydantic). Control del gasto: 10 peticiones por persona y 500 por app al día, tope de 10 $ al mes en Anthropic y la opción de usar tu propia clave. Detalle en [AI ops and compliance](#ai-ops-and-compliance) y [docs/security.md](docs/security.md) |
-| Dockerización | `docker compose up` arranca web, API, Ollama y Gotenberg ([docker-compose.yml](docker-compose.yml), [web/Dockerfile](web/Dockerfile), [api/Dockerfile](api/Dockerfile)). La API y Gotenberg se despliegan en Render con el mismo Blueprint, [render.yaml](render.yaml) ([docs/operations.md](docs/operations.md#conversor-en-render)) |
+| Dockerización | `docker compose up` arranca web, API, Ollama y Gotenberg ([docker-compose.yml](docker-compose.yml), [web/Dockerfile](web/Dockerfile), [api/Dockerfile](api/Dockerfile)). La API, Gotenberg y la Postgres de los envíos se despliegan en Render con el mismo Blueprint, [render.yaml](render.yaml) ([docs/operations.md](docs/operations.md#conversor-en-render)); la web, en Netlify ([netlify.toml](netlify.toml)) |
+| Gestión de riesgos | [docs/risk-management.md](docs/risk-management.md): qué puede salir mal en la caja de peticiones, probabilidad, impacto, medidas y revisión |
+| Respuesta a incidentes | [docs/incident-response.md](docs/incident-response.md): incidentes graves de la IA y brechas de datos personales, con plazos. Avisos privados en [SECURITY.md](SECURITY.md); la caída de la API la abre el monitor como issue ([docs/operations.md](docs/operations.md#si-llega-una-issue-caída)) |
+| Exportación de trazas | Cada lunes, [.github/workflows/langfuse-export.yml](.github/workflows/langfuse-export.yml) guarda los metadatos de las trazas de Langfuse (sin texto ni ids de persona), porque Langfuse las borra a los 30 días. Cómo lanzarla y descargarla: [docs/operations.md](docs/operations.md#exportación-semanal-de-langfuse) |
+| Avisos de terceros | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): licencias de las dependencias y datos que se distribuyen, generado con `python scripts/third_party_notices.py` |
+| Código de conducta | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
 | Presentación adjunta | [docs/presentacion.pdf](docs/presentacion.pdf) |
-| Vídeo (12 min + 3 min de preguntas) | Guion: [docs/demo.md](docs/demo.md) |
+| Vídeo (12 min + 3 min de preguntas) | Se entrega aparte del repositorio. Guion minuto a minuto: [docs/demo.md](docs/demo.md) |
 
 ## Features
 
@@ -38,7 +45,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo (.jpg, .png, .webp or .heic, which becomes a PDF page in the browser; if the browser can't decode a .heic, the app decodes it in the page, and the photo never leaves the browser; if the browser has no WebAssembly or the decoder fails to load, the app asks you to open it as JPG or PNG), and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
 2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours: the one with your details when the document shows them, and otherwise the side of whoever receives the document (tenant, client, buyer…) when the labels name the roles. When neither decides, it asks you to choose, showing all the spots. It scales the signature to fit the width of its line and centres it there. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark where you click. A date asked for in the ask box goes into the document's date blank ("a ___ de ___", "Fecha:", "this ___ day of ___"), or to the middle of the page when there is none. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text, also when the label adds what the detail is for ("IBAN para la tasa:"). A value too long for its blank wraps onto several lines inside it, at 7 pt or more. *Your details* changes them, and *Forget* deletes them; it shows up in *Files* once something is saved. Click any text to edit it, or an empty spot on the page to type there; a text you place takes the cursor straight away, and Cmd/Ctrl+C and V copy and paste the item you selected. On scans and phone photos, the text is read in the browser (OCR) first, so *Fill for me* works the same; if a photo is too blurry to read, the app says so and you type in the blanks.
-4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
+4. **Send for signature by link.** *Send* asks who signs, uploads the document and copies a link to `/firmar/`; send it on WhatsApp, by email or anywhere. The signer opens it on their phone with no account, fills the blanks you left empty, and signs with a finger or declines with a reason. The status shows on the file card, and the signed copy comes back to the browser you sent it from, with a signing record page. The *Phone* tab in the signature window shows a QR code to draw your own signature on your phone. The ask box can open *Send* and copy the link again (`send`, `remind`), but never uploads anything until you press.
 5. **Ask box.** "Say what you need" in plain words. The web app sends it through `/api/ask` to the planner (the local Ollama model without a key, or Claude Haiku 5.5 with the server key or your own; see [Choose the AI model](#choose-the-ai-model)) with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and *Undo* (or Cmd/Ctrl+Z) undoes the steps one by one. When a request leaves two or more steps, the finished step bar shows *Undo all*, which undoes the whole request; it stays 8 seconds (longer while the pointer is over it) and goes away when pressed or when you send another request. If something else was done on top of the request, *Undo all* undoes nothing. After several steps, the box says in one line what it did. Every answer and the step bar carry an "IA" tag that names the model that answered. When Chrome has its built-in AI, questions and summaries are answered on the device and the document is translated there, without sending it; actions, and whatever the browser cannot do, go to `/api/ask`. A translation is a reading copy and leaves the document unchanged: Chrome's Translator and Language Detector make it on the device, and without them the API makes it with the planner model. After the 10 daily requests, the box keeps answering questions, up to 20 more a day (`ASK_QUESTION_LIMIT`); only actions stay limited.
 6. **Firma digital.** Sign with an FNMT .p12/.pfx certificate in the browser, without AutoFirma, from the *Certificate* tab of the signature window or the **+** button. The signature is PAdES and covers the visible stamp. The certificate is saved in this browser after the first signature; the password never is. Editing a signed document warns that the signature is no longer valid, and *Forget* in *Your details* deletes the saved certificate.
 
@@ -50,6 +57,8 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
   - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
   - `web/src/ocr/` turns photos into PDF pages (a .heic the browser can't decode goes through heic-to, libheif in WebAssembly under LGPL-3.0, loaded only when needed) and reads the text of scans and photos with tesseract.js in the browser, with its worker and language data served from the site's own `/ocr/` path; only `web/src/pdf/` imports it;
+  - `web/src/motion/` animates the interface (subtle motion, off when the browser asks for reduced motion);
+  - `web/src/send/` sends a document for signature (the *Send* window, the status of each send, the *Phone* tab with its QR code) and draws the signer's screen at `/firmar/`; only `prototype/app.js` imports it, and the signing token travels in the link's `#` fragment and the `X-Sign-Token` header;
   - `web/src/download/` shows the download window (format, pages and file size) and the "Downloaded" notice with Open;
   - `web/src/certificate/` reads the .p12/.pfx file with node-forge, signs the PDF in the browser (PAdES, `ETSI.CAdES.detached` subfilter with `signing-certificate-v2`) with @signpdf, and keeps the certificate file in the browser's IndexedDB, without the password; the `buffer` package provides `Buffer` for @signpdf. The rest of the app imports only `certificate/index.js` and `certificate/strings.js`.
 - Chrome's built-in AI (Prompt API, Summarizer, Translator and Language Detector) answers questions and summaries and translates the document in the browser, each API only when its `availability()` says `available`; any other case goes to `/api/ask`.
@@ -58,7 +67,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
   - `/api/ask` plans the steps with an AI model behind three guardrails: the free local model (Ollama) by default, or Claude Haiku 5.5 with your own Anthropic key (see [Choose the AI model](#choose-the-ai-model)), and returns the id of its Langfuse trace;
   - `POST /api/feedback` stores a 👍 or 👎 on that trace;
   - `/api/guard` checks each request with rules first and sends doubtful ones to a local model (Ollama in `docker compose`; rules only on the free host);
-  - `/api/sign-requests` stores files sent for signature;
+  - `/api/sign-requests` stores, encrypted, the documents sent for signature and the phone signatures, and serves them to the signer and back to the sender, with the token in the `X-Sign-Token` header (in memory without `DATABASE_URL`; in Render's free Postgres in production);
   - `/api/convert` turns Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote files into PDF through Gotenberg: up to 20 MB each and 20 a day per person, kept in memory only and never stored;
   - `DELETE /api/me`, `/healthz` and `/metrics`.
 - Gotenberg, the converter behind `/api/convert`, is a free web service on Render (Frankfurt) in the same Blueprint and workspace as the API, with basic authentication. It sleeps when nobody converts, so the first conversion after a pause takes up to a minute.
@@ -66,7 +75,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 
 ## AI ops and compliance
 
-Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard (rules, then a local model for doubtful requests), and validation of the AI's actions. `python evals/run.py` scores it against a 42-case dataset: Claude Haiku 5.5 with prompt `v3` solves 38 of 42. Answers carry an "IA" tag (AI Act art. 50) that names the model that answered, with 👍 and 👎 icons next to it; each click is stored in Langfuse as the `user_feedback` score of that request's trace, and the average of `user_feedback` is the 👍 rate (see [docs/model-card.md](docs/model-card.md)). Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
+Every ask-box request is traced in Langfuse with its cost and latency, and passes three guardrails: PII masking, a topic and injection guard (rules, then a local model for doubtful requests), and validation of the AI's actions. `python evals/run.py` scores it against a 42-case dataset: Claude Haiku 5.5 with prompt `v3` solves 38 of 42. Answers carry an "IA" tag (AI Act art. 50) that names the model that answered, with 👍 and 👎 icons next to it; each click is stored in Langfuse as the `user_feedback` score of that request's trace, and the average of `user_feedback` is the 👍 rate (see [docs/model-card.md](docs/model-card.md)). Langfuse deletes traces after 30 days, so a weekly Action ([`langfuse-export.yml`](.github/workflows/langfuse-export.yml)) saves their metadata (no request text, no person ids) for 23 days; see [docs/operations.md](docs/operations.md#exportación-semanal-de-langfuse). The [load test](docs/load-test.md) sends 10 users at the API for 60 seconds with a simulated model: 12,680 requests, no errors, p95 of 72.5 ms. Details in the [PRD](PRD.md#ai-ops-and-compliance-module-8).
 
 Compliance documents (in Spanish):
 
@@ -76,9 +85,12 @@ Compliance documents (in Spanish):
 - [Data card](docs/data-card.md)
 - [System card](docs/system-card.md), with the end-to-end diagram
 - [Threat model](docs/security.md), against the OWASP Top 10 for LLMs
+- [Risk management](docs/risk-management.md): what can go wrong in the ask box, how likely and how bad, what stops it and when it is reviewed
+- [Incident response](docs/incident-response.md): serious AI incidents and personal data breaches, with deadlines
+- [Third-party notices](THIRD_PARTY_NOTICES.md): licences of what is distributed (English)
 - [AI usage report](docs/ai-usage.md): real requests, tokens, cost and latency from Langfuse, regenerated by hand with `python scripts/ai_usage_report.py` or the manual `ai-usage` Action
 
-Your details and files stay in the browser, and *Forget* in *Your details* deletes both. The files section on the start screen shows up once there are files. A file is uploaded only when you send it for signature (deleted 30 days after signing), or once to turn a Word or other document into a PDF (never stored).
+Your details and files stay in the browser, and *Forget* in *Your details* deletes both. The files section on the start screen shows up once there are files. A file is uploaded only when you send it for signature (encrypted, and deleted 7 days after it's signed or declined, or 30 days after sending if nobody answers), or once to turn a Word or other document into a PDF (never stored).
 
 ## Run locally
 
@@ -93,20 +105,21 @@ The web app runs at `http://localhost:5173` and the API at `http://localhost:800
 
 ### Routes: landing, app and legal pages
 
-The web serves six pages, built by Vite as six entries:
+The web serves seven pages, built by Vite as seven entries:
 
 | Route | Page | Source |
 | --- | --- | --- |
 | `/` | Landing | `web/index.html` and `web/landing/` |
 | `/app/` | App | `web/app/index.html` |
+| `/firmar/#<token>` | Signer screen, opened from a signing link | `web/firmar/index.html` |
 | `/legal` | Legal notice | `web/legal.html` |
 | `/privacidad` | Privacy policy | `web/privacidad.html` |
 | `/cookies` | Cookies and browser storage | `web/cookies.html` |
 | `/condiciones` | Terms of use | `web/condiciones.html` |
 
-The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`. The legal pages have a simple header (logo and language switch) and a one-row footer with the legal, AI policy and code links of the landing's footer, and they share `landing.css` and `landing.js` with the landing; Netlify serves each one from its `.html` file with no rule of its own. Add `?lang=en` to any route for English.
+The routes are the same with `npm run dev` and `docker compose up` (`http://localhost:5173/` and `http://localhost:5173/app/`) and on Netlify, where `netlify.toml` redirects `/app` to `/app/` and serves `/app/index.html` for any path under `/app/`, and redirects `/firmar` to `/firmar/`. The token in a signing link goes after `#`, so it never reaches Netlify. The legal pages have a simple header (logo and language switch) and a one-row footer with the legal, AI policy and code links of the landing's footer, and they share `landing.css` and `landing.js` with the landing; Netlify serves each one from its `.html` file with no rule of its own. Add `?lang=en` to any route for English.
 
-The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP`, `ASK_OWN_KEY_LIMIT` and `ASK_QUESTION_LIMIT` for the daily limits (optional), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces.
+The ask box reads its keys from `.env` (see `.env.example`): `ANTHROPIC_API_KEY` for Claude (optional, see below), `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `ASK_LIMIT_APP`, `ASK_OWN_KEY_LIMIT` and `ASK_QUESTION_LIMIT` for the daily limits (optional), `ALLOWED_ORIGINS` for the origins allowed to call the API, and, optionally, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST` for traces. The converter reads `GOTENBERG_URL`, `GOTENBERG_USERNAME` and `GOTENBERG_PASSWORD`; `docker compose` sets them for the local Gotenberg. Sending for signature reads `DATABASE_URL`, `SIGN_STORE_KEY` and `SIGN_LIMIT_PER_CLIENT` (all optional: without `DATABASE_URL` the sends live in the API's memory; with it, in Postgres, encrypted with a key derived from `SIGN_STORE_KEY`).
 
 ### Choose the AI model
 
@@ -173,6 +186,14 @@ npx playwright install --with-deps
 npx playwright test
 ```
 
+The load test needs only the API with the simulated model (`ASK_MODEL=fake`), from the repository root; the steps and the results are in [docs/load-test.md](docs/load-test.md):
+
+```sh
+docker compose -f loadtest/compose.yml up --build
+pip install -r loadtest/requirements.txt
+python loadtest/run.py --output loadtest/results/AAAA-MM-DD.json
+```
+
 `prototype.html` stays in the repository as the design reference: open it in a browser to click through it.
 
 ## Continuous integration
@@ -189,12 +210,13 @@ A pull request passes CI before it is merged. [Dependabot](.github/dependabot.ym
 
 Both parts run on free plans. No key lives in the repository: secrets go into each platform's environment variables. The first setup is below; production deploys, rollback, alerts, security headers and the monitor are in [docs/operations.md](docs/operations.md).
 
-**API and converter on Render** (two free web services in Frankfurt, in one free workspace; each sleeps after 15 minutes without traffic, and the monitor in [`.github/workflows/monitor.yml`](.github/workflows/monitor.yml) calls the API's `/healthz` every 10 minutes from 06:00 to 21:50 UTC to keep only the API awake during the day):
+**API, converter and database on Render** (two free web services and a free Postgres in Frankfurt, in one free workspace; each sleeps after 15 minutes without traffic, and the monitor in [`.github/workflows/monitor.yml`](.github/workflows/monitor.yml) calls the API's `/healthz` every 10 minutes from 06:00 to 21:50 UTC to keep only the API awake during the day):
 
-1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml) and creates two services: the API, `clipito-lite-api`, built from `api/Dockerfile` and redeployed on every push to `staging`, and the converter, `clipito-lite-gotenberg`, from the pinned Gotenberg image.
+1. In Render, choose **New > Blueprint**, connect this GitHub repository and pick the `staging` branch, so the demo does not wait for the `staging` → `main` merge. Render reads [`render.yaml`](render.yaml) and creates three resources: the API, `clipito-lite-api`, built from `api/Dockerfile` and redeployed on every push to `staging`; the converter, `clipito-lite-gotenberg`, from the pinned Gotenberg image; and the free Postgres `clipito-lite-db` (Frankfurt) where sends for signature are kept. The Blueprint gives the API `DATABASE_URL` from that database and `SIGN_STORE_KEY`, a key Render generates. Nobody types either of them.
 2. Render asks for the values the blueprint declares with `sync: false`: `ANTHROPIC_API_KEY` (the demo owner's key, so the demo uses Claude Haiku 5.5; Render has no Ollama, so without a key `/api/ask` answers 502), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `SENTRY_DSN` (may stay empty) and `ALLOWED_ORIGINS`, the comma-separated origins allowed to call the API (the `*.netlify.app` URL and `https://lite.clipito.app`). Do not set `OLLAMA_URL`: in production the topic filter uses rules only. The converter asks for nothing: `render.yaml` sets the API's `GOTENBERG_URL` and `GOTENBERG_USERNAME`, and Render generates the converter's password and copies it into the API's `GOTENBERG_PASSWORD`.
 3. Check it: `curl https://<service>.onrender.com/healthz` returns `{"status":"ok"}`.
 4. Check the converter without its password, as in "Conversor en Render" in [docs/operations.md](docs/operations.md#conversor-en-render), which also covers the case where Render adds a suffix to its name.
+5. The sends for signature are kept in the free Postgres `clipito-lite-db`, which Render expires 30 days after it is created; how to recreate it is in "Base de los envíos" in [docs/operations.md](docs/operations.md#base-de-los-envíos).
 
 **Web app on Netlify:**
 
@@ -223,4 +245,4 @@ Las licencias del software y de los datos de terceros que se distribuyen (entre 
 
 ## Costs
 
-Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API and the Gotenberg converter on Render's free plan, as two web services in one free workspace that share its 750 free hours a month: the monitor keeps the API awake only during the day, about 500 hours, which leaves about 250 for the converter. Langfuse, Sentry and Supabase run on their free plans too. The $10 of AI credit is the only cost.
+Free for users. The ask box has a hard $10 budget: prepaid API credit with auto-reload off, 10 requests per person and 500 per app each day. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API and the Gotenberg converter on Render's free plan, as two web services in one free workspace that share its 750 free hours a month: the monitor keeps the API awake only during the day, about 500 hours, which leaves about 250 for the converter. The sent documents live in Render's free Postgres, which expires 30 days after it is created and is recreated by syncing the Blueprint. Langfuse and Sentry run on their free plans too. The $10 of AI credit is the only cost.
