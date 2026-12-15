@@ -260,6 +260,35 @@ describe('ask box with the real actions', () => {
     expect(pageText).not.toContain('12345678Z');
     await vi.waitFor(() => expect([...document.querySelectorAll('#pages *')].some(e => e.children.length === 0 && e.textContent === 'Ana Pérez Ruiz' && !e.classList.contains('blank'))).toBe(true), { timeout: 3000 });
   });
+
+  test('shows the checked quotes under the answer, with saved details back, and a click scrolls to the page', async () => {
+    const scrolled = [];
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function track() { scrolled.push(this); };
+    try {
+      stubApi(ok([{ name: 'answer', input: {
+        text: 'Firma {{name}}.',
+        evidence: [{ quote: 'Firma: {{name}}', page: 2 }, { quote: '<b>dos</b> palabras', page: 1 }],
+      } }]));
+      send('¿quién firma?');
+      await vi.waitFor(() => expect($$('#askOut .answer .quote')).toHaveLength(2), { timeout: 3000 });
+      expect(answerText()).toBe('Firma Ana Pérez Ruiz.');
+      const [first, second] = $$('#askOut .answer .quote');
+      expect(first.textContent).toBe('«Firma: Ana Pérez Ruiz» pág. 2');
+      expect(second.querySelector('b')).toBeNull();
+      first.click();
+      expect(scrolled.at(-1)).toBe(document.querySelectorAll('#pages .sheet')[1]);
+    } finally {
+      Element.prototype.scrollIntoView = scroll;
+    }
+  });
+
+  test('an answer without quotes looks as before', async () => {
+    stubApi(ok([{ name: 'answer', input: { text: 'El documento tiene 3 páginas.' } }]));
+    send('¿cuántas páginas tiene?');
+    await vi.waitFor(() => expect(answerText()).toBe('El documento tiene 3 páginas.'), { timeout: 3000 });
+    expect($('#askOut .quotes')).toBeNull();
+  });
 });
 
 describe('ask box in the app', () => {

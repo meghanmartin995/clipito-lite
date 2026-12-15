@@ -327,6 +327,11 @@ svg{flex:none}
 .answer{position:relative;padding-right:34px}
 .ansx{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ansx:hover{color:var(--text);background:var(--fill)}
+.quotes{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px}
+.quote{padding:0;border:0;background:none;text-align:left;font-size:12px;line-height:1.45;color:var(--muted);cursor:pointer}
+.quote small{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.quote:hover{color:var(--text)}
+.quote:focus-visible{border-radius:4px}
 .ai{display:inline-block;margin-right:8px;padding:0 6px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.04em;line-height:16px;color:var(--muted);text-decoration:none;box-shadow:0 0 0 1px var(--line-strong);vertical-align:1px;cursor:help}
 .fb{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle}
 .fbb{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
