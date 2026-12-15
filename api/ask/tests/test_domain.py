@@ -213,3 +213,38 @@ def test_is_blocked_message(text):
 )
 def test_is_not_blocked_message(text):
     assert is_blocked_message(text) is False
+
+
+def test_question_limit_default_and_check():
+    from api.ask.domain import DAILY_QUESTION_LIMIT, is_question_limit_reached
+
+    assert DAILY_QUESTION_LIMIT == 20
+    limits = DailyLimits()
+    assert limits.questions == 20
+    assert is_question_limit_reached(DailyUsage(10, 10, 20, 19, 19), limits) is False
+    assert is_question_limit_reached(DailyUsage(10, 0, 20, 20, 0), limits) is True
+    assert is_question_limit_reached(DailyUsage(0, 10, 20, 0, 20), limits) is True
+    assert is_question_limit_reached(DailyUsage(0, 0, DAILY_LIMIT_APP), limits) is True
+
+
+def test_is_answer_only():
+    from api.ask.domain import is_answer_only
+
+    assert is_answer_only([{"name": "answer", "input": {}}]) is True
+    assert is_answer_only([]) is False
+    assert is_answer_only([{"name": "answer"}, {"name": "fill"}]) is False
+
+
+def test_actions_limit_reached_error():
+    from api.ask.domain import actions_limit_reached
+
+    error = actions_limit_reached()
+    assert (error.code, error.kind) == ("ACTIONS_LIMIT_REACHED", "RATE_LIMITED")
+    assert "acciones" in error.message and "preguntas" in error.message
+
+
+def test_command_carries_translate_on_server():
+    assert AskCommand.create("a", "b", 1, "c", "d").translate_on_server is False
+    command = AskCommand.create("a", "b", 1, "c", "d", translate_on_server=True)
+    assert command.translate_on_server is True
+    assert command.with_texts("x", "y").translate_on_server is True

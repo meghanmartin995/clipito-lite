@@ -14,7 +14,7 @@ describe('ask client', () => {
     expect(init.method).toBe('POST');
     expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Client-Id': 'id-1' });
     expect(JSON.parse(init.body)).toEqual({ request: 'fill it', page_text: 'Hola {{name}}', page_count: 2 });
-    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }] });
+    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }], model: null, translation: null });
   });
 
   test('maps trace_id to traceId, null when absent or not a string', async () => {
@@ -133,5 +133,30 @@ describe('ask client with an own key', () => {
     expect(await withKey(reply(429, { detail: 'Límite' }), 'sk-ant-123').ask(input))
       .toEqual({ ok: false, reason: 'limited', message: 'Límite' });
     expect(await withKey(reply(422, {}), 'sk-ant-123').ask(input)).toEqual({ ok: false, reason: 'unavailable', counted: false });
+  });
+});
+
+describe('ask client with the new fields', () => {
+  test('maps actions_limit_reached', async () => {
+    expect(await make(reply(429, { detail: 'Hoy ya no quedan acciones', error: 'actions_limit_reached' })).ask(input))
+      .toEqual({ ok: false, reason: 'actions_limited', message: 'Hoy ya no quedan acciones' });
+  });
+
+  test('sends translate_on_server only when asked', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    await make(fetch).ask({ ...input, translateOnServer: true });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ request: 'fill it', page_text: 'Hola {{name}}', page_count: 2, translate_on_server: true });
+  });
+
+  test('returns the model and the translation of the answer', async () => {
+    const translation = { language: 'en', text: 'Hello', partial: true };
+    const result = await make(reply(200, { blocked: false, tool_calls: [], model: 'claude-haiku-5-5', translation })).ask(input);
+    expect(result).toMatchObject({ ok: true, model: 'claude-haiku-5-5', translation });
+  });
+
+  test('ignores a model or a translation that is not well formed', async () => {
+    const result = await make(reply(200, { blocked: false, tool_calls: [], model: 7, translation: { language: 'en' } })).ask(input);
+    expect(result).toMatchObject({ model: null, translation: null });
+    expect((await make(reply(200, { blocked: false, tool_calls: [], model: '' })).ask(input)).model).toBeNull();
   });
 });

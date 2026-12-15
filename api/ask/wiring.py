@@ -12,11 +12,12 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from functools import lru_cache
 
-from api.ask.application import ActionModel, AnswerAsk
+from api.ask.application import AnswerAsk
 from api.ask.domain import (
     DAILY_LIMIT_APP,
     DAILY_LIMIT_PER_CLIENT,
     DAILY_LIMIT_PER_IP,
+    DAILY_QUESTION_LIMIT,
     MONTHLY_BUDGET_USD,
     DailyLimits,
 )
@@ -63,13 +64,15 @@ def daily_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
         client=_limit_from_env(environ, "ASK_LIMIT_PER_CLIENT", DAILY_LIMIT_PER_CLIENT),
         ip=_limit_from_env(environ, "ASK_LIMIT_PER_IP", DAILY_LIMIT_PER_IP),
         app=_limit_from_env(environ, "ASK_LIMIT_APP", DAILY_LIMIT_APP),
+        questions=_limit_from_env(environ, "ASK_QUESTION_LIMIT", DAILY_QUESTION_LIMIT),
     )
 
 
 def own_key_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
     """Límite de la clave propia por persona y por IP; la app no tiene tope propio."""
     limit = _limit_from_env(environ, "ASK_OWN_KEY_LIMIT", OWN_KEY_LIMIT)
-    return DailyLimits(client=limit, ip=limit, app=sys.maxsize)
+    questions = _limit_from_env(environ, "ASK_QUESTION_LIMIT", DAILY_QUESTION_LIMIT)
+    return DailyLimits(client=limit, ip=limit, app=sys.maxsize, questions=questions)
 
 
 def monthly_budget_from_env(environ: Mapping[str, str]) -> float:
@@ -112,7 +115,9 @@ def anthropic_model_from_env(environ: Mapping[str, str]) -> str:
     return raw
 
 
-def model_from_env(environ: Mapping[str, str]) -> ActionModel:
+def model_from_env(
+    environ: Mapping[str, str],
+) -> HaikuModel | OllamaModel | FakeModel:
     """Con `ASK_MODEL=fake`, el simulado; con `ANTHROPIC_API_KEY`, Claude; sin ella, Ollama."""
     prompt_version = prompt_version_from_env(environ)
     selected = (environ.get("ASK_MODEL") or "").strip()
@@ -162,8 +167,10 @@ def _spend() -> MemorySpend:
 
 @lru_cache(maxsize=1)
 def get_answer_ask() -> AnswerAsk:
+    model = model_from_env(os.environ)
     return AnswerAsk(
-        model=model_from_env(os.environ),
+        model=model,
+        translator=model,
         usage=MemoryUsage(),
         limits=daily_limits_from_env(os.environ),
         spend=_spend(),
@@ -177,12 +184,14 @@ def own_key_answer_ask(api_key: str) -> Iterator[AnswerAsk]:
     """Caso de uso con un cliente de Anthropic de la clave propia, cerrado al salir."""
     client = build_client(api_key)
     try:
+        model = HaikuModel(
+            client,
+            prompt_version=prompt_version_from_env(os.environ),
+            model=anthropic_model_from_env(os.environ),
+        )
         yield AnswerAsk(
-            model=HaikuModel(
-                client,
-                prompt_version=prompt_version_from_env(os.environ),
-                model=anthropic_model_from_env(os.environ),
-            ),
+            model=model,
+            translator=model,
             usage=_own_key_usage(),
             limits=own_key_limits_from_env(os.environ),
             **_shared_parts(),

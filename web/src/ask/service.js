@@ -63,6 +63,33 @@ export function documentText(pages, current, max = MAX_PAGE_TEXT) {
   return join(kept.sort((a, b) => a.n - b.n));
 }
 
+export const MAX_ANSWER_LENGTH = 600;
+export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento.';
+export const DEVICE_MODEL = 'chrome-on-device';
+
+const baseLanguage = code => String(code || '').toLowerCase().split('-')[0];
+const PAGE_HEADING = /^[ \t]*\p{L}+[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*$/gmu;
+
+/* Cuts a text to the limit of an answer, at a word when it can. */
+export function clipAnswer(text, max = MAX_ANSWER_LENGTH) {
+  const value = String(text).trim();
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/* Splits the text of the box («Página N» lines, in any language) into [{ n, text }]. A text without headings is one page. */
+export function splitPages(text) {
+  const source = String(text ?? '');
+  const marks = [...source.matchAll(PAGE_HEADING)];
+  if (!marks.length) return source.trim() ? [{ n: 1, text: source.trim() }] : [];
+  return marks.map((mark, i) => ({
+    n: Number(mark[1]),
+    text: source.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? source.length).trim(),
+  }));
+}
+
 export function remaining(usage, today) {
   return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
 }
@@ -70,7 +97,7 @@ export function remaining(usage, today) {
 /* New usage after an answer: 200 not blocked and 502 count, 429 fills the day. */
 export function countAnswer(usage, today, result) {
   const used = usage.day === today ? usage.used : 0;
-  if (result.reason === 'limited') return { day: today, used: DAILY_LIMIT };
+  if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT };
   const counts = result.ok ? !result.blocked : result.counted === true;
   return { day: today, used: counts ? used + 1 : used };
 }
@@ -103,11 +130,12 @@ export async function runAsk(request, deps) {
     request,
     pageText: maskDetails(await pageText(), details()),
     pageCount: pageCount(),
+    ...(deps.translateOnServer ? { translateOnServer: true } : {}),
   });
   if (!result.ok) {
     if (result.reason === 'budget_exhausted') return { kind: 'paused', result };
     if (result.reason === 'asleep') return { kind: 'asleep', result };
-    return result.reason === 'limited'
+    return result.reason === 'limited' || result.reason === 'actions_limited'
       ? { kind: 'limited', message: result.message, result }
       : { kind: 'error', result };
   }
@@ -126,7 +154,8 @@ export async function runAsk(request, deps) {
     while (!isIdle()) await wait();
     if (name !== 'answer') onStep(++step, steps);
     try {
-      const outcome = await run(name, unmaskDetails(input, details()));
+      const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
+      const outcome = await run(name, unmasked);
       if (outcome?.ok === false) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         return { kind: 'stopped', steps: step, result };
@@ -137,4 +166,54 @@ export async function runAsk(request, deps) {
     }
   }
   return { kind: 'done', steps, result };
+}
+
+/* Tries the request in the browser. Returns { kind: 'answered', text, model }, { kind: 'translate', language },
+   { kind: 'blocked' } or null, which means «ask the API». deps: { device, pageText, lang }. */
+export async function runOnDevice(request, deps) {
+  const { device, pageText, lang } = deps;
+  const features = deps.features ?? await device.features();
+  if (!features.prompt) return null;
+  const documentText = await pageText();
+  const found = await device.classify({ request, documentText, lang });
+  if (!found) return null;
+  if (found.kind === 'off_topic') return { kind: 'blocked' };
+  if (found.kind === 'translate') {
+    return /^[a-z]{2,3}(-[a-z0-9]+)*$/.test(found.language) ? { kind: 'translate', language: found.language } : null;
+  }
+  if (found.kind === 'question') {
+    return found.answer ? { kind: 'answered', text: clipAnswer(found.answer), model: DEVICE_MODEL } : null;
+  }
+  if (found.kind === 'summary') {
+    const summary = (features.summarizer ? await device.summarize(documentText, lang) : null) || found.answer;
+    return summary ? { kind: 'answered', text: clipAnswer(summary), model: DEVICE_MODEL } : null;
+  }
+  return null;
+}
+
+/* The reading copy of the document: the pages of the API's translation, or the ones the browser translates.
+   Returns { ok: true, language, pages: [{ n, text }], partial, model } or { ok: false, reason }, with the reason
+   same_language, no_text or unavailable (the caller then asks the API). deps: { device, pageText, model }. */
+export async function translateDocument({ language, translation }, deps) {
+  if (translation && typeof translation.text === 'string') {
+    const pages = splitPages(translation.text);
+    return pages.length
+      ? { ok: true, language: translation.language || language, pages, partial: translation.partial === true, model: translation.model ?? deps.model ?? null }
+      : { ok: false, reason: 'no_text' };
+  }
+  const pages = splitPages(await deps.pageText()).filter(page => page.text);
+  if (!pages.length) return { ok: false, reason: 'no_text' };
+  const features = await deps.device.features();
+  if (!features.translator || !features.detector) return { ok: false, reason: 'unavailable' };
+  const to = baseLanguage(language);
+  const from = await deps.device.detectLanguage(pages.map(page => page.text).join('\n'));
+  if (!from || !to) return { ok: false, reason: 'unavailable' };
+  if (baseLanguage(from) === to) return { ok: false, reason: 'same_language' };
+  const translated = [];
+  for (const page of pages) {
+    const text = await deps.device.translate(page.text, { from: baseLanguage(from), to });
+    if (text === null) return { ok: false, reason: 'unavailable' };
+    translated.push({ n: page.n, text });
+  }
+  return { ok: true, language: to, pages: translated, partial: false, model: DEVICE_MODEL };
 }

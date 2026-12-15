@@ -70,3 +70,54 @@ test('a blocked request shows the fixed message with the IA label', async ({ pag
   await expect(out.getByText('IA', { exact: true })).toBeVisible();
   await expect(thumbnails(page)).toHaveCount(3);
 });
+
+test('translating without Chrome AI shows the copy from the API', async ({ page, api }) => {
+  api.replyAsk({
+    status: 200,
+    body: {
+      blocked: false,
+      message: null,
+      model: 'claude-haiku-5-5',
+      tool_calls: [{ name: 'translate', input: { language: 'en' } }],
+      translation: { language: 'en', text: 'Page 1\nSERVICES AGREEMENT\n\nPage 2\nPrice: 1,800 euros', partial: false },
+    },
+  });
+  await ask(page, 'Tradúcelo al inglés');
+
+  const copy = page.locator('.trans');
+  await expect(copy.getByText('SERVICES AGREEMENT')).toBeVisible();
+  await expect(copy.getByRole('heading', { name: 'Página 1' })).toBeVisible();
+  await expect(copy.getByRole('heading', { name: 'Página 2' })).toBeVisible();
+  await expect(copy.getByText('Price: 1,800 euros')).toBeVisible();
+  await expect(page.locator('h2 .ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.translate_on_server).toBe(true);
+  expect(api.callsTo('POST', '/api/ask')).toHaveLength(1);
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('an action after the daily limit shows its message and the box says only questions are left', async ({ page, api }) => {
+  api.replyAsk({
+    status: 429,
+    body: { detail: 'Las acciones de hoy se han acabado. Las preguntas siguen funcionando.', error: 'actions_limit_reached' },
+  });
+  await ask(page, 'Borra la tercera página');
+
+  await expect(page.locator('#askOut').getByText('Las preguntas siguen funcionando.')).toBeVisible();
+  await expect(askBox(page)).toHaveAttribute('placeholder', 'Hoy ya solo preguntas');
+  await expect(page.getByRole('button', { name: 'Enviar petición' })).toBeDisabled(); // empty field; typing enables it
+  await askBox(page).fill('¿De qué va?');
+  await expect(page.getByRole('button', { name: 'Enviar petición' })).toBeEnabled();
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('the IA label of an answer names the model that replied', async ({ page, api }) => {
+  api.replyAsk({
+    status: 200,
+    body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'answer', input: { text: 'Es un contrato.' } }] },
+  });
+  await ask(page, '¿De qué va?');
+
+  await expect(page.locator('#askOut').getByText('Es un contrato.')).toBeVisible();
+  await expect(page.locator('#askOut .answer .ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
+});
