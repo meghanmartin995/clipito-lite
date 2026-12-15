@@ -4,7 +4,7 @@ Reglamento (UE) 2024/1689. Esta clasificación cubre Clipito Lite tal como lo de
 
 ## Qué parte es IA
 
-Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.5 (Anthropic) devuelve acciones de la app (rellenar, firmar, borrar una página) o una respuesta sobre el documento. En Chrome, cuando el navegador la tiene, su IA integrada responde en el dispositivo las preguntas y los resúmenes y traduce el documento; las acciones van siempre a Haiku. Un modelo local (Ollama, `qwen2.5:1.5b`) comprueba antes cada petición que llega a la API. Rellenar, firmar, enviar y la firma digital funcionan sin IA.
+Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.5 (Anthropic) devuelve acciones de la app (rellenar, firmar, borrar una página) o una respuesta sobre el documento. En Chrome, cuando el navegador la tiene, su IA integrada responde en el dispositivo las preguntas y los resúmenes y traduce el documento; las acciones van siempre a Haiku. Antes, un filtro de tema e inyección revisa cada petición que llega a la API. Unas reglas deciden los casos claros: bloquean una inyección evidente o una petición ajena y dejan pasar la que trata del documento. En local, con `docker compose`, las dudosas van a un modelo local (Ollama, `qwen2.5:1.5b`), que tiene 2 segundos para decidir; si no responde, la petición sigue. En producción, en Render, no hay Ollama: las reglas deciden solas y las dudosas siguen a Haiku y a la validación de la salida. Rellenar, firmar, enviar y la firma digital funcionan sin IA.
 
 ## Clasificación: riesgo limitado
 
@@ -27,7 +27,7 @@ Clipito Lite no introduce en el mercado ningún modelo de IA de uso general: int
 
 Se aplican aunque el sistema no sea de alto riesgo, porque son baratas y se ven en la demo:
 
-- **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta: abre la ventana y la persona pulsa. Cada paso se ve y se deshace por separado (Deshacer o Cmd/Ctrl+Z), y *Deshacer todo*, en la barra de pasos, quita la petición entera.
+- **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta. Para enviar, abre la ventana y la persona pulsa. Para el certificado, abre un campo de contraseña en el sitio de firma (o la ventana del certificado si no hay uno guardado), y escribir la contraseña y pulsar Intro o «Firmar» es la confirmación de la persona. Cada paso se ve y se deshace por separado (Deshacer o Cmd/Ctrl+Z), y *Deshacer todo*, en la barra de pasos, quita la petición entera.
 - **Registro (inspirado en el art. 12).** Cada petición dentro del límite diario deja una traza en Langfuse con la versión del prompt, las herramientas, el coste y los bloqueos; las que pasan el límite solo suman `limited` en `/metrics`. Langfuse la borra a los 30 días; cada lunes, `.github/workflows/langfuse-export.yml` guarda una copia de los metadatos de la semana, sin el texto de las peticiones, durante 23 días, para que ningún metadato pase de los 30 días de [dpia.md](dpia.md) ([operations.md](operations.md#exportación-semanal-de-langfuse)).
 - **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 45 casos (`evals/`) y tres guardrails (`docs/security.md`).
 - **Gestión de riesgos (inspirada en el art. 9).** Riesgos con probabilidad, impacto, mitigación y revisión en [risk-management.md](risk-management.md).

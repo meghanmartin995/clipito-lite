@@ -1,6 +1,6 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
 import { drawItems } from './overlay.js';
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, PDFRawStream, PDFRef, PDFStream, StandardFonts, decodePDFRawStream, rgb, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, PDFRawStream, PDFRef, PDFStream, PDFCheckBox, PDFTextField, StandardFonts, decodePDFRawStream, rgb, degrees } from '@cantoo/pdf-lib';
 
 /* Characters of text that the standard Helvetica (WinAnsi) can write; the rest is counted in skipped. */
 function writable(font, text) {
@@ -13,28 +13,68 @@ function writable(font, text) {
   return { clean, skipped };
 }
 
+/* The smallest size a long value shrinks to in a one-line field, as a viewer's automatic size does (fill/ MIN_FIELD_SIZE). */
+const MIN_FIELD_SIZE = 4;
+const TF = /(\/[^\s/]+\s+)(\d*\.?\d+)(\s+Tf)/;
+
+/* A one-line field with a fixed font size in its /DA whose text is wider than the widget gets, in the widget's /DA, the size
+   at which the text fits (to 0.1 down, not under MIN_FIELD_SIZE), so the written field shows it whole. An automatic size (0),
+   a field of several lines and one of cells keep theirs. Bounds as pdf-lib's appearance: the border and 1 pt of padding. */
+function fitFieldText(field, font, text) {
+  if (!text || field.isMultiline() || field.isCombed()) return;
+  for (const widget of field.acroField.getWidgets()) {
+    const da = widget.getDefaultAppearance() ?? field.acroField.getDefaultAppearance() ?? '';
+    const size = Number(TF.exec(da)?.[2]);
+    if (!(size > 0)) continue;
+    const { width, height } = widget.getRectangle();
+    const turned = (widget.getAppearanceCharacteristics()?.getRotation() ?? 0) % 180 !== 0;
+    const room = (turned ? height : width) - ((widget.getBorderStyle()?.getWidth() ?? 0) + 1) * 2;
+    const wide = font.widthOfTextAtSize(text, size);
+    if (!(room > 0) || wide <= room) continue;
+    const fits = Math.max(MIN_FIELD_SIZE, Math.floor((size * room / wide) * 10) / 10);
+    widget.setDefaultAppearance(da.replace(TF, `$1${fits}$3`));
+  }
+}
+
+/* A text field takes the text, shrunk to fit when it is too wide (fitFieldText); a check box is ticked by any value.
+   Other fields keep theirs. */
 function applyFields(doc, values, font, tally) {
   let form;
   try { form = doc.getForm(); } catch { return; }
   for (const [name, value] of Object.entries(values)) {
     try {
+      const field = form.getField(name);
+      if (field instanceof PDFCheckBox) {
+        if (String(value).trim()) field.check();
+        continue;
+      }
+      if (!(field instanceof PDFTextField)) continue;
       const { clean, skipped } = writable(font, value);
       tally.skipped += skipped;
-      form.getTextField(name).setText(clean);
-    } catch { /* a missing or non-text field keeps its value */ }
+      field.setText(clean);
+      fitFieldText(field, font, clean);
+    } catch { /* a missing field keeps its value */ }
   }
   form.updateFieldAppearances(font);
 }
 
+/* Marks come in points from the corner of the page's visible box (see reader.js), so that corner is added back. */
 function drawMarks(page, list, font, tally) {
+  const { x: ox, y: oy } = page.getCropBox();
   for (const m of list) {
-    if (m.kind === 'cover') page.drawRectangle({ x: m.x, y: m.y, width: m.w, height: m.h, color: rgb(1, 1, 1) });
+    if (m.kind === 'cover') page.drawRectangle({ x: m.x + ox, y: m.y + oy, width: m.w, height: m.h, color: rgb(1, 1, 1) });
     else if (m.kind === 'text') {
       const { clean, skipped } = writable(font, m.text);
       tally.skipped += skipped;
-      if (clean) page.drawText(clean, { x: m.x, y: m.y, size: m.size, font, color: rgb(0, 0, 0) });
+      if (clean) page.drawText(clean, { x: m.x + ox, y: m.y + oy, size: m.size, font, color: rgb(0, 0, 0) });
     }
   }
+}
+
+/* The written file shows what Clipito showed: the AcroForm fields and the pages, without the XFA form other readers would draw instead. */
+function dropXfa(doc) {
+  doc.catalog.delete(PDFName.of('NeedsRendering'));
+  doc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict)?.delete(PDFName.of('XFA'));
 }
 
 /* pages: [{ id, src, n, rot }]; sources: { [srcId]: { bytes, password } }.
@@ -49,7 +89,8 @@ export async function buildPdf(pages, sources, marks, report = {}, { ai } = {}) 
   const load = async id => {
     if (!docs.has(id)) {
       // A file with only an owner password opens with ''; pdf-lib decrypts only when the password is defined.
-      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password ?? '', ignoreEncryption: false, updateMetadata: false });
+      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password ?? '', ignoreEncryption: false, updateMetadata: false, preserveXFA: true });
+      dropXfa(doc);
       const values = marks?.fields?.[id];
       if (values && Object.keys(values).length) {
         // Each document gets its own font: a font embedded in another document is not an object of this one.

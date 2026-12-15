@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import '../test-support/test-env.js';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { unzipSync } from 'fflate';
 import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { makePdf, asFile, readFields, pageSizes } from '../test-support/fixtures.js';
@@ -192,6 +192,20 @@ describe('pdf api', () => {
     const res = await again.reopenPdf({ sources: [r.srcId], pages: r.pages }, { askPassword: async () => null });
     expect(again.hasSource(r.srcId)).toBe(true);
     expect(res.pages).toEqual(r.pages);
+  });
+
+  test('reopenPdf says whether an original is digitally signed, also when it is already in memory', async () => {
+    const signedPdf = await api.openPdf(asFile(await makePdf({ pages: 1, signature: true }), 'firmado.pdf'));
+    const plain = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'normal.pdf'));
+    expect(signedPdf.signed).toBe(true);
+    expect(api.isSignedSource(signedPdf.pages)).toBe(true);
+    expect(api.isSignedSource(plain.pages)).toBe(false);
+    expect(api.isSignedSource([...plain.pages, ...signedPdf.pages])).toBe(true);
+    expect((await api.reopenPdf({ sources: [signedPdf.srcId], pages: signedPdf.pages })).signed).toBe(true);
+    vi.resetModules();
+    const again = await import('./index.js');
+    expect((await again.reopenPdf({ sources: [signedPdf.srcId], pages: signedPdf.pages }, { askPassword: async () => null })).signed).toBe(true);
+    expect((await again.reopenPdf({ sources: [plain.srcId], pages: plain.pages }, { askPassword: async () => null })).signed).toBe(false);
   });
 
   test('reopening a password pdf asks once and cancelling throws', async () => {
@@ -430,6 +444,54 @@ describe('pdf api: conversion of documents', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'x', error: 'limit_reached' }), { status: 429 })));
     await expect(api.convertDocument(docx())).rejects.toMatchObject({ code: 'limit_reached' });
     vi.unstubAllGlobals();
+  });
+
+  describe('while the API wakes', () => {
+    const slowAnswer = response => vi.fn(() => new Promise(resolve => setTimeout(() => resolve(response()), 20000)));
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    test('onSlow runs after 4 s while the API has not answered on this page, and the answer marks it awake', async () => {
+      const wake = await import('../api-wake.js');
+      vi.useFakeTimers();
+      vi.stubGlobal('fetch', slowAnswer(() => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 })));
+      const onSlow = vi.fn();
+      const converting = api.convertDocument(docx(), { onSlow });
+      await vi.advanceTimersByTimeAsync(3900);
+      expect(onSlow).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onSlow).toHaveBeenCalledTimes(1);
+      expect(wake.isApiAwake()).toBe(false);
+      await vi.advanceTimersByTimeAsync(20000);
+      await converting;
+      expect(wake.isApiAwake()).toBe(true);
+    });
+
+    test('onSlow keeps its 8 s once the API is awake', async () => {
+      (await import('../api-wake.js')).markApiAwake();
+      vi.useFakeTimers();
+      vi.stubGlobal('fetch', slowAnswer(() => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 })));
+      const onSlow = vi.fn();
+      const converting = api.convertDocument(docx(), { onSlow });
+      await vi.advanceTimersByTimeAsync(7900);
+      expect(onSlow).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onSlow).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(20000);
+      await converting;
+    });
+
+    test('an HTTP error marks the API awake; a network failure does not', async () => {
+      const wake = await import('../api-wake.js');
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+      await expect(api.convertDocument(docx())).rejects.toMatchObject({ code: 'converter_unavailable' });
+      expect(wake.isApiAwake()).toBe(false);
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'x', error: 'conversion_failed' }), { status: 422 })));
+      await expect(api.convertDocument(docx())).rejects.toMatchObject({ code: 'conversion_failed' });
+      expect(wake.isApiAwake()).toBe(true);
+    });
   });
 
   test('the converted PDF opens like any PDF', async () => {

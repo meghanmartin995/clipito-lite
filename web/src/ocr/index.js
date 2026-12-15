@@ -26,15 +26,15 @@ export async function findImageText(canvas, { w, h, rot = 0 }) {
   const sharpness = measureSharpness(grayCopy(canvas, SHARPNESS_SIDE));
   if (isBlurry({ sharpness })) return { items: [], blurry: true, confidence: undefined, sharpness };
   const source = scaledCopy(canvas, MAX_OCR_SIDE);
+  const vw = rot % 180 ? h : w;
   let read;
   try {
-    read = await recognizeWords(source);
+    read = await recognizeWords(source, { dpi: source.width / (vw / 72) });
   } catch (cause) {
     throw new Error('text could not be read from the image', { cause });
   }
   const { words, confidence } = read;
   if (isBlurry({ sharpness, confidence })) return { items: [], blurry: true, confidence, sharpness };
-  const vw = rot % 180 ? h : w;
   const items = toPageItems(words, { scale: source.width / vw, rot, w, h });
   return { items, blurry: false, confidence, sharpness };
 }

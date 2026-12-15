@@ -34,6 +34,7 @@ const TEXTS = {
     nothingToUndo: 'Nada que deshacer',
     did: 'He hecho:',
     done: 'Hecho',
+    cancelled: 'cancelado',
     actions: {
       open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
       fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
@@ -41,6 +42,14 @@ const TEXTS = {
       replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer', redo: 'rehacer',
       ask_user: { details: 'pedirte tus datos', signature: 'pedirte la firma', signer: 'preguntar quién firma', certificate: 'pedirte el certificado', other: 'pedirte un dato' },
       send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+    },
+    doing: {
+      open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página',
+      fill: 'Rellenando los huecos', set_detail: 'Cambiando un dato', sign: 'Firmando',
+      add_item: { date: 'Poniendo la fecha', signature: 'Añadiendo una firma', initials: 'Poniendo las iniciales', stamp: 'Poniendo el sello', text: 'Añadiendo un texto', check: 'Poniendo una marca', other: 'Añadiendo un elemento' },
+      replace_text: 'Cambiando un texto', find_text: 'Buscando un texto', download: 'Descargando el documento', undo: 'Deshaciendo', redo: 'Rehaciendo',
+      ask_user: { details: 'Pidiéndote tus datos', signature: 'Pidiéndote la firma', signer: 'Preguntando quién firma', certificate: 'Pidiéndote el certificado', other: 'Pidiéndote un dato' },
+      send: 'Preparando el envío', remind: 'Copiando el recordatorio', translate: 'Traduciendo',
     },
   },
   en: {
@@ -65,6 +74,7 @@ const TEXTS = {
     nothingToUndo: 'Nothing to undo',
     did: 'Done:',
     done: 'Done',
+    cancelled: 'cancelled',
     actions: {
       open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
       fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
@@ -72,6 +82,14 @@ const TEXTS = {
       replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
       ask_user: { details: 'asked for your details', signature: 'asked for your signature', signer: 'asked who signs', certificate: 'asked for your certificate', other: 'asked you for a detail' },
       send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+    },
+    doing: {
+      open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page',
+      fill: 'Filling the blanks', set_detail: 'Changing a detail', sign: 'Signing',
+      add_item: { date: 'Adding the date', signature: 'Adding a signature', initials: 'Adding initials', stamp: 'Adding the stamp', text: 'Adding a text', check: 'Adding a mark', other: 'Adding an item' },
+      replace_text: 'Replacing a text', find_text: 'Finding a text', download: 'Downloading the document', undo: 'Undoing', redo: 'Redoing',
+      ask_user: { details: 'Asking for your details', signature: 'Asking for your signature', signer: 'Asking who signs', certificate: 'Asking for your certificate', other: 'Asking you for a detail' },
+      send: 'Preparing the sending', remind: 'Copying the reminder', translate: 'Translating',
     },
   },
 };
@@ -82,6 +100,30 @@ export function modelName(model, local = TEXTS.es.localModel) {
   if (typeof model !== 'string' || !model) return '';
   const claude = /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/.exec(model);
   return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : local;
+}
+
+/* The quotes of an answer, each a button with «quote» and «pág. N» that calls onPage(N). The quote goes in as text and
+   keeps its language; the page label is translated with the rest of the app. Returns null without quotes. */
+export function quoteList(root, evidence, { onPage = () => {} } = {}) {
+  const quotes = (Array.isArray(evidence) ? evidence : [])
+    .filter(item => typeof item?.quote === 'string' && item.quote.trim() && Number.isInteger(item.page) && item.page >= 1);
+  if (!quotes.length) return null;
+  const list = root.createElement('div');
+  list.className = 'quotes';
+  for (const { quote, page } of quotes) {
+    const button = root.createElement('button');
+    button.type = 'button';
+    button.className = 'quote';
+    const text = root.createElement('span');
+    text.className = 'a-noi18n';
+    text.textContent = `«${quote.trim()}»`;
+    const label = root.createElement('small');
+    label.textContent = `pág. ${page}`;
+    button.append(text, ' ', label);
+    button.addEventListener('click', () => onPage(page));
+    list.append(button);
+  }
+  return list;
 }
 
 export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
@@ -168,7 +210,8 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   /* Names the model that answered in the IA label of the answer and of the step bar. With route «rules» the label
-     says that rules planned it, without AI. */
+     says that rules planned it, without AI. The answer carries the label only when a model answered or the rules planned:
+     a blocked answer or a message of the app (model null) has none, so it is added or removed here. */
   function showModel(model, route = null) {
     currentModel = typeof model === 'string' && model ? model : null;
     currentRoute = route === 'rules' ? 'rules' : null;
@@ -177,7 +220,14 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
       tag.title = title;
       if (currentRoute) tag.textContent = texts.rulesLabel;
     };
-    out.querySelectorAll('.answer .ai').forEach(mark);
+    const labelled = Boolean(currentModel || currentRoute);
+    for (const answer of out.querySelectorAll('.answer:not(.notice):not(.waking)')) {
+      if (answer.querySelector('.dots')) continue;
+      const tag = answer.querySelector(':scope > .ai');
+      if (!labelled) tag?.remove();
+      else if (tag) mark(tag);
+      else answer.prepend(aiTag());
+    }
     bar?.querySelectorAll('.ai').forEach(mark);
   }
 
@@ -217,10 +267,13 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     root.querySelectorAll('.fb').forEach(group => group.remove());
   }
 
+  /* The thumbs of the answer: after its IA label, or first in an answer without one (a blocked answer). */
   function showAnswerFeedback() {
-    const tag = out.querySelector('.answer .ai');
-    if (!onRate || !tag || out.querySelector('.answer .fb')) return;
-    tag.after(feedbackIcons());
+    const answer = out.querySelector('.answer:not(.notice):not(.waking)');
+    if (!onRate || !answer || answer.querySelector('.fb, .dots')) return;
+    const tag = answer.querySelector(':scope > .ai');
+    if (tag) tag.after(feedbackIcons());
+    else answer.prepend(feedbackIcons());
   }
 
   /* Marks the chosen thumb and disables both, in the bar and in the answer. */
@@ -232,7 +285,15 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     });
   }
 
-  function showSteps(k, n) {
+  /* The words of a step in a list of names (texts.actions or texts.doing): by tool, and by type or window for add_item and ask_user. */
+  function nameIn(list, step) {
+    const { name, input } = typeof step === 'string' ? { name: step } : step ?? {};
+    const words = list[name];
+    return words && typeof words === 'object' ? words[input?.type ?? input?.window] ?? words.other : words;
+  }
+
+  /* The bar while a step runs: «Paso k de n» and what that step is doing («Rellenando los huecos»). step: { name, input }. */
+  function showSteps(k, n, step) {
     clearTimeout(removeTimer);
     if (!bar?.isConnected) {
       bar = root.createElement('div');
@@ -243,16 +304,15 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     const tag = aiTag();
     const label = root.createElement('b');
     label.textContent = `Paso ${k} de ${n}`;
-    bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label);
+    const doing = step ? nameIn(texts.doing, step) : '';
+    const now = doing ? [root.createElement('span')] : [];
+    if (doing) now[0].textContent = doing;
+    bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label, ...now);
   }
 
   /* The name of each step done, once each and in order: «Rellenar los huecos», «Firmar», «Poner la fecha». steps: [{ name, input }] or names. */
   function stepNames(steps = []) {
-    const names = steps.map(step => (typeof step === 'string' ? { name: step } : step)).map(({ name, input }) => {
-      const words = texts.actions[name];
-      return words && typeof words === 'object' ? words[input?.type ?? input?.window] ?? words.other : words;
-    });
-    return [...new Set(names.filter(Boolean))];
+    return [...new Set(steps.map(step => nameIn(texts.actions, step)).filter(Boolean))];
   }
 
   /* The list of what was done, each with its ✓. */
@@ -268,18 +328,30 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     });
   }
 
-  /* Ends the bar with «Hecho» and the list of the steps done (done: [{ name, input }]). With onUndoAll it adds the «Undo all» button
-     and stays like a notice with a button: 8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
-  function finishSteps({ onUndoAll, done: steps = [] } = {}) {
+  /* A step the person cancelled, without ✓: «Rellenar los huecos · cancelado». */
+  function cancelledItem(step) {
+    const name = nameIn(texts.actions, step);
+    if (!name) return [];
+    const item = root.createElement('span');
+    item.className = 'did off';
+    item.textContent = `${name[0].toUpperCase()}${name.slice(1)} · ${texts.cancelled}`;
+    return [item];
+  }
+
+  /* Ends the bar with «Hecho» and the list of the steps done (done: [{ name, input }]), and after them the step the person
+     cancelled, if any (cancelled: { name, input }), without ✓; «Hecho» only shows when a step was done. With onUndoAll it adds
+     the «Undo all» button and stays like a notice with a button: 8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
+  function finishSteps({ onUndoAll, done: steps = [], cancelled = null } = {}) {
     if (!bar) return;
-    const done = root.createElement('b');
-    done.textContent = texts.done;
-    const list = doneList(steps);
+    const list = [...doneList(steps), ...(cancelled ? cancelledItem(cancelled) : [])];
+    const label = root.createElement('b');
+    label.textContent = texts.done;
+    const done = steps.length ? [label] : [];
     const finished = bar;
     bar = null;
     finished.classList.toggle('list', list.length > 0);
     if (!onUndoAll) {
-      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done, ...list);
+      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), ...done, ...list);
       removeTimer = setTimeout(() => finished.remove(), 1400 + 600 * list.length);
       return;
     }
@@ -291,7 +363,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
       hideFinished();
       onUndoAll();
     });
-    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), done, ...list, button);
+    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), ...done, ...list, button);
     const leave = delay => { clearTimeout(removeTimer); removeTimer = setTimeout(hideFinished, delay); };
     finished.addEventListener('mouseenter', () => clearTimeout(removeTimer));
     finished.addEventListener('mouseleave', () => leave(UNDO_ALL_AFTER_LEAVE_MS));

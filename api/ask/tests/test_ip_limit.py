@@ -68,7 +68,11 @@ def test_ip_limit_env_leaves_the_person_limit_alone():
     assert (limits.client, limits.ip) == (10, 300)
 
 
-def test_blueprint_documents_the_ip_limit_default():
+def test_blueprint_raises_the_ip_limit_for_a_class_and_keeps_the_rest():
     api = _env_vars("clipito-lite-api")
-    assert _value(api["ASK_LIMIT_PER_IP"]) == str(DAILY_LIMIT_PER_IP)
-    assert "ASK_LIMIT_PER_CLIENT" not in api
+    # Una clase en la misma wifi sale por una sola IP: la demo admite 300 por IP.
+    assert _value(api["ASK_LIMIT_PER_IP"]) == "300"
+    assert int(_value(api["ASK_LIMIT_PER_IP"])) > DAILY_LIMIT_PER_IP
+    # Por persona, de la app y el presupuesto del mes siguen en sus valores por defecto.
+    for name in ("ASK_LIMIT_PER_CLIENT", "ASK_LIMIT_APP", "ASK_MONTHLY_BUDGET_USD"):
+        assert name not in api

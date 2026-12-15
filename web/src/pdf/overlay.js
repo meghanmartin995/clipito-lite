@@ -8,10 +8,19 @@ const BASELINE = 0.92; // baseline below the top of a line, in font sizes
 const STAMP_TILT = 4; // degrees, counterclockwise, as the prototype's stamp
 const STAMP_PX = 700; // CSS pixels across a page in the prototype: border widths are in these
 
+const CERT_PAD = { x: 0.8, y: 0.6 }; // padding of the certificate stamp in font sizes, as .cert in styles.css
+const CERT_BORDER = 0.5; // points: a thin rectangle
+
 const fonts = new WeakMap();
 async function fontsOf(doc) {
   if (!fonts.has(doc)) fonts.set(doc, { regular: await doc.embedFont(StandardFonts.Helvetica), bold: await doc.embedFont(StandardFonts.HelveticaBold) });
   return fonts.get(doc);
+}
+/* Courier, AutoFirma's default font for the visible signature (pdfLayer2FontFamily = 0), embedded only when a certificate stamp is drawn. */
+const couriers = new WeakMap();
+async function courierOf(doc) {
+  if (!couriers.has(doc)) couriers.set(doc, await doc.embedFont(StandardFonts.Courier));
+  return couriers.get(doc);
 }
 
 const colorOf = hex => {
@@ -94,6 +103,8 @@ export async function drawItems(doc, page, items) {
       }
     } else if (it.kind === 'stamp') {
       drawStamp({ it, cx, cy, SW, f, line, stroke });
+    } else if (it.kind === 'certstamp') {
+      drawCertificateStamp({ it, cx, cy, SW, SH, font: await courierOf(doc), line, stroke });
     }
   }
 }
@@ -125,4 +136,41 @@ function drawStamp({ it, cx, cy, SW, f, line, stroke }) {
     line(r.text, sx, sy, r.size, r.font, it.color, STAMP_TILT, 0.88);
     ly += r.size * LINE_HEIGHT + gap;
   });
+}
+
+/* Breaks text into lines no wider than width at size: by words, and a word longer than a line by characters. */
+export function wrapText(font, text, size, width) {
+  const fits = t => font.widthOfTextAtSize(t, size) <= width;
+  const lines = [];
+  let current = '';
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    const joined = current ? `${current} ${word}` : word;
+    if (fits(joined)) { current = joined; continue; }
+    if (current) lines.push(current);
+    current = '';
+    let piece = '';
+    for (const c of word) {
+      if (piece && !fits(piece + c)) { lines.push(piece); piece = ''; }
+      piece += c;
+    }
+    current = piece;
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+/* The certificate stamp as AutoFirma draws its default visible signature: plain black Courier text, upright, no ink colour,
+   wrapped inside a thin rectangle as wide as the stamp on screen. The box is moved inside the page if it would stick out. */
+function drawCertificateStamp({ it, cx, cy, SW, SH, font, line, stroke }) {
+  const size = it.size * SW;
+  const boxW = Math.min(it.width * SW, SW);
+  const padX = CERT_PAD.x * size;
+  const padY = CERT_PAD.y * size;
+  const rows = it.lines.flatMap(text => wrapText(font, writable(font, text), size, boxW - 2 * padX));
+  const boxH = Math.min(rows.length * LINE_HEIGHT * size + 2 * padY, SH);
+  const left = Math.max(0, Math.min(SW - boxW, cx - boxW / 2));
+  const top = Math.max(0, Math.min(SH - boxH, cy - boxH / 2));
+  const corners = [[left, top], [left + boxW, top], [left + boxW, top + boxH], [left, top + boxH]];
+  corners.forEach((a, i) => stroke(a, corners[(i + 1) % 4], CERT_BORDER, it.color));
+  rows.forEach((text, i) => line(text, left + padX, top + padY + i * LINE_HEIGHT * size + BASELINE * size, size, font, it.color));
 }

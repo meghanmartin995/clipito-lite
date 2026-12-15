@@ -225,3 +225,32 @@ source_modules =
     api.timestamp.wiring
 forbidden_modules =
     api.sign_requests
+
+[importlinter:contract:counters-independent]
+name = api.counters no importa los módulos de la API
+type = forbidden
+source_modules =
+    api.counters
+forbidden_modules =
+    api.ask
+    api.convert
+    api.timestamp
+    api.sign_requests
+    api.feedback
+    api.guards
+    api.me
+
+[importlinter:contract:counters-only-from-infrastructure]
+name = El dominio y la aplicación de cada módulo no importan api.counters
+type = forbidden
+source_modules =
+    api.ask.domain
+    api.ask.application
+    api.convert.domain
+    api.convert.application
+    api.timestamp.domain
+    api.timestamp.application
+    api.sign_requests.domain
+    api.sign_requests.application
+forbidden_modules =
+    api.counters

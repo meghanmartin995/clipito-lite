@@ -17,8 +17,8 @@ describe('chooseSpot', () => {
   });
 
   test('with no details, the only party with blanks is the person', () => {
-    // the role words decide before the blanks: the client receives the document
-    expect(chooseSpot(contract, {})).toEqual({ spot: cliente });
+    // the blanks decide before the role words: the client is already written, the professional fills
+    expect(chooseSpot(contract, {})).toEqual({ spot: profesional });
   });
 
   test('a DNI in a party paragraph picks that party, whatever the blanks say', () => {
@@ -60,10 +60,27 @@ describe('chooseSpot: details in the document win over role words', () => {
     expect(chooseSpot(data, { name: 'Laura Martín Ruiz' })).toEqual({ spot: profesional });
   });
 
-  test('details only in added texts of a party come after the role words', () => {
+  test('details written over the blanks of a party win over the role words', () => {
     const added = { ...line('11111111H', 23), added: true };
     const data = { spots: [cliente, profesional], lines: [...client, line('De otra parte, EL PROFESIONAL:', 20), added, line('Ambas partes se reconocen capacidad', 32), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
-    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ spot: cliente });
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ spot: profesional });
+  });
+
+  test('the filled blanks win over the same DNI in the other party\'s text', () => {
+    // the client's paragraph has DNI 12345678Z; the person, with that same DNI, filled the professional's blanks
+    const filled = [{ ...line('Laura Martín Ruiz', 23), added: true }, { ...line('12345678Z', 26), added: true }];
+    const data = { spots: contract.spots, lines: [...contract.lines, ...filled] };
+    expect(chooseSpot(data, { name: 'Laura Martín Ruiz', dni: '12345678Z' })).toEqual({ spot: profesional });
+    expect(chooseSpot(data, { name: '', dni: '12345678Z' })).toEqual({ spot: profesional });
+    // nothing filled: the DNI in the client's paragraph still picks the client
+    expect(chooseSpot(contract, { name: '', dni: '12345678Z' })).toEqual({ spot: cliente });
+  });
+
+  test('CB-01: details written over the blanks of two parties: it asks between them', () => {
+    const both = [line('De una parte, EL CLIENTE:', 10), { ...line('11111111H', 13), added: true }, line('Nombre: _______', 13),
+      line('De otra parte, EL PROFESIONAL:', 20), { ...line('11111111H', 23), added: true }, line('Nombre: _______', 23)];
+    const data = { spots: [cliente, profesional], lines: [...both, line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ ask: [cliente, profesional] });
   });
 
   test('details only in added texts decide when the role words do not', () => {
@@ -180,12 +197,35 @@ describe('findRule and fitToLine', () => {
     }
   });
 
-  test('a signature narrower than the line keeps its size and sits on the line', () => {
+  test('a signature narrower than the line grows to its width, up to 2.5, and sits on the line', () => {
     const f = fitToLine(site(10, 30), [under(10, 50)], { w: 20, h: 6 });
-    expect(f.s).toBe(1);
+    expect(f.s).toBe(2);
     expect(f.x).toBeCloseTo(30, 5);
-    expect(f.y + 3).toBeLessThanOrEqual(28.6);
-    expect(f.y + 3).toBeGreaterThan(27);
+    expect(f.y + 6).toBeLessThanOrEqual(28.6);
+    expect(f.y + 6).toBeGreaterThan(27);
+    // a line four times as wide stops at the largest size Cambiar tamaño gives
+    expect(fitToLine(site(10, 30), [under(10, 90)], { w: 20, h: 6 }).s).toBe(2.5);
+  });
+
+  test('a signature grows only as far as the text above the line lets it', () => {
+    const label = { page: 2, x: 10, x1: 30, y0: 19, y1: 21, y: 20, text: 'Fdo. A' };
+    const f = fitToLine(site(10, 30), [label, under(10, 50)], { w: 20, h: 6 });
+    expect(f.s).toBeGreaterThanOrEqual(1);
+    expect(f.s).toBeLessThan(2);
+    expect(f.y - 6 * f.s / 2).toBeGreaterThanOrEqual(21);
+  });
+
+  test('a signature field fits the signature inside it, smaller or larger, centred', () => {
+    const field = box => ({ page: 2, kind: 'field', label: 'Firma1', x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, s: 1, w: 20, h: 6.4, box });
+    const small = fitToLine(field({ x0: 10, x1: 25, y0: 40, y1: 44 }), [], { w: 20, h: 6.4 });
+    expect(small).toEqual({ page: 2, x: 17.5, y: 42, s: 0.62 });
+    expect(20 * small.s).toBeLessThanOrEqual(15);
+    expect(6.4 * small.s).toBeLessThanOrEqual(4);
+    const large = fitToLine(field({ x0: 10, x1: 50, y0: 40, y1: 56 }), [], { w: 20, h: 6.4 });
+    expect(large).toEqual({ page: 2, x: 30, y: 48, s: 2 });
+    // CB-02: never under 0.3, never over 2.5
+    expect(fitToLine(field({ x0: 10, x1: 11, y0: 40, y1: 41 }), [], { w: 20, h: 6.4 }).s).toBe(0.3);
+    expect(fitToLine(field({ x0: 0, x1: 100, y0: 0, y1: 60 }), [], { w: 20, h: 6.4 }).s).toBe(2.5);
   });
 
   test('without room above the line the signature is centred on it, and never touches the label', () => {

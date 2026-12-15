@@ -12,8 +12,15 @@ export function checkValidity({ notAfter }, now) {
   if (now.getTime() > new Date(notAfter).getTime()) throw expired(new Date(notAfter));
 }
 
-/* The lines of the visible stamp: what it says, who holds the certificate and when it was signed. */
-export const stampLines = (holder, signedAt) => ['Firmado digitalmente', holder, formatStampDate(signedAt)];
+/* The day as AutoFirma writes it: dd/MM/yyyy. */
+export const formatAutoFirmaDay = date => `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+
+/* The text of the visible stamp, as AutoFirma's default visible signature writes it (one line; the stamp wraps it).
+   AutoFirma (Cliente @firma) default template, pdfLayer2Text in afirma-ui-simple-configurator-common/src/main/resources/properties/preferences.properties
+   and SignPdfUiPreview.25 in afirma-simple/src/main/resources/properties/signpdfuimessages/signpdfuimessages_es_ES.properties:
+   "Firmado por $$SUBJECTCN$$ el día $$SIGNDATE=dd/MM/yyyy$$ con un certificado emitido por $$ISSUERCN$$"
+   (https://github.com/ctt-gob-es/clienteafirma, commit 7699f3b). holder and issuer are the CN of the subject and of the issuer of the certificate. */
+export const stampLines = (holder, issuer, signedAt) => [`Firmado por ${holder} el día ${formatAutoFirmaDay(signedAt)} con un certificado emitido por ${issuer}`];
 
 /* The line Tus datos shows for the saved certificate. */
 export const certificateSummary = ({ holder, issuer, notAfter }) => `${holder} (${issuer}), caduca ${formatDay(new Date(notAfter))}`;

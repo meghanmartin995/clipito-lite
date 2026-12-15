@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -104,6 +106,24 @@ def test_converter_password_is_generated_and_shared():
     assert _value(api["GOTENBERG_URL"]) == CONVERTER_URL
 
 
+def _env_example() -> dict[str, str]:
+    """Variables de `.env.example` con su valor (sin comentarios)."""
+    pairs = {}
+    for line in (ROOT / ".env.example").read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            name, _, value = line.partition("=")
+            pairs[name.strip()] = value.strip()
+    return pairs
+
+
+def test_convert_ip_limit_is_declared():
+    api = _env_vars("clipito-lite-api")
+    assert "CONVERT_LIMIT_PER_IP" in api
+    assert int(_value(api["CONVERT_LIMIT_PER_IP"])) >= 1
+    assert "sync: false" not in api["CONVERT_LIMIT_PER_IP"]
+    assert "CONVERT_LIMIT_PER_IP" in _env_example()
+
+
 def _expand_field(field: str, low: int, high: int) -> set[int]:
     values: set[int] = set()
     for part in field.split(","):
@@ -118,16 +138,52 @@ def _expand_field(field: str, low: int, high: int) -> set[int]:
     return values
 
 
-def test_monitor_runs_only_by_day():
-    text = (ROOT / ".github" / "workflows" / "monitor.yml").read_text()
+def _crons(name: str) -> list[str]:
+    text = (ROOT / ".github" / "workflows" / name).read_text()
     code = "\n".join(
         line for line in text.splitlines() if not line.lstrip().startswith("#")
     )
-    crons = re.findall(r"cron:\s*[\"']([^\"']+)[\"']", code)
-    assert len(crons) == 1
-    minutes, hours, *_ = crons[0].split()
-    assert minutes == "*/10"
-    assert _expand_field(minutes, 0, 59) == set(range(0, 60, 10))
-    expanded = _expand_field(hours, 0, 23)
-    assert expanded == set(range(6, 22))
-    assert len(expanded) < 24
+    return re.findall(r"cron:\s*[\"']([^\"']+)[\"']", code)
+
+
+def test_monitor_keeps_the_api_awake_22_hours_and_lets_it_sleep_at_night():
+    frequent, monthly = _crons("monitor.yml")
+    minutes, hours, *rest = frequent.split()
+    assert minutes == "*/5"
+    assert rest == ["*", "*", "*"]
+    assert _expand_field(minutes, 0, 59) == set(range(0, 60, 5))
+    # Duerme de 03:00 a 04:59 UTC: 22 horas de comprobaciones.
+    assert _expand_field(hours, 0, 23) == set(range(24)) - {3, 4}
+    # El día 1 de cada mes, las cuentas de horas.
+    assert monthly == "30 6 1 * *"
+
+
+def test_monitor_budget_fits_in_the_free_hours():
+    # 05:00 a 02:55 UTC más 15 minutos hasta que Render la duerme: 22 h 10 min al día.
+    awake_minutes = (24 - 2) * 60 + 10
+    month = 31 * awake_minutes / 60
+    assert month == pytest.approx(687.2, abs=0.1)
+    assert 750 - month > 60
+
+
+def test_db_expiry_warns_seven_days_before_the_free_database_expires():
+    text = (ROOT / ".github" / "workflows" / "db-expiry.yml").read_text()
+    assert _crons("db-expiry.yml") == ["15 7 * * *"]
+    assert 'DB_CREATED_ON: "2026-12-15"' in text
+    assert 'EXPIRES_AFTER_DAYS: "30"' in text
+    assert 'GRACE_DAYS: "14"' in text
+    assert 'WARN_DAYS: "7"' in text
+    assert '--title "Caduca la base de datos"' in text
+    assert 'select(.title == "Caduca la base de datos")' in text
+    perms = re.search(r"^permissions:\n((?:[ \t]+\S.*\n)+)", text, re.MULTILINE).group(1)
+    assert [line.strip() for line in perms.splitlines()] == ["issues: write"]
+    assert "secrets." not in text
+
+
+def test_prod_check_runs_weekly_and_by_hand_without_secrets():
+    text = (ROOT / ".github" / "workflows" / "prod-check.yml").read_text()
+    assert _crons("prod-check.yml") == ["30 7 * * 1"]
+    assert "workflow_dispatch:" in text
+    assert "python scripts/prod_check.py" in text
+    assert "secrets." not in text
+

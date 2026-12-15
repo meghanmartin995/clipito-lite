@@ -3,9 +3,10 @@ import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
 import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
+import { CHANGED_ALSO, DATE_PUT, FILLED_TOO_LONG, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, TOO_LONG } from './strings.js';
 import {
   DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
@@ -17,6 +18,8 @@ export { FILL_EN } from './strings.js';
 const DEFAULT_API_URL = 'http://localhost:8000';
 const invalid = () => ({ ok: false, reason: 'invalid_input' });
 const done = () => ({ ok: true });
+/* What an action answers when the person closes the window it opened without going on: the ask box stops there. */
+const cancelled = () => ({ ok: false, reason: 'cancelled' });
 const isBlank = value => typeof value !== 'string' || !value.trim();
 const emptyDetails = () => Object.fromEntries(DETAIL_KEYS.map(key => [key, '']));
 const pageKey = page => `${page.src}:${page.n}`;
@@ -27,7 +30,8 @@ const realPages = doc => {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /* host: { doc(), change(mutate, message), push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
-   onDetails(details), certificate(), savedSigning(), forgotten(), savedChanged(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
+   onDetails(details), certificate(), savedSigning(), savedOther(): files, sends or an own key kept, forgotten(), savedChanged(),
+   sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
    askUserOther(input) } */
 export function startFill(host) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
@@ -79,7 +83,8 @@ export function startFill(host) {
   /* Keys the document asks for, as [key, label]. */
   const needed = doc => neededKeys(allSpots(doc)).map(key => [key, DETAIL_LABELS[key]]);
 
-  /* Keys a spot of the document still lacks. Pages not read yet count as missing, so the button still says Rellenar por mí. */
+  /* Keys a spot of the document still lacks: the details, then 'date' when a date blank is empty (today's date is fill work too).
+     Pages not read yet count as missing, so the button still says Rellenar por mí. */
   function missing(doc) {
     const lacking = new Set();
     for (const page of realPages(doc)) {
@@ -88,7 +93,7 @@ export function startFill(host) {
         if (isBlank(doc.fills?.[page.id]?.find(f => f.id === spot.id)?.value)) lacking.add(spot.key);
       }
     }
-    return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...(lacking.has('scan') ? ['scan'] : [])];
+    return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...[DATE_KEY, 'scan'].filter(key => lacking.has(key))];
   }
 
   /* Saves the details of this browser and tells the prototype; false if the browser could not keep them. */
@@ -113,21 +118,27 @@ export function startFill(host) {
       S.filledOnce = true;
       S.filledAt = Date.now();
       if (S.stage === 'fill') S.stage = 'sign';
-    }, lacking ? 'Rellenado' : 'Rellenado con tus datos');
+    }, lacking ? 'Rellenado' : tooLong(fills) ? FILLED_TOO_LONG : 'Rellenado con tus datos');
     view.typeIn();
     if (lacking) setTimeout(host.toMissing, 500);
   }
 
+  /* Fills the document. When details are missing it waits for their window: { ok: true } once they are saved and filled,
+     cancelled() when the window is closed without them. */
   async function fill() {
-    if (!isReal()) { host.sample.fill(); return done(); }
+    if (!isReal()) {
+      const outcome = await host.sample.fill();
+      return outcome?.ok === false ? outcome : done();
+    }
     await scan(host.doc().pages);
     const spots = allSpots(host.doc());
     if (!spots.length) { host.toast(NOTHING_TO_FILL); return done(); }
     const saved = details();
     const lacking = missingKeys(spots, saved);
     if (!lacking.length) { apply(saved); return done(); }
-    openDetails({ keys: lacking, edit: false, then: apply });
-    return done();
+    return new Promise(resolve => {
+      openDetails({ keys: lacking, edit: false, then: next => { apply(next); resolve(done()); }, onCancel: () => resolve(cancelled()) });
+    });
   }
 
   /* «pon la fecha»: today's date in the date blanks of the page asked for (1-based), or of the whole document when that page has none,
@@ -165,11 +176,16 @@ export function startFill(host) {
     const doc = host.doc();
     const updated = doc.filledOnce && doc.stage !== 'done' ? updateFills(doc.fills, old, next) : { changed: 0 };
     if (!updated.changed) return host.toast(SAVED);
-    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, CHANGED_ALSO);
+    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, tooLong(updated.fills) ? TOO_LONG : CHANGED_ALSO);
     view.flash(DETAIL_KEYS.filter(key => old[key] !== next[key]));
   }
 
-  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate()) || Boolean(host.savedSigning?.());
+  /* True when a value of these fills ({ [pageId]: [fill] }) does not fit whole in its blank or field. */
+  const tooLong = fills => Object.values(fills ?? {}).flat().some(f => fitFill(f, textWidth).cut);
+
+  /* Something Olvidar can delete: details, a pending deletion, the certificate, the signature, or what the prototype keeps (files, sends, an own key). */
+  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate())
+    || Boolean(host.savedSigning?.()) || Boolean(host.savedOther?.());
 
   async function forgetAll() {
     store.forget();
@@ -183,7 +199,7 @@ export function startFill(host) {
   }
 
   /* The window of the details: all six to change them (default) or only the keys a document asks for.
-     opts: { keys, edit, prefill, then(next, old) } */
+     opts: { keys, edit, prefill, then(next, old), onCancel() }: onCancel runs when the window closes without saving. */
   function openDetails(opts = {}) {
     const edit = opts.edit ?? true;
     const values = details();
@@ -200,6 +216,7 @@ export function startFill(host) {
         else afterEdit(old, next);
       },
       onForget: forgetAll,
+      onCancel: opts.onCancel,
     });
   }
 
@@ -251,7 +268,7 @@ export function startFill(host) {
         const mark = view.showHits(index, pageGeometry(page), matches.map(m => matchBox(items[m.item], m)));
         first ||= mark;
       });
-      first?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       host.toast(count ? `${count} resultado${count > 1 ? 's' : ''}` : NOT_FOUND);
       return done();
     });

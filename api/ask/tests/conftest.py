@@ -49,6 +49,8 @@ class FakeGuards:
         self.dropped = dropped or []
         self.answer_verdict: str | None = None
         self.answer_checks: list[tuple[str, str, str]] = []
+        self.quote_verdict: str | None = None
+        self.quote_checks: list[tuple[str, list | None, str]] = []
         self.checked: list[str] = []
         self.masked_inputs: list[str] = []
 
@@ -71,6 +73,14 @@ class FakeGuards:
         self.answer_checks.append((request, text, document))
         return self.answer_verdict
 
+    def check_quotes(
+        self, request: str, evidence: list | None, document: str
+    ) -> tuple[str | None, list]:
+        self.quote_checks.append((request, evidence, document))
+        if self.quote_verdict:
+            return self.quote_verdict, []
+        return None, list(evidence or [])
+
 
 class FakeModel:
     def __init__(
@@ -84,6 +94,7 @@ class FakeModel:
         self.error = error
         self.calls: list[tuple[str, str]] = []
         self.page_counts: list[int] = []
+        self.extra_texts: list[str] = []
 
     def plan(
         self,
@@ -91,9 +102,11 @@ class FakeModel:
         page_text: str,
         page_count: int = 1,
         has_signature: bool | None = None,
+        extra_text: str = "",
     ) -> ModelReply:
         self.calls.append((request, page_text))
         self.page_counts.append(page_count)
+        self.extra_texts.append(extra_text)
         if isinstance(self.error, Exception):
             raise self.error
         if self.error:
@@ -144,6 +157,7 @@ class FakeMetrics:
         self.guard_events: list[tuple[str, str]] = []
         self.latencies: list[float] = []
         self.usage: list[tuple[int, int, float]] = []
+        self.cache_usage: list[tuple[int, int]] = []
 
     def count(self, outcome: str) -> None:
         self.outcomes.append(outcome)
@@ -155,9 +169,15 @@ class FakeMetrics:
         self.latencies.append(seconds)
 
     def tokens_and_cost(
-        self, input_tokens: int, output_tokens: int, cost: float
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        cost: float,
+        cache_read_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> None:
         self.usage.append((input_tokens, output_tokens, cost))
+        self.cache_usage.append((cache_read_tokens, cache_write_tokens))
 
 
 class FakeClock:

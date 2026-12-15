@@ -1,5 +1,5 @@
 /* Finds the signature sites pdf/ does not («Firmado:», «Conforme:», «Signature:», «Signed:», a role alone on its line), chooses which site is the person's
-   (their details, the role words of the labels, the only party that still has blanks) and fits the signature to its line. Service: pure, imports nothing. */
+   (their details, the only party that still has blanks, the role words of the labels) and fits the signature to its line. Service: pure, imports nothing. */
 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = s => norm(s).replace(/[\s.\-]/g, '');
@@ -56,8 +56,9 @@ function defines(line, role) {
   return plain.includes(role.toUpperCase()) || /en adelante|\(\s*(el|la)\s|«|"/.test(n);
 }
 
-/* From the line that defines each role to the next line that defines another, a label, a page break or a larger gap. */
-function parties(roles, lines, isLabel) {
+/* From the line that defines each role to the next line that defines another, a label, a page break or a larger gap.
+   The text of each party joins only the lines that keep allows; all lines still decide where a party ends. */
+function parties(roles, lines, isLabel, keep = () => true) {
   const sorted = [...lines].sort((p, q) => p.page - q.page || p.y - q.y);
   const gaps = sorted.slice(1).map((l, i) => (l.page === sorted[i].page ? l.y - sorted[i].y : 0)).filter(g => g > 0.2).sort((a, b) => a - b);
   const pitch = gaps.length ? gaps[Math.floor((gaps.length - 1) / 4)] : 3;
@@ -65,11 +66,11 @@ function parties(roles, lines, isLabel) {
   const out = new Map();
   sorted.forEach((l, i) => {
     for (const role of defined[i]) {
-      let text = l.text;
+      let text = keep(l) ? l.text : '';
       for (let j = i + 1; j < sorted.length; j++) {
         const m = sorted[j];
         if (m.page !== l.page || isLabel(m) || defined[j].some(r => r !== role) || m.y - sorted[j - 1].y > 1.6 * pitch) break;
-        text += `\n${m.text}`;
+        if (keep(m)) text += `\n${m.text}`;
       }
       out.set(role, `${out.get(role) || ''}\n${text}`);
     }
@@ -79,8 +80,9 @@ function parties(roles, lines, isLabel) {
 
 const pick = list => (list.length === 1 ? { spot: list[0] } : { ask: list });
 
-/* data: { spots, lines } from findSignSpots plus the added texts (marked added: true); details: { name, dni } from "Tus datos".
-   Order: details in the document's own text or next to the label, role words, details in the added texts of a party, the only party with blanks.
+/* data: { spots, lines } from findSignSpots plus the added texts and what Rellenar por mí wrote (marked added: true); details: { name, dni } from "Tus datos".
+   Order: details in what was written over the blanks of a party, details in the document's own text or next to the label, the only party with blanks,
+   role words. The blanks the person filled decide even when their DNI is also written for the other party.
    Returns { spot }, { ask: [spots] } or { none: true }. */
 export function chooseSpot({ spots, lines }, details = {}) {
   if (!spots.length) return { none: true };
@@ -91,19 +93,14 @@ export function chooseSpot({ spots, lines }, details = {}) {
   const isLabel = l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
   const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
   const own = parties(roles, lines.filter(l => !l.added), isLabel);
+  const written = parties(roles, lines, isLabel, l => l.added);
   const all = parties(roles, lines, isLabel);
   const partyOf = (map, s) => (s.kind === 'label' ? map.get(roleOf(s.label)) || '' : '');
 
   if (nameTerm || dniTerm) {
+    const filledByMe = spots.filter(s => has(partyOf(written, s)));
+    if (filledByMe.length) return pick(filledByMe);
     const mine = spots.filter(s => has(`${s.label}\n${around(s, lines, isLabel)}`) || has(partyOf(own, s)));
-    if (mine.length) return pick(mine);
-  }
-
-  const sides = spots.map(s => roleSide(s.label));
-  if (sides.includes('recipient') && sides.includes('issuer') && sides.every(Boolean)) return pick(spots.filter((s, i) => sides[i] === 'recipient'));
-
-  if (nameTerm || dniTerm) {
-    const mine = spots.filter(s => has(partyOf(all, s)));
     if (mine.length) return pick(mine);
   }
 
@@ -116,11 +113,15 @@ export function chooseSpot({ spots, lines }, details = {}) {
       if (mine.length) return pick(mine);
     }
   }
+
+  const sides = spots.map(s => roleSide(s.label));
+  if (sides.includes('recipient') && sides.includes('issuer') && sides.every(Boolean)) return pick(spots.filter((s, i) => sides[i] === 'recipient'));
   return { ask: spots };
 }
 
 const MARGIN = 0.4; // % of the page height kept free around the signature
 const MIN_FIT = 0.3; // smallest scale the signature is shrunk to so it does not touch text
+const MAX_FIT = 2.5; // largest scale a signature grows to on a wide line or field: the largest one Cambiar tamaño gives
 const ALONE = /^_{3,}$/;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hits = (box, l) => l.x < box.x1 && (l.x1 ?? l.x) > box.x0 && l.y0 < box.y1 && l.y1 > box.y0;
@@ -225,18 +226,27 @@ export function findRule(spot, lines) {
 
 /* Where the signature goes at a site and how big: { page, x, y, s }, x and y the centre of its box in % of the page.
    natural: { w, h } of the signature at scale 1 in % of the page width and height.
-   With a line: no wider than the line, centred on it, its lower edge on the line (centred on the line when it does not fit above). Without: after the label or above it, no wider than the room left. */
+   A signature field: as large as fits inside the field, up or down (between MIN_FIT and MAX_FIT), centred in it.
+   With a line: as wide as the line, up or down (up to MAX_FIT), centred on it, its lower edge on the line, smaller while it touches other text
+   (centred on the line when it does not fit above). Without: after the label or above it, no wider than the room left. */
 export function fitToLine(spot, lines, natural) {
   const pg = lines.filter(l => l.page === spot.page);
   const free = (box, others) => !others.some(l => hits(box, l));
   const w1 = Math.max(natural.w, 1);
-  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(Math.floor(s * 100 + 1e-9) / 100); return out.length ? out : [Math.floor(floor * 100 + 1e-9) / 100]; };
+  const h1 = Math.max(natural.h, 1);
+  const floor2 = v => Math.floor(v * 100 + 1e-9) / 100;
+  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(floor2(s)); return out.length ? out : [floor2(floor)]; };
+  if (spot.kind === 'field' && spot.box) {
+    const b = spot.box;
+    const s = floor2(clamp(Math.min((b.x1 - b.x0) / w1, (b.y1 - b.y0) / h1), MIN_FIT, MAX_FIT));
+    return { page: spot.page, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s };
+  }
   if (spot.kind !== 'label' || !spot.box) return { page: spot.page, x: spot.x, y: spot.y, s: 1 };
   const rule = findRule(spot, lines);
 
   if (rule) {
     const others = pg.filter(l => l !== rule.line);
-    const top = Math.min(1, (rule.x1 - rule.x) / w1);
+    const top = floor2(clamp((rule.x1 - rule.x) / w1, 0, MAX_FIT));
     const cx = (rule.x + rule.x1) / 2;
     const base = rule.y1 - 0.1;
     const at = (s, centred) => {
@@ -245,11 +255,13 @@ export function fitToLine(spot, lines, natural) {
       const y = centred ? rule.y : base - h / 2;
       return { page: spot.page, x: clamp(cx, w / 2 + 1, 99 - w / 2), y, s, box: { x0: cx - w / 2, x1: cx + w / 2, y0: y - h / 2 - MARGIN / 2, y1: y + h / 2 } };
     };
+    // from the width of the line down to half of it; a signature that grows goes down to half its own size
+    const lowest = Math.min(top / 2, 0.5);
     for (const centred of [false, true]) {
-      const s = steps(top, top / 2).find(k => free(at(k, centred).box, others));
+      const s = steps(top, lowest).find(k => free(at(k, centred).box, others));
       if (s) { const { box, ...out } = at(s, centred); return out; }
     }
-    const { box, ...out } = at(top, true);
+    const { box, ...out } = at(Math.min(top, 1), true);
     return out;
   }
 

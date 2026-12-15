@@ -1,6 +1,7 @@
 /* Root of the send module: connects the client, the store, the windows and the polling with the prototype.
    The side that sends. The page of the person who signs is signer-page.js. */
 import { getClientId } from '../client-id.js';
+import { WAKING_AFTER_MS, isApiAwake, markApiAwake } from '../api-wake.js';
 import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
 import { addRecordPage } from './record-page.js';
@@ -8,7 +9,7 @@ import { createSendView } from './send-view.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
 import {
-  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, phoneSignatureUrl, pickSignerSpot, sendAction, signLink,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink,
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
@@ -16,8 +17,18 @@ export { SEND_EN, SEND_PATTERNS } from './strings.js';
 const DEFAULT_API_URL = 'http://localhost:8000';
 const POLL_MS = 20_000;
 
+/* The client, marking the API awake on any answer from it, even an error; a network failure says nothing. */
+const markingAwake = client => Object.fromEntries(Object.entries(client).map(([name, call]) => [name, async (...args) => {
+  const result = await call(...args);
+  if (result?.reason !== 'network') markApiAwake();
+  return result;
+}]));
+
 /* Forgets what this browser kept about its sends (Olvidar). */
 export const forgetSends = () => createSendStore().clear();
+
+/* True when this browser keeps a send (Olvidar deletes it). */
+export const hasSends = () => createSendStore().count() > 0;
 
 /* host: what the prototype gives (all about the open file):
    fileId() the id of the file in Archivos, isReal(), hasCert(), signed() true when I signed, docName(), senderName(), lang(),
@@ -27,11 +38,11 @@ export const forgetSends = () => createSendStore().clear();
    toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
    deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs, phonePollMs. */
 export function startSend(host, deps = {}) {
-  const client = deps.client ?? createSignRequestsClient({
+  const client = markingAwake(deps.client ?? createSignRequestsClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: (...args) => globalThis.fetch(...args),
     clientId: getClientId,
-  });
+  }));
   const store = deps.store ?? createSendStore();
   const origin = deps.origin ?? (() => globalThis.location.origin);
   const pollMs = deps.pollMs ?? POLL_MS;
@@ -100,7 +111,7 @@ export function startSend(host, deps = {}) {
     const action = sendAction(entry);
     if (action === 'record' && entry.record) return view.showRecord(entry);
     if (action === 'copy') return copyAgain(entry);
-    return view.showSend({ name: cleanName(prefWho) || entry?.signer || '', onSubmit: submit });
+    return view.showSend({ name: cleanName(prefWho) || entry?.signer || '', onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS });
   }
 
   /* One look at the state of the send of the open file. */
@@ -133,8 +144,21 @@ export function startSend(host, deps = {}) {
       if (!signed.ok) return;
       const bytes = await addRecordPage(signed.bytes, answer.record, { lang: host.lang() });
       const changed = sentKeys.has(fileId) && sentKeys.get(fileId) !== host.contentKey();
-      if (await host.applySigned({ bytes, name: entry.signer, record: answer.record, changed }) === false) return;
+      // saved as signed first, so the page that applySigned paints already says «Firmado por …»; back to waiting if it is not applied
+      // (unless the file and its send were dropped meanwhile)
       store.save(fileId, { ...entry, status: 'signed', reason: '', record: answer.record });
+      const backToWaiting = () => { if (entryOf(fileId)?.status === 'signed') store.save(fileId, entry); };
+      let applied;
+      try {
+        applied = await host.applySigned({ bytes, name: entry.signer, record: answer.record, changed });
+      } catch (error) {
+        backToWaiting();
+        throw error;
+      }
+      if (applied === false) {
+        backToWaiting();
+        return;
+      }
       stop();
     } catch (error) {
       host.onError(error);
@@ -182,7 +206,8 @@ export function startSend(host, deps = {}) {
   }
 
   /* The tab Móvil, inside el: asks the API for a signature request that sends no document, shows the QR of its link and looks every 2 s
-     for the signature the phone draws. onSignature(url) gets it as an image address; the request is deleted when it is collected.
+     at the state of the request, collecting the signature the phone draws once it is signed, so waiting never answers with an error.
+     onSignature(url) gets it as an image address; the request is deleted when it is collected.
      The tokens live only in this function: nothing is stored, logged or put in the page apart from the modules of the QR.
      Returns { stop }: the look stops by itself when el leaves the page, and the request expires after 15 minutes. */
   function phoneTab(el, onSignature) {
@@ -196,22 +221,29 @@ export function startSend(host, deps = {}) {
       const mine = ++round;
       clearTimeout(timer);
       phoneView.showLoading(el);
-      const created = await client.requestPhoneSignature();
+      const waking = setTimeout(() => { if (live(mine) && !isApiAwake()) phoneView.showLoading(el, { waking: true }); }, WAKING_AFTER_MS);
+      const created = await client.requestPhoneSignature().finally(() => clearTimeout(waking));
       if (!live(mine)) return;
       if (!created.ok) return phoneView.showError(el, created.reason in PHONE_ERRORS ? created.reason : 'unavailable', start);
       phoneView.showQr(el, { qr: qrSvg(signLink(origin(), created.signerToken), { label: 'Código QR' }) });
+      // the state first, which answers without an error while the phone has not signed; the signature only once it is there
       const look = async () => {
         if (!live(mine)) return;
-        const got = await client.collectPhoneSignature(created.senderToken);
+        const state = await client.findForSender(created.senderToken);
         if (!live(mine)) return;
-        if (got.ok) {
-          const url = phoneSignatureUrl(got.png);
-          if (!url) return phoneView.showError(el, 'bad_signature', start);
-          stop();
-          return onSignature(url);
+        if (!state.ok && state.reason === 'not_found') return phoneView.showError(el, 'expired', start); // CB-09: it expired before the signature came
+        if (state.ok && state.status === 'signed') {
+          const got = await client.collectPhoneSignature(created.senderToken);
+          if (!live(mine)) return;
+          if (got.ok) {
+            const url = phoneSignatureUrl(got.png);
+            if (!url) return phoneView.showError(el, 'bad_signature', start);
+            stop();
+            return onSignature(url);
+          }
+          if (got.reason === 'not_found') return phoneView.showError(el, 'expired', start);
         }
-        if (got.reason === 'not_found') return phoneView.showError(el, 'expired', start); // CB-09: it expired before the signature came
-        timer = setTimeout(look, phonePollMs); // not_signed yet, or the network failed: ask again
+        timer = setTimeout(look, phonePollMs); // not signed yet, or the network failed: ask again
       };
       timer = setTimeout(look, phonePollMs);
     }
@@ -228,6 +260,8 @@ export function startSend(host, deps = {}) {
     sync,
     refresh,
     statusOf: fileId => cardText(entryOf(fileId)),
+    /* The state of the open file's send for the ask box: who it went to, and whether and when they signed. '' when it was not sent. */
+    context: () => sendContext(current()),
     /* The file is gone from Archivos: its send goes with it. Returns the entry, so Deshacer can bring it back. */
     drop(fileId) {
       const entry = entryOf(fileId);

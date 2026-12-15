@@ -1,4 +1,4 @@
-"""Reglas de la caja de peticiones: límites diarios, comando y errores."""
+"""Reglas de la caja de peticiones: límites diarios, comando, páginas que ve el modelo y errores."""
 
 from __future__ import annotations
 
@@ -28,6 +28,18 @@ ACTIONS_LIMIT_MESSAGE = (
 )
 # Respuesta fija cuando el plan pasa de `max_steps` (8) de shared/tools.json.
 TOO_MANY_STEPS_MESSAGE = "Pide como mucho 8 pasos a la vez."
+# Respuesta fija cuando una cita no está en el documento o falta (guardrail 3), y la
+# que el prompt pide si el documento no dice lo que se pregunta.
+NOT_FOUND_MESSAGE = "No lo encuentro en el documento"
+# Respuesta fija que el prompt pide ante un dato personal de otra persona.
+PRIVATE_DATA_MESSAGE = "No puedo mostrar datos personales de otra persona"
+# Respuestas que no afirman nada del contenido: no necesitan cita.
+FIXED_ANSWERS = (
+    BLOCKED_MESSAGE,
+    NOT_FOUND_MESSAGE,
+    PRIVATE_DATA_MESSAGE,
+    TOO_MANY_STEPS_MESSAGE,
+)
 
 
 class AskError(Exception):
@@ -84,6 +96,18 @@ def compose_document(
 
 
 _PAGE_MARK = re.compile(r"^(\[Página \d+( \(actual\))?\]|Página \d+( \(actual\))?)$")
+# Encabezado de página del texto que llega, con corchetes o sin ellos (la web de antes de #127).
+_PAGE_HEADING = re.compile(
+    r"^[ \t]*\[?[ \t]*Página[ \t]+(\d+)(?:[ \t]*\(actual\))?[ \t]*\]?[ \t]*$", re.MULTILINE
+)
+
+
+def translation_source(text: str) -> str:
+    """El texto que se traduce: cada encabezado de página queda como «[Página N]», sin «(actual)».
+
+    La traducción es una copia para leer; la web la parte por esos encabezados.
+    """
+    return _PAGE_HEADING.sub(lambda m: f"[Página {m.group(1)}]", text)
 
 
 def compact_document(text: str) -> str:
@@ -118,9 +142,250 @@ def _number(page: PageText) -> int:
     return page.number
 
 
+def _word_set(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+# Páginas que ve el modelo cuando la petición trae `pages`: la actual, la primera y las
+# que coinciden con la petición, hasta este tope (y `MAX_DOCUMENT_CHARS`).
+MAX_PAGES_SENT = 4
+# Un documento que cabe en esto va entero: quitar páginas ahorraría menos de 0,0001 $.
+SMALL_DOCUMENT_CHARS = 3_000
+# Apariciones que cuenta una pista en una página, como mucho.
+_MAX_HITS = 3
+
+# Peticiones que necesitan el documento entero: traducir, resumir, de qué trata, revisarlo.
+_WHOLE_DOCUMENT = re.compile(
+    r"\b(tradu\w*|translat\w*|idiomas?|languages?|ingles|frances|aleman|italiano|"
+    r"portugues|catalan|euskera|gallego|english|spanish|espanol|castellano|french|"
+    r"german|italian|portuguese|resum\w*|summar\w*|sintetiza\w*|de que (trata|va)|"
+    r"que es (esto|este documento|el documento)|"
+    r"what(s| is)? (this|it|the document) (is )?about|revis\w*|review\w*|"
+    r"(todo|entero|completo) el documento|el documento (entero|completo)|"
+    r"(whole|entire|full) document)\b"
+)
+_QUESTION_START = re.compile(
+    r"^[¿¡\s]*(que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|cuando|donde|quien|"
+    r"quienes|por que|hay|puedo|tengo|debo|explica\w*|dime|what|which|how|when|where|"
+    r"who|why|is|are|do|does|can|should|explain|tell)\b"
+)
+_PAGE_REFERENCE = re.compile(r"\b(?:paginas?|pags?|pages?|hojas?)\.? ?(\d{1,4})\b")
+_QUOTED = re.compile(r"«([^»]{2,})»|\"([^\"]{2,})\"|“([^”]{2,})”|'([^']{2,})'")
+_NUMBER_TEXT = re.compile(r"\d[\d.,]*\d|\d")
+_WORD = re.compile(r"[a-z0-9]+")
+# Palabras que no dicen de qué trata la petición.
+_NOT_CUES = _word_set(
+    """
+    about ademas ahi algo all alli and any aqui are can como con cosa cual cuales
+    cuando cuanta cuantas cuanto cuantos debo del dice dices dime document documento
+    does donde era esa ese eso esta estan estar estas este esto estos explica explicame
+    favor for from fue has have hay hoja hojas how into it's its las les los many mas
+    mia mio mis much muy nada nos out pag page pages pagina paginas para pero please
+    pone ponen por porfa puede puedes puedo que quien quienes quiero say says ser sin
+    sobre some son sus tambien tell tengo that the there this tiene tienes toda todas
+    todo todos tus una unas uno unos what when where which who with you your
+    """
+)
+# Acciones y las etiquetas que buscan en las páginas, sobre texto sin tildes: una etiqueta
+# es un campo para rellenar («Fecha:», «Firma ____», «Fdo.», «Nombre y apellidos: ___»).
+_FIELD = r"[ \t]*(:|_{2,}|\.{3,})"
+_ACTION_LABELS = (
+    (
+        re.compile(r"\b(firm\w*|sign\w*|rubric\w*)"),
+        re.compile(rf"\b(firma|firmado|signature|signed){_FIELD}|\bfdo\b"),
+    ),
+    (
+        re.compile(r"\b(fecha\w*|dates?|dated)\b"),
+        re.compile(rf"\b(fecha|date){_FIELD}|\ba _{{2,}} de _{{2,}}"),
+    ),
+    (
+        re.compile(r"\b(rellen\w*|complet\w*|datos|details|fill\w*)"),
+        re.compile(
+            r"\b(nombre|apellidos?|dni|nie|nif|iban|domicilio|direccion|telefono|"
+            rf"correo|e ?mail|name|surname|address|phone)\b[^.:]{{0,40}}?{_FIELD}|_{{4,}}"
+        ),
+    ),
+    (
+        re.compile(r"\b(marc\w*|casillas?|tick\w*|check\w*)\b"),
+        re.compile(r"[☐☑☒□■✓✔]|\[ ?[x ]? ?\]|\bcasillas?\b"),
+    ),
+    (
+        re.compile(r"\b(cuenta|iban|banco|bank|account)\b"),
+        re.compile(r"\b(iban|cuenta|entidad|swift|bic)\b"),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class PageChoice:
+    """Páginas que ve el modelo.
+
+    `fixed` se repite en cada petición sobre la misma página actual: la actual y la
+    primera o, si `whole`, todas, en el orden de `compose_document`. `chosen` son las
+    que añade esta petición, por número.
+    """
+
+    fixed: tuple[int, ...]
+    chosen: tuple[int, ...] = ()
+    whole: bool = False
+
+
+def needs_whole_document(request: str) -> bool:
+    """Dice si la petición necesita todas las páginas: traducir, resumir, de qué trata o revisar."""
+    return _WHOLE_DOCUMENT.search(_plain(request)) is not None
+
+
+def choose_pages(
+    pages: Sequence[PageText],
+    current_page: int | None,
+    request: str,
+    limit: int = MAX_PAGES_SENT,
+) -> PageChoice:
+    """Elige las páginas que ve el modelo; el mismo resultado para las mismas entradas.
+
+    Siempre la actual y la primera enviada. El resto entra por pistas de la petición:
+    «página N», frases entre comillas, números de dos o más cifras, palabras de contenido
+    que no están en más de la mitad de las páginas y, en acciones, las etiquetas que buscan
+    («Firma», «Fecha», «Nombre»…). Cada pista elige las páginas donde puntúa al menos la
+    mitad que en la mejor; con más de `limit` páginas en total, quedan las que eligen más
+    pistas, luego las de más puntos y luego las de número menor. Van todas si la petición
+    necesita el documento entero, si hay `limit` páginas o menos, si caben en
+    `SMALL_DOCUMENT_CHARS` o si una pregunta no coincide con ninguna página.
+    """
+    ordered = sorted(pages, key=_number)
+    numbers = [page.number for page in ordered]
+    everything = tuple(
+        ([current_page] if current_page in numbers else [])
+        + [n for n in numbers if n != current_page]
+    )
+    whole = PageChoice(fixed=everything, whole=True)
+    if (
+        len(ordered) <= limit
+        or sum(len(page.text) for page in ordered) <= SMALL_DOCUMENT_CHARS
+        or needs_whole_document(request)
+    ):
+        return whole
+    fixed = tuple(dict.fromkeys(n for n in (current_page, numbers[0]) if n in numbers))
+    plain = _plain(request)
+    texts = {page.number: _plain(page.text) for page in ordered}
+    referenced = [
+        n
+        for n in dict.fromkeys(int(m) for m in _PAGE_REFERENCE.findall(plain))
+        if n in texts
+    ]
+    cues = _cue_scores(request, plain, texts)
+    if (
+        not referenced
+        and not any(any(c.values()) for c in cues)
+        and _is_question(plain)
+    ):
+        return whole
+    votes: dict[int, int] = {}
+    points: dict[int, int] = {}
+    for cue in cues:
+        best = max(cue.values(), default=0)
+        for n, score in cue.items():
+            if score > 0 and 2 * score >= best:
+                votes[n] = votes.get(n, 0) + 1
+                points[n] = points.get(n, 0) + score
+    ranked = sorted(votes, key=lambda n: (-votes[n], -points[n], n))
+    room = max(limit - len(fixed), 0)
+    picked = [n for n in dict.fromkeys(referenced + ranked) if n not in fixed][:room]
+    return PageChoice(fixed=fixed, chosen=tuple(sorted(picked)))
+
+
+def _is_question(plain: str) -> bool:
+    return "?" in plain or "¿" in plain or _QUESTION_START.match(plain) is not None
+
+
+def _cue_scores(
+    request: str, plain: str, texts: dict[int, str]
+) -> list[dict[int, int]]:
+    """Por cada pista de la petición, sus puntos en cada página (0 si no está)."""
+    phrases = {
+        _plain(next(group for group in found if group))
+        for found in _QUOTED.findall(request)
+    }
+    referenced = set(_PAGE_REFERENCE.findall(plain))
+    numbers = {
+        n
+        for n in (
+            _digits(m) for m in _NUMBER_TEXT.findall(_PAGE_REFERENCE.sub(" ", plain))
+        )
+        if len(n) >= 2 and n not in referenced
+    }
+    words = sorted(
+        {
+            word
+            for word in _WORD.findall(plain)
+            if len(word) >= 3 and not word.isdigit() and word not in _NOT_CUES
+        }
+    )
+    counts = {n: _word_counts(text) for n, text in texts.items()}
+    page_numbers = {
+        n: {_digits(m) for m in _NUMBER_TEXT.findall(text)} for n, text in texts.items()
+    }
+    cues: list[dict[int, int]] = []
+    for phrase in sorted(phrase for phrase in phrases if phrase):
+        cues.append({n: int(phrase in text) for n, text in texts.items()})
+    for number in sorted(numbers):
+        cues.append({n: int(number in page_numbers[n]) for n in texts})
+    for word in words:
+        found = {n: min(_matches(word, counts[n]), _MAX_HITS) for n in texts}
+        # Una palabra que está en más de la mitad de las páginas no distingue ninguna.
+        if 2 * sum(1 for hits in found.values() if hits) <= len(texts):
+            cues.append(found)
+    for action, label in _ACTION_LABELS:
+        if action.search(plain):
+            cues.append(
+                {
+                    n: min(len(label.findall(text)), _MAX_HITS)
+                    for n, text in texts.items()
+                }
+            )
+    return cues
+
+
+def _with_note(text: str, note: str) -> str:
+    """El texto con la nota detrás, separada por una línea en blanco; sin nota, igual."""
+    return "\n\n".join(part for part in (text, note) if part)
+
+
+def _pages_in(text: str, numbers: Sequence[int]) -> tuple[int, ...]:
+    """Las páginas de `numbers` cuya marca entró en `text` tras el recorte."""
+    return tuple(n for n in numbers if f"[Página {n}]" in text)
+
+
+def _digits(number: str) -> str:
+    """Cifras de un número, sin separadores ni decimales a cero («1.200,00» → «1200»)."""
+    return re.sub(r"[.,]", "", re.sub(r"[.,]0{1,2}$", "", number))
+
+
+def _word_counts(text: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for word in _WORD.findall(text):
+        counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
+def _matches(word: str, counts: dict[str, int]) -> int:
+    """Apariciones de `word` en la página: la palabra o su plural si es corta; si no, su raíz."""
+    if len(word) <= 3:
+        return sum(counts.get(form, 0) for form in (word, word + "s", word + "es"))
+    root = word.removesuffix("s")
+    if len(root) > 4 and root[-1] in "aeo":
+        root = root[:-1]
+    return sum(count for form, count in counts.items() if form.startswith(root))
+
+
 def is_blocked_message(text: str) -> bool:
     """Dice si `text` es el mensaje fijo, sin mayúsculas, espacios ni puntuación final."""
     return _normalized(text) == _normalized(BLOCKED_MESSAGE)
+
+
+def is_fixed_answer(text: str) -> bool:
+    """Dice si `text` es una de `FIXED_ANSWERS`, sin mayúsculas, espacios ni puntuación final."""
+    return _normalized(text) in {_normalized(fixed) for fixed in FIXED_ANSWERS}
 
 
 def _normalized(text: str) -> str:
@@ -143,6 +408,14 @@ def _check_pages(
 
 @dataclass(frozen=True)
 class AskCommand:
+    """Petición lista para el caso de uso.
+
+    `page_text` es la parte del documento que se repite entre peticiones sobre la misma
+    página (el documento entero, o la página actual y la primera) y `extra_text`, las
+    páginas elegidas solo para esta petición. Con páginas elegidas, `whole_text` guarda el
+    documento entero para traducir y `pages_sent`, las páginas que ve el modelo.
+    """
+
     request: str
     page_text: str
     page_count: int
@@ -150,6 +423,21 @@ class AskCommand:
     ip: str
     translate_on_server: bool = False
     has_signature: bool | None = None
+    extra_text: str = ""
+    whole_text: str = ""
+    pages_sent: tuple[int, ...] = ()
+
+    @property
+    def document_text(self) -> str:
+        """El texto del documento que ve el modelo: la parte fija y las páginas elegidas."""
+        if not self.extra_text:
+            return self.page_text
+        return f"{self.page_text}\n\n{self.extra_text}"
+
+    @property
+    def translation_text(self) -> str:
+        """El documento entero, aunque el modelo vea solo algunas páginas."""
+        return self.whole_text or self.document_text
 
     @classmethod
     def create(
@@ -163,7 +451,14 @@ class AskCommand:
         current_page: int | None = None,
         translate_on_server: bool = False,
         has_signature: bool | None = None,
+        note: str = "",
     ) -> AskCommand:
+        """Valida la petición y arma el texto del documento que ve el modelo.
+
+        Con `pages`, `page_text` no se usa: el documento sale de las páginas. `note` es lo
+        que no es una página (el estado del envío a firmar) y va detrás del documento, en
+        la parte fija, dentro de `MAX_DOCUMENT_CHARS`.
+        """
         if not request or not request.strip():
             raise invalid_request("La petición está vacía")
         if len(request) > MAX_REQUEST_CHARS:
@@ -171,16 +466,51 @@ class AskCommand:
         if page_count < 1:
             raise invalid_request("El documento necesita al menos una página")
         _check_pages(pages or (), current_page, page_count)
-        if pages:
-            text = compose_document(pages, current_page)
-        else:
-            text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
-        return cls(
-            request, text, page_count, client_id, ip, translate_on_server, has_signature
+        command = cls(
+            request, "", page_count, client_id, ip, translate_on_server, has_signature
+        )
+        note = compact_document(note or "")[:MAX_DOCUMENT_CHARS]
+        limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
+        if not pages:
+            text = compact_document(page_text or "")[: max(limit, 0)]
+            return replace(command, page_text=_with_note(text, note))
+        choice = choose_pages(pages, current_page, request)
+        if choice.whole:
+            whole = compose_document(pages, current_page, max(limit, 0))
+            return replace(command, page_text=_with_note(whole, note))
+        by_number = {page.number: page for page in pages}
+        fixed = _with_note(
+            compose_document(
+                [by_number[n] for n in choice.fixed], current_page, max(limit, 0)
+            ),
+            note,
+        )
+        room = MAX_DOCUMENT_CHARS - len(fixed) - 2
+        extra = ""
+        if choice.chosen and room > 0:
+            extra = compose_document([by_number[n] for n in choice.chosen], None, room)
+        return replace(
+            command,
+            page_text=fixed,
+            extra_text=extra,
+            whole_text=compose_document(pages, current_page),
+            pages_sent=tuple(sorted(choice.fixed + _pages_in(extra, choice.chosen))),
         )
 
-    def with_texts(self, request: str, page_text: str) -> AskCommand:
-        return replace(self, request=request, page_text=page_text)
+    def with_texts(
+        self,
+        request: str,
+        page_text: str,
+        extra_text: str = "",
+        whole_text: str = "",
+    ) -> AskCommand:
+        return replace(
+            self,
+            request=request,
+            page_text=page_text,
+            extra_text=extra_text,
+            whole_text=whole_text,
+        )
 
 
 @dataclass(frozen=True)
@@ -231,6 +561,11 @@ def too_many_steps_answer() -> dict:
     return {"name": "answer", "input": {"text": TOO_MANY_STEPS_MESSAGE}}
 
 
+def not_found_answer() -> dict:
+    """La llamada `answer` que sustituye a una respuesta con una cita que no se comprueba."""
+    return {"name": "answer", "input": {"text": NOT_FOUND_MESSAGE}}
+
+
 # Ruta de reglas: órdenes comunes que se resuelven sin llamar al modelo.
 RULES_MAX_STEPS = 8
 
@@ -254,6 +589,25 @@ _SIGN_STEP = re.compile(
     r"(firma(r|lo|la)?"
     r"( (el|la|este|esta) (documento|contrato|formulario|autorizacion|solicitud))?"
     r"|sign( it)?( (the|this) (document|contract|form|authorization))?)"
+)
+# Firmar con certificado: la ventana del certificado, nunca la firma guardada. La persona
+# elige el certificado o escribe su contraseña y pulsa; la ruta no firma.
+_DOC = r"(?: (?:el|la|este|esta) (?:documento|contrato|formulario|autorizacion|solicitud))?"
+_DOC_EN = r"(?: it| (?:the|this) (?:document|contract|form|authorization))?"
+_CERTIFICATE = (
+    r"(?:(?:mi|el|tu|un) )?(?:certificado(?: digital| electronico)?"
+    r"(?: (?:de la|del|de) fnmt)?|fnmt|firma digital|firma electronica)"
+)
+_CERT_STEP = re.compile(
+    rf"firma(?:r|lo|la)?{_DOC} (?:con|usando|mediante) {_CERTIFICATE}"
+    rf"|firma(?:r|lo|la)?{_DOC} digitalmente|firma(?:r|lo|la)? digitalmente{_DOC}"
+    r"|(?:pon|poner|usa|usar|anade|anadir) (?:la |mi )?firma digital"
+    r"|firma digital|firma con certificado( digital)?"
+    rf"|sign{_DOC_EN} (?:with|using) (?:my |the |a )?(?:digital |fnmt |electronic )?"
+    r"certificate(?: from (?:the )?fnmt)?"
+    rf"|sign{_DOC_EN} with (?:my |the )?fnmt"
+    rf"|digitally sign{_DOC_EN}|sign{_DOC_EN} digitally"
+    r"|(?:add|use|apply|put) (?:my |a |the )?digital signature|digital signature"
 )
 _DATE_STEP = re.compile(
     r"(pon(er)?|anade|anadir|agrega) (la )?fecha( de hoy)?"
@@ -309,6 +663,8 @@ def _rule_for_step(
     item_page = {"page": 1} if page_count == 1 else {}
     if _FILL_STEP.fullmatch(step):
         return {"name": "fill", "input": {}}
+    if _CERT_STEP.fullmatch(step):
+        return {"name": "ask_user", "input": {"window": "certificate"}}
     if _SIGN_STEP.fullmatch(step):
         if has_signature is False:
             return {"name": "ask_user", "input": {"window": "signature"}}
@@ -339,8 +695,9 @@ def plan_by_rules(
     """Plan de una petición de órdenes comunes y sin ambigüedad, sin llamar al modelo.
 
     Parte la petición en pasos (comas, «y», «and», «then») y exige que cada uno encaje
-    entero en una orden cerrada: rellenar, firmar, poner la fecha, marcar una casilla,
-    descargar en PDF, borrar o girar una página. Ante cualquier duda devuelve `None` y
+    entero en una orden cerrada: rellenar, firmar, firmar con certificado (la ventana del
+    certificado), poner la fecha, marcar una casilla, descargar en PDF, borrar o girar una
+    página. Ante cualquier duda devuelve `None` y
     la petición va al modelo: negación, condición, pregunta, marcador de dato personal,
     página fuera del documento, más de `RULES_MAX_STEPS` pasos o un paso sin orden.
     """
@@ -374,38 +731,79 @@ class UsageRepository(Protocol):
     def record_question(self, day: date, client_id: str, ip: str) -> None: ...
 
 
-_KEEP_MASKED_TOOLS = frozenset({"answer", "ask_user"})
+# Herramientas cuyo texto ve la persona tal cual: la respuesta y la pregunta de vuelta.
+_TEXT_TOOLS = frozenset({"answer", "ask_user"})
+# Datos que identifican a alguien por un número o un código (los tipos de `api/guards/pii.py`).
+IDENTIFIER_KINDS = frozenset({"dni", "nie", "iban", "email", "phone", "card", "plate"})
+# Lo que ve la persona en lugar de un identificador del documento que no escribió ella.
+HIDDEN_VALUE = "•••"
+_API_MARKER = re.compile(r"\{\{([a-z]+)_\d+\}\}")
 
 
-def unmask_tool_inputs(
+def restore_text(text: str, mapping: dict[str, str]) -> str:
+    """Devuelve a su valor cada marcador `{{tipo_n}}` de `mapping`; deja los demás."""
+    return _API_MARKER.sub(lambda m: mapping.get(m.group(0), m.group(0)), text)
+
+
+# Un marcador de la API tal como lo puede escribir un traductor: con espacios o en mayúsculas.
+_LOOSE_MARKER = re.compile(r"\{\{\s*([A-Za-z]+)_(\d+)\s*\}\}")
+
+
+def restore_translation(text: str, mapping: dict[str, str]) -> str:
+    """Devuelve a su valor cada marcador de la API de una traducción, aunque cambie de
+    mayúsculas o lleve espacios, y cambia los que no están en `mapping` por `HIDDEN_VALUE`.
+
+    Los marcadores de la web (`{{name}}`, sin número) siguen igual: la web los devuelve.
+    """
+
+    def value(match: re.Match) -> str:
+        marker = f"{{{{{match.group(1).lower()}_{match.group(2)}}}}}"
+        return mapping.get(marker, HIDDEN_VALUE)
+
+    return _LOOSE_MARKER.sub(value, text)
+
+
+def restore_markers(
     tool_calls: Sequence[dict], mapping: dict[str, str], request: str
 ) -> list[dict]:
-    """Devuelve copias de las llamadas con los datos que la persona escribió en la petición.
+    """Copias de las llamadas sin marcadores, para la respuesta al navegador.
 
-    `mapping` es `{marcador: valor}`. Solo se restauran los marcadores cuyo valor está en
-    `request`, la petición original; `answer` y `ask_user` no cambian.
+    `mapping` es `{marcador: valor}` y `request`, la petición original. En las entradas de
+    las herramientas, cada marcador vuelve a su valor. En el texto de `answer` y `ask_user`
+    vuelven los nombres, los lugares y las direcciones; un identificador del documento (DNI,
+    NIE, IBAN, tarjeta, matrícula, correo o teléfono) vuelve solo si la persona lo escribió en
+    su petición, y si no, se ve como `HIDDEN_VALUE`, igual que un marcador desconocido: la
+    caja no repite el número de otra persona y nunca enseña un marcador. Las llamadas de
+    entrada no cambian: la traza las guarda enmascaradas.
     """
-    restorable = {
-        marker: value for marker, value in mapping.items() if value and value in request
-    }
-    if not restorable:
-        return [dict(call) for call in tool_calls]
+    typed = {marker for marker, value in mapping.items() if value and value in request}
 
-    def restore(value):
+    def visible(match: re.Match) -> str:
+        marker = match.group(0)
+        if marker not in mapping:
+            return HIDDEN_VALUE
+        if match.group(1) in IDENTIFIER_KINDS and marker not in typed:
+            return HIDDEN_VALUE
+        return mapping[marker]
+
+    def restore(value, *, shown: bool):
         if isinstance(value, str):
-            for marker, original in restorable.items():
-                value = value.replace(marker, original)
-            return value
+            if shown:
+                return _API_MARKER.sub(visible, value)
+            return restore_text(value, mapping)
         if isinstance(value, list):
-            return [restore(item) for item in value]
+            return [restore(item, shown=shown) for item in value]
         if isinstance(value, dict):
-            return {key: restore(item) for key, item in value.items()}
+            return {key: restore(item, shown=shown) for key, item in value.items()}
         return value
 
     return [
-        dict(call)
-        if call.get("name") in _KEEP_MASKED_TOOLS
-        else {**call, "input": restore(call.get("input"))}
+        {
+            **call,
+            "input": restore(call["input"], shown=call.get("name") in _TEXT_TOOLS),
+        }
+        if "input" in call
+        else dict(call)
         for call in tool_calls
     ]
 
@@ -432,10 +830,9 @@ def estimate_cost(
 
 @dataclass(frozen=True)
 class MonthlySpend:
-    """Gasto en dólares del mes con la clave del servidor y si ya se dio por agotado."""
+    """Gasto en dólares del mes con la clave del servidor."""
 
     spent: float
-    exhausted: bool
 
 
 def month_of(day: date) -> date:
@@ -444,12 +841,10 @@ def month_of(day: date) -> date:
 
 
 def is_budget_exhausted(spend: MonthlySpend, budget: float) -> bool:
-    return spend.exhausted or spend.spent >= budget
+    return spend.spent >= budget
 
 
 class SpendRepository(Protocol):
     def find(self, month: date) -> MonthlySpend: ...
 
     def record(self, month: date, cost: float) -> None: ...
-
-    def mark_exhausted(self, month: date) -> None: ...

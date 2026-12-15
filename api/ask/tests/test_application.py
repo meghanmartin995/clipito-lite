@@ -7,6 +7,7 @@ import pytest
 from api.ask.application import AskError, ModelBudgetExhausted, ModelUnavailable
 from api.ask.domain import (
     BLOCKED_MESSAGE,
+    HIDDEN_VALUE,
     MAX_TRANSLATION_CHARS,
     DailyLimits,
     DailyUsage,
@@ -119,7 +120,7 @@ def test_limited_request_skips_masking_and_trace(harness):
     assert h.metrics.outcomes == ["limited"]
 
 
-def test_api_markers_are_not_restored(harness):
+def test_a_document_identifier_never_reaches_the_answer(harness):
     h = harness(
         model=FakeModel(
             reply(("answer", {"text": "Tu DNI es {{dni_1}}", "extra": ["{{dni_1}}"]}))
@@ -130,8 +131,8 @@ def test_api_markers_are_not_restored(harness):
     request, page_text = h.model.calls[0]
     assert DNI not in request + page_text
     assert "{{dni_1}}" in page_text
-    assert answer.tool_calls[0]["input"]["text"] == "Tu DNI es {{dni_1}}"
-    assert answer.tool_calls[0]["input"]["extra"] == ["{{dni_1}}"]
+    assert answer.tool_calls[0]["input"]["text"] == f"Tu DNI es {HIDDEN_VALUE}"
+    assert answer.tool_calls[0]["input"]["extra"] == [HIDDEN_VALUE]
     assert DNI not in repr(answer)
     assert DNI not in repr(h.tracer.traces[0])
 
@@ -283,10 +284,10 @@ def test_custom_limits_are_used(harness):
         h.use_case.answer(command())
 
 
-def test_unknown_marker_is_left_as_is(harness):
+def test_unknown_marker_in_the_answer_is_hidden(harness):
     h = harness(model=FakeModel(reply(("answer", {"text": "ver {{dni_7}}"}))))
     answer = h.use_case.answer(command())
-    assert answer.tool_calls[0]["input"]["text"] == "ver {{dni_7}}"
+    assert answer.tool_calls[0]["input"]["text"] == f"ver {HIDDEN_VALUE}"
 
 
 def test_model_reply_counts_tokens_and_cost(harness):
@@ -423,15 +424,13 @@ def test_output_block_keeps_the_daily_count(harness):
     assert usage.client == 1
 
 
-def _spend(spent: float = 0.0, exhausted: bool = False):
+def _spend(spent: float = 0.0):
     from api.ask.domain import month_of
     from api.ask.infrastructure.memory_spend import MemorySpend
 
     spend = MemorySpend()
     month = month_of(date(2026, 12, 14))
     spend.record(month, spent)
-    if exhausted:
-        spend.mark_exhausted(month)
     return spend, month
 
 
@@ -460,7 +459,7 @@ def test_cost_of_each_reply_is_added_to_the_month(harness):
     assert spend.find(month).spent == pytest.approx(0.5)
 
 
-def test_model_without_credit_marks_the_month_and_answers_budget(harness):
+def test_model_without_credit_pauses_the_box_and_answers_budget(harness):
     from api.ask.application import ModelBudgetExhausted
 
     spend, month = _spend()
@@ -470,7 +469,8 @@ def test_model_without_credit_marks_the_month_and_answers_budget(harness):
         h.use_case.answer(command())
     assert error.value.code == "BUDGET_EXHAUSTED"
     assert isinstance(error.value.__cause__, ModelBudgetExhausted)
-    assert spend.find(month).exhausted is True
+    assert h.use_case.is_paused() is True
+    assert spend.find(month).spent == 0.0
     with pytest.raises(AskError):
         h.use_case.answer(command())
     assert len(model.calls) == 1
@@ -598,6 +598,20 @@ def test_translation_runs_in_the_request_when_asked(harness):
     assert trace.cost == pytest.approx(0.00002 + 0.0005)
     assert trace.input_tokens == 300
     assert h.metrics.usage[-1] == (200, 100, 0.0005)
+
+
+def test_translation_comes_back_without_markers(harness):
+    translator = FakeTranslator(text="ID {{dni_1}}")
+    h = harness(
+        translator=translator,
+        model=FakeModel(reply(("translate", {"language": "en"}))),
+    )
+    answer = h.use_case.answer(
+        command("traduce", page_text=f"DNI {DNI}", translate_on_server=True)
+    )
+    # La copia de lectura es del propio documento: vuelve entera.
+    assert answer.translation["text"] == f"ID {DNI}"
+    assert DNI not in repr(h.tracer.traces[0])
 
 
 def test_translation_cost_is_added_to_the_month(harness):

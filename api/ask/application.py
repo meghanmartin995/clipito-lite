@@ -25,13 +25,17 @@ from api.ask.domain import (
     is_answer_only,
     is_blocked_message,
     is_budget_exhausted,
+    is_fixed_answer,
     is_limit_reached,
     is_question_limit_reached,
     limit_reached,
     month_of,
+    not_found_answer,
     plan_by_rules,
+    restore_markers,
+    restore_translation,
     too_many_steps_answer,
-    unmask_tool_inputs,
+    translation_source,
 )
 
 # Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
@@ -50,6 +54,7 @@ __all__ = [
     "Guards",
     "ModelBudgetExhausted",
     "ModelKeyRejected",
+    "ModelRateLimited",
     "ModelReply",
     "ModelUnavailable",
     "PageText",
@@ -59,7 +64,8 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-_SEPARATOR = "\n␞\n"
+_SEPARATOR_MARK = "␞"
+_SEPARATOR = f"\n{_SEPARATOR_MARK}\n"
 
 
 class ModelUnavailable(Exception):
@@ -72,6 +78,51 @@ class ModelKeyRejected(ModelUnavailable):
 
 class ModelBudgetExhausted(ModelUnavailable):
     """El servicio del modelo dice que no hay crédito o que se llegó al límite de gasto."""
+
+
+class ModelRateLimited(ModelBudgetExhausted):
+    """429 sin `retry-after`: puede ser el límite de gasto del workspace o uno de velocidad."""
+
+
+# Pausa de la caja con la clave del servidor tras un error de crédito o de límite de Anthropic.
+# Siempre caduca: después, la siguiente petición vuelve a probar el modelo, sin reiniciar la API.
+# Un 429 sin `retry-after` pausa 15 s, y el doble en cada 429 seguido, hasta 2 minutos; un
+# aviso de que no hay crédito o de que se llegó al límite de gasto pausa 10 minutos.
+RATE_LIMIT_PAUSE_SECONDS = 15.0
+RATE_LIMIT_PAUSE_MAX_SECONDS = 120.0
+NO_CREDIT_PAUSE_SECONDS = 600.0
+
+
+class ProviderPause:
+    """Hasta cuándo no se llama al modelo con la clave del servidor, en segundos del reloj monótono."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._until = float("-inf")
+        self._streak = 0
+
+    def active(self, now: float) -> bool:
+        with self._lock:
+            return now < self._until
+
+    def start(self, now: float, rate_limited: bool) -> float:
+        """Empieza una pausa y devuelve cuántos segundos dura."""
+        with self._lock:
+            if rate_limited:
+                self._streak += 1
+                seconds = min(
+                    RATE_LIMIT_PAUSE_SECONDS * 2 ** (self._streak - 1),
+                    RATE_LIMIT_PAUSE_MAX_SECONDS,
+                )
+            else:
+                seconds = NO_CREDIT_PAUSE_SECONDS
+            self._until = now + seconds
+            return seconds
+
+    def answered(self) -> None:
+        """El modelo respondió: el siguiente 429 vuelve a empezar por la pausa corta."""
+        with self._lock:
+            self._streak = 0
 
 
 @dataclass(frozen=True)
@@ -130,6 +181,7 @@ class AskTrace:
     prompt_version: str = ""
     route: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
+    pages_sent: list[int] = field(default_factory=list)
 
 
 class Guards(Protocol):
@@ -143,6 +195,10 @@ class Guards(Protocol):
 
     def check_answer(self, request: str, text: str, document: str) -> str | None: ...
 
+    def check_quotes(
+        self, request: str, evidence: list[dict] | None, document: str
+    ) -> tuple[str | None, list[dict]]: ...
+
 
 class ActionModel(Protocol):
     @property
@@ -154,6 +210,7 @@ class ActionModel(Protocol):
         page_text: str,
         page_count: int,
         has_signature: bool | None = None,
+        extra_text: str = "",
     ) -> ModelReply: ...
 
 
@@ -173,7 +230,12 @@ class AskMetrics(Protocol):
     def latency(self, seconds: float) -> None: ...
 
     def tokens_and_cost(
-        self, input_tokens: int, output_tokens: int, cost: float
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        cost: float,
+        cache_read_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> None: ...
 
 
@@ -208,6 +270,11 @@ class AnswerAsk:
         self._limits = limits if limits is not None else DailyLimits()
         self._spend = spend
         self._budget = budget if budget is not None else MONTHLY_BUDGET_USD
+        self._pause = ProviderPause()
+
+    def is_paused(self) -> bool:
+        """Dice si la caja está en pausa por un error de crédito o de límite del modelo."""
+        return self._pause.active(self._clock.elapsed())
 
     def answer(self, command: AskCommand) -> AskAnswer:
         started = self._clock.elapsed()
@@ -222,10 +289,11 @@ class AnswerAsk:
         trace = AskTrace(
             client_id=command.client_id,
             request=masked.request,
-            page_text=masked.page_text,
+            page_text=masked.document_text,
             outcome="ok",
             latency_seconds=0.0,
             prompt_version=self._model.prompt_version,
+            pages_sent=list(command.pages_sent),
         )
         try:
             answer = self._run(command, masked, mapping, trace)
@@ -244,11 +312,19 @@ class AnswerAsk:
 
     def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
+        # El documento va delante: sus marcadores no dependen de la petición, y el mismo
+        # documento da el mismo texto en cada petición, que es lo que lee la caché.
+        texts = [command.page_text, command.extra_text, command.request]
+        if command.translate_on_server and command.whole_text:
+            texts.append(command.whole_text)
         joined, mapping = self._guards.mask(
-            command.request + _SEPARATOR + command.page_text
+            _SEPARATOR.join(text.replace(_SEPARATOR_MARK, "") for text in texts)
         )
-        request, _, page_text = joined.partition(_SEPARATOR)
-        return command.with_texts(request, page_text), mapping
+        page_text, extra_text, request, *whole = joined.split(_SEPARATOR)
+        return (
+            command.with_texts(request, page_text, extra_text, "".join(whole)),
+            mapping,
+        )
 
     def _run(
         self,
@@ -259,8 +335,8 @@ class AnswerAsk:
     ) -> AskAnswer:
         day = self._clock.today()
         month = month_of(day)
-        if self._spend is not None and is_budget_exhausted(
-            self._spend.find(month), self._budget
+        if self._spend is not None and (
+            self.is_paused() or is_budget_exhausted(self._spend.find(month), self._budget)
         ):
             trace.outcome = "budget"
             raise budget_exhausted()
@@ -333,6 +409,9 @@ class AnswerAsk:
                     route=trace.route,
                 )
 
+        valid = self._check_quotes(masked, valid, trace)
+        trace.valid_tool_calls = valid
+
         translation = None
         language = self._translate_language(valid)
         if command.translate_on_server and self._translator and language:
@@ -340,10 +419,16 @@ class AnswerAsk:
                 self._translator, masked, language, trace, month
             )
 
+        # La traza ya tiene el texto enmascarado; al navegador vuelve sin marcadores.
+        if translation is not None:
+            translation = {
+                **translation,
+                "text": restore_translation(str(translation["text"]), mapping),
+            }
         return AskAnswer(
             blocked=False,
             message=None,
-            tool_calls=unmask_tool_inputs(valid, mapping, command.request),
+            tool_calls=restore_markers(valid, mapping, command.request),
             model=reply.model or None,
             translation=translation,
             route=trace.route,
@@ -370,6 +455,7 @@ class AnswerAsk:
                 masked.page_text,
                 command.page_count,
                 command.has_signature,
+                extra_text=masked.extra_text,
             ),
         )
 
@@ -386,12 +472,19 @@ class AnswerAsk:
             if self._spend is None:
                 trace.outcome = "error"
                 raise
-            self._spend.mark_exhausted(month)
+            rate_limited = isinstance(error, ModelRateLimited)
+            seconds = self._pause.start(self._clock.elapsed(), rate_limited)
+            logger.warning(
+                "Anthropic responde %s: la caja se pausa %d s",
+                "429 sin retry-after" if rate_limited else "sin crédito o límite de gasto",
+                seconds,
+            )
             trace.outcome = "budget"
             raise budget_exhausted() from error
         except ModelUnavailable:
             trace.outcome = "error"
             raise
+        self._pause.answered()
         if self._spend is not None:
             self._spend.record(month, reply.cost)
         trace.input_tokens += reply.input_tokens
@@ -400,7 +493,11 @@ class AnswerAsk:
         trace.cache_creation_input_tokens += reply.cache_creation_input_tokens
         trace.cost += reply.cost
         self._metrics.tokens_and_cost(
-            reply.input_tokens, reply.output_tokens, reply.cost
+            reply.input_tokens,
+            reply.output_tokens,
+            reply.cost,
+            cache_read_tokens=reply.cache_read_input_tokens,
+            cache_write_tokens=reply.cache_creation_input_tokens,
         )
         return reply
 
@@ -419,24 +516,68 @@ class AnswerAsk:
         trace: AskTrace,
         month: date,
     ) -> dict[str, Any]:
-        text = masked.page_text[:MAX_TRANSLATION_CHARS]
+        # Se traduce el documento entero, aunque el modelo haya visto solo algunas páginas,
+        # con cada encabezado como «[Página N]», sin «(actual)» (#127).
+        whole = translation_source(masked.translation_text)
+        text = whole[:MAX_TRANSLATION_CHARS]
         reply = self._call_model(
             trace, month, lambda: translator.translate(text, language)
         )
         return {
             "language": language,
             "text": reply.text,
-            "partial": len(masked.page_text) > MAX_TRANSLATION_CHARS,
+            "partial": len(whole) > MAX_TRANSLATION_CHARS,
         }
 
     def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
-        text = str(call.get("input", {}).get("text", ""))
+        inputs = call.get("input", {})
+        text = str(inputs.get("text", ""))
         if is_blocked_message(text):
             return True
+        # Las citas cuentan como texto de la respuesta: una respuesta en otro idioma que
+        # el documento comparte con él lo que cita. Una cita que no está la cambia después
+        # el chequeo de citas por «No lo encuentro en el documento».
+        quotes = [
+            str(item.get("quote", ""))
+            for item in inputs.get("evidence") or []
+            if isinstance(item, dict)
+        ]
         return (
-            self._guards.check_answer(masked.request, text, masked.page_text)
+            self._guards.check_answer(
+                masked.request, " ".join([text, *quotes]), masked.document_text
+            )
             is not None
         )
+
+    def _check_quotes(
+        self, masked: AskCommand, calls: list[dict[str, Any]], trace: AskTrace
+    ) -> list[dict[str, Any]]:
+        """Guardrail 3 con citas: cambia por «No lo encuentro en el documento» cada `answer`
+        cuya cita no está en el documento o que responde sin cita a una pregunta sobre el
+        contenido. Una respuesta fija sale sin citas; las demás llamadas no cambian."""
+        checked: list[dict[str, Any]] = []
+        for index, call in enumerate(calls):
+            if call.get("name") != "answer":
+                checked.append(call)
+                continue
+            inputs = call.get("input", {})
+            others = {key: value for key, value in inputs.items() if key != "evidence"}
+            if is_fixed_answer(str(inputs.get("text", ""))):
+                checked.append({**call, "input": others})
+                continue
+            reason, evidence = self._guards.check_quotes(
+                masked.request, inputs.get("evidence"), masked.document_text
+            )
+            if reason is None:
+                kept = {**others, **({"evidence": evidence} if evidence else {})}
+                checked.append({**call, "input": kept})
+                continue
+            trace.events.append(
+                {"guard": "output", "reason": reason, "index": index, "name": "answer"}
+            )
+            self._metrics.guard_event("output", reason)
+            checked.append(not_found_answer())
+        return checked
 
     def _record_trace(self, trace: AskTrace) -> str | None:
         try:

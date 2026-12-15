@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
 import { createSendStore } from './send-store.js';
-import { forgetSends, startSend } from './index.js';
+import { SEND_EN, forgetSends, startSend } from './index.js';
+import { isApiAwake, markApiAwake, resetApiWake } from '../api-wake.js';
 
 const memoryStorage = () => {
   const data = new Map();
@@ -265,6 +266,52 @@ describe('the answer', () => {
     expect(store.find('file-1').status).toBe('signed');
   });
 
+  test('the send is already signed when the signed copy is applied, so the bar paints Firmado por', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const button = document.createElement('button');
+    let painted = null;
+    const setupResult = setup({
+      host: { applySigned: vi.fn(async () => { setupResult.send.paintButton(button); painted = { status: setupResult.send.status(), text: button.textContent }; return true; }) },
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+    });
+    setupResult.store.save('file-1', sent);
+    setupResult.send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(painted).toEqual({ status: 'signed', text: 'Firmado por Laura' });
+    expect(setupResult.store.find('file-1')).toMatchObject({ status: 'signed', record });
+  });
+
+  test('if applying the signed copy fails it stays waiting and asks again', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const failure = new Error('unreadable');
+    const { send, store, host, client } = setup({
+      host: { applySigned: vi.fn().mockRejectedValueOnce(failure).mockResolvedValue(true) },
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+    });
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.onError).toHaveBeenCalledWith(failure);
+    expect(store.find('file-1')).toMatchObject({ status: 'waiting', record: null });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    expect(store.find('file-1').status).toBe('signed');
+  });
+
+  test('a send dropped while its signed copy was being applied is not brought back', async () => {
+    const signed = await makePdf({ pages: 1 });
+    let send;
+    const setupResult = setup({
+      host: { applySigned: vi.fn(async () => { send.drop('file-1'); return false; }) },
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+    });
+    ({ send } = setupResult);
+    setupResult.store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(setupResult.store.find('file-1')).toBeNull();
+  });
+
   test('if the file is not applied it stays waiting', async () => {
     const signed = await makePdf({ pages: 1 });
     const { send, store, host } = setup({
@@ -385,9 +432,11 @@ describe('the tab Móvil', () => {
   const phoneClient = overrides => ({
     sendForSignature: vi.fn(),
     requestPhoneSignature: vi.fn(async () => ({ ok: true, signerToken: 'PHONE-SIGNER', senderToken: 'PHONE-SENDER', expiresAt: 'e' })),
-    collectPhoneSignature: vi.fn(async () => ({ ok: false, reason: 'not_signed' })),
+    findForSender: vi.fn(async () => ({ ok: true, kind: 'signature', status: 'waiting' })),
+    collectPhoneSignature: vi.fn(async () => ({ ok: true, png: PNG })),
     ...overrides,
   });
+  const signedOnce = client => client.findForSender.mockResolvedValueOnce({ ok: true, kind: 'signature', status: 'signed' });
   const panel = () => { const el = document.createElement('div'); layer.appendChild(el); return el; };
 
   test('shows a real QR, uploads no document and keeps the token out of the page', async () => {
@@ -407,7 +456,7 @@ describe('the tab Móvil', () => {
     tab.stop();
   });
 
-  test('asks every 2 s with the token of the sender and gives the signature as an image address', async () => {
+  test('asks for the state every 2 s and collects the signature only once it is signed, as an image address', async () => {
     const client = phoneClient();
     const { send } = setup({ client });
     const onSignature = vi.fn();
@@ -415,14 +464,19 @@ describe('the tab Móvil', () => {
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(2000);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(2);
-    expect(client.collectPhoneSignature).toHaveBeenCalledWith('PHONE-SENDER');
+    // while the phone has not signed, only the state is asked: it answers without an error
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    expect(client.findForSender).toHaveBeenCalledWith('PHONE-SENDER');
+    expect(client.collectPhoneSignature).not.toHaveBeenCalled();
     expect(onSignature).not.toHaveBeenCalled();
-    client.collectPhoneSignature.mockResolvedValueOnce({ ok: true, png: PNG });
+    signedOnce(client);
     await vi.advanceTimersByTimeAsync(2000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(1);
+    expect(client.collectPhoneSignature).toHaveBeenCalledWith('PHONE-SENDER');
     expect(onSignature).toHaveBeenCalledWith(`data:image/png;base64,${PNG}`);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(3);
+    expect(client.findForSender).toHaveBeenCalledTimes(3);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(1);
   });
 
   test('stops asking when the tab is closed or its element leaves the page', async () => {
@@ -431,16 +485,17 @@ describe('the tab Móvil', () => {
     const first = panel();
     const tab = send.phoneTab(first, vi.fn());
     await vi.advanceTimersByTimeAsync(2000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(1);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
     tab.stop();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(1);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
     const second = panel();
     send.phoneTab(second, vi.fn());
     await vi.advanceTimersByTimeAsync(2000);
     second.remove();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(2);
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    expect(client.collectPhoneSignature).not.toHaveBeenCalled();
   });
 
   test('keeps asking through a network failure and says when the code expired', async () => {
@@ -449,19 +504,30 @@ describe('the tab Móvil', () => {
     const el = panel();
     send.phoneTab(el, vi.fn());
     await vi.advanceTimersByTimeAsync(0);
-    client.collectPhoneSignature.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    client.findForSender.mockResolvedValueOnce({ ok: false, reason: 'network' });
     await vi.advanceTimersByTimeAsync(2000);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(2);
-    client.collectPhoneSignature.mockResolvedValueOnce({ ok: false, reason: 'not_found' });
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    client.findForSender.mockResolvedValueOnce({ ok: false, reason: 'not_found' });
     await vi.advanceTimersByTimeAsync(2000);
     expect(el.querySelector('[role="alert"]').textContent).toContain('caducado');
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(3);
+    expect(client.findForSender).toHaveBeenCalledTimes(3);
+    expect(client.collectPhoneSignature).not.toHaveBeenCalled();
     el.querySelector('#phoneRetry').click();
     await vi.advanceTimersByTimeAsync(0);
     expect(client.requestPhoneSignature).toHaveBeenCalledTimes(2);
     expect(el.querySelector('#phoneQr')).not.toBeNull();
+  });
+
+  test('a signature that is gone when it is collected says the code expired', async () => {
+    const client = phoneClient({ collectPhoneSignature: vi.fn(async () => ({ ok: false, reason: 'not_found' })) });
+    const { send } = setup({ client });
+    const el = panel();
+    signedOnce(client);
+    send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(el.querySelector('[role="alert"]').textContent).toContain('caducado');
   });
 
   test('a failure creating the request offers to try again', async () => {
@@ -480,6 +546,7 @@ describe('the tab Móvil', () => {
     const { send } = setup({ client });
     const onSignature = vi.fn();
     const el = panel();
+    signedOnce(client);
     send.phoneTab(el, onSignature);
     await vi.advanceTimersByTimeAsync(2000);
     expect(onSignature).not.toHaveBeenCalled();
@@ -499,5 +566,81 @@ describe('the certificate goes last', () => {
     const { send, store } = setup({ host: { hasCert: () => true } });
     store.save('file-1', sent);
     expect(send.blockedByCertificate()).toBe(false);
+  });
+});
+
+describe('while the API wakes', () => {
+  const SENT = { ok: true, signerToken: 'SIGNER', senderToken: 'SENDER', expiresAt: 'e' };
+  const CODE = { ok: true, signerToken: 'PHONE-SIGNER', senderToken: 'PHONE-SENDER', expiresAt: 'e' };
+  const slow = result => vi.fn(() => new Promise(resolve => setTimeout(() => resolve(result), 6000)));
+  const phoneClient = () => ({ sendForSignature: vi.fn(), requestPhoneSignature: slow(CODE), collectPhoneSignature: vi.fn(async () => ({ ok: false, reason: 'not_signed' })) });
+  const panel = () => { const el = document.createElement('div'); layer.appendChild(el); return el; };
+  beforeEach(() => resetApiWake());
+
+  test('Enviando… becomes «Despertando…» after 4 s while the API has not answered, then the link comes as usual', async () => {
+    const { send } = setup({ client: { sendForSignature: slow(SENT) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(3900);
+    expect($('#sendGo').textContent).toBe('Enviando…');
+    await vi.advanceTimersByTimeAsync(200);
+    expect($('#sendGo').textContent).toBe('Despertando…');
+    expect(SEND_EN['Despertando…']).toBe('Waking up…');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect($('#sendGo').textContent).toBe('Listo');
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    expect(isApiAwake()).toBe(true);
+    send.watch(null);
+  });
+
+  test('stays on Enviando… when the API already answered on this page', async () => {
+    markApiAwake();
+    const { send } = setup({ client: { sendForSignature: slow(SENT) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect($('#sendGo').textContent).toBe('Enviando…');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect($('#sendGo').textContent).toBe('Listo');
+    send.watch(null);
+  });
+
+  test('a network failure leaves the API unknown; any other answer, even an error, marks it awake', async () => {
+    const { send, client } = setup({ client: { sendForSignature: vi.fn(async () => ({ ok: false, reason: 'network' })) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isApiAwake()).toBe(false);
+    client.sendForSignature.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendGo').textContent).toBe('Copiar enlace');
+    expect(isApiAwake()).toBe(true);
+  });
+
+  test('the tab Móvil says «Despertando…» after 4 s while the code is made, then shows the QR', async () => {
+    const { send } = setup({ client: phoneClient() });
+    const el = panel();
+    const tab = send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(3900);
+    expect(el.textContent).toBe('Preparando el código…');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(el.textContent).toBe('Despertando…');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(el.textContent).toContain('Esperando a tu móvil');
+    expect(isApiAwake()).toBe(true);
+    tab.stop();
+  });
+
+  test('the tab Móvil keeps «Preparando el código…» when the API is awake', async () => {
+    markApiAwake();
+    const { send } = setup({ client: phoneClient() });
+    const el = panel();
+    const tab = send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(el.textContent).toBe('Preparando el código…');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(el.textContent).toContain('Esperando a tu móvil');
+    tab.stop();
   });
 });

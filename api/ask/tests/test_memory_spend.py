@@ -15,23 +15,21 @@ def test_month_of_is_the_first_day():
 
 def test_starts_at_zero_and_adds_costs():
     spend = MemorySpend()
-    assert spend.find(DECEMBER) == MonthlySpend(0.0, False)
+    assert spend.find(DECEMBER) == MonthlySpend(0.0)
     spend.record(DECEMBER, 0.25)
     spend.record(DECEMBER, 0.5)
     assert spend.find(DECEMBER).spent == pytest.approx(0.75)
 
 
-def test_mark_exhausted_sticks_until_the_month_changes():
+def test_a_new_month_starts_at_zero():
     spend = MemorySpend()
-    spend.mark_exhausted(DECEMBER)
-    assert spend.find(DECEMBER).exhausted is True
-    assert spend.find(JANUARY) == MonthlySpend(0.0, False)
+    spend.record(DECEMBER, 9.5)
+    assert spend.find(JANUARY) == MonthlySpend(0.0)
 
 
-def test_exhausted_when_spent_reaches_the_budget_or_is_marked():
-    assert is_budget_exhausted(MonthlySpend(10.0, False), 10.0) is True
-    assert is_budget_exhausted(MonthlySpend(9.99, False), 10.0) is False
-    assert is_budget_exhausted(MonthlySpend(0.0, True), 10.0) is True
+def test_exhausted_when_spent_reaches_the_budget():
+    assert is_budget_exhausted(MonthlySpend(10.0), 10.0) is True
+    assert is_budget_exhausted(MonthlySpend(9.99), 10.0) is False
 
 
 def test_free_model_never_exhausts_the_budget():

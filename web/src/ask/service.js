@@ -93,10 +93,14 @@ export function pageLines(items) {
   return lines.map(l => l.items.sort((a, b) => a.x - b.x).map(it => it.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n');
 }
 
-/* Text of the whole document for the box: each page after its «Página N» line, the current one marked.
+/* The heading of a page in the text of the box, the same as compose_document of the API (api/ask/domain.py): «[Página N]»,
+   and «[Página N (actual)]» for the current page. */
+export const pageHeading = (n, current = false) => `[Página ${n}${current ? ' (actual)' : ''}]`;
+
+/* Text of the whole document for the box: each page after its heading (pageHeading), the current one marked.
    Past max, the current page goes whole (cut to max if it alone does not fit) and the others come in by closeness to it. */
 export function documentText(pages, current, max = MAX_PAGE_TEXT) {
-  const block = p => `Página ${p.n}${p.n === current ? ' (actual)' : ''}\n${p.text}`;
+  const block = p => `${pageHeading(p.n, p.n === current)}\n${p.text}`;
   const join = list => list.map(block).join('\n\n');
   const all = join(pages);
   if (all.length <= max) return all;
@@ -113,13 +117,53 @@ export function documentText(pages, current, max = MAX_PAGE_TEXT) {
   return join(kept.sort((a, b) => a.n - b.n));
 }
 
+/* Most characters of page text the box sends as pages: room for the API to choose pages beyond the nearest ones (it sends the model at most
+   MAX_PAGE_TEXT), with the request body far below the API's limit of 256 KB. */
+export const MAX_ASK_PAGES_CHARS = 48000;
+// The API takes a note (what is not a page: the state of the send) of up to 2,000 characters.
+export const MAX_NOTE = 2000;
+// The API takes at most 500 pages in one request.
+export const MAX_ASK_PAGES = 500;
+
+/* The pages the box sends to the API as [{ n, text }], in page order: every page if they fit in max characters and maxPages pages; past
+   that, the current page whole (cut to max if it alone does not fit) and the others by closeness to it. */
+export function askPages(pages, current, max = MAX_ASK_PAGES_CHARS, maxPages = MAX_ASK_PAGES) {
+  const size = list => list.reduce((sum, p) => sum + p.text.length, 0);
+  if (size(pages) <= max && pages.length <= maxPages) return pages.map(p => ({ n: p.n, text: p.text }));
+  const cur = pages.find(p => p.n === current);
+  const kept = cur ? [{ n: cur.n, text: cur.text.slice(0, max) }] : [];
+  let used = size(kept);
+  for (const p of [...pages].filter(q => q !== cur).sort((a, b) => Math.abs(a.n - current) - Math.abs(b.n - current) || a.n - b.n)) {
+    if (kept.length >= maxPages) break;
+    if (used + p.text.length > max) continue;
+    kept.push({ n: p.n, text: p.text });
+    used += p.text.length;
+  }
+  return kept.sort((a, b) => a.n - b.n);
+}
+
+/* The text the box reads: the pages and, after them, the state of this document's send (status, '' when it was not sent).
+   The status always fits in max; the pages get what is left. pageText(max) gives the text of the pages in at most max characters. */
+export async function withSendStatus(pageText, status = '', max = MAX_PAGE_TEXT) {
+  const block = String(status ?? '').trim().slice(0, max);
+  if (!block) return pageText(max);
+  const pages = await pageText(Math.max(0, max - block.length - 2));
+  return pages ? `${pages}\n\n${block}` : block;
+}
+
 export const MAX_ANSWER_LENGTH = 600;
 /* The same text as BLOCKED_MESSAGE of the API (api/ask/domain.py), which a test of the API compares with this one. */
 export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento';
 export const DEVICE_MODEL = 'chrome-on-device';
 
 const baseLanguage = code => String(code || '').toLowerCase().split('-')[0];
-const PAGE_HEADING = /^[ \t]*\p{L}+[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*$/gmu;
+/* A page heading on its own line: «[Página 2]», «[Page 2 (current)]» or «[Seite 2]», in any language, as a translation
+   keeps or translates pageHeading; and, only in a text without those, a bare «Página 2» or «Page 2» line. */
+const PAGE_HEADING = /^[ \t]*\[[ \t]*\p{L}+[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*\][ \t]*$/gmu;
+const BARE_HEADING = /^[ \t]*(?:p[aá]gina|page)[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*$/gimu;
+/* A {{…}} marker that nothing gave back a value to: the reading copy shows it as the API shows a hidden value. */
+const LEFT_MARKER = /\{\{[^{}\n]*\}\}/g;
+export const HIDDEN_VALUE = '•••';
 
 /* Cuts a text to the limit of an answer, at a word when it can. */
 export function clipAnswer(text, max = MAX_ANSWER_LENGTH) {
@@ -130,15 +174,23 @@ export function clipAnswer(text, max = MAX_ANSWER_LENGTH) {
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-/* Splits the text of the box («Página N» lines, in any language) into [{ n, text }]. A text without headings is one page. */
+/* Splits the text of the box or of a translation into [{ n, text }] by its page headings (PAGE_HEADING), in page order and
+   one entry per page, with no heading left in the text and each {{…}} marker left shown as HIDDEN_VALUE. Text before the
+   first heading goes with the first page; a text without headings is one page. */
 export function splitPages(text) {
-  const source = String(text ?? '');
-  const marks = [...source.matchAll(PAGE_HEADING)];
+  const source = String(text ?? '').replace(LEFT_MARKER, HIDDEN_VALUE);
+  let marks = [...source.matchAll(PAGE_HEADING)];
+  if (!marks.length) marks = [...source.matchAll(BARE_HEADING)];
   if (!marks.length) return source.trim() ? [{ n: 1, text: source.trim() }] : [];
-  return marks.map((mark, i) => ({
-    n: Number(mark[1]),
-    text: source.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? source.length).trim(),
-  }));
+  const pages = new Map();
+  marks.forEach((mark, i) => {
+    const n = Number(mark[1]);
+    const body = source.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? source.length).trim();
+    const lead = i === 0 ? source.slice(0, mark.index).trim() : '';
+    const part = [lead, body].filter(Boolean).join('\n');
+    pages.set(n, [pages.get(n), part].filter(Boolean).join('\n\n'));
+  });
+  return [...pages].sort((a, b) => a[0] - b[0]).map(([n, body]) => ({ n, text: body }));
 }
 
 export function remaining(usage, today) {
@@ -184,13 +236,26 @@ export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
    deps.onChange({ tool, model }), if given, runs after each step that changed the document, except the steps
    that rules without AI planned (route «rules»): the PDF does not get the AI mark for them.
-   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date). */
+   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date).
+   A step whose action answers { ok: false, reason: 'cancelled' } (the person closed its window) stops the request with
+   kind 'stopped', the steps done before it in ran and that step in cancelled; it does not count as a change. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
+  // With deps.pages ({ pages, current, status }), the API gets the pages and chooses the ones the model reads, and the state of the
+  // send goes as a note after them. Without it, page_text is the whole text, as before.
+  const doc = deps.pages ? await deps.pages() : null;
+  const note = doc ? String(doc.status ?? '').trim().slice(0, MAX_NOTE) : '';
+  const text = doc
+    ? {
+        pages: doc.pages.map(p => ({ n: p.n, text: maskDetails(p.text, saved) })),
+        currentPage: doc.current,
+        ...(note ? { note: maskDetails(note, saved) } : {}),
+      }
+    : { pageText: maskDetails(await pageText(), saved) };
   const result = await client.ask({
     request: maskDetails(request, saved),
-    pageText: maskDetails(await pageText(), saved),
+    ...text,
     pageCount: pageCount(),
     ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
@@ -216,13 +281,15 @@ export async function runAsk(request, deps) {
   let step = 0;
   for (const { name, input } of result.toolCalls) {
     while (!isIdle()) await wait();
-    if (name !== 'answer') onStep(++step, steps);
+    if (name !== 'answer') onStep(++step, steps, { name, input });
     try {
       const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
       const outcome = await run(name, unmasked);
       if (outcome?.ok === false) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
-        return { kind: 'stopped', steps: step, result };
+        // The person closed the window the step opened: it is not done, and the request stops there.
+        const cancelled = outcome.reason === 'cancelled' ? { name, input } : null;
+        return { kind: 'stopped', steps: step, ran, cancelled, result };
       }
       if (changesDocument(name) && result.route !== 'rules') deps.onChange?.({ tool: name, model: result.model ?? null });
       if (name !== 'answer') ran.push({ name, input });

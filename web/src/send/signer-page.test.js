@@ -3,7 +3,8 @@ import '../test-support/test-env.js';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { PNG } from 'pngjs';
-import { makePdf, readFields } from '../test-support/fixtures.js';
+import { readFileSync } from 'node:fs';
+import { asFile, makePdf, readFields } from '../test-support/fixtures.js';
 
 vi.mock('../pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -13,7 +14,7 @@ vi.mock('../pdf/pdf.worker.js?worker&url', async () => {
 // jsdom has no canvas: the pages are not drawn
 vi.mock('../pdf/view.js', () => ({ mountPage: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; } }));
 
-const { startSignerPage, marksOfSigning, detectLang } = await import('./signer-page.js');
+const { startSignerPage, marksOfSigning, lineOfSite, detectLang } = await import('./signer-page.js');
 
 const pngBytes = () => new Uint8Array(PNG.sync.write(new PNG({ width: 40, height: 16 })));
 
@@ -270,6 +271,34 @@ describe('the marks of her signing', () => {
     expect(marks.items[0]).toEqual([]);
     expect(marks.items[1]).toHaveLength(1);
     expect(marks.items[1][0]).toMatchObject({ kind: 'image', x: 0.5, y: 0.8 });
+  });
+
+  test('the signature fits the line under the sender\'s site', async () => {
+    // the storage-unit sample: the sender signed as the tenant, her site is «Fdo. La arrendadora» on page 3, over a line of 21.6 % of the width
+    const { openPdf } = await import('../pdf/index.js');
+    const { pages } = await openPdf(asFile(new Uint8Array(readFileSync('../docs/samples/funny/alquiler-trastero-gnomos.pdf')), 'trastero.pdf'));
+    const at = { page: 3, x: 20.88, y: 20.17 };
+    const fit = await lineOfSite(pages, at);
+    expect(fit.size.w).toBeLessThan(fit.size.h);
+    expect(fit.lines.every(line => line.page === 2)).toBe(true);
+    const rule = fit.lines.find(line => /^_{3,}$/.test(line.text) && line.x < at.x && line.x1 > at.x);
+    const wide = new Uint8Array(PNG.sync.write(new PNG({ width: 520, height: 85 })));
+    const marks = marksOfSigning({ pages, srcId: 'a', blanks: [], values: [], png: wide, at, measure: () => 1, ...fit });
+    const [item] = marks.items[2];
+    expect(item.w * 100).toBeLessThanOrEqual(rule.x1 - rule.x + 1e-9);
+    expect(Math.abs(item.x * 100 - (rule.x + rule.x1) / 2)).toBeLessThanOrEqual(1);
+    expect((item.x - item.w / 2) * 100).toBeGreaterThanOrEqual(rule.x - 1e-9);
+    // without the fit it would be 35 % of the width, from x 3.4 %: wider than the line and past the margin
+    const [loose] = marksOfSigning({ pages, srcId: 'a', blanks: [], values: [], png: wide, at, measure: () => 1 }).items[2];
+    expect(loose.w).toBeCloseTo(0.35, 5);
+  });
+
+  test('a page that cannot be read gives no lines and the signature keeps its size', async () => {
+    const fit = await lineOfSite([{ id: 'x:0', src: 'missing', n: 0 }], { page: 1, x: 50, y: 50 });
+    expect(fit.lines).toEqual([]);
+    expect(await lineOfSite([], { page: 1, x: 50, y: 50 })).toEqual({});
+    const [item] = marksOfSigning({ pages: [{ id: 'x:0' }], srcId: 'x', blanks: [], values: [], png: pngBytes(), at: { page: 1, x: 50, y: 50 }, measure: () => 1, ...fit }).items[0];
+    expect(item.h).toBeCloseTo(0.09, 5);
   });
 
   test('nothing for the blanks she left out', () => {

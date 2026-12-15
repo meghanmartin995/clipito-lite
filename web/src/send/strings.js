@@ -7,6 +7,7 @@ export const SEND_EN = {
   'Copiar enlace': 'Copy link',
   'Enlace para firmar': 'Signing link',
   'Enviando…': 'Sending…',
+  'Despertando…': 'Waking up…',
   'Enlace copiado. Mándaselo a quien firma.': 'Link copied. Send it to the person who signs.',
   'No se ha podido copiar. Cópialo a mano.': "Couldn't copy it. Copy it by hand.",
   'Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.': 'Send it on WhatsApp or by email. They sign on their phone, no account needed.',

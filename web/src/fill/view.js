@@ -1,7 +1,8 @@
 /* What the person sees: the details window, the filled spots over a page, the text editor and the search marks.
    The prototype gives the window and the toast; the page texts come from the service and from index.js. */
-import { LINE_GAP, itemBox, placeOnSheet, validId } from './service.js';
-import { fillIn, glow } from '../motion/index.js';
+import { itemBox, linesBox, placeOnSheet, validId } from './service.js';
+import { fillIn, glow, scrollBehavior } from '../motion/index.js';
+import { FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
 import './fill.css';
 
 export const DETAIL_LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
@@ -10,14 +11,40 @@ const EXAMPLES = {
   email: 'laura@correo.es', phone: '600 000 000', iban: 'ES00 0000 0000 0000 0000 0000',
 };
 const ID_HINT = 'Revisa el DNI/NIE: la letra no coincide.';
+const MISSING_TITLE = 'Falta este dato';
 
 const esc = value => String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const muted = text => `<p class="muted" style="margin:-8px 0 0;font-size:12px">${text}</p>`;
 
 /* host: { modal(html) -> element, close(), push() } */
 export function createFillView(host, root = document) {
-  /* The window of the details. opts: { keys, edit, values, prefill, certificate, saved, onSave(entered), onForget() } */
-  function openDetails({ keys, edit, values, prefill, certificate, saved, onSave, onForget }) {
+  /* Olvidar asks first, in the same window: the row of buttons gives way to the question, Cancelar (back to the window)
+     and Borrar. While it shows, Enter in a field presses nothing. */
+  function askForget(s, onForget) {
+    const row = s.querySelector('.actions');
+    const en = root.documentElement.lang === 'en';
+    row.hidden = true;
+    const ask = root.createElement('div');
+    ask.className = 'forgetask';
+    ask.setAttribute('role', 'group');
+    ask.setAttribute('aria-labelledby', 'dForgetQ');
+    ask.innerHTML = `<p id="dForgetQ">${FORGET_QUESTION}</p><div class="actions"><button class="btn g" type="button" id="dForgetNo">Cancelar</button><button class="btn primary a-noi18n" type="button" id="dForgetYes">${en ? 'Delete' : 'Borrar'}</button></div>`;
+    row.after(ask);
+    const enter = e => { if (e.key === 'Enter' && !e.target.closest?.('button')) { e.preventDefault(); e.stopPropagation(); } };
+    s.addEventListener('keydown', enter, true);
+    ask.querySelector('#dForgetNo').onclick = () => {
+      s.removeEventListener('keydown', enter, true);
+      ask.remove();
+      row.hidden = false;
+      s.querySelector('#dForget')?.focus();
+    };
+    ask.querySelector('#dForgetYes').onclick = () => { host.close(); onForget(); };
+    ask.querySelector('#dForgetNo').focus();
+  }
+
+  /* The window of the details. opts: { keys, edit, values, prefill, certificate, saved, onSave(entered), onForget(), onCancel() }:
+     onCancel runs when the window closes without saving (Cancelar, Escape, a click outside or another window). */
+  function openDetails({ keys, edit, values, prefill, certificate, saved, onSave, onForget, onCancel }) {
     const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" autocomplete="off"></div>`;
     const title = edit ? 'Tus datos' : keys.length === 1 ? 'Este documento pide 1 dato' : `Este documento pide ${keys.length} datos`;
     const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
@@ -32,7 +59,16 @@ export function createFillView(host, root = document) {
     anyValue();
     s.querySelectorAll('.field input').forEach(i => i.addEventListener('input', anyValue));
     s.querySelector('#dx').onclick = host.close;
-    s.querySelector('#dForget')?.addEventListener('click', () => { host.close(); onForget(); });
+    s.querySelector('#dForget')?.addEventListener('click', () => askForget(s, onForget));
+    let kept = false;
+    if (onCancel && s.parentNode) {
+      const watch = new MutationObserver(() => {
+        if (s.isConnected) return;
+        watch.disconnect();
+        if (!kept) onCancel();
+      });
+      watch.observe(s.parentNode, { childList: true });
+    }
     save.onclick = () => {
       const dni = s.querySelector('#d_dni');
       if (dni && dni.value.trim() && !validId(dni.value)) {
@@ -43,6 +79,7 @@ export function createFillView(host, root = document) {
         return;
       }
       const entered = Object.fromEntries(keys.map(key => [key, s.querySelector(`#d_${key}`).value.trim()]));
+      kept = true;
       host.close();
       onSave(entered);
     };
@@ -56,10 +93,15 @@ export function createFillView(host, root = document) {
     };
   };
 
-  /* The rect of a fill that grows down to hold its lines. */
-  const grown = fill => {
-    const extra = Math.max(0, (fill.lines?.length ?? 1) - 1) * LINE_GAP * fill.size;
-    return extra ? { ...fill, y: fill.y - extra, h: fill.h + extra } : fill;
+  /* Lays a fitted fill out on its span: the rect of its lines, its size, and whether it takes several lines or is cut
+     (a value that does not fit whole, marked and shown up to its last line with «…»). */
+  const layOut = (span, fitted, geo) => {
+    const lines = fitted.lines?.length ?? 1;
+    span.classList.toggle('multi', lines > 1);
+    span.classList.toggle('cut', Boolean(fitted.cut));
+    span.style.setProperty('--lines', String(lines));
+    span.title = fitted.cut ? TOO_LONG_TITLE : fitted.value ? '' : MISSING_TITLE;
+    Object.assign(span.style, boxStyle(fitted.kind === 'field' ? fitted : { ...fitted, ...linesBox(fitted) }, geo, fitted.size));
   };
 
   const layerOf = sheet => {
@@ -94,20 +136,15 @@ export function createFillView(host, root = document) {
       span.dataset.k = fill.key;
       span.setAttribute('contenteditable', 'plaintext-only');
       span.spellcheck = false;
-      span.title = fill.value ? '' : 'Falta este dato';
+      span.dataset.kind = fill.kind;
       span.textContent = fill.value;
-      span.classList.toggle('multi', (fill.lines?.length ?? 1) > 1);
-      Object.assign(span.style, boxStyle(grown(fill), geo, fill.size));
+      layOut(span, fill, geo);
       span.addEventListener('input', () => {
         if (!span._pushed) { span._pushed = true; host.push(); }
         const value = span.textContent.trim();
         span.classList.toggle('missing', !value);
         hooks.input(fill, value);
-        if (refit && fill.kind === 'gap') {
-          const fitted = refit({ ...fill, value });
-          span.classList.toggle('multi', (fitted.lines?.length ?? 1) > 1);
-          Object.assign(span.style, boxStyle(grown({ ...fill, ...fitted }), geo, fitted.size));
-        }
+        if (refit) layOut(span, value ? refit({ ...fill, value }) : { ...fill, value, size: fill.full ?? fill.size, lines: [value], lift: 0, cut: false }, geo);
       });
       span.addEventListener('blur', () => { span._pushed = false; });
       span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });
@@ -134,7 +171,7 @@ export function createFillView(host, root = document) {
     root.querySelectorAll('#pages .fillspot').forEach(b => {
       if (!keys.includes(b.dataset.k)) return;
       b.classList.add('hl');
-      b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      b.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       setTimeout(() => b.classList.remove('hl'), 1500);
     });
   }

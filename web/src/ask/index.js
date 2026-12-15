@@ -1,6 +1,7 @@
 /* Root of the ask module: creates the client, the usage store and the view, and wires the box. */
 import { run } from '../actions.js';
 import { getClientId } from '../client-id.js';
+import { isApiAwake, markApiAwake } from '../api-wake.js';
 import { captureError } from '../sentry.js';
 import { createAskClient } from './ask-client.js';
 import { createHealthClient } from './health-client.js';
@@ -9,9 +10,10 @@ import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
-import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails } from './service.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
 
 export { pageLines, documentText } from './service.js';
+export { quoteList } from './view.js';
 import { createAskView } from './view.js';
 import { noteAiChange } from '../pdf/index.js';
 
@@ -28,6 +30,9 @@ export async function translateDocument(language, input = {}) {
   return active.translateDocument(language, input);
 }
 
+/* True when an own Anthropic key is saved in this browser (Olvidar deletes it). */
+export const hasOwnKey = () => createOwnKeyStore().find() !== '';
+
 /* Forget: removes the saved own key and leaves its panel empty. */
 export function forgetOwnKey() {
   if (active) active.forgetOwnKey();
@@ -37,7 +42,9 @@ export function forgetOwnKey() {
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, hasSignature, isIdle, toast, remember }) {
+/* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
+   (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent. */
+export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -82,19 +89,18 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
 
   // Counts the answer and drops the waiting dots as soon as the API replies.
   // The API is taken as awake once /healthz or any request got an answer from it.
-  let awake = false;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const countingClient = {
     async ask(args) {
       const usedOwnKey = ownKeys.find() !== '';
-      const wakingTimer = awake ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
+      const wakingTimer = isApiAwake() ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
       let result;
       try {
         result = await askUntilAwake(client.ask, args, { now: Date.now, sleep, onWaking: view.showWaking });
       } finally {
         clearTimeout(wakingTimer);
       }
-      if (result.reason !== 'asleep') awake = true;
+      if (result.reason !== 'asleep') markApiAwake();
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
       view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
@@ -104,8 +110,17 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
     },
   };
   const device = createOnDeviceClient(globalThis);
+  // What the box reads: the pages and, after them, who signed this document and when (only this document's send). A translation reads only the pages.
+  const askText = () => withSendStatus(pageText, sendStatus());
+  // The API reads the pages and chooses the ones the model needs; the state of the send goes with them.
+  const askDocument = pages
+    ? async () => {
+        const read = await pages();
+        return { pages: askPages(read.pages, read.current), current: read.current, status: sendStatus() };
+      }
+    : undefined;
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
-  const deps = { client: countingClient, run, details, pageText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
@@ -144,12 +159,13 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
   }
   active = { translateDocument, forgetOwnKey };
 
+  // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {
     armFeedback(null);
     if (local.kind === 'translate') await run('translate', { language: local.language });
     else await run('answer', { text: local.kind === 'blocked' ? OFF_TOPIC_MESSAGE : local.text });
     view.stopWaiting();
-    if (local.kind === 'answered') view.showModel(local.model);
+    view.showModel(local.kind === 'answered' ? local.model : null);
   }
 
   async function submit(event) {
@@ -163,14 +179,13 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
     const start = undoDepth();
     try {
       const features = await device.features();
-      const local = await runOnDevice(request, { device, features, pageText, lang });
+      const local = await runOnDevice(request, { device, features, pageText: askText, lang });
       if (local) {
         await answerOnDevice(local);
         return;
       }
       const translateOnServer = !(features.translator && features.detector);
       const outcome = await runAsk(request, { ...deps, translateOnServer });
-      view.showModel(outcome.result?.model ?? null, outcome.result?.route ?? null);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
@@ -178,9 +193,13 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
       if (outcome.kind === 'done' && outcome.steps >= 2 && !outcome.result.toolCalls.some(call => call.name === 'answer')) {
         await run('answer', { text: view.summary(outcome.ran) });
       }
+      // After every answer is shown: the IA label goes on the answers of a model, never on a blocked one.
+      view.showModel(outcome.kind === 'blocked' ? null : outcome.result?.model ?? null, outcome.result?.route ?? null);
       view.showAnswerFeedback();
       const end = undoDepth();
-      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {}) });
+      const undoable = end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {};
+      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...undoable });
+      else if (outcome.kind === 'stopped' && outcome.cancelled) view.finishSteps({ done: outcome.ran, cancelled: outcome.cancelled, ...undoable });
       else view.hideSteps();
     } catch (error) {
       captureError(error);
@@ -194,5 +213,5 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
 
   view.form.addEventListener('submit', submit);
   showRemaining();
-  healthClient.wake().then(ok => { if (ok) awake = true; });
+  healthClient.wake().then(ok => { if (ok) markApiAwake(); });
 }

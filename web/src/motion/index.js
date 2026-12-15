@@ -14,6 +14,9 @@ export function prefersReducedMotion(win = globalThis) {
   return win.matchMedia?.(REDUCE)?.matches === true;
 }
 
+/* the behavior of scrollIntoView and scrollTo: instant with reduced motion, smooth otherwise */
+export const scrollBehavior = (win = globalThis) => (prefersReducedMotion(win) ? 'auto' : 'smooth');
+
 /* the elements of an Element, a NodeList or an array that are still in the document */
 const alive = target => {
   if (!target) return [];

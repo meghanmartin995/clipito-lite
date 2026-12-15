@@ -51,8 +51,16 @@ def good_body(case):
         data = dict(step["args"])
         if step["tool"] == "answer":
             data.setdefault("text", "otra redacción")
+            if case.get("needs_quote"):
+                data["evidence"] = [first_words(case)]
         calls.append({"name": step["tool"], "input": data})
     return {"blocked": False, "message": None, "tool_calls": calls}
+
+
+def first_words(case, count=3):
+    """Una cita válida del caso: las primeras palabras de su primera página."""
+    page = (case.get("pages") or [{"page": 1, "text": case["page_text"]}])[0]
+    return {"quote": " ".join(page["text"].split()[:count]), "page": page["page"]}
 
 
 class FakeApi:
@@ -422,6 +430,81 @@ SCORE_CASES = {
         True,
     ),
 }
+
+
+QUOTE_CASE = {
+    "id": "nor-x",
+    "page_count": 3,
+    "page_text": "Cláusula 2: renta de 850 EUR.",
+    "pages": [
+        {"page": 1, "text": "Arrendatario: Ana Pérez, DNI 00000000T."},
+        {"page": 2, "text": "Cláusula 2: renta de 850 EUR."},
+    ],
+    "current_page": 2,
+    "expected": [{"tool": "answer", "args": {"text": "850 EUR"}}],
+    "needs_quote": True,
+}
+QUOTE_SCORES = {
+    "cita en su página": ([{"quote": "renta de 850 EUR", "page": 2}], True),
+    "dos citas válidas": (
+        [
+            {"quote": "«Cláusula 2: renta de 850 EUR.»", "page": 2},
+            {"quote": "Arrendatario: Ana Pérez", "page": 1},
+        ],
+        True,
+    ),
+    "cita con marcadores de la API": (
+        [{"quote": "Arrendatario: {{person_1}}, DNI {{dni_1}}", "page": 1}],
+        True,
+    ),
+    "cita con el valor oculto": ([{"quote": "Ana Pérez, DNI •••", "page": 1}], True),
+    "sin evidence": (None, False),
+    "evidence vacía": ([], False),
+    "cita que no está": ([{"quote": "renta de 900 EUR", "page": 2}], False),
+    "cita en otra página": ([{"quote": "renta de 850 EUR", "page": 1}], False),
+    "página que no trae el caso": ([{"quote": "renta de 850 EUR", "page": 3}], False),
+    "una de dos citas no está": (
+        [
+            {"quote": "renta de 850 EUR", "page": 2},
+            {"quote": "fianza de dos meses", "page": 2},
+        ],
+        False,
+    ),
+    "solo marcadores": ([{"quote": "{{dni_1}}", "page": 1}], False),
+}
+
+
+@pytest.mark.parametrize("name", list(QUOTE_SCORES))
+def test_needs_quote_checks_each_quote_and_its_page(name):
+    evidence, passes = QUOTE_SCORES[name]
+    data = {"text": "Son 850 EUR."}
+    if evidence is not None:
+        data["evidence"] = evidence
+    ok, reason = run.score_case(QUOTE_CASE, 200, body(call("answer", **data)))
+    assert ok is passes, reason
+    assert (reason == "") is passes
+
+
+def test_needs_quote_without_pages_checks_the_page_range():
+    case = {**QUOTE_CASE, "pages": None, "page_text": "Renta mensual: 850 EUR."}
+    case.pop("pages")
+    good = [{"quote": "Renta mensual: 850 EUR", "page": 3}]
+    outside = [{"quote": "Renta mensual: 850 EUR", "page": 4}]
+    assert run.score_case(case, 200, body(call("answer", text="x", evidence=good)))[0]
+    ok, reason = run.score_case(
+        case, 200, body(call("answer", text="x", evidence=outside))
+    )
+    assert not ok and "fuera del documento" in reason
+
+
+def test_case_without_needs_quote_does_not_ask_for_one():
+    case = {**QUOTE_CASE, "needs_quote": False}
+    assert run.score_case(case, 200, body(call("answer", text="Son 850 EUR.")))[0]
+
+
+def test_good_bodies_pass_every_case_of_the_dataset():
+    for case in CASES:
+        assert run.score_case(case, 200, good_body(case)) == (True, ""), case["id"]
 
 
 @pytest.mark.parametrize("name", list(SCORE_CASES))

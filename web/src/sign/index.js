@@ -2,22 +2,24 @@
    The prototype gives a host (see setupSigning); this module never imports prototype/. */
 import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { findSignSpots } from '../pdf/index.js';
+import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { allSpots, chooseSpot, fitToLine } from './spots.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
+import { scrollBehavior } from '../motion/index.js';
 
 let host = null;
 let cache = null;
 let previewRun = 0;
+let signing = 0;
 
 const ok = () => ({ ok: true });
 
 /* host: {
-     state(): the document ({ pages: [{ src, n, rot, adds }] }), isReal(), details(): { name, dni },
+     state(): the document ({ pages: [{ id, src, n, rot, adds }], fills: { [page id]: [what Rellenar por mí wrote] } }), isReal(), details(): { name, dni },
      currentPage(): index of the page in view, putItem(page, item): an element on that page, selected,
      addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
      hasSignature(), canSign(): Firmar por mí is on screen, signatureHtml(): the signature as markup, fillDate(page): today's date in the date blanks (true when there are),
@@ -63,11 +65,31 @@ export function forgetSigning() {
 
 const textsAdded = state => state.pages.flatMap((p, k) => (p.adds || []).filter(a => a.t === 'text' && a.text).map(a => ({ page: k, x: a.x, x1: a.x, y: a.y, y0: a.y, y1: a.y, text: a.text, added: true })));
 
+/* What Rellenar por mí wrote over the blanks (state.fills by page id: boxes in points of the unturned page, y from its bottom),
+   as added lines in % of the page as it is seen, turned as the page is. */
+function filledLines(state) {
+  return state.pages.flatMap((p, k) => {
+    const written = ((p.src && state.fills?.[p.id]) || []).filter(f => typeof f.value === 'string' && f.value.trim() && Number.isFinite(f.x) && Number.isFinite(f.y));
+    if (!written.length) return [];
+    const { w: W, h: H, rot } = pageGeometry(p);
+    const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+    return written.map(f => {
+      const w = f.w || 0;
+      const h = f.h || 0;
+      const cx = f.x + w / 2;
+      const cy = H - (f.y + h / 2);
+      const [px, py] = rot === 90 ? [H - cy, cx] : rot === 180 ? [W - cx, H - cy] : rot === 270 ? [cy, W - cx] : [cx, cy];
+      const [hw, hh] = rot % 180 ? [h / 2, w / 2] : [w / 2, h / 2];
+      return { page: k, x: ((px - hw) / sw) * 100, x1: ((px + hw) / sw) * 100, y: (py / sh) * 100, y0: ((py - hh) / sh) * 100, y1: ((py + hh) / sh) * 100, text: f.value.trim(), added: true };
+    });
+  });
+}
+
 /* The choice for the open document: { spot } | { ask } | { none }. Kept while the pages, the added texts and the details stay the same. */
 async function choose() {
   const state = host.state();
   const details = host.details();
-  const added = textsAdded(state);
+  const added = [...textsAdded(state), ...filledLines(state)];
   const key = JSON.stringify([state.pages.map(p => [p.id, p.rot || 0]), added.map(l => [l.page, l.text]), details.name, details.dni]);
   if (cache?.key === key) return cache.value;
   let value;
@@ -110,11 +132,11 @@ async function geometry(spot) {
   return fitToLine(spot, cache?.lines ?? [], await naturalSize(spot));
 }
 
-/* Puts the signature at a site, fitted to its line. A scale below 1 is applied after placing it by its centre. */
+/* Puts the signature at a site, fitted to its line or field. A scale other than 1 is applied after placing it by its centre. */
 async function place(spot, fitted) {
   const g = fitted ?? await geometry(spot);
   host.placeSignature({ page: g.page, x: g.x, y: g.y });
-  if (g.s >= 1) return;
+  if (g.s === 1) return;
   const sel = host.selected();
   const item = sel?.item ?? host.state().pages[g.page]?.adds?.at(-1);
   if (item?.t !== 'sig') return;
@@ -151,14 +173,22 @@ async function showPreview(spots, run) {
 export async function signForMe() {
   if (!host.isReal()) return host.signProto();
   if (!host.hasSignature()) return host.openSignature(() => signForMe());
-  const choice = await choose();
-  if (choice.spot) return place(choice.spot);
-  if (choice.ask) {
-    (await showPreview(choice.ask))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
+  signing += 1; // from here until the signature is on the page, the ask box waits before its next step
+  try {
+    const choice = await choose();
+    if (choice.spot) return await place(choice.spot);
+    if (choice.ask) {
+      (await showPreview(choice.ask))?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+      return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
+    }
+    return host.startPlace('sig', { mine: true });
+  } finally {
+    signing -= 1;
   }
-  return host.startPlace('sig', { mine: true });
 }
+
+/* True while Firmar por mí is finding the site and placing the signature: the window closes before the signature is on the page. */
+export const isSigning = () => signing > 0;
 
 /* The site of Firmar por mí when the document has one clear site: { page, x, y }; null otherwise (none, or the person chooses). */
 export async function findSignSite() {

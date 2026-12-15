@@ -30,8 +30,12 @@ export const PURPOSE = ['para', 'for'];
 export const OTHERS_OK = ['solicitante', 'interesado/a', 'interesado', 'interesada', 'titular', 'declarante', 'firmante',
   'applicant', 'holder', 'account holder', 'signatory', 'signer', 'declarant'];
 
+/* The legible minimum of a value written in a blank, and the smallest size a form field shrinks to, as a viewer's automatic size does. */
 export const MIN_FILL_SIZE = 7;
+export const MIN_FIELD_SIZE = 4;
 export const LINE_GAP = 1.2;
+const WRAP_STEP = 0.5;
+const ELLIPSIS = '…';
 
 /* Lines of text no wider than width at size: by words, and a word wider than the width is cut by characters. */
 function wrapLines(text, size, width, measure) {
@@ -54,24 +58,73 @@ function wrapLines(text, size, width, measure) {
   return lines;
 }
 
-/* { size, lines } for text in width: one line at the spot's size if it fits, else one line at the size that fits
-   (to 0.1 down, not under MIN_FILL_SIZE), else lines of MIN_FILL_SIZE. */
-export function fitLines(text, size, width, measure) {
+/* The size at which text fits in one line of width, to 0.1 down: size itself when it already fits. */
+const oneLineSize = (text, size, width, measure) => {
   const wide = measure(text, size);
-  if (!(wide > width)) return { size, lines: [text] };
-  const fits = Math.floor((size * width / wide) * 10) / 10;
-  if (fits >= MIN_FILL_SIZE) return { size: fits, lines: [text] };
-  return { size: MIN_FILL_SIZE, lines: wrapLines(text, MIN_FILL_SIZE, width, measure) };
+  return wide > width ? Math.floor((size * width / wide) * 10) / 10 : size;
+};
+
+/* The text cut to width at size, ending in «…». */
+function ellipsize(text, size, width, measure) {
+  let cut = text.trimEnd();
+  while (cut && measure(`${cut}${ELLIPSIS}`, size) > width) cut = cut.slice(0, -1).trimEnd();
+  return `${cut}${ELLIPSIS}`;
+}
+
+/* How far n lines at size have to go up from base to stay inside room ({ top, bottom }, in points), or null when they
+   do not fit in it. A block of lines spans from its first baseline + 1 size to its last baseline - DESCENT size. */
+function liftIn(room, base, n, size) {
+  const height = n * LINE_GAP * size;
+  if (room.top - room.bottom < height - 1e-6) return null;
+  const bottom = base - (n - 1) * LINE_GAP * size - DESCENT * size;
+  const lift = Math.max(0, room.bottom - bottom);
+  return base + lift + ASCENT * size > room.top + 1e-6 ? null : lift;
+}
+
+/* { size, lines, lift, cut } for text in width. One line at the spot's size if it fits, else one line at the size that fits
+   (to 0.1 down, not under MIN_FILL_SIZE). Else, with a room ({ top, bottom } around base, in points), the largest size from the
+   spot's size down to MIN_FILL_SIZE (in steps of 0.5) whose lines fit in the room, lifted from base only as much as they need.
+   Else the lines that fit at MIN_FILL_SIZE, the last one ending in «…», with cut true. Without a room only one line fits. */
+export function fitLines(text, size, width, measure, { room = null, base = 0 } = {}) {
+  const fits = oneLineSize(text, size, width, measure);
+  if (fits >= MIN_FILL_SIZE) return { size: fits, lines: [text], lift: 0, cut: false };
+  if (room) {
+    for (let s = Math.floor(size / WRAP_STEP) * WRAP_STEP; s >= MIN_FILL_SIZE - 1e-6; s -= WRAP_STEP) {
+      const lines = wrapLines(text, s, width, measure);
+      const lift = liftIn(room, base, lines.length, s);
+      if (lift !== null) return { size: s, lines, lift, cut: false };
+    }
+  }
+  const most = room ? Math.max(1, Math.floor((room.top - room.bottom) / (LINE_GAP * MIN_FILL_SIZE) + 1e-6)) : 1;
+  const all = wrapLines(text, MIN_FILL_SIZE, width, measure);
+  const lines = all.slice(0, most - 1);
+  lines.push(ellipsize(all.slice(most - 1).join(' '), MIN_FILL_SIZE, width, measure));
+  return { size: MIN_FILL_SIZE, lines, lift: room ? liftIn(room, base, lines.length, MIN_FILL_SIZE) ?? 0 : 0, cut: true };
 }
 
 /* Font size at which text fits in one line: the spot's size if it fits, else the size that fits, not under MIN_FILL_SIZE. */
-export const fitSize = (text, size, width, measure) => fitLines(text, size, width, measure).size;
+export const fitSize = (text, size, width, measure) => Math.max(MIN_FILL_SIZE, oneLineSize(text, size, width, measure));
 
-/* A fill of a gap with the size and lines its value fits at; fields and spots without a value keep theirs. */
+/* A fill with the size and lines its value fits at: a gap within its room (see fitLines); a form field in one line, shrunk
+   to fit down to MIN_FIELD_SIZE, with cut true when even that is too wide. Spots without a value and ticked boxes keep theirs. */
 export function fitFill(fill, measure) {
-  if (fill.kind !== 'gap' || isBlank(fill.value)) return fill;
+  if (isBlank(fill.value) || fill.key === CHECK_KEY || (fill.kind !== 'gap' && fill.kind !== 'field')) return fill;
   const full = fill.full ?? fill.size;
-  return { ...fill, ...fitLines(fill.value, full, fill.w - 2, measure), full };
+  if (fill.kind === 'field') {
+    const width = fill.w - 4;
+    const fits = Math.min(full, oneLineSize(fill.value, full, width, measure));
+    return { ...fill, size: Math.max(MIN_FIELD_SIZE, fits), lines: [fill.value], lift: 0, cut: fits < MIN_FIELD_SIZE, full };
+  }
+  return { ...fill, ...fitLines(fill.value, full, fill.w - 2, measure, { room: fill.room ?? null, base: fill.base }), full };
+}
+
+/* The rect the lines of a fitted fill take ({ x, y, w, h } in points): their own block when they are several or cut,
+   the spot itself otherwise. */
+export function linesBox(fitted) {
+  const n = fitted.lines?.length ?? 1;
+  if (n <= 1 && !fitted.cut && !fitted.lift) return { x: fitted.x, y: fitted.y, w: fitted.w, h: fitted.h };
+  const first = fitted.base + (fitted.lift ?? 0);
+  return { x: fitted.x, y: first - (n - 1) * LINE_GAP * fitted.size - DESCENT * fitted.size, w: fitted.w, h: n * LINE_GAP * fitted.size };
 }
 
 const OTHER = 'other';
@@ -158,6 +211,22 @@ const spot = (kind, key, rect, size, base, name) => {
   return { id: spotId(s), ...s };
 };
 
+/* The free band around a blank, as { top, bottom } in points: from the foot of the nearest text above to the head of the
+   nearest text below that overlaps the blank across (boxes of itemBox), inside the page margin, and never less than the
+   blank's own line. A long value goes onto more lines only inside it, so it never covers other text. */
+function roomOf(rect, base, size, items, page) {
+  let top = page.h - MARGIN;
+  let bottom = MARGIN;
+  for (const it of items) {
+    if (!it.str.trim() || !(it.w > 0) || it.x >= rect.x + rect.w || it.x + it.w <= rect.x) continue;
+    if (Math.abs(it.y - base) <= 0.5 * Math.max(size, it.size)) continue; // the blank's own line
+    const box = itemBox(it);
+    if (it.y < base) bottom = Math.max(bottom, box.y + box.h);
+    else top = Math.min(top, box.y);
+  }
+  return { top: Math.max(top, base + ASCENT * size), bottom: Math.min(bottom, base - DESCENT * size) };
+}
+
 /* Gaps next to a known label. blanksOnly: only the ones drawn with underscores or dots (a page with form fields). skip: segments that are a date already. */
 function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } = {}) {
   const out = [];
@@ -171,7 +240,10 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
       if (key === DATE_KEY && next && skip.has(next)) return;
       const size = seg.size;
       const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
-      const at = (x0, x1, base) => out.push({ ...spot('gap', key, { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size }, size, base), ...extra });
+      const at = (x0, x1, base) => {
+        const rect = { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size };
+        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), ...extra });
+      };
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
         const charW = seg.w / seg.str.length;
@@ -217,6 +289,31 @@ function fieldSpots(fields, lines) {
     out.push(key === DATE_KEY ? { ...s, lang: dateLang(label?.str.match(LABEL_LINE)?.[1], f.name) } : s);
   }
   return out;
+}
+
+/* The label of a check box: the text right after it on its line, or right before it. */
+function labelBeside(field, lines) {
+  const segs = lines.flat().filter(s => s.y >= field.y - 2 && s.y <= field.y + field.h + 2);
+  const right = segs.filter(s => s.x >= field.x + field.w - 2 && s.x - (field.x + field.w) < 3 * s.size).sort((a, b) => a.x - b.x)[0];
+  return right ?? segs.filter(s => s.x2 <= field.x + 2 && field.x - s.x2 < 3 * s.size).sort((a, b) => b.x2 - a.x2)[0];
+}
+
+/* Check boxes of the form whose label (or name) is clearly DNI or NIE: ticked like the boxes of the text, in their own field.
+   labels: the texts that label a check box, which are no label of a gap. */
+function checkFieldSpots(fields, lines) {
+  const spots = [];
+  const labels = new Set();
+  for (const f of fields) {
+    if (f.kind !== 'check') continue;
+    const label = labelBeside(f, lines);
+    if (label) labels.add(label);
+    if (f.readOnly || (f.value && f.value !== 'Off')) continue;
+    const test = CHECK_LABELS[normalize(label?.str ?? '').replace(/[:;,]+$/, '')] ?? CHECK_LABELS[normalize(f.name)];
+    if (!test) continue;
+    const size = Math.min(11, Math.max(7, f.h * 0.8));
+    spots.push({ ...spot('field', CHECK_KEY, { x: f.x, y: f.y, w: f.w, h: f.h }, size, f.y + (f.h - size) / 2 + 0.22 * size, f.name), test });
+  }
+  return { spots, labels };
 }
 
 const BLANK = '(?:_{2,}|\\.{6,}|…{2,})';
@@ -282,17 +379,22 @@ function checkSpots(lines, measure) {
   return out;
 }
 
-/* Spots of one page: [{ id, key, kind: 'field' | 'gap', name?, x, y, w, h, size, base, part?, sep?, lang?, test? }] in PDF points, origin bottom left.
+/* Spots of one page: [{ id, key, kind: 'field' | 'gap', name?, x, y, w, h, size, base, room?, part?, sep?, lang?, test? }] in PDF points, origin bottom left.
+   room ({ top, bottom }) is the free band around a blank next to a label (see roomOf).
    key is a detail, 'date' (today's date goes there) or 'check' (a box ticked when it names the saved DNI/NIE).
    A page with text fields takes its fields and the blanks drawn with underscores that no field covers; any other page takes every gap next to a known label.
+   A check box of the form labelled DNI or NIE is a 'check' spot of kind 'field' (with its name), like a box of the text; the label of a
+   check box is no label of a gap, and no gap lies over a field.
    measure(text, size), optional: the width of a text, to place the blanks of a date and the boxes inside their text. */
 export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, measure }) {
   const lines = lineSegments(text);
   const dates = dateSpots(lines, measure);
   const checks = checkSpots(lines, measure);
-  if (!fields.some(f => f.kind === 'text')) return [...gapSpots(lines, text, size, { skip: dates.used }), ...dates.spots, ...checks];
+  const boxes = checkFieldSpots(fields, lines);
+  const skip = new Set([...dates.used, ...boxes.labels]);
   const free = s => !fields.some(f => overlaps(s, f));
-  return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip: dates.used }), ...dates.spots, ...checks].filter(free)];
+  if (!fields.some(f => f.kind === 'text')) return [...[...gapSpots(lines, text, size, { skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
+  return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
 }
 
 export const neededKeys = spots => DETAIL_KEYS.filter(key => spots.some(s => s.key === key));
@@ -373,8 +475,8 @@ export function toMarks(doc, measure) {
       if (isBlank(fill.value)) continue;
       if (fill.kind === 'field') (marks.fields[page.src] ||= {})[fill.name] = fill.value;
       else {
-        const { size, lines } = measure ? fitFill(fill, measure) : { size: fill.size, lines: [fill.value] };
-        lines.forEach((text, i) => add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base - i * LINE_GAP * size, size, text }));
+        const { size, lines, lift = 0 } = measure ? fitFill(fill, measure) : { size: fill.size, lines: [fill.value] };
+        lines.forEach((text, i) => add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base + lift - i * LINE_GAP * size, size, text }));
       }
     }
     for (const edit of doc.pdfEdits?.[page.id] ?? []) {
