@@ -137,9 +137,10 @@ test('the translation shows each page in order without page marks or markers', a
   await expect(copy.locator('section').nth(2)).toContainText('Signatures');
   const text = await copy.innerText();
   expect(text).not.toMatch(/\[|\]|current|actual|\{\{|\}\}/);
-  // the page text the box sends carries the headings of the API
+  // the box sends the pages with their numbers and the current page; the API writes the headings the translation keeps
   const [call] = api.callsTo('POST', '/api/ask');
-  expect(call.body.page_text).toMatch(/^\[Página 1 \(actual\)\]$/m);
+  expect(call.body.pages.map(p => p.page)).toEqual([1, 2, 3]);
+  expect(call.body.current_page).toBe(1);
 });
 
 test('cancelling the details window shows the fill step as cancelled and stops the request', async ({ page, api }) => {
