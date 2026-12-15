@@ -41,7 +41,7 @@ const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
 /* pageText(max): the text of the pages in at most max characters; sendStatus(): the state of the open document's send as text, '' when it was not sent. */
-export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus = () => '', pageCount, isIdle, toast, remember }) {
+export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus = () => '', pageCount, hasSignature, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -101,7 +101,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
       if (result.reason !== 'asleep') awake = true;
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
-      view.showModel(result.ok ? result.model : null);
+      view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
       showRemaining();
       view.stopWaiting();
       return result;
@@ -111,7 +111,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
   // What the box reads: the pages and, after them, who signed this document and when (only this document's send). A translation reads only the pages.
   const askText = () => withSendStatus(pageText, sendStatus());
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
-  const deps = { client: countingClient, run, details, pageText: askText, pageCount, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  const deps = { client: countingClient, run, details, pageText: askText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
@@ -176,7 +176,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
       }
       const translateOnServer = !(features.translator && features.detector);
       const outcome = await runAsk(request, { ...deps, translateOnServer });
-      view.showModel(outcome.result?.model ?? null);
+      view.showModel(outcome.result?.model ?? null, outcome.result?.route ?? null);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
