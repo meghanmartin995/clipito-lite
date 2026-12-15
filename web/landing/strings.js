@@ -40,6 +40,7 @@ export const STRINGS = {
     linkTerms: 'Condiciones',
     linkAi: 'Política de IA',
     linkCode: 'Código (MIT)',
+    linkNotices: 'Licencia y avisos',
   },
   en: {
     title: 'Your paperwork assistant · Clipito Lite',
@@ -82,5 +83,6 @@ export const STRINGS = {
     linkTerms: 'Terms',
     linkAi: 'AI policy',
     linkCode: 'Code (MIT)',
+    linkNotices: 'Licence and notices',
   },
 };
