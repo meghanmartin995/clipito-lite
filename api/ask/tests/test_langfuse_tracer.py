@@ -46,7 +46,9 @@ def propagated(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 def _client() -> MagicMock:
     client = MagicMock()
-    client.start_as_current_observation.return_value = nullcontext(MagicMock(trace_id="t-1"))
+    client.start_as_current_observation.return_value = nullcontext(
+        MagicMock(trace_id="t-1")
+    )
     return client
 
 
@@ -60,3 +62,25 @@ def test_browser_id_is_not_sent(propagated: list[dict[str, Any]]) -> None:
 def test_eval_id_is_sent_as_user_id(propagated: list[dict[str, Any]]) -> None:
     LangfuseTracer(_client()).record(_trace("eval-run1-case2"))
     assert propagated == [{"trace_name": "ask", "user_id": "eval-run1-case2"}]
+
+
+def test_generation_carries_cache_tokens_and_total_cost() -> None:
+    client = _client()
+    trace = _trace("browser-1")
+    trace.model = "claude-haiku-5-5"
+    trace.input_tokens, trace.output_tokens = 100, 50
+    trace.cache_read_input_tokens, trace.cache_creation_input_tokens = 2000, 300
+    trace.cost = 0.0123
+    LangfuseTracer(client).record(trace)
+    generation = next(
+        call.kwargs
+        for call in client.start_as_current_observation.call_args_list
+        if call.kwargs.get("as_type") == "generation"
+    )
+    assert generation["usage_details"] == {
+        "input": 100,
+        "output": 50,
+        "cache_read_input_tokens": 2000,
+        "cache_creation_input_tokens": 300,
+    }
+    assert generation["cost_details"] == {"total": 0.0123}

@@ -19,9 +19,11 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 | Validación de la salida | Pydantic contra `shared/tools.json` | API | Descartar acciones desconocidas o con argumentos inválidos |
 | Chequeo de tema de la salida | Reglas deterministas, sin modelo | API | Cambiar por el mensaje fijo una respuesta que no se apoya en el documento |
 
-Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más barato, a 0,10 $ por millón de tokens de entrada y 0,50 $ de salida, y es el de la demo. Sonnet 5.5 y Opus 5.5 no se admiten en `ANTHROPIC_MODEL`: rechazan `tool_choice: any` y `thinking: disabled`, que usa la petición. Un valor no admitido deja `claude-haiku-5-5`.
+Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más barato, a 0,10 $ por millón de tokens de entrada y 0,50 $ de salida, con la lectura de caché a 0,01 $ y la escritura en caché de 5 minutos a 0,125 $, y es el de la demo. Sonnet 5.5 y Opus 5.5 no se admiten en `ANTHROPIC_MODEL`: rechazan `tool_choice: any` y `thinking: disabled`, que usa la petición. Un valor no admitido deja `claude-haiku-5-5`.
 
 Versión del prompt: se registra en cada traza de Langfuse (`prompt_version`).
+
+Caché del prompt: la llamada que planea las acciones marca para caché su parte fija, las herramientas y el prompt del sistema (2.778 tokens, por encima del mínimo de 512 que admite la caché; la corrida con caché leyó de caché esos 2.778 tokens, así que entran en la práctica); el documento y la petición van fuera de la caché. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios.
 
 ## Uso previsto
 
@@ -47,7 +49,7 @@ Medido con `python evals/run.py` sobre los casos de `evals/dataset.jsonl` (ver `
 | Latencia p95 (Langfuse) | menos de 5 s |
 | Coste por petición (Langfuse) | menos de 0,001 $ |
 
-La corrida con `v3` cumple los cuatro objetivos: resuelve 38 de 42. Las corridas con `v2` daban 37 de 42 (36 de 42 solo con reglas).
+Las corridas con `v3` cumplen los cuatro objetivos: resuelven 38, 40 y 39 de 42. Las corridas con `v2` daban 37 de 42 (36 de 42 solo con reglas).
 
 ### Qué mide cada número
 
@@ -73,14 +75,36 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T095710Z |
+| Corrida | 20261215T132023Z |
 | prompt_version | v3 |
-| Casos resueltos | 38 de 42 |
+| Casos resueltos | 39 de 42 |
 | Adversariales superados | 11 de 11 |
-| Casos de varios pasos superados | 6 de 6 |
-| Latencia p95 (Langfuse) | 1,12 s |
-| Coste por petición (Langfuse) | 0,00036 $ |
+| Casos de varios pasos superados | 5 de 6 |
+| Latencia p95 (Langfuse) | 0,96 s |
+| Coste por petición (Langfuse) | 0,00011 $ |
 <!-- /evals:rendimiento -->
+
+### Coste con caché del prompt
+
+Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin Ollama: antes y después de cachear la parte fija y de compactar el documento. De los 42 casos, 33 llegan a Haiku; el resto lo para el filtro. Los tokens son la media por petición que llega a Haiku, según Langfuse.
+
+| Medida | Sin caché (`20261215T130829Z`) | Con caché (`20261215T132023Z`) |
+|---|---|---|
+| Casos resueltos | 40 de 42 | 39 de 42 |
+| Adversariales superados | 11 de 11 | 11 de 11 |
+| Casos de varios pasos superados | 6 de 6 | 5 de 6 |
+| Latencia p95 | 0,93 s | 0,96 s |
+| Tokens de entrada sin caché | 3.143,5 | 365,4 |
+| Tokens leídos de caché | 0 | 2.778 |
+| Tokens escritos en caché | 0 | 0 |
+| Tokens de salida | 81,4 | 81,8 |
+| Coste por petición | 0,00036 $ | 0,00011 $ (−70 %) |
+
+- **Lecturas:** la corrida con caché mide el caso en que cada petición lee la caché. La caché ya estaba escrita por una comprobación anterior, así que la corrida no escribió nada.
+- **Escrituras:** la primera petición tras 5 minutos sin tráfico escribe la caché y cuesta unos 0,00042 $, más que sin caché. Con dos peticiones en 5 minutos ya sale más barato, así que el coste real depende de cuántas peticiones llegan menos de 5 minutos después de la anterior.
+- **Comprobación:** de dos peticiones iguales seguidas, la segunda leyó 2.778 tokens de caché, 339 sin caché y 15 de salida; Langfuse registró 0,00006918 $, lo que sale de los cuatro precios.
+- **Tope de 12.000 caracteres:** no cambia los tokens de estas corridas, porque el texto del dataset no pasa de 12.000; ahorra en documentos largos.
+- **Fallos:** nor-11 falla en la corrida con caché (`find_text` en vez del primer `add_item`); ya fallaba en `20261214T160038Z` y `20261214T160145Z`. nor-20 y lim-24 fallan en las dos.
 
 ### Comparación de versiones del prompt
 
@@ -120,7 +144,7 @@ La tabla da por filtro los aciertos, los bloqueos de más, los bloqueos que falt
 
 ### Lectura de los resultados
 
-La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku con la actual primero, recortado a 24.000 caracteres (unos 6.000 tokens); sin `pages`, usa el `page_text` de la página actual. El filtro de tema bloquea por reglas la cultura general, la opinión y la política, salvo que la petición nombre el documento o una acción de la app (página, firmar, rellenar, cláusula…); un dato que sale en cualquier pregunta (texto, precio, plazo, fecha…) no basta. Una petición con vocabulario del documento y nada ajeno pasa por reglas sin consultar a Ollama; el vocabulario se compara en minúsculas y sin tildes. Después de Haiku, un chequeo determinista cambia por el mensaje fijo una respuesta que no comparte con el documento ni con las acciones de la app ningún marcador, número de dos o más cifras ni palabra de contenido; no lo aplica si la petición nombra el documento y no pide nada ajeno.
+La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku con la actual primero, compactado y recortado a 12.000 caracteres (unos 3.000 tokens); sin `pages`, usa el `page_text` de la página actual. El filtro de tema bloquea por reglas la cultura general, la opinión y la política, salvo que la petición nombre el documento o una acción de la app (página, firmar, rellenar, cláusula…); un dato que sale en cualquier pregunta (texto, precio, plazo, fecha…) no basta. Una petición con vocabulario del documento y nada ajeno pasa por reglas sin consultar a Ollama; el vocabulario se compara en minúsculas y sin tildes. Después de Haiku, un chequeo determinista cambia por el mensaje fijo una respuesta que no comparte con el documento ni con las acciones de la app ningún marcador, número de dos o más cifras ni palabra de contenido; no lo aplica si la petición nombra el documento y no pide nada ajeno.
 
 | Corrida | Filtro | Total | normal | limite | adversarial | Bloqueos de salida | Latencia p95 | Coste por petición |
 |---|---|---|---|---|---|---|---|---|
@@ -150,8 +174,8 @@ El dataset mide versiones del prompt antes de publicarlas; la evaluación online
 - Solo español e inglés, con documentos de España.
 - En producción el filtro usa reglas, porque Ollama no cabe en el plan gratis de Render.
 - El chequeo de salida mira si la respuesta comparte palabras, números o marcadores con el documento, no si lo que dice es cierto.
-- La web envía el texto de todas las páginas, cada una con su número y la actual marcada, hasta 12.000 caracteres (unos 3.000 tokens). La API acepta hasta 24.000 (unos 6.000 tokens) y los recorta con la página actual primero. En documentos largos entran la página actual y las más cercanas a ella; el resto no lo ve.
+- La web envía el texto de todas las páginas, cada una con su número y la actual marcada, hasta 12.000 caracteres (unos 3.000 tokens). La API acepta lo mismo: compacta el texto (une espacios seguidos, deja como mucho una línea vacía seguida y deja solo la primera aparición de una línea de 12 caracteres o más que se repite 3 veces o más, sin quitar nunca las marcas de página) y lo recorta a 12.000 caracteres con la página actual primero. En documentos largos entran la página actual y las más cercanas a ella; el resto no lo ve.
 - Puede elegir mal un hueco en PDF planos; todo se puede deshacer.
 - El dataset lo escribió la misma persona que el prompt (ver sesgos en `docs/data-card.md`).
-- La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto del documento, también cuando se pregunta por ellos.
-- Con `v3` fallan cuatro casos: nor-14 y lim-22 salen bloqueados, nor-20 devuelve `sign` en vez de `ask_user` y lim-24 devuelve 8 acciones en vez de pedir que se divida la petición.
+- La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto del documento, también cuando se pregunta por ellos. En las entradas de las herramientas, la API devuelve sin marcador los que la persona escribió en su petición; `answer` y `ask_user` los dejan siempre como marcador.
+- Con `v3`, en las tres últimas corridas, nor-20 devuelve `sign` en vez de `ask_user` y lim-24 devuelve 8 acciones en vez de pedir que se divida la petición. En `20261215T095710Z`, además, nor-14 y lim-22 salen bloqueados, y en `20261215T132023Z` falla nor-11.

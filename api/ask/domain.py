@@ -13,7 +13,9 @@ DAILY_LIMIT_PER_IP = 10
 DAILY_LIMIT_APP = 500
 DAILY_QUESTION_LIMIT = 20
 MAX_TRANSLATION_CHARS = 8_000
-MAX_DOCUMENT_CHARS = 24_000
+MAX_DOCUMENT_CHARS = 12_000
+MIN_REPEATED_LINE_CHARS = 12
+REPEATED_LINE_TIMES = 3
 MAX_REQUEST_CHARS = 1_000
 MONTHLY_BUDGET_USD = 10.0
 
@@ -75,7 +77,38 @@ def compose_document(
     for page in (*current, *others):
         mark = " (actual)" if page.number == current_page else ""
         blocks.append(f"[Página {page.number}{mark}]\n{page.text}")
-    return "\n\n".join(blocks)[:limit]
+    return compact_document("\n\n".join(blocks))[:limit]
+
+
+_PAGE_MARK = re.compile(r"^(\[Página \d+( \(actual\))?\]|Página \d+( \(actual\))?)$")
+
+
+def compact_document(text: str) -> str:
+    """Quita ruido del texto: espacios de más, líneas vacías seguidas y líneas largas repetidas.
+
+    Una línea de `MIN_REPEATED_LINE_CHARS` o más que aparece `REPEATED_LINE_TIMES` veces
+    o más se queda en su primera aparición. Las marcas de página no se quitan.
+    """
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    counts: dict[str, int] = {}
+    for line in lines:
+        counts[line] = counts.get(line, 0) + 1
+    seen: set[str] = set()
+    kept: list[str] = []
+    for line in lines:
+        repeated = (
+            len(line) >= MIN_REPEATED_LINE_CHARS
+            and counts[line] >= REPEATED_LINE_TIMES
+            and not _PAGE_MARK.match(line)
+        )
+        if repeated:
+            if line in seen:
+                continue
+            seen.add(line)
+        if not line and kept and not kept[-1]:
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip("\n")
 
 
 def _number(page: PageText) -> int:
@@ -136,7 +169,7 @@ class AskCommand:
         if pages:
             text = compose_document(pages, current_page)
         else:
-            text = (page_text or "")[:MAX_DOCUMENT_CHARS]
+            text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
         return cls(request, text, page_count, client_id, ip, translate_on_server)
 
     def with_texts(self, request: str, page_text: str) -> AskCommand:
@@ -199,11 +232,60 @@ class UsageRepository(Protocol):
     def record_question(self, day: date, client_id: str, ip: str) -> None: ...
 
 
+_KEEP_MASKED_TOOLS = frozenset({"answer", "ask_user"})
+
+
+def unmask_tool_inputs(
+    tool_calls: Sequence[dict], mapping: dict[str, str], request: str
+) -> list[dict]:
+    """Devuelve copias de las llamadas con los datos que la persona escribió en la petición.
+
+    `mapping` es `{marcador: valor}`. Solo se restauran los marcadores cuyo valor está en
+    `request`, la petición original; `answer` y `ask_user` no cambian.
+    """
+    restorable = {
+        marker: value for marker, value in mapping.items() if value and value in request
+    }
+    if not restorable:
+        return [dict(call) for call in tool_calls]
+
+    def restore(value):
+        if isinstance(value, str):
+            for marker, original in restorable.items():
+                value = value.replace(marker, original)
+            return value
+        if isinstance(value, list):
+            return [restore(item) for item in value]
+        if isinstance(value, dict):
+            return {key: restore(item) for key, item in value.items()}
+        return value
+
+    return [
+        dict(call)
+        if call.get("name") in _KEEP_MASKED_TOOLS
+        else {**call, "input": restore(call.get("input"))}
+        for call in tool_calls
+    ]
+
+
 def estimate_cost(
-    input_tokens: int, output_tokens: int, price_in: float, price_out: float
+    input_tokens: int,
+    output_tokens: int,
+    price_in: float,
+    price_out: float,
+    *,
+    cache_read_tokens: int = 0,
+    cache_write_tokens: int = 0,
+    price_cache_read: float = 0.0,
+    price_cache_write: float = 0.0,
 ) -> float:
     """Coste en dólares; los precios son por millón de tokens."""
-    return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+    return (
+        input_tokens * price_in
+        + output_tokens * price_out
+        + cache_read_tokens * price_cache_read
+        + cache_write_tokens * price_cache_write
+    ) / 1_000_000
 
 
 @dataclass(frozen=True)
