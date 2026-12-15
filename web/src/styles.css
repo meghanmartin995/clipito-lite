@@ -211,6 +211,7 @@ svg{flex:none}
   .thumb .tools{right:-8px}
   .thumb:hover .tools{display:none}
   .thumb.cur .tools{display:flex}
+  .thumb [data-up] svg,.thumb [data-down] svg{transform:rotate(-90deg)} /* the rail runs sideways: Subir points back, Bajar forward */
   .center{min-height:0}
   .ask{position:fixed}
   .pages{padding-bottom:110px}
