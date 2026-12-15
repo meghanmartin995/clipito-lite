@@ -31,6 +31,10 @@ services:
       # ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10.
       - key: ASK_LIMIT_PER_IP
         value: "10"
+      # Conversiones diarias de /api/convert por IP (vacía o no válida: 20). Como ASK_LIMIT_PER_IP,
+      # súbelo el día de una clase en la misma wifi. El límite por persona sigue en 20.
+      - key: CONVERT_LIMIT_PER_IP
+        value: "20"
       - key: LANGFUSE_PUBLIC_KEY
         sync: false
       - key: LANGFUSE_SECRET_KEY

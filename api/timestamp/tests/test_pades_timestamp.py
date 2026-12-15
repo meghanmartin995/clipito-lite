@@ -1,5 +1,9 @@
 """pyHanko valida el PDF firmado por `pdf-signer.js` con el sello de una autoridad de prueba, sin red.
 
+Es lo que se comprueba de la firma digital en cada CI: integridad, cadena de confianza, cobertura,
+sello de tiempo y datos del certificado. La validación en Adobe Acrobat y en VALIDe con un
+certificado real es una comprobación a mano (`docs/validacion-firma.md`).
+
 El fixture sale de `node scripts/timestamp-fixture.mjs` (desde `web/`): un PDF firmado con un
 certificado de prueba y un `TimeStampToken` de la autoridad de prueba de `web/src/test-support/`.
 Solo hay certificados raíz en PEM: las claves privadas no salen del script.
@@ -61,3 +65,27 @@ def test_a_modified_pdf_is_no_longer_intact():
     data[data.index(b"/MediaBox") + 1] ^= 0x01  # dentro de lo que cubre la firma
     status = _validate(bytes(data))
     assert not status.intact
+
+
+def test_pyhanko_reads_the_certificate_details():
+    reader = PdfFileReader(
+        io.BytesIO((FIXTURES / "signed-timestamped.pdf").read_bytes())
+    )
+    signature = reader.embedded_signatures[0]
+    # PAdES: CAdES separada, con resumen SHA-256 y el atributo signing-certificate-v2.
+    assert signature.sig_object["/Filter"] == "/Adobe.PPKLite"
+    assert signature.sig_object["/SubFilter"] == "/ETSI.CAdES.detached"
+    assert signature.md_algorithm == "sha256"
+    signed_attrs = [
+        attribute["type"].native for attribute in signature.signer_info["signed_attrs"]
+    ]
+    assert "signing_certificate_v2" in signed_attrs
+    # El firmante es el certificado de prueba, emitido por la cadena de `signer-root.pem`.
+    root = load_cert_from_pemder(str(FIXTURES / "signer-root.pem"))
+    assert signature.signer_cert.subject.native["common_name"] == "Ada Prueba"
+    assert signature.signer_cert.subject.native["country_name"] == "ES"
+    chain = [cert.subject for cert in signature.other_embedded_certs]
+    assert signature.signer_cert.issuer in chain
+    assert root.subject in chain
+    status = _validate()
+    assert status.signing_cert.subject == signature.signer_cert.subject
