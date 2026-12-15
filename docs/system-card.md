@@ -22,7 +22,7 @@ flowchart LR
   A -. métricas .-> M["/metrics Prometheus"]
 ```
 
-Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caja de peticiones llama a la API; fuera de ella, solo *Olvidar* en *Tus datos*, con `DELETE /api/me`.
+Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caja de peticiones llama a la API; fuera de ella, *Enviar*, la pantalla de quien firma (`/firmar/`) y la pestaña *Móvil* llaman a `/api/sign-requests`, y *Olvidar* en *Tus datos* llama a `DELETE /api/me`.
 
 ## Despliegue
 

@@ -170,7 +170,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 - **Sent files:** uploaded only when you send for signature or sign with your phone, and kept encrypted in Render's Postgres in Frankfurt with the signer's name, the blanks and the reason if they decline. Deleted 7 days after the answer (signed or declined), or 30 days after sending if nobody answers. A phone signature is deleted when your computer picks it up, or after 15 minutes. This browser keeps the links and status of what you sent (localStorage) until *Forget* or until you remove the file.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
 - **Anonymous id and daily counter:** in this browser (localStorage), used only for the daily limit and for *Forget*.
-- **Daily request count:** the API counts requests per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
+- **Daily request and send count:** the API counts ask-box requests and sends for signature per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
 - **Certificate and password:** never leave the browser. The certificate is saved only in this browser (IndexedDB) after the first signature, until *Forget* in *Your details* deletes it; the password is never saved.
 - **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
 

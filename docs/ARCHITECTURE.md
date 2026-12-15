@@ -13,7 +13,7 @@ El proyecto tiene dos partes con capas, la API (`api/`) y la web (`web/`), y cua
 | Presentación | `api/<módulo>/router.py` | Un `APIRouter` por módulo; valida la forma con Pydantic y traduce los errores a HTTP |
 | Aplicación | `api/<módulo>/application.py` | Casos de uso y puertos (`Protocol`); hoy en `api/ask/`, `api/feedback/` y `api/sign_requests/` |
 | Dominio | `api/<módulo>/domain.py` | Reglas y errores de dominio; hoy en `api/ask/` y `api/sign_requests/` |
-| Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Ollama, Langfuse, guardrails, contadores, métricas; en `sign_requests`, almacén en memoria y en Postgres (psycopg), cifrado Fernet, límite de creaciones, reloj y tokens |
+| Infraestructura | `api/<módulo>/infrastructure/`, `api/me/langfuse.py` | Adaptadores de los puertos: Anthropic, Ollama, Langfuse, guardrails, contadores, métricas; en `sign_requests`, almacén en memoria y en Postgres (psycopg), almacén que responde 502 cuando falta la clave (`unavailable_store.py`), cifrado Fernet, límite de creaciones, reloj y tokens |
 | Shared | Ninguna todavía | |
 | Platform | `api/metrics.py`, `api/sentry.py` | Métricas de Prometheus y Sentry de toda la API |
 | Raíz de composición | `api/main.py`, `api/<módulo>/wiring.py` | `api/main.py` crea la app e incluye el `router` de cada módulo; `wiring.py` crea las dependencias concretas del módulo |
