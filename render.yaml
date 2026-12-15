@@ -1,26 +1,10 @@
 # API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico.
 # Las claves se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
 # Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
-# Gotenberg convierte a PDF los documentos que no lo son. Es un segundo servicio gratis,
-# público en onrender.com (un servicio gratis no recibe tráfico de la red privada) y con
-# autenticación básica; /health queda abierto. La versión de la imagen es la de docker-compose.yml.
+# Gotenberg convierte a PDF los documentos que no lo son. No está aquí: vive en un servicio
+# aparte, creado a mano en otro workspace de Render para no gastar las horas gratis de la API.
+# Su configuración está en docs/operations.md.
 services:
-  - type: web
-    name: clipito-lite-gotenberg
-    runtime: image
-    image:
-      url: docker.io/gotenberg/gotenberg:8.15.3
-    plan: free
-    region: frankfurt
-    healthCheckPath: /health
-    dockerCommand: gotenberg --api-enable-basic-auth --chromium-disable-routes=true
-    envVars:
-      - key: PORT
-        value: "3000"
-      - key: GOTENBERG_API_BASIC_AUTH_USERNAME
-        sync: false
-      - key: GOTENBERG_API_BASIC_AUTH_PASSWORD
-        sync: false
   - type: web
     name: clipito-lite-api
     runtime: docker
@@ -53,7 +37,7 @@ services:
       # la URL *.netlify.app y https://lite.clipito.app.
       - key: ALLOWED_ORIGINS
         sync: false
-      # Gotenberg en Render: https://clipito-lite-gotenberg.onrender.com y las credenciales
+      # Gotenberg, en su propio workspace: su URL pública de onrender.com y las credenciales
       # que se pusieron en ese servicio.
       - key: GOTENBERG_URL
         sync: false

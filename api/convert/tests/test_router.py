@@ -5,9 +5,11 @@ import logging
 import tempfile
 
 import pytest
+from fastapi.testclient import TestClient
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from api.convert.application import ConverterUnavailable
-from api.convert.domain import MAX_FILE_BYTES, conversion_failed
+from api.convert.domain import DAILY_LIMIT_PER_IP, MAX_FILE_BYTES, conversion_failed
 from api.convert.router import MULTIPART_MARGIN_BYTES
 from api.convert.tests.conftest import PDF, SAMPLE_DOCX, FakeConverter, unavailable
 
@@ -233,3 +235,28 @@ def test_multipart_with_extra_fields_still_finds_file(setup):
     )
     assert response.status_code == 200
     assert s.converter.calls == [(b"contenido", "docx")]
+
+
+def test_limit_per_ip_behind_proxy(setup):
+    # Como arranca el CMD del Dockerfile: la IP sale de X-Forwarded-For.
+    s = setup()
+    behind_proxy = TestClient(ProxyHeadersMiddleware(s.app, trusted_hosts="*"))
+
+    def post(client_id: str, forwarded_for: str):
+        return behind_proxy.post(
+            "/api/convert",
+            files={"file": ("carta.docx", b"contenido")},
+            headers={"X-Client-Id": client_id, "X-Forwarded-For": forwarded_for},
+        )
+
+    for n in range(DAILY_LIMIT_PER_IP):
+        assert post(f"client-{n}", "203.0.113.7").status_code == 200
+    blocked = post("client-nuevo", "203.0.113.7")
+    assert blocked.status_code == 429
+    assert blocked.json()["error"] == "limit_reached"
+    # Otra IP detrás del mismo proxy tiene su propio contador.
+    assert post("client-nuevo", "203.0.113.8").status_code == 200
+    assert len(s.converter.calls) == DAILY_LIMIT_PER_IP + 1
+    assert s.usage.find(s.clock.today(), "client-0", "203.0.113.7").ip == (
+        DAILY_LIMIT_PER_IP
+    )
