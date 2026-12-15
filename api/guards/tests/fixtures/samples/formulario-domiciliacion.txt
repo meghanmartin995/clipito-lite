@@ -1,0 +1,11 @@
+SOLICITUD DE DOMICILIACIÓN BANCARIA (ejemplo) 
+Nombre:
+DNI/NIE:
+Domicilio:
+Correo:
+Teléfono:
+IBAN:
+Nombre del alumno:
+Fecha:
+Firma del titular: 
+
