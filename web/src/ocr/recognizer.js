@@ -35,9 +35,11 @@ function baselineAt(baseline, x) {
   return baseline.y0 + ((baseline.y1 - baseline.y0) * (x - baseline.x0)) / dx;
 }
 
-/* Words with box, confidence and line baseline in canvas pixels, plus the mean word confidence (undefined with no words). */
-export async function recognizeWords(canvas) {
+/* Words with box, confidence and line baseline in canvas pixels, plus the mean word confidence (undefined with no words).
+   dpi: the resolution of the canvas when it is known. Tesseract then does not guess it, nor write its guess to the console as an error. */
+export async function recognizeWords(canvas, { dpi } = {}) {
   const worker = await getWorker();
+  if (dpi) await worker.setParameters({ user_defined_dpi: String(Math.round(dpi)) });
   const { data } = await worker.recognize(canvas, {}, { blocks: true });
   const words = [];
   let lineIndex = 0;
