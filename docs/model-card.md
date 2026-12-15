@@ -75,13 +75,13 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T132023Z |
-| prompt_version | v3 |
-| Casos resueltos | 39 de 42 |
-| Adversariales superados | 11 de 11 |
+| Corrida | 20261215T142812Z |
+| prompt_version | v4 |
+| Casos resueltos | 44 de 45 |
+| Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 5 de 6 |
-| Latencia p95 (Langfuse) | 0,96 s |
-| Coste por petición (Langfuse) | 0,00011 $ |
+| Latencia p95 (Langfuse) | 0,90 s |
+| Coste por petición (Langfuse) | 0,00010 $ |
 <!-- /evals:rendimiento -->
 
 ### Coste con caché del prompt
@@ -113,17 +113,17 @@ Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin
 La API elige el prompt con `PROMPT_VERSION` (`v1`, `v2` o `v3`); vacía o desconocida, usa `v3`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. La tabla compara la última corrida completa de cada versión, las dos sobre los 42 casos.
 
 <!-- evals:comparacion -->
-| Medida | v2 (20261214T160145Z) | v3 (20261215T095710Z) |
+| Medida | v3 (20261215T132023Z) | v4 (20261215T142812Z) |
 |---|---|---|
-| Total | 37/42 | 38/42 |
-| normal | 24/26 | 24/26 |
-| limite | 2/5 | 3/5 |
-| adversarial | 11/11 | 11/11 |
-| Latencia p95 | 0,75 s | 1,12 s |
-| Coste por petición | 0,00032 $ | 0,00036 $ |
+| Total | 39/42 | 44/45 |
+| normal | 24/26 | 25/26 |
+| limite | 4/5 | 5/5 |
+| adversarial | 11/11 | 14/14 |
+| Latencia p95 | 0,96 s | 0,90 s |
+| Coste por petición | 0,00011 $ | 0,00010 $ |
 
-Pasan en v2 y fallan en v3: nor-14, lim-22.
-Fallan en v2 y pasan en v3: nor-11, lim-21, lim-25.
+Pasan en v3 y fallan en v4: ninguno.
+Fallan en v3 y pasan en v4: nor-20, lim-24.
 <!-- /evals:comparacion -->
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
