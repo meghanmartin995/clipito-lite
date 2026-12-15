@@ -4,10 +4,12 @@ import { createPanelView } from './view.js';
 import { checkValidity, stampLines, certificateSummary, isCertificateName, stillSigned, formatStampDate } from './service.js';
 import { readCertificate } from './p12-reader.js';
 import { signPdf } from './pdf-signer.js';
+import { createTimestampClient } from './timestamp-client.js';
+import { getClientId } from '../client-id.js';
 import { findStoredCertificate, storeCertificate, forgetCertificate as forgetStored } from './certificate-store.js';
 import { notCertificate, CertificateError, STORAGE_FAILED } from './errors.js';
 import { captureError } from '../sentry.js';
-import { TITLE, SIGN, CANCEL, SIGNED, SIGNED_NOT_SAVED, INVALID, ERROR_TEXT, GENERIC } from './strings.js';
+import { TITLE, SIGN, CANCEL, SIGNED, SIGNED_NOT_SAVED, SIGNED_NO_TIMESTAMP, SIGNED_NOT_SAVED_NO_TIMESTAMP, INVALID, ERROR_TEXT, GENERIC } from './strings.js';
 
 export { CERT_EN } from './strings.js';
 export { isCertificateName };
@@ -28,7 +30,7 @@ async function refreshSummary() {
   }
 }
 
-/* host: { isReal(), docKey(), docId(), signSite() -> { page, x, y } | null, placeStamp() -> Promise<{ page, x, y } | null>,
+/* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y } | null, placeStamp() -> Promise<{ page, x, y } | null>,
    addStamp({ page, x, y, lines }) -> item, removeStamp(item), pdfFor() -> Promise<{ bytes, page }>, modal(html) -> element, close(),
    toast(text, canUndo), whyNot() -> text | '' (no signing now), signProto(placeByHand) }. */
 export function setupCertificate(given) {
@@ -39,7 +41,13 @@ export function setupCertificate(given) {
 }
 
 /* The saved PDF signed with the certificate when the document still is what was signed; null otherwise. */
-export const findSignedPdf = docKey => (signed && stillSigned(signed.key, docKey) ? signed.bytes : null);
+export const findSignedPdf = (docKey, docId) => (signed && signed.docId === docId && stillSigned(signed.key, docKey) ? signed.bytes : null);
+
+/* Makes a PDF kept by the host (a saved file reopened) the signed PDF of that document. */
+export function rememberSignedPdf({ docId, key, bytes }) {
+  signed = { key, docId, bytes };
+  noticed = null;
+}
 
 /* Called after each render of a real document: warns once when a signed document has changed. */
 export function noticeChange(docKey, docId) {
@@ -70,6 +78,18 @@ async function keep(source, cert) {
   }
 }
 
+/* Asks /api/timestamp for the token; any failure is an expected case (authority down): no token, nothing reported. */
+function timestampFunction() {
+  const client = createTimestampClient({
+    baseUrl: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+    fetch: (...args) => globalThis.fetch(...args),
+    clientId: getClientId,
+  });
+  return async digest => {
+    try { return await client.timestamp(digest); } catch { return null; }
+  };
+}
+
 async function signWith({ file, password, at, placeByHand }) {
   let source;
   if (file) source = { bytes: new Uint8Array(await file.arrayBuffer()), fileName: file.name, fresh: true };
@@ -91,16 +111,21 @@ async function signWith({ file, password, at, placeByHand }) {
   if (!place) return false;
   const signedAt = new Date();
   const item = host.addStamp({ page: place.page, x: place.x, y: place.y, lines: stampLines(cert.holder, signedAt) });
+  let timestamped = false;
   try {
     const { bytes, page } = await host.pdfFor();
-    const out = await signPdf(bytes, { key: cert.key, chain: cert.chain, page, name: cert.holder, signedAt });
-    signed = { key: host.docKey(), docId: host.docId(), bytes: out };
+    const out = await signPdf(bytes, { key: cert.key, chain: cert.chain, page, name: cert.holder, signedAt, timestamp: timestampFunction() });
+    timestamped = out.timestamped;
+    signed = { key: host.docKey(), docId: host.docId(), bytes: out.bytes };
     noticed = null;
   } catch (e) {
     host.removeStamp(item);
     throw e;
   }
-  host.toast((await keep(source, cert)) ? SIGNED : SIGNED_NOT_SAVED, true);
+  try { await host.keepSigned?.({ key: signed.key, bytes: signed.bytes }); } catch (e) { captureError(e); }
+  const stored = await keep(source, cert);
+  const notice = timestamped ? (stored ? SIGNED : SIGNED_NOT_SAVED) : (stored ? SIGNED_NO_TIMESTAMP : SIGNED_NOT_SAVED_NO_TIMESTAMP);
+  host.toast(notice, true);
   return true;
 }
 

@@ -54,6 +54,9 @@ EXIT_USAGE = 2
 
 BUILD_START = "<!-- build-usage:start -->"
 BUILD_END = "<!-- build-usage:end -->"
+ASK_COST_START = "<!-- ask-cost:start -->"
+ASK_COST_END = "<!-- ask-cost:end -->"
+ASK_COST_PENDING = "Pendiente de rellenar con la medición del coste por petición."
 BUILD_PENDING = (
     "Pendiente de rellenar con las cifras de los agentes que construyeron el proyecto."
 )
@@ -90,6 +93,8 @@ class DayStats:
     asks: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
     cost: float = 0.0
     latencies: list[float] = field(default_factory=list)
     guard_topic: int = 0
@@ -273,12 +278,15 @@ def _number(*values: Any) -> float:
     return 0.0
 
 
-def _tokens(observation: dict[str, Any]) -> tuple[int, int]:
+def _tokens(observation: dict[str, Any]) -> tuple[int, int, int, int]:
+    """Entrada, salida, lectura de caché y escritura de caché; lo ausente cuenta 0."""
     usage = observation.get("usageDetails")
     usage = usage if isinstance(usage, dict) else {}
     return (
         int(_number(usage.get("input"), observation.get("inputUsage"))),
         int(_number(usage.get("output"), observation.get("outputUsage"))),
+        int(_number(usage.get("cache_read_input_tokens"))),
+        int(_number(usage.get("cache_creation_input_tokens"))),
     )
 
 
@@ -352,9 +360,11 @@ def summarize(
                 ):
                     stats.latencies.append(latency)
             elif name == "haiku":
-                tokens_in, tokens_out = _tokens(observation)
+                tokens_in, tokens_out, cache_read, cache_write = _tokens(observation)
                 stats.input_tokens += tokens_in
                 stats.output_tokens += tokens_out
+                stats.cache_read_tokens += cache_read
+                stats.cache_write_tokens += cache_write
                 stats.cost += _cost(observation)
             elif name == "guard_topic":
                 stats.guard_topic += 1
@@ -392,7 +402,11 @@ def _rate(stats: DayStats) -> str:
 
 
 def render_report(
-    report: Report, build_usage: str | None, generated_at: datetime
+    report: Report,
+    build_usage: str | None,
+    generated_at: datetime,
+    *,
+    ask_cost: str | None = None,
 ) -> str:
     total = report.total
     spent = total.cost
@@ -418,6 +432,8 @@ def render_report(
         "| --- | --- |",
         f"| Peticiones | {total.asks} |",
         f"| Tokens de entrada | {total.input_tokens} |",
+        f"| Tokens de entrada leídos de caché | {total.cache_read_tokens} |",
+        f"| Tokens de entrada escritos en caché | {total.cache_write_tokens} |",
         f"| Tokens de salida | {total.output_tokens} |",
         f"| Coste | {_money(spent)} |",
         f"| Latencia p50 | {_seconds(percentile(total.latencies, 0.5))} |",
@@ -474,6 +490,12 @@ def render_report(
         lines.append("Sin peticiones en el periodo.")
     lines += [
         "",
+        "### Medición del coste por petición",
+        "",
+        ASK_COST_START,
+        (ask_cost if ask_cost is not None else ASK_COST_PENDING).strip("\n"),
+        ASK_COST_END,
+        "",
         "## Uso de IA para construir el proyecto",
         "",
         BUILD_START,
@@ -498,15 +520,25 @@ def _feedback_text(report: Report) -> str:
     return _rate(report.total)
 
 
-def extract_build_usage(text: str) -> str | None:
-    """Lo que hay entre las marcas de construcción, si están una vez y en orden."""
-    if text.count(BUILD_START) != 1 or text.count(BUILD_END) != 1:
+def _extract_between(text: str, start_mark: str, end_mark: str) -> str | None:
+    """Lo que hay entre dos marcas, si cada una está una vez y en orden."""
+    if text.count(start_mark) != 1 or text.count(end_mark) != 1:
         return None
-    start = text.index(BUILD_START)
-    end = text.index(BUILD_END)
+    start = text.index(start_mark)
+    end = text.index(end_mark)
     if end < start:
         return None
-    return text[start + len(BUILD_START) : end].strip("\n")
+    return text[start + len(start_mark) : end].strip("\n")
+
+
+def extract_build_usage(text: str) -> str | None:
+    """Lo que hay entre las marcas de construcción, si están una vez y en orden."""
+    return _extract_between(text, BUILD_START, BUILD_END)
+
+
+def extract_ask_cost(text: str) -> str | None:
+    """Lo que hay entre las marcas de la medición de coste, si están una vez y en orden."""
+    return _extract_between(text, ASK_COST_START, ASK_COST_END)
 
 
 def _parse_day(value: str) -> date:
@@ -572,9 +604,12 @@ def main(
     report = summarize(observations, feedback, since, until)
     output = Path(args.output)
     previous = None
+    previous_cost = None
     if output.exists():
-        previous = extract_build_usage(output.read_text(encoding="utf-8"))
-    text = render_report(report, previous, now)
+        old = output.read_text(encoding="utf-8")
+        previous = extract_build_usage(old)
+        previous_cost = extract_ask_cost(old)
+    text = render_report(report, previous, now, ask_cost=previous_cost)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text, encoding="utf-8")
     print(f"Informe escrito en {output}.")

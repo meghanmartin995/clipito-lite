@@ -192,6 +192,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | `GOTENBERG_API_BASIC_AUTH_PASSWORD` | Render, servicio `clipito-lite-gotenberg` (secreto que genera Render con `generateValue`) | No se recupera: Render genera otra al volver a crear el servicio. Para cambiarla, se borra en **Environment** del conversor y se sincroniza el Blueprint (push a `staging` o **Manual Sync** del Blueprint): Render genera una nueva |
 | `GOTENBERG_PASSWORD` | Render, servicio `clipito-lite-api`, copiada de `GOTENBERG_API_BASIC_AUTH_PASSWORD` con `fromService` | Cada sincronización del Blueprint la vuelve a copiar; nadie la escribe |
 | `GOTENBERG_URL` | `render.yaml`, en la API | Está en el repositorio; si Render añade un sufijo al nombre del conversor, ver «Conversor en Render» |
+| `TIMESTAMP_URL` | Opcional; no está en `render.yaml` ni en Render | Sin valor, la API usa la autoridad pública y gratuita de DigiCert, `http://timestamp.digicert.com`, como en `.env.example`. Se define en Render solo para cambiar de autoridad RFC 3161 |
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
 | `DATABASE_URL` | Render, desde `render.yaml` (`fromDatabase` de `clipito-lite-db`) | La pone el Blueprint al sincronizarlo |
 | `SIGN_STORE_KEY` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio. Si se borra o cambia, los envíos guardados dejan de poder leerse (ver «Base de los envíos») |
@@ -256,6 +257,18 @@ Por orden:
 1. **Conversor vivo:** `https://clipito-lite-gotenberg.onrender.com/health` (o la URL de `GOTENBERG_URL`) devuelve 200. Si tarda un minuto, dormía; si falla, los **Logs** y los **Events** de `clipito-lite-gotenberg` dicen por qué, también si se reinició por memoria.
 2. **URL y credenciales:** si `/health` responde y la conversión por la API da 502, `GOTENBERG_URL` no es la del servicio (ver «Si Render añade un sufijo al nombre» en «Conversor en Render») o la API no tiene la contraseña actual del conversor: una sincronización del Blueprint la vuelve a copiar.
 3. **Horas gratis:** si `clipito-lite-gotenberg` está suspendido, se acabaron las horas del mes del workspace, y la API también lo está.
+
+## Si falla el sello de tiempo
+
+La firma con certificado pide su sello de tiempo a `POST /api/timestamp`, y la API lo pide a la autoridad de `TIMESTAMP_URL` (por defecto, la pública de DigiCert). Es una dependencia externa y gratuita, sin acuerdo de servicio: si cae, la firma sigue funcionando sin sello.
+
+Cómo responde la API:
+
+- **502 `timestamp_unavailable`:** la autoridad no responde en 10 segundos, responde con un estado HTTP distinto de 200 o con un estado RFC 3161 de rechazo, o devuelve un sello que no es de esa huella o de esa petición (nonce). No cuenta en el límite del día.
+- **422 `invalid_hash`:** la huella no es un SHA-256 en hexadecimal o el cuerpo pasa de 1 KB.
+- **429 `limit_reached`:** ese cliente o esa IP ya pidieron 50 sellos hoy.
+
+La web corta la petición a los 20 segundos. Ante cualquier fallo firma sin sello y lo avisa («Firmado, pero sin sello de tiempo»); no manda el error a Sentry, porque es un caso esperado. Los fallos se ven en los **Logs** de `clipito-lite-api` como respuestas 502 de `POST /api/timestamp`. Si duran, se comprueba que la autoridad responde y, si hay que cambiarla, se define `TIMESTAMP_URL` en Render con otra autoridad RFC 3161 que use SHA-256.
 
 ## Si llega una issue `Caída`
 

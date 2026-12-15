@@ -44,3 +44,12 @@ def test_dev_requirements_hold_tools_only():
     assert "httpx" not in dev
     for line in dev.values():
         assert "==" in line
+
+
+def test_timestamp_libraries_go_where_they_belong():
+    runtime = _names(API / "requirements.txt")
+    dev = _names(API / "requirements-dev.txt")
+    assert "asn1crypto" in runtime
+    assert "pyhanko" not in runtime
+    assert "pyhanko" in dev
+    assert "asn1crypto" not in dev

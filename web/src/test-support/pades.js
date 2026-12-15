@@ -9,10 +9,11 @@ const OIDS = {
   messageDigest: '1.2.840.113549.1.9.4',
   signingTime: '1.2.840.113549.1.9.5',
   signingCertificateV2: '1.2.840.113549.1.9.16.2.47',
+  signatureTimeStamp: '1.2.840.113549.1.9.16.2.14',
 };
 
 /* Reads the first signature of a signed PDF and checks it against the certificate.
-   Returns { subFilter, byteRange, coversFile, digestMatches, signatureValid, certHashMatches, signedAttributes, hasSigningTime,
+   Returns { subFilter, byteRange, coversFile, digestMatches, signatureValid, certHashMatches, signedAttributes, hasSigningTime, unsignedAttributes, timestampToken (DER binary string or null), signatureValueDigest,
    certificates, modified, contentsBytes } (modified: the /M string). */
 export function inspectSignature(pdfBytes, certificate) {
   const text = latin1(pdfBytes);
@@ -33,7 +34,7 @@ export function inspectSignature(pdfBytes, certificate) {
   const certificates = certsNode.value.map(n => pki.certificateFromAsn1(n));
   const signerInfo = signerInfos.value[0];
   const attrsNode = signerInfo.value.find(n => n.tagClass === asn1.Class.CONTEXT_SPECIFIC && n.type === 0);
-  const signature = signerInfo.value[signerInfo.value.length - 1].value;
+  const signature = signerInfo.value.filter(n => n.tagClass === asn1.Class.UNIVERSAL && n.type === asn1.Type.OCTETSTRING).pop().value;
   const attributes = Object.fromEntries(attrsNode.value.map(n => [asn1.derToOid(n.value[0].value), n.value[1].value[0]]));
 
   const digest = md.sha256.create().update(signed).digest().getBytes();
@@ -43,6 +44,10 @@ export function inspectSignature(pdfBytes, certificate) {
   const attrDigest = md.sha256.create().update(asn1.toDer(set).getBytes());
   let signatureValid = false;
   try { signatureValid = certificate.publicKey.verify(attrDigest.digest().getBytes(), signature); } catch { /* stays false */ }
+
+  const unsignedNode = signerInfo.value.find(n => n.tagClass === asn1.Class.CONTEXT_SPECIFIC && n.type === 1);
+  const unsignedAttributes = Object.fromEntries((unsignedNode?.value ?? []).map(n => [asn1.derToOid(n.value[0].value), n.value[1].value[0]]));
+  const timestampNode = unsignedAttributes[OIDS.signatureTimeStamp];
 
   const ess = attributes[OIDS.signingCertificateV2];
   const certHash = ess?.value[0]?.value[0]?.value[0]?.value;
@@ -56,6 +61,9 @@ export function inspectSignature(pdfBytes, certificate) {
     signatureValid,
     certHashMatches,
     signedAttributes: Object.keys(attributes),
+    unsignedAttributes: Object.keys(unsignedAttributes),
+    timestampToken: timestampNode ? asn1.toDer(timestampNode).getBytes() : null,
+    signatureValueDigest: md.sha256.create().update(signature).digest().getBytes(),
     hasSigningTime: OIDS.signingTime in attributes,
     certificates,
     modified: /\/M\s*\((D:[^)]*)\)/.exec(text)?.[1],

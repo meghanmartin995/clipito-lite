@@ -52,6 +52,8 @@ class LangfuseTracer:
         usage: dict[str, int] = {
             "input": trace.input_tokens,
             "output": trace.output_tokens,
+            "cache_read_input_tokens": trace.cache_read_input_tokens,
+            "cache_creation_input_tokens": trace.cache_creation_input_tokens,
         }
         costs: dict[str, float] = {"total": trace.cost}
         with self._client.start_as_current_observation(

@@ -140,3 +140,59 @@ describe('recordOf y docOf', () => {
     expect(await files.listFiles()).toEqual([]);
   });
 });
+
+describe('PDF firmado guardado', () => {
+  const copy = n => ({ key: `k${n}`, bytes: bytes(n) });
+
+  test('se recupera tras una sesión nueva y guardar otro lo sustituye', async () => {
+    await files.saveFile({ id: 's1', name: 'a', pages: [], sources: [] });
+    await files.saveSignedCopy('s1', copy(1));
+    await files.saveSignedCopy('s1', copy(2));
+    await fresh();
+    const found = await files.findSignedCopy('s1');
+    expect(found.key).toBe('k2');
+    expect(Array.from(found.bytes)).toEqual(Array.from(bytes(2)));
+  });
+
+  test('sin copia guardada devuelve null y no guarda la de un archivo que no existe', async () => {
+    await files.saveFile({ id: 's2', name: 'a', pages: [], sources: [] });
+    expect(await files.findSignedCopy('s2')).toBeNull();
+    await files.saveSignedCopy('nadie', copy(3));
+    expect(await files.findSignedCopy('nadie')).toBeNull();
+  });
+
+  test('quitar el archivo borra la copia y restaurarlo la devuelve', async () => {
+    await files.saveFile({ id: 's3', name: 'a', pages: [], sources: [] });
+    await files.saveSignedCopy('s3', copy(4));
+    const removed = await files.removeFile('s3');
+    expect(await files.findSignedCopy('s3')).toBeNull();
+    await files.restoreFile(removed);
+    expect((await files.findSignedCopy('s3')).key).toBe('k4');
+  });
+
+  test('forgetFiles borra las copias firmadas', async () => {
+    await files.saveFile({ id: 's4', name: 'a', pages: [], sources: [] });
+    await files.saveSignedCopy('s4', copy(5));
+    await files.forgetFiles();
+    expect(await files.findSignedCopy('s4')).toBeNull();
+  });
+
+  test('una base de la versión 1 se abre con sus archivos y sin PDF firmado', async () => {
+    const name = 'clipito';
+    const { IDBFactory } = await import('fake-indexeddb');
+    globalThis.indexedDB = new IDBFactory(); // a clean factory: no open connection holds the old database
+    await new Promise((res, rej) => {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore('files', { keyPath: 'id' });
+        r.result.createObjectStore('sources', { keyPath: 'id' });
+        r.transaction.objectStore('files').put({ id: 'v1', name: 'viejo', pages: [], sources: [], updatedAt: 1 });
+      };
+      r.onsuccess = () => { r.result.close(); res(); };
+      r.onerror = () => rej(r.error);
+    });
+    await fresh();
+    expect((await files.listFiles()).map(f => f.id)).toEqual(['v1']);
+    expect(await files.findSignedCopy('v1')).toBeNull();
+  });
+});

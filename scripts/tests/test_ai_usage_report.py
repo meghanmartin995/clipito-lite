@@ -40,7 +40,16 @@ def asks_and_haikus():
         obs(
             "ask", start="2026-12-11T10:00:00.000Z", metadata='{"latency_seconds": 2.0}'
         ),
-        obs("haiku", usageDetails={"input": 100, "output": 10}, totalCost=0.25),
+        obs(
+            "haiku",
+            usageDetails={
+                "input": 100,
+                "output": 10,
+                "cache_read_input_tokens": 400,
+                "cache_creation_input_tokens": 30,
+            },
+            totalCost=0.25,
+        ),
         obs("haiku", inputUsage=50, outputUsage=5, costDetails={"total": 0.75}),
         obs("guard_topic", metadata={"reason": "off_topic"}),
         obs("guard_output", metadata={"reason": "too_many_steps"}),
@@ -123,6 +132,8 @@ def test_report_with_data(env, tmp_path):
     assert "| Peticiones | 3 |" in text
     assert "| Tokens de entrada | 150 |" in text
     assert "| Tokens de salida | 15 |" in text
+    assert "| Tokens de entrada leídos de caché | 400 |" in text
+    assert "| Tokens de entrada escritos en caché | 30 |" in text
     assert "| Coste | 1.0000 $ |" in text
     assert "| Latencia p50 | 2.00 s |" in text
     assert "| Latencia p95 | 3.00 s |" in text
@@ -208,6 +219,31 @@ def test_build_usage_is_preserved(env, tmp_path):
     assert "Mis cifras\n\nSegundo párrafo" in text
     assert "viejo" not in text
     assert report.BUILD_PENDING not in text
+
+
+def test_ask_cost_block_is_preserved_in_its_section(env, tmp_path):
+    output = tmp_path / "out.md"
+    output.write_text(
+        f"viejo\n{report.ASK_COST_START}\nAntes 1 $\n\nDespués 0,5 $\n{report.ASK_COST_END}\n"
+        f"{report.BUILD_START}\nMis cifras\n{report.BUILD_END}\n",
+        encoding="utf-8",
+    )
+    code, _ = run(env, Fake(paged([[obs("ask")]])), tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert code == 0
+    assert "Antes 1 $\n\nDespués 0,5 $" in text
+    assert "Mis cifras" in text
+    assert report.ASK_COST_PENDING not in text
+    assert text.index(report.ASK_COST_START) < text.index("## Uso de IA para construir")
+
+
+def test_ask_cost_pending_without_file_or_with_bad_marks(env, tmp_path):
+    _, output = run(env, Fake(paged([[]])), tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert report.ASK_COST_START in text and report.ASK_COST_PENDING in text
+    s, e = report.ASK_COST_START, report.ASK_COST_END
+    for broken in (f"{e}\nx\n{s}", f"{s}\na\n{e}\n{s}\nb\n{e}", "sin marcas"):
+        assert report.extract_ask_cost(broken) is None
 
 
 def test_build_usage_pending_without_file_or_with_bad_marks(env, tmp_path):
@@ -331,7 +367,7 @@ def test_edge_values():
     assert report._latency({"latency": 2.5}) == 2.5
     assert report._latency({"metadata": '{"latency_seconds": 4}'}) == 4.0
     assert report._latency({"metadata": "no json"}) is None
-    assert report._tokens({"inputUsage": 3, "outputUsage": 4}) == (3, 4)
+    assert report._tokens({"inputUsage": 3, "outputUsage": 4}) == (3, 4, 0, 0)
     assert report._cost({"costDetails": {"total": 0.5}}) == 0.5
     assert report._cost({}) == 0.0
 
@@ -494,3 +530,41 @@ def test_workflow_ignores_generated_line(tmp_path):
     other_line = "Generado el 2026-12-14 (B)\nfila 2\n"
     opened, pushed, commits, said = _run_pr_step(tmp_path / "b", other_line)
     assert (opened, pushed, commits) == (True, True, "2")
+
+
+def test_summary_sums_cache_tokens_and_missing_keys_count_zero():
+    observations = [
+        obs(
+            "ask",
+            metadata={"latency_seconds": 1.0},
+        ),
+        obs(
+            "haiku",
+            usageDetails={
+                "input": 10,
+                "output": 5,
+                "cache_read_input_tokens": 300,
+                "cache_creation_input_tokens": 20,
+            },
+        ),
+        obs(
+            "haiku",
+            usageDetails={
+                "input": 1,
+                "output": 1,
+                "cache_read_input_tokens": "x",
+                "cache_creation_input_tokens": None,
+            },
+        ),
+        obs("haiku", usageDetails={"input": 2, "output": 2}),
+        obs("haiku", usageDetails={"input": 4, "cache_read_input_tokens": 50}),
+    ]
+    summary = report.summarize(
+        observations,
+        report.ScoresResult(),
+        date(2026, 12, 9),
+        date(2026, 12, 15),
+    )
+    assert summary.total.cache_read_tokens == 350
+    assert summary.total.cache_write_tokens == 20
+    assert summary.total.input_tokens == 17

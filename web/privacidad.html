@@ -27,6 +27,8 @@
 <h2>Conversión de documentos</h2>
 <p>Un documento que no es PDF ni foto (Word, Excel, PowerPoint y similares) se sube una vez a la API para convertirlo a PDF y no se guarda: la API lo lee y devuelve el PDF solo en memoria, y ni ella ni sus registros guardan el nombre, el contenido, el id del navegador ni la IP. La API lo envía a un conversor de documentos, que corre en Render (Fráncfort) y tampoco lo guarda. Los PDF y las fotos no se suben. Para evitar abusos se cuenta cuántas conversiones hace cada navegador y cada IP al día, solo como números y en memoria.</p>
 <p>Finalidad: convertir el documento que abres. Base legal: contrato (RGPD 6.1.b).</p>
+<h2>Sello de tiempo de la firma</h2>
+<p>Al firmar con certificado, la web manda a la API solo la huella SHA-256 de la firma, y la API la manda a DigiCert, una autoridad pública de sellado de tiempo, para fechar la firma. No salen el documento, el certificado ni la contraseña, y la API no guarda la huella ni el sello. Finalidad: añadir a la firma un sello de tiempo.</p>
 <h2>Trazas de la caja</h2>
 <p>Langfuse (UE) guarda lo mismo, enmascarado, más tokens, coste y latencia, y el 👍 o 👎 si lo das. No llevan el id anónimo ni nada que enlace la traza con tu navegador. Se borran a los 30 días.</p>
 <p>Finalidad: medir calidad y coste. Base legal: interés legítimo (RGPD 6.1.f). <i>Olvidar</i> no las borra, porque no se pueden asociar a nadie.</p>
@@ -48,6 +50,7 @@
 <li>Render: la API, el conversor de documentos y la base de datos de los envíos a firmar. Fráncfort. Contrato y registros: [pendiente]</li>
 <li>Langfuse: trazas. UE. Contrato: [pendiente]</li>
 <li>Sentry: errores. UE. Contrato: [pendiente]</li>
+<li>DigiCert: sello de tiempo de la firma con certificado; recibe de la API solo la huella SHA-256 de la firma. Contrato y ubicación: [pendiente]</li>
 <li>Netlify: alojamiento de la web; recibe la IP y el navegador de cada visita. Contrato, ubicación y plazo de registros: [pendiente]</li>
 </ul>
 <h2>Transferencias internacionales</h2>
@@ -70,6 +73,8 @@
 <h2>Document conversion</h2>
 <p>A document that is not a PDF or a photo (Word, Excel, PowerPoint and similar) is uploaded once to the API to convert it to PDF and is not stored: the API reads it and returns the PDF in memory only, and neither it nor its logs keep the name, the content, the browser id or the IP. The API sends it to a document converter, which runs on Render (Frankfurt) and does not store it either. PDFs and photos are not uploaded. To prevent abuse, conversions per browser and per IP are counted daily, as numbers only and in memory.</p>
 <p>Purpose: convert the document you open. Legal basis: contract (GDPR 6.1.b).</p>
+<h2>Signature timestamp</h2>
+<p>When you sign with a certificate, the web app sends the API only the SHA-256 hash of the signature, and the API sends it to DigiCert, a public timestamping authority, to date the signature. The document, the certificate and the password are not sent, and the API does not store the hash or the timestamp. Purpose: adding a timestamp to the signature.</p>
 <h2>Request box traces</h2>
 <p>Langfuse (EU) stores the same, masked, plus tokens, cost and latency, and the 👍 or 👎 if you give one. Traces carry no anonymous id and nothing that links them to your browser. They are deleted after 30 days.</p>
 <p>Purpose: measure quality and cost. Legal basis: legitimate interest (GDPR 6.1.f). <i>Forget</i> does not delete them, because they cannot be tied to anyone.</p>
@@ -91,6 +96,7 @@
 <li>Render: the API, the document converter and the database of sends for signature. Frankfurt. Contract and logs: [pendiente]</li>
 <li>Langfuse: traces. EU. Contract: [pendiente]</li>
 <li>Sentry: errors. EU. Contract: [pendiente]</li>
+<li>DigiCert: timestamp of the certificate signature; receives from the API only the SHA-256 hash of the signature. Contract and location: [pendiente]</li>
 <li>Netlify: web hosting; receives the IP and browser of each visit. Contract, location and log retention: [pendiente]</li>
 </ul>
 <h2>International transfers</h2>

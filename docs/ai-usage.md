@@ -46,6 +46,24 @@ La latencia p50 y p95 es la de las peticiones que llegaron al modelo; las bloque
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-14 | 399 | 862558 | 22777 | 0.0976 $ | 0.0976 $ | 0.73 s | 2.58 s | 77 | 17 | 0% (0/1) |
 
+### Medición del coste por petición
+
+<!-- ask-cost:start -->
+Medido el 2026-12-15 con `python evals/run.py` sobre los 42 casos, con la API en local y el filtro solo con reglas; 33 peticiones llegan a Haiku. Los tokens son la media por petición que llega a Haiku, según Langfuse.
+
+| Medida | Sin caché (`20261215T130829Z`) | Con caché (`20261215T132023Z`) |
+| --- | --- | --- |
+| Tokens de entrada sin caché | 3.143,5 | 365,4 |
+| Tokens de entrada leídos de caché | 0 | 2.778 |
+| Tokens de entrada escritos en caché | 0 | 0 |
+| Tokens de salida | 81,4 | 81,8 |
+| Coste por petición | 0,00036 $ | 0,00011 $ (−70 %) |
+
+La corrida con caché mide el caso en que cada petición lee la caché, que ya estaba escrita. La caché dura 5 minutos: la primera petición tras 5 minutos sin tráfico la escribe y cuesta unos 0,00042 $, así que el coste real depende de cuántas peticiones llegan menos de 5 minutos después de la anterior. Detalle y comprobación de precios: [docs/model-card.md](model-card.md), en «Coste con caché del prompt».
+
+Las peticiones anteriores a la caché no tienen tokens de caché: si el periodo del informe las incluye, la tabla Total mezcla peticiones con y sin caché. Las peticiones que pasan el límite diario no dejan traza en Langfuse, así que no entran en este informe; solo suman `limited` en `/metrics`. Al regenerar el informe, el script conserva lo que hay entre las marcas `ask-cost` y entre las marcas `build-usage`.
+<!-- ask-cost:end -->
+
 ## Uso de IA para construir el proyecto
 
 <!-- build-usage:start -->

@@ -25,10 +25,11 @@ Las listas de paquetes salen de `scripts/third_party_notices.py` (`license-check
 
 ### Fuentes (SIL OFL 1.1)
 
-La web no incluye ficheros de fuentes: el navegador los pide a Google Fonts al abrir la landing y la pantalla de firma.
+La web sirve sus fuentes desde su propio origen, empaquetadas por Vite desde `@fontsource/inter`, `@fontsource/caveat` y `@fontsource/allura`: Inter y Caveat en la landing y las páginas legales, y Allura en la app y en la pantalla de quien firma (`/firmar/`). Ninguna página las pide a Google Fonts.
 
-- **Inter**, de Rasmus Andersson y el proyecto Inter, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Landing.
-- **Allura**, de TypeSETit (Robert Leuschke), bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Firma manuscrita.
+- **Inter**, de Rasmus Andersson y el proyecto Inter, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Landing y páginas legales, por `@fontsource/inter`, desde la propia web.
+- **Caveat**, de Impallari Type, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Nota adhesiva de la landing, por `@fontsource/caveat`, desde la propia web.
+- **Allura**, de TypeSETit (Robert Leuschke), bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Firma manuscrita de la app y de `/firmar/`, por `@fontsource/allura`, desde la propia web.
 
 El resto del texto usa las fuentes del sistema (San Francisco, Helvetica, Arial).
 
@@ -58,6 +59,7 @@ Ollama (MIT) y Gotenberg (MIT) se ejecutan como servicios aparte, con sus imáge
 | --- | --- | --- |
 | [@cantoo/pdf-lib](https://github.com/cantoo-scribe/pdf-lib) | 2.11.1 | MIT |
 | [@fontsource/allura](https://github.com/fontsource/font-files) | 5.3.1 | OFL-1.1 |
+| [@fontsource/caveat](https://github.com/fontsource/font-files) | 5.3.1 | OFL-1.1 |
 | [@fontsource/inter](https://github.com/fontsource/font-files) | 5.3.2 | OFL-1.1 |
 | [@liquid-js/qrcode-generator](https://github.com/Liquid-JS/qrcode-generator) | 1.1.9 | MIT |
 | [@sentry/browser](https://github.com/getsentry/sentry-javascript) | 11.27.0 | MIT |
@@ -107,6 +109,7 @@ Salen de `api/requirements.txt`. La API se ejecuta en un servidor; no se envía 
 | [annotated-types](https://github.com/annotated-types/annotated-types) | 0.8.0 | MIT |
 | [anthropic](https://github.com/anthropics/anthropic-sdk-python) | 2.20.0 | Apache Software License; Apache-2.0 |
 | [anyio](https://anyio.readthedocs.io/en/stable/versionhistory.html) | 4.16.0 | MIT |
+| [asn1crypto](https://github.com/wbond/asn1crypto) | 1.5.1 | MIT; MIT License |
 | [backoff](https://github.com/litl/backoff) | 2.2.1 | MIT; MIT License |
 | [blis](https://github.com/explosion/cython-blis) | 1.3.4 | BSD; BSD License |
 | [catalogue](https://github.com/explosion/catalogue) | 2.0.10 | MIT; MIT License |
@@ -249,6 +252,104 @@ SOFTWARE.
 
 ```text
 Copyright 2010 The Allura Project Authors (https://github.com/googlefonts/allura)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+### @fontsource/caveat 5.3.1
+
+```text
+Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -703,7 +804,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### anthropic 2.20.0, backoff 2.2.1, mdurl 0.1.2, presidio_analyzer 2.2.366, protobuf 7.37.0, uvicorn 0.32.1
+### anthropic 2.20.0, asn1crypto 1.5.1, backoff 2.2.1, mdurl 0.1.2, presidio_analyzer 2.2.366, protobuf 7.37.0, uvicorn 0.32.1
 
 ```text
 K

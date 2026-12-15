@@ -2,7 +2,6 @@
 import '../styles.css';
 import '../pdf/pdf.css';
 import './send.css';
-import logo from '../../landing/logo.png';
 import { initSentry, captureError } from '../sentry.js';
 import { openPdf, buildPdfBytes, downloadPdfBytes, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
 import { removeUnusedSources } from '../files/index.js';
@@ -14,6 +13,9 @@ import { translate } from './strings.js';
 const DEFAULT_API_URL = 'http://localhost:8000';
 
 export const detectLang = (language = globalThis.navigator?.language) => (/^en\b/i.test(language ?? '') ? 'en' : 'es');
+
+/* The logo is the icon that web/firmar/index.html declares, which Vite serves from this origin; src/ never imports from the landing. */
+const pageLogo = () => globalThis.document?.querySelector('link[rel="icon"]')?.href ?? '';
 
 const stemOf = name => String(name || 'document').replace(/\.pdf$/i, '');
 
@@ -41,7 +43,7 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
   const t = translate(lang);
   document.documentElement.lang = lang;
   document.title = t('Te piden que firmes');
-  const view = createSignerView({ root, t, lang, logo });
+  const view = createSignerView({ root, t, lang, logo: pageLogo() });
   const token = tokenOf(hash);
   if (!token) return view.showProblem('not_found');
 
@@ -110,6 +112,6 @@ if (mount) {
   initSentry(import.meta.env.VITE_SENTRY_DSN).catch(error => console.warn('Sentry did not start', error));
   startSignerPage({ root: mount }).catch(error => {
     captureError(error);
-    createSignerView({ root: mount, t: translate(detectLang()), lang: detectLang(), logo }).showProblem('unavailable');
+    createSignerView({ root: mount, t: translate(detectLang()), lang: detectLang(), logo: pageLogo() }).showProblem('unavailable');
   });
 }
