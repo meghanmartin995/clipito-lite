@@ -14,6 +14,7 @@ import { scrollBehavior } from '../motion/index.js';
 let host = null;
 let cache = null;
 let previewRun = 0;
+let signing = 0;
 
 const ok = () => ({ ok: true });
 
@@ -152,14 +153,22 @@ async function showPreview(spots, run) {
 export async function signForMe() {
   if (!host.isReal()) return host.signProto();
   if (!host.hasSignature()) return host.openSignature(() => signForMe());
-  const choice = await choose();
-  if (choice.spot) return place(choice.spot);
-  if (choice.ask) {
-    (await showPreview(choice.ask))?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
-    return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
+  signing += 1; // from here until the signature is on the page, the ask box waits before its next step
+  try {
+    const choice = await choose();
+    if (choice.spot) return await place(choice.spot);
+    if (choice.ask) {
+      (await showPreview(choice.ask))?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+      return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
+    }
+    return host.startPlace('sig', { mine: true });
+  } finally {
+    signing -= 1;
   }
-  return host.startPlace('sig', { mine: true });
 }
+
+/* True while Firmar por mí is finding the site and placing the signature: the window closes before the signature is on the page. */
+export const isSigning = () => signing > 0;
 
 /* The site of Firmar por mí when the document has one clear site: { page, x, y }; null otherwise (none, or the person chooses). */
 export async function findSignSite() {
