@@ -15,7 +15,7 @@ from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.memory_spend import MemorySpend
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
-from api.ask.infrastructure.prompts import PROMPTS
+from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 from api.ask.tests.conftest import (
     DNI,
     FakeAnthropic,
@@ -937,7 +937,7 @@ def test_has_signature_false_marks_the_user_message_only(setup, extra, marked):
     s = setup([tool_use("sign", {})])
     assert s.post("firma la cláusula cuarta", **extra).status_code == 200
     assert ('signature="none"' in _first_user_text(s)) is marked
-    assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS["v4"]
+    assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS[PROMPT_VERSION]
 
 
 def test_has_signature_null_behaves_like_missing(setup):

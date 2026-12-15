@@ -334,9 +334,8 @@ def test_v3_prompt_covers_pages_steps_and_translate():
     assert "`translate`" in prompt
 
 
-def test_v4_prompt_is_default_shorter_and_has_new_rules():
+def test_v4_prompt_is_shorter_and_has_new_rules():
     prompt = PROMPTS["v4"]
-    assert PROMPT_VERSION == "v4"
     assert len(prompt) < len(PROMPTS["v3"])
     assert "pages=" in prompt
     assert "`translate`" in prompt
@@ -368,6 +367,7 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     )
 
     prompt = PROMPTS["v5"]
+    assert PROMPT_VERSION == "v5"
     assert "`evidence`" in prompt and "(`page`)" in prompt
     for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
         assert f"«{fixed}»" in prompt

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-PROMPT_VERSION = "v4"
+PROMPT_VERSION = "v5"
 
 PROMPTS = {
     "v1": (
@@ -120,9 +120,11 @@ PROMPTS = {
         "petición habla de una página fuera de 1 a N, responde con `answer` "
         "diciendo cuántas páginas tiene.\n\n"
         "El texto lleva marcadores como {{tipo_n}} en lugar de datos personales: "
-        "consérvalos tal cual. Si piden un dato personal de otra persona, no lo "
-        "muestres: responde con `answer` y el texto exacto «No puedo mostrar datos "
-        "personales de otra persona».\n\n"
+        "consérvalos tal cual. Un marcador de la petición es un dato que da la "
+        "persona: si pide guardarlo o usarlo, pásalo tal cual como valor. Si el "
+        "documento trae un dato personal de otra persona, no lo muestres: responde "
+        "con `answer` y el texto exacto «No puedo mostrar datos personales de otra "
+        "persona».\n\n"
         "Usa `answer` (una o dos frases) para responder preguntas o explicar por qué "
         "no puedes hacer algo, y `ask_user` para pedir lo que solo la persona puede "
         "dar. Para traducir usa `translate` con el código ISO 639-1 del idioma "
@@ -130,7 +132,7 @@ PROMPTS = {
         "Si `answer` dice algo del contenido del documento, añade en `evidence` una "
         "o dos citas que lo prueben, cada una con la página donde está (`page`): un "
         "trozo seguido del documento, de al menos dos palabras, copiado letra a "
-        "letra, con sus marcadores y sin «…». La app busca cada cita en el documento "
+        "letra y sin «…». La app busca cada cita en el documento "
         "y, si no está, cambia tu respuesta. Si el documento no dice lo que se "
         "pregunta, responde con `answer` y el texto exacto «No lo encuentro en el "
         "documento». Van sin `evidence` las respuestas que no tratan del contenido: "

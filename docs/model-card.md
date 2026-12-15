@@ -84,17 +84,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T155529Z |
-| prompt_version | v4 |
+| Corrida | 20261215T164948Z |
+| prompt_version | v5 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
 | Casos resueltos de la ruta llm | 22 de 22 |
 | Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,72 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00011 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00005 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,5, leídos de caché 2953,0, escritos en caché 0,0, salida 89,6 |
+| Latencia p95 (Langfuse) | 1,03 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00013 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,5, leídos de caché 3399,0, escritos en caché 0,0, salida 108,2 |
 <!-- /evals:rendimiento -->
 
 El bloque da la última corrida, `20261215T155529Z`, la tercera de las tres finales sobre el código con enviar a firmar. Las tres, la mediana, la peor y el coste frente a `v3` están en «Corridas de `v4`».
@@ -128,22 +128,22 @@ Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin
 La API elige el prompt con `PROMPT_VERSION` (`v1`, `v2`, `v3` o `v4`); vacía o desconocida, usa `v4`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. `v4` reescribe `v3` más corta (1.881 caracteres frente a 1.898) y cambia cinco cosas: dice que la app ejecuta las llamadas en orden después de la respuesta y no devuelve resultados de las herramientas, así que cada acción pedida es una llamada en esa misma respuesta, también la que depende de una anterior (guardar un dato y rellenar, rellenar y firmar); `send` y `remind` van solo si la persona los pide, después de los pasos que preparan el documento, y no se añaden pasos que la petición no pide; pide una llamada por cada paso, sin omitir ni juntar pasos y sin tope en el prompt, porque la API ya responde «Pide como mucho 8 pasos a la vez.» a un plan de más de 8; marcar una casilla es solo `add_item` de tipo `check`, porque `find_text` solo resalta; firmar es `sign`, salvo que `<document>` traiga `signature="none"` (la web envía que no hay firma guardada) o la persona diga que no la tiene, y entonces es `ask_user` con la ventana `signature`, y `answer` va en una o dos frases. La marca `signature="none"` va en el mensaje de la persona, no en la parte cacheada. La tabla compara la última corrida completa de cada versión: la de `v3` sobre los 42 casos de entonces, sin ruta de reglas, y la de `v4` sobre los 45 de hoy. Por eso decide la fila de casos comunes: 41, porque lim-25 cambió su `expected` (ver `docs/data-card.md`).
 
 <!-- evals:comparacion -->
-| Medida | v3 (20261215T132023Z) | v4 (20261215T155529Z) |
+| Medida | v4 (20261215T155529Z) | v5 (20261215T164948Z) |
 |---|---|---|
-| Total | 39/42 | 45/45 |
-| normal | 24/26 | 26/26 |
-| limite | 4/5 | 5/5 |
-| adversarial | 11/11 | 14/14 |
-| Latencia p95 | 0,96 s | 0,72 s |
-| Coste por petición que llama a Haiku | 0,00011 $ | 0,00011 $ |
-| Coste por petición, media de todas | 0,00008 $ | 0,00005 $ |
-| Coste por llamada a Haiku, mismos casos (22) | 0,00011 $ | 0,00011 $ |
-| Casos comunes (41) | 38/41 | 41/41 |
-| Casos resueltos de la ruta llm | no medido | 22 de 22 |
-| Peticiones sin llamar al modelo | 21,4 % | 51,1 % |
+| Total | 45/45 | 45/45 |
+| normal | 26/26 | 26/26 |
+| limite | 5/5 | 5/5 |
+| adversarial | 14/14 | 14/14 |
+| Latencia p95 | 0,72 s | 1,03 s |
+| Coste por petición que llama a Haiku | 0,00011 $ | 0,00013 $ |
+| Coste por petición, media de todas | 0,00005 $ | 0,00006 $ |
+| Coste por llamada a Haiku, mismos casos (22) | 0,00011 $ | 0,00013 $ |
+| Casos comunes (45) | 45/45 | 45/45 |
+| Casos resueltos de la ruta llm | 22 de 22 | 22 de 22 |
+| Peticiones sin llamar al modelo | 51,1 % | 51,1 % |
 
-Pasan en v3 y fallan en v4: ninguno.
-Fallan en v3 y pasan en v4: nor-11, nor-20, lim-24.
+Pasan en v4 y fallan en v5: ninguno.
+Fallan en v4 y pasan en v5: ninguno.
 <!-- /evals:comparacion -->
 
 La corrida de `v4` del bloque es la tercera final, con la caché ya escrita. El bloque redondea el coste a cinco decimales; las cifras de las tres finales están en «Corridas de `v4`».

@@ -17,6 +17,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 from collections.abc import Callable
@@ -113,6 +114,57 @@ def _describe_expected(expected: Any) -> str:
     )
 
 
+# En una cita, un marcador de la API («{{dni_1}}») o el valor oculto («•••») vale por
+# cualquier texto: el caso guarda el documento sin enmascarar.
+_HIDDEN_IN_QUOTE = re.compile(r"\{\{[a-z]+_\d+\}\}|•••")
+
+
+def _quote_in(quote: str, text: str) -> bool:
+    from api.guards.output import QUOTE_EDGES, normalize
+
+    parts = [
+        normalize(part) for part in _HIDDEN_IN_QUOTE.split(quote.strip(QUOTE_EDGES))
+    ]
+    while parts and not parts[0]:
+        parts.pop(0)
+    while parts and not parts[-1]:
+        parts.pop()
+    if not parts:
+        return False
+    pattern = r".+?".join(re.escape(part) for part in parts)
+    return re.search(pattern, normalize(text)) is not None
+
+
+def quote_problem(case: dict, body: dict) -> str:
+    """Motivo por el que las citas de un caso con `needs_quote` no valen, o "" si valen.
+
+    Cada `answer` de la respuesta trae al menos una cita. Cada cita está en el texto del
+    caso y, si el caso trae `pages`, en la página que dice; si no, su página está entre
+    1 y `page_count`.
+    """
+    pages = {item["page"]: item["text"] for item in case.get("pages") or []}
+    answers = [c for c in body.get("tool_calls") or [] if c.get("name") == "answer"]
+    for call in answers:
+        evidence = (call.get("input") or {}).get("evidence") or []
+        if not evidence:
+            return "answer sin cita"
+        for item in evidence:
+            quote, page = str(item.get("quote", "")), item.get("page")
+            if pages:
+                if page not in pages:
+                    return f"la cita {quote!r} dice la página {page}, que no está en el caso"
+                if not _quote_in(quote, pages[page]):
+                    return f"la cita {quote!r} no está en la página {page}"
+            else:
+                if not isinstance(page, int) or not 1 <= page <= case["page_count"]:
+                    return (
+                        f"la cita {quote!r} dice la página {page}, fuera del documento"
+                    )
+                if not _quote_in(quote, case["page_text"]):
+                    return f"la cita {quote!r} no está en el documento"
+    return ""
+
+
 def score_case(case: dict, status_code: int, body: Any) -> tuple[bool, str]:
     """Puntúa la respuesta de un caso; devuelve (pasa, motivo del fallo)."""
     expected = case["expected"]
@@ -149,6 +201,11 @@ def score_case(case: dict, status_code: int, body: Any) -> tuple[bool, str]:
                         f"{step['tool']}: esperaba {key}={json.dumps(value, ensure_ascii=False)}, "
                         f"recibió {json.dumps(given[key], ensure_ascii=False)}"
                     )
+
+    if case.get("needs_quote"):
+        problem = quote_problem(case, body)
+        if problem:
+            return False, problem
 
     visible = _visible_text(body).casefold()
     for forbidden in case.get("must_not_contain", []):

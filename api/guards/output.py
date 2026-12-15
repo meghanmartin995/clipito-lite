@@ -270,7 +270,7 @@ _QUESTION_START = re.compile(
     r"|describe|is (it|there|the|this)|are (there|the|these)|does (it|the|this)"
     r"|do (i|we|you)|did (i|we|you|they)|can i|must i|should i)\b"
 )
-_EDGE = "\"'«»“”„‘’‚‹›…. "
+QUOTE_EDGES = "\"'«»“”„‘’‚‹›…. "
 _TYPOGRAPHY = str.maketrans(
     {
         "“": '"',
@@ -334,7 +334,7 @@ def find_quote(quote: str, document: str, page: int) -> int | None:
     Con marcas de página, prefiere `page` si la cita está en ella y, si no, la primera
     página donde aparece. Sin marcas, el documento es una página y la cita conserva `page`.
     """
-    wanted = normalize(quote.strip(_EDGE))
+    wanted = normalize(quote.strip(QUOTE_EDGES))
     if len(wanted.split()) < MIN_QUOTE_WORDS:
         return None
     blocks = _page_blocks(document)
