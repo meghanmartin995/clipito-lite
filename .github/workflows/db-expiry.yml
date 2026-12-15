@@ -1,0 +1,79 @@
+# Aviso de caducidad de la Postgres gratis de Render (clipito-lite-db), la de los envíos a firmar y los
+# contadores. Render la deja sin acceso 30 días después de crearla y, si no pasa a un plan de pago,
+# la borra con sus datos 14 días después. Esta Action corre cada día y abre la issue
+# "Caduca la base de datos" desde 7 días antes de la caducidad, si no hay una abierta.
+# Al recrear la base, cambia DB_CREATED_ON por la fecha nueva (docs/operations.md, «Base de los envíos»).
+# Como el monitor, la programación solo corre desde main. Solo usa el GITHUB_TOKEN del workflow.
+name: Caducidad de la base
+
+on:
+  schedule:
+    - cron: "15 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: db-expiry
+  cancel-in-progress: false
+
+env:
+  DB_CREATED_ON: "2026-12-15"
+  EXPIRES_AFTER_DAYS: "30"
+  GRACE_DAYS: "14"
+  WARN_DAYS: "7"
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  expiry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Abrir la issue si faltan 7 días o menos
+        shell: bash
+        run: |
+          set -eu
+          expires=$(date -u -d "$DB_CREATED_ON + $EXPIRES_AFTER_DAYS days" +%F)
+          deleted=$(date -u -d "$expires + $GRACE_DAYS days" +%F)
+          warn_from=$(date -u -d "$expires - $WARN_DAYS days" +%F)
+          today=$(date -u +%F)
+          {
+            echo "## Caducidad de la base"
+            echo
+            echo "| Creada | Avisa desde | Caduca | Render la borra |"
+            echo "| --- | --- | --- | --- |"
+            echo "| $DB_CREATED_ON | $warn_from | $expires | $deleted |"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$today" < "$warn_from" ]]; then
+            echo "Sin aviso: faltan más de $WARN_DAYS días." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # El título "Caduca la base de datos" es un contrato: la Action encuentra la issue por él.
+          existing=$(gh issue list --state open --search 'in:title "Caduca la base de datos"' --json number,title \
+            --jq '[.[] | select(.title == "Caduca la base de datos")] | .[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "La issue #$existing ya está abierta." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          La Postgres gratis \`clipito-lite-db\` se creó el $DB_CREATED_ON. Render la deja sin acceso el **$expires** y la borra con sus datos el **$deleted** si no pasa a un plan de pago.
+
+          Qué pasa al caducar:
+
+          - Los envíos a firmar dejan de abrirse y crearse: \`/api/sign-requests\` responde 502 hasta que haya base.
+          - Los contadores de límites y el gasto del mes vuelven a vivir en memoria y se ponen a cero en cada reinicio.
+          - Al borrarla se pierden los envíos que estaban esperando firma.
+
+          Qué hacer (la decisión es de la autora), en docs/operations.md, «Base de los envíos»:
+
+          1. Seguir gratis: borrar la base en Render y sincronizar el Blueprint, que crea otra y da DATABASE_URL a la API. Cambiar DB_CREATED_ON en .github/workflows/db-expiry.yml por la fecha nueva.
+          2. Pasar la base a un plan de pago en Render antes del $deleted: conserva los datos.
+          EOF
+          url=$(gh issue create --title "Caduca la base de datos" --body-file "$RUNNER_TEMP/body.md")
+          echo "Issue abierta: $url" >> "$GITHUB_STEP_SUMMARY"

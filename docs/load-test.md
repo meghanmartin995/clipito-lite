@@ -145,7 +145,7 @@ Las dos corridas usaron el prompt `v3`, el que tenía el código entonces. Despu
 
 Las cabeceras de una llamada de 11 tokens hecha el mismo día dan los límites de la cuenta: 4000 peticiones por minuto, 2 000 000 tokens de entrada por minuto y 400 000 de salida. Con 5 usuarios, la prueba llega a 436 peticiones por minuto, el 11 % del límite; topar con él pediría unos 70 usuarios sin pausa y unos 0,50 $ por minuto, así que no se ha provocado. La demo, con 500 peticiones al día, queda muy lejos.
 
-Si Anthropic responde 429, el SDK reintenta una vez (`MAX_RETRIES` en `api/ask/infrastructure/anthropic_model.py`) tras esperar lo que diga su `retry-after`. Si el reintento también falla, la API responde 502 y la web dice que la IA no está disponible. Un 429 sin `retry-after` se trata como crédito agotado: la API deja de llamar al modelo y responde 429 `budget_exhausted` hasta que se reinicia. `api/ask/tests/test_anthropic_model.py` prueba los dos casos.
+Si Anthropic responde 429, el SDK reintenta una vez (`MAX_RETRIES` en `api/ask/infrastructure/anthropic_model.py`) tras esperar lo que diga su `retry-after`. Si el reintento también falla, la API responde 502 y la web dice que la IA no está disponible. Un 429 sin `retry-after` pausa la caja 15 segundos, y el doble en cada 429 seguido, hasta 2 minutos: mientras dura, la API responde 429 `budget_exhausted` sin llamar al modelo, y al acabar vuelve a probarlo, sin reiniciar (#105, [operations.md](operations.md), «Gasto de Anthropic»). `api/ask/tests/test_anthropic_model.py` y `api/ask/tests/test_provider_pause.py` prueban los dos casos.
 
 ## Sonda de Render
 

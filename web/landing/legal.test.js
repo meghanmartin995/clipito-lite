@@ -3,6 +3,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { applyLang, startClips, startFaq, startFill, startFit, startFolder, startMotion } from './landing.js';
 
+// landing.js despierta la API al cargarse: sin red en los tests.
+vi.hoisted(() => vi.stubGlobal('fetch', async () => ({ status: 200 })));
+
 const PAGES = { legal: '/legal', privacidad: '/privacidad', cookies: '/cookies', condiciones: '/condiciones' };
 const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const read = (name) => readFileSync(resolve(__dirname, `../${name}.html`), 'utf8');

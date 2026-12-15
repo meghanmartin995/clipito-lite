@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 
+from api.counters import counters_from_env
 from api.sentry import report_error
 from api.sign_requests.application import (
     Cipher,
@@ -24,8 +25,8 @@ from api.sign_requests.application import (
 )
 from api.sign_requests.cleanup import ExpiredCleanup
 from api.sign_requests.domain import DAILY_CREATION_LIMIT
+from api.sign_requests.infrastructure.counter_limit import CounterCreationLimit
 from api.sign_requests.infrastructure.fernet_cipher import FernetCipher
-from api.sign_requests.infrastructure.memory_limit import MemoryCreationLimit
 from api.sign_requests.infrastructure.memory_store import MemoryStore
 from api.sign_requests.infrastructure.not_configured_store import NotConfiguredStore
 from api.sign_requests.infrastructure.postgres_store import PostgresStore
@@ -100,7 +101,7 @@ def build_use_cases(environ: Mapping[str, str]) -> UseCases:
     store, cipher = store_and_cipher_from_env(environ)
     clock = SystemClock()
     tokens = SecretTokens()
-    limit = MemoryCreationLimit(creation_limit_from_env(environ))
+    limit = CounterCreationLimit(counters_from_env(environ), creation_limit_from_env(environ))
     return UseCases(
         send=SendForSignature(store, clock, cipher, tokens, limit),
         request_phone=RequestPhoneSignature(store, clock, cipher, tokens, limit),

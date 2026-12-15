@@ -22,8 +22,9 @@ const dateText = (iso, lang) => {
 
 /* host: { modal(html) -> element, close(), lang() }. */
 export function createSendView(host) {
-  /* The window Enviar. onSubmit(name) -> Promise<{ ok: true, link, copied } | { ok: false, reason }>; it runs only when Copiar enlace is pressed. */
-  function showSend({ name = '', onSubmit }) {
+  /* The window Enviar. onSubmit(name) -> Promise<{ ok: true, link, copied } | { ok: false, reason }>; it runs only when Copiar enlace is pressed.
+     awake() says whether the API has answered on this page; while it has not, the button says «Despertando…» after wakingAfterMs. */
+  function showSend({ name = '', onSubmit, awake = () => true, wakingAfterMs = 4000 }) {
     const root = host.modal(`<h2>Enviar a firmar</h2>
       <div class="field"><label for="sendWho">Quién firma</label><input id="sendWho" maxlength="80" autocomplete="off" value="${esc(name)}"></div>
       <div class="field" id="sendLinkField" hidden><label for="sendLink">Enlace para firmar</label><input id="sendLink" readonly></div>
@@ -56,12 +57,14 @@ export function createSendView(host) {
       go.disabled = true;
       showError('');
       go.textContent = 'Enviando…';
+      const waking = setTimeout(() => { if (!awake()) go.textContent = 'Despertando…'; }, wakingAfterMs);
       let result;
       try {
         result = await onSubmit(who.value);
       } catch {
         result = { ok: false, reason: 'network' };
       }
+      clearTimeout(waking);
       busy = false;
       go.disabled = false;
       if (!root.isConnected) return;

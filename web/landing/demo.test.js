@@ -5,6 +5,9 @@ import { applyLang } from './landing.js';
 import { startDemo } from './demo.js';
 import { STRINGS } from './strings.js';
 
+// landing.js despierta la API al cargarse: sin red en los tests.
+vi.hoisted(() => vi.stubGlobal('fetch', async () => ({ status: 200 })));
+
 const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
 const $ = (id) => document.getElementById(id);
 const steps = () => [...document.querySelectorAll('.step')];

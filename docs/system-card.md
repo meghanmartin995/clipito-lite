@@ -38,7 +38,7 @@ Rellenar, firmar, editar páginas y descargar pasan en el navegador. La caja de 
 
 Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
 
-Un monitor en GitHub Actions comprueba cada 10 minutos, solo de día (de 06:00 a 21:50 UTC), `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta de día la API del plan gratis de Render. De noche la API se duerme, el primer acceso tarda alrededor de un minuto y no hay avisos de caída. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
+Un monitor en GitHub Actions comprueba cada 5 minutos, salvo de 03:00 a 04:59 UTC, `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta 22 horas al día la API del plan gratis de Render. De 03:10 a 04:59 UTC la API se duerme, la web la despierta al abrir una página y no hay avisos de caída. Los límites diarios y el gasto del mes viven en la Postgres de Render y siguen tras reiniciar la API. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
 
 ## Medidas de seguridad
 
