@@ -32,7 +32,7 @@ Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caj
 | API | `docker compose` (`api`) | Render, plan gratis, Fráncfort |
 | Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
 | Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
-| Conversor | `docker compose` (`gotenberg`) | Después de la demo |
+| Conversor | `docker compose` (`gotenberg`) | Gotenberg en Render (`clipito-lite-gotenberg`), plan gratis, Fráncfort, con autenticación básica; se duerme sin uso y el monitor no lo despierta |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
 Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
