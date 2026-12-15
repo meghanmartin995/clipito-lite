@@ -59,8 +59,8 @@ describe('monitor', () => {
     expect(monitor).toMatch(/error de red/);
   });
 
-  it('monitor cada 10 minutos con issues write y sin secretos', () => {
-    expect(monitor).toMatch(/cron:\s*"\*\/10 \* \* \* \*"/);
+  it('monitor cada 10 minutos de día con issues write y sin secretos', () => {
+    expect(monitor).toMatch(/cron:\s*"\*\/10 6-21 \* \* \*"/);
     expect(monitor).toMatch(/^\s*workflow_dispatch:/m);
 
     const perms = monitor.match(/^permissions:\n((?:[ \t]+\S.*\n)+)/m)?.[1] ?? '';

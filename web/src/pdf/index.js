@@ -4,11 +4,33 @@ import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js'
 import { buildPdf } from './writer.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
-import { notPdf, damaged, badImage, heicUnsupported } from './errors.js';
+import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
+import { createConvertClient } from './convert-client.js';
+import { getClientId } from '../client-id.js';
 import { isPhoto, convertPhoto, findImageText, HEIC_UNSUPPORTED } from '../ocr/index.js';
 import { saveSource, findSource, keepStorage } from '../files/index.js';
 
 export * from './errors.js';
+
+const DEFAULT_API_URL = 'http://localhost:8000';
+export const MAX_CONVERT_BYTES = 20 * 1024 * 1024;
+const DOCUMENT = /\.(docx?|odt|rtf|txt|pages|xlsx?|ods|csv|pptx?|odp|key|numbers)$/i;
+
+/* A document the API can convert to PDF: not a PDF and not a photo. */
+export const isDocument = file => DOCUMENT.test(file?.name || '');
+
+/* Converts a document to a PDF File named after it. Over 20 MB it fails without touching the network.
+   onSlow runs once if the converter takes more than 8 seconds (it may be waking up). */
+export async function convertDocument(file, { onSlow } = {}) {
+  if (file.size > MAX_CONVERT_BYTES) throw convertError(FILE_TOO_LARGE);
+  const client = createConvertClient({
+    baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
+    fetch: (...args) => globalThis.fetch(...args),
+    clientId: getClientId,
+  });
+  const bytes = await client.convert(file, { onSlow });
+  return new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' });
+}
 
 /* srcId -> { pdf, bytes, password, sizes, name }. Memory only: the password is never stored anywhere else. */
 const open = new Map();

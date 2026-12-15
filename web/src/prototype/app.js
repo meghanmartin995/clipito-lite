@@ -4,9 +4,9 @@ import { startAsk, pageLines, documentText, translateDocument } from '../ask/ind
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, findPageReading, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
-import { PDF_EN } from '../pdf/strings.js';
+import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES } from '../pdf/strings.js';
 import '../pdf/pdf.css';
 import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
@@ -330,8 +330,16 @@ function freshDoc(){ return {pages:[{id:1,rot:0},{id:2,rot:0},{id:3,rot:0}],fiel
 function addCard(key){ $('.fgrid').insertAdjacentHTML('afterbegin',`<button class="fcard" data-open="${key}" type="button"><span class="mini" data-mini="${key}"></span><b>${esc(NAMES[key])}</b><span class="frm" role="button" tabindex="0" aria-label="Quitar de tus archivos" title="Quitar de tus archivos">×</span></button>`); }
 /* PDF opens as is; documents, spreadsheets, slides and photos are turned into a PDF first */
 const OPENABLE=/\.(pdf|docx?|odt|rtf|txt|pages|xlsx?|ods|csv|pptx?|odp|key|numbers|jpe?g|png|heic|webp)$/i;
-function openFiles(list){ const f=[...(list||[])].find(x=>OPENABLE.test(x.name)); if(!f) return toast('Este archivo no se puede abrir. Prueba con un documento, un PDF o una foto.'); if(/\.(pdf|jpe?g|png|heic|webp)$/i.test(f.name)) return openReal(f);
-  const key='d'+(++docSeq); NAMES[key]=f.name.replace(/\.[^.]+$/,''); DOCS[key]=freshDoc(); addCard(key); openDoc(key); const pg=$('#pages'); pg.classList.add('loading'); setTimeout(()=>pg.classList.remove('loading'),650); if(!/\.pdf$/i.test(f.name)) setTimeout(()=>toast('Convertido a PDF'),700); }
+/* Turns a document into a PDF File through the API; says it is converting, and null after saying why it failed. */
+async function convertDoc(f){
+  let slow=false; const say=()=>toast(slow?CONVERTER_WAKING:CONVERTING); say(); const again=setInterval(say,4000);
+  try{ const pdf=await convertDocument(f,{onSlow:()=>{ slow=true; say(); }}); $('.toast')?.remove(); return pdf; }
+  catch(e){ const m=CONVERT_MESSAGES[e?.code]; if(m) toast(m); else { captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } return null; }
+  finally{ clearInterval(again); }
+}
+function openFiles(list){ const f=[...(list||[])].find(x=>OPENABLE.test(x.name)); if(!f) return toast('Este archivo no se puede abrir. Prueba con un documento, un PDF o una foto.');
+  if(!isDocument(f)) return openReal(f);
+  return convertDoc(f).then(pdf=>pdf&&openReal(pdf)); }
 function openFile(f){ openFiles(f?[f]:[]); }
 $('#fileIn').onchange=e=>openFiles(e.target.files);
 $('#pdfIn').onchange=e=>{ const f=e.target.files[0]; if(f) addFile(f); };
@@ -370,9 +378,10 @@ async function openReal(f){
 }
 function addFile(f){
   if(!isReal()) return OPENABLE.test(f.name)?merge(f.name):toast('Este archivo no se puede añadir. Prueba con un documento, un PDF o una foto.');
-  if(!/\.pdf$/i.test(f.name)&&!PHOTO.test(f.name)) return toast('No se puede añadir este archivo');
+  const doc=isDocument(f);
+  if(!doc&&!/\.pdf$/i.test(f.name)&&!PHOTO.test(f.name)) return toast('No se puede añadir este archivo');
   const k=curDoc;
-  addPdf(f,{askPassword}).then(pages=>{ if(k!==curDoc) return; push(); S.pages.push(...pages); render(); if(PHOTO.test(f.name)) noticeReading(pages[0]);
+  (doc?convertDoc(f):Promise.resolve(f)).then(file=>file&&addPdf(file,{askPassword})).then(pages=>{ if(!pages||k!==curDoc) return; push(); S.pages.push(...pages); render(); if(PHOTO.test(f.name)) noticeReading(pages[0]);
     [[...document.querySelectorAll('#pages .sheet')].pop(),[...document.querySelectorAll('#rail .thumb')].pop()].forEach(el=>animate(el,[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
     document.querySelectorAll('#rail .thumb')[S.pages.length-1]?.scrollIntoView({behavior:'smooth',block:'nearest'}); chg(`${f.name} añadido`); },e=>pdfFail(e,true));
 }

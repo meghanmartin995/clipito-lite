@@ -12,22 +12,22 @@ RGPD, art. 35. Clipito Lite trata documentos con datos personales (DNI/NIE, domi
 | Archivos | Documentos, lo rellenado o añadido en ellos, la etapa y la firma | Solo en el navegador (IndexedDB) | No hay tratamiento en servidor | Hasta que la persona los quita desde *Archivos* o pulsa *Olvidar*, que los borra del navegador |
 | Caja de peticiones | La petición y el texto del documento, de todas sus páginas, enmascarados | Anthropic (EE. UU.) | Contrato, art. 6.1.b: es el servicio que la persona pide | Lo que diga la política de Anthropic para la API; no se usa para entrenar |
 | Trazas de la caja | Lo mismo, enmascarado, más tokens, coste y latencia, sin el id anónimo del navegador, y la puntuación 0 o 1 (👎 o 👍) si la persona la da; la puntuación solo lleva el id de la traza y el valor | Langfuse Cloud (UE) | Interés legítimo, art. 6.1.f: medir calidad y coste | 30 días. *Olvidar* no las borra: nada las une al navegador |
-| Recuento diario | Peticiones de cada id anónimo y de cada dirección IP | Solo en memoria de la API (Render, Fráncfort), sin disco ni trazas | Interés legítimo, art. 6.1.f: repartir el presupuesto de la caja y frenar abusos (ponderación abajo) | Hasta la primera petición del día siguiente (UTC) o hasta que la API se reinicia |
+| Recuento diario | Peticiones y conversiones de cada id anónimo y de cada dirección IP | Solo en memoria de la API (Render, Fráncfort), sin disco ni trazas | Interés legítimo, art. 6.1.f: repartir el presupuesto de la caja, no agotar el conversor gratis y frenar abusos (ponderación abajo) | Hasta la primera petición del día siguiente (UTC) o hasta que la API se reinicia |
 | Errores | Pila del error, navegador | Sentry (UE) | Interés legítimo, art. 6.1.f | 30 días |
 | Visitas a la web | IP y navegador de cada visita | Netlify, encargado del alojamiento de la web; contrato y ubicación `[pendiente]` | Interés legítimo, art. 6.1.f: servir la web y protegerla de abusos y ataques (considerando 49) | Plazo de los registros `[pendiente]` |
 | Archivos enviados a firmar (después de la demo) | El PDF y el nombre del firmante | Supabase (Fráncfort) | Contrato, art. 6.1.b | 30 días después de la firma |
-| Conversión a PDF (después de la demo) | El documento | Gotenberg, sin guardar | Contrato, art. 6.1.b | Se borra al devolver el PDF |
+| Conversión a PDF | El documento que no es PDF ni foto, hasta 20 MB | Pasa por la API (Render, Fráncfort), que lo tiene solo en memoria, y por Gotenberg (Render, Fráncfort), que lo tiene en su contenedor solo mientras convierte. Gotenberg recibe un nombre fijo, no el original. No se guarda ni se registra | Contrato, art. 6.1.b: es el servicio que la persona pide al abrir el documento | Se borra al devolver el PDF |
 
 ## Ponderación del recuento diario
 
-- **Interés:** que la caja no gaste más de 10 $ y que nadie la acapare o abuse de ella (art. 6.1.f, considerando 49).
+- **Interés:** que la caja no gaste más de 10 $, que el conversor gratis no se agote y que nadie acapare ni abuse de los dos (art. 6.1.f, considerando 49).
 - **Necesidad:** sin cuentas, el id anónimo y la IP son lo único que permite aplicar el límite por persona.
 - **Equilibrio:** solo se guardan contadores, en memoria, sin escribirlos en disco ni en las trazas ni cruzarlos con otros datos, y se borran cada día (art. 5.1.c y 5.1.e).
 - **Oposición:** la persona puede oponerse por el correo de contacto, `[pendiente]` (art. 21).
 
 ## Encargados
 
-Anthropic (EE. UU., cláusulas contractuales tipo de su DPA), Render (Fráncfort), Langfuse Cloud (UE), Sentry (UE) y Netlify (alojamiento de la web). Queda `[pendiente]`: el contrato y los registros de Render; el contrato de Langfuse y el de Sentry; y de Netlify, el contrato, la ubicación, el plazo de los registros y la garantía de transferencia (marco de privacidad de datos, Decisión 2023/1795, o cláusulas contractuales tipo, Decisión 2021/914).
+Anthropic (EE. UU., cláusulas contractuales tipo de su DPA), Render (Fráncfort; aloja la API y el conversor Gotenberg), Langfuse Cloud (UE), Sentry (UE) y Netlify (alojamiento de la web). Queda `[pendiente]`: el contrato y los registros de Render; el contrato de Langfuse y el de Sentry; y de Netlify, el contrato, la ubicación, el plazo de los registros y la garantía de transferencia (marco de privacidad de datos, Decisión 2023/1795, o cláusulas contractuales tipo, Decisión 2021/914).
 
 ## Riesgos y medidas
 
@@ -38,6 +38,7 @@ Anthropic (EE. UU., cláusulas contractuales tipo de su DPA), Render (Fráncfort
 | Un PDF esconde instrucciones para sacar datos | Baja | Alto | El texto del PDF va como datos, el filtro local revisa la petición y la IA solo puede llamar a acciones de la app |
 | La persona no sabe que responde una IA | Baja | Medio | Etiqueta "IA" en cada respuesta (art. 50 del AI Act) |
 | No se pueden borrar los datos sin cuenta | Media | Medio | Un id anónimo por navegador; *Olvidar* llama a `DELETE /api/me`, que borra sus archivos enviados (después de la demo). Las trazas no llevan ese id: no se asocian a nadie y se borran a los 30 días |
+| El documento que se sube para convertir se queda en el servidor o se lee por el camino | Baja | Alto | Solo se suben documentos que no son PDF ni fotos, de hasta 20 MB y 20 al día por persona y por IP. Viajan por HTTPS a la API y de la API a Gotenberg, que pide autenticación básica. La API los lee en memoria, sin escribirlos en disco ni en logs, y responde con `Cache-Control: no-store`; Gotenberg no recibe el nombre original |
 | Decisiones automatizadas (art. 22) | No aplica | — | La IA no decide nada sobre la persona: propone pasos que se ven; cada paso se deshace por separado y *Deshacer todo* quita la petición entera |
 
 ## Derechos
