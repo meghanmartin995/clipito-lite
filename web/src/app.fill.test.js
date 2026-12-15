@@ -163,6 +163,54 @@ describe('Rellenar por mí on real PDFs', () => {
     expect($$('#pages .fillspot.missing').map(b => b.dataset.k)).toEqual(['dni', 'phone', 'iban']);
   });
 
+  test('with details missing, Firmar por mí shows next to Faltan N datos and signs', async () => {
+    const lines = [['Nombre:', 700], ['DNI/NIE:', 680], ['Teléfono:', 660], ['Firmado:', 300], ['______________________', 270]];
+    await open(await makePdf({ pages: 1, size: [595, 842], lines: lines.map(([text, y]) => ({ text, x: 60, y, size: 10 })) }));
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    expect($('#signToo').hidden).toBe(true);
+    await press();
+    await fillWindow({ d_name: 'Ana', d_dni: '', d_phone: '' });
+    await vi.waitFor(() => expect(label()).toBe('Faltan 2 datos'));
+    expect($('#signToo').hidden).toBe(false);
+    expect($('#signToo').getAttribute('aria-label')).toBe('Firmar por mí');
+    await new Promise(r => setTimeout(r, 500)); // the buttons ignore clicks closer than 450 ms
+    $('#signToo').click();
+    // without a saved signature the signature window asks for it first
+    await vi.waitFor(() => {
+      if ($('#ps')) $('#ps').click();
+      expect($$('#pages .pl-sig')).toHaveLength(1);
+    });
+    expect($('#signToo').hidden).toBe(true);
+    await actions.run('undo', {});
+    await vi.waitFor(() => expect(label()).toBe('Faltan 2 datos'));
+    expect($('#signToo').hidden).toBe(false);
+    localStorage.removeItem('clipito.signing'); // the next tests start with nothing saved
+  });
+
+  test('pon la fecha writes today\'s date in its blank, as part of the fill, and only once', async () => {
+    const now = new Date();
+    await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    expect(await actions.run('add_item', { type: 'date' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(spots()).toEqual([['date', String(now.getDate())], ['date', now.toLocaleDateString('es-ES', { month: 'long' })]]));
+    expect($$('#pages .pl')).toHaveLength(0);
+    expect(toast()).toContain('Fecha puesta');
+    // already dated: nothing changes and no undo step is added
+    await actions.run('add_item', { type: 'date' });
+    expect(spots()).toHaveLength(2);
+    await actions.run('undo', {});
+    expect(spots()).toEqual([]);
+  });
+
+  test('pon la fecha without a date blank adds a date to place, as before', async () => {
+    await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'Sin hueco de fecha.', x: 60, y: 400, size: 11 }] }));
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    await actions.run('add_item', { type: 'date' });
+    expect($$('#pages .pl-date')).toHaveLength(1);
+    expect(spots()).toEqual([]);
+    await actions.run('undo', {});
+  });
+
   test('a document with nothing to fill says so and does not open a window', async () => {
     await open(await makePdf({ pages: 1 }));
     await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
@@ -480,7 +528,10 @@ describe('real sample documents and downloads', () => {
     await press();
     await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
     expect($('#layer .modal')).toBeNull();
-    expect(spots().every(([k, v]) => v === SAVED[k])).toBe(true);
+    expect(spots().filter(([k]) => k !== 'date').every(([k, v]) => v === SAVED[k])).toBe(true);
+    // the date of the signature goes on its blanks: «a __ de ____ de 2026»
+    const now = new Date();
+    expect(spots().filter(([k]) => k === 'date').map(([, v]) => v)).toEqual([String(now.getDate()), now.toLocaleDateString('es-ES', { month: 'long' })]);
     const text = await textOfPdf(await download());
     for (const [, v] of spots()) expect(text).toContain(v);
   });

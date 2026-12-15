@@ -127,6 +127,7 @@ function setMain(){
   mainMode=S.photo?'download':done?'download':S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
   if(!LATER.send&&mainMode==='send') mainMode='download';
   const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[`Enviar a ${WHO}`,IC.send],download:['Descargar',IC.dl]}[mainMode];
+  $('#signToo').hidden=mainMode!=='missing'; // details missing: Firmar por mí stays at hand next to Faltan N datos
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pon tu firma donde toca',missing:'Ir al primer hueco vacío',send:'Enviar para que firme',download:'Elige cómo descargarlo'}[mainMode];
   if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
@@ -245,6 +246,7 @@ function signMine(withCert){
   toast(S.theirs==='signed'?'¡Listo! Ya están las dos firmas.':withCert?'Firmado con certificado':'Firmado',true); if(S.theirs==='signed') setTimeout(()=>celebrate($('#pages .sigrow')),450);
 }
 let mainClickAt=0;
+$('#signToo').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return act('sign',{}); };
 $('#main').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return ({missing:toMissing,fill:()=>act('fill',{}),sign:()=>act('sign',{}),send:()=>act('send',{}),download:()=>act('download',{format:dl.lastFormat()==='png'?'images':'pdf'})})[mainMode](); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(!b) return; if(!b._pushed){ b._pushed=true; push(); if(S.theirs==='signed'||hasCert()) chg(''); } const k=b.dataset.k, v=b.textContent.trim(); S.fields[k]=v; if(v) b.classList.remove('missing'); setMain(); });
@@ -606,7 +608,7 @@ register('undo',()=>{ undo(); return done(); });
 register('redo',()=>{ redo(); return done(); });
 setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
   state:()=>S, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
-  hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign', signatureHtml:()=>sigInner('ghost'),
+  hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign'||mainMode==='missing', signatureHtml:()=>sigInner('ghost'), fillDate:p=>fx?fx.putDate(p):false,
   openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false),
   placeSignature:({page,x,y,align})=>putSignature(page,x,y,align), startPlace,
   currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,
