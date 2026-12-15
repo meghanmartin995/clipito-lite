@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
+import { askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -130,6 +130,25 @@ describe('runAsk', () => {
     deps.onChange = vi.fn();
     await runAsk('hazlo', deps);
     expect(deps.onChange.mock.calls).toEqual([[{ tool: 'fill', model: 'claude-haiku-5-5' }], [{ tool: 'add_item', model: 'claude-haiku-5-5' }]]);
+  });
+
+  test('a cancelled step stops the request, is not done and leaves no AI mark', async () => {
+    const calls = [
+      { name: 'rotate_pages', input: { pages: [1], degrees: 90 } },
+      { name: 'fill', input: {} },
+      { name: 'sign', input: {} },
+    ];
+    const { deps, order } = setup({ ...ok(calls), model: 'claude-haiku-5-5' }, name => (name === 'fill' ? { ok: false, reason: 'cancelled' } : { ok: true }));
+    deps.onChange = vi.fn();
+    const out = await runAsk('gira, rellena y firma', deps);
+    expect(order).toEqual(['rotate_pages', 'fill']);
+    expect(out).toMatchObject({ kind: 'stopped', ran: [calls[0]], cancelled: calls[1] });
+    expect(deps.onChange.mock.calls).toEqual([[{ tool: 'rotate_pages', model: 'claude-haiku-5-5' }]]);
+  });
+
+  test('a step that fails for another reason stops without a cancelled step', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }]), () => ({ ok: false, reason: 'invalid_input' }));
+    expect(await runAsk('rellena', deps)).toMatchObject({ kind: 'stopped', cancelled: null, ran: [] });
   });
 
   test('steps planned by rules leave no AI mark, the ones from the model do', async () => {
@@ -265,11 +284,16 @@ describe('rate', () => {
 
 describe('documentText', () => {
   const pages = [1, 2, 3].map(n => ({ n, text: `texto ${n}`.padEnd(100, '.') }));
-  test('marks each page and the current one', () => {
+  test('marks each page and the current one with the headings of the API', () => {
     const text = documentText(pages, 1);
-    expect(text).toContain('Página 1 (actual)\ntexto 1');
-    expect(text).toContain('Página 2\ntexto 2');
-    expect(text).toContain('Página 3\ntexto 3');
+    expect(text).toContain('[Página 1 (actual)]\ntexto 1');
+    expect(text).toContain('[Página 2]\ntexto 2');
+    expect(text).toContain('[Página 3]\ntexto 3');
+    expect(pageHeading(2)).toBe('[Página 2]');
+    expect(pageHeading(2, true)).toBe('[Página 2 (actual)]');
+  });
+  test('its pages split back as they were', () => {
+    expect(splitPages(documentText(pages, 2))).toEqual(pages.map(({ n, text }) => ({ n, text })));
   });
   test('past the limit keeps the current page whole, the near ones, in order', () => {
     const text = documentText(pages, 3, 260);
@@ -424,6 +448,27 @@ describe('clipAnswer and splitPages', () => {
     expect(splitPages('Page 1\nOne')).toEqual([{ n: 1, text: 'One' }]);
     expect(splitPages('sin cabeceras')).toEqual([{ n: 1, text: 'sin cabeceras' }]);
     expect(splitPages('  ')).toEqual([]);
+  });
+
+  test('splits a translation by its bracketed headings, in page order, without marks', () => {
+    const text = '[Page 2 (current)]\nPRICE\n\n[Page 1]\nLEASE AGREEMENT\nPage 1 of 3\n\n[Seite 3]\nSIGNATURES';
+    const pages = splitPages(text);
+    expect(pages).toEqual([{ n: 1, text: 'LEASE AGREEMENT\nPage 1 of 3' }, { n: 2, text: 'PRICE' }, { n: 3, text: 'SIGNATURES' }]);
+    expect(pages.map(p => p.text).join('\n')).not.toMatch(/\[|current|actual/);
+  });
+
+  test('with bracketed headings a bare «Página 2» line is text, and a clause heading never splits', () => {
+    expect(splitPages('[Página 1]\nPágina 2\nArtículo 5\nUno')).toEqual([{ n: 1, text: 'Página 2\nArtículo 5\nUno' }]);
+    expect(splitPages('Artículo 5\nUno')).toEqual([{ n: 1, text: 'Artículo 5\nUno' }]);
+  });
+
+  test('a page that comes twice is one page, and text before the first heading goes with it', () => {
+    expect(splitPages('Here it is:\n[Page 1]\nA\n[Page 1]\nB')).toEqual([{ n: 1, text: 'Here it is:\nA\n\nB' }]);
+  });
+
+  test('no {{…}} marker survives: one that nothing gave back is shown hidden', () => {
+    const [page] = splitPages('[Page 1]\nWith ID {{dni_1}} and {{ name }}.');
+    expect(page.text).toBe(`With ID ${HIDDEN_VALUE} and ${HIDDEN_VALUE}.`);
   });
 });
 

@@ -244,6 +244,46 @@ describe('writer marks', () => {
     expect(await readFields(out)).toEqual([{ name: 'nombre', type: 'PDFTextField', value: 'Ana López' }]);
   });
 
+  /* A form with one text field of 150 × 20 pt and a fixed 12 pt font (multiline when asked); the written widget's /DA size. */
+  const sizedForm = async ({ multiline = false, size = 12 } = {}) => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 400]);
+    const field = doc.getForm().createTextField('domicilio');
+    if (multiline) field.enableMultiline();
+    field.addToPage(page, { x: 20, y: 100, width: 150, height: 20 });
+    field.setFontSize(size);
+    return doc.save();
+  };
+  const fieldSize = async bytes => {
+    const doc = await PDFDocument.load(bytes);
+    const field = doc.getForm().getTextField('domicilio');
+    const da = field.acroField.getWidgets()[0].getDefaultAppearance() ?? field.acroField.getDefaultAppearance();
+    return { size: Number(/(\d*\.?\d+)\s+Tf/.exec(da)[1]), text: field.getText(), font: await doc.embedFont(StandardFonts.Helvetica) };
+  };
+  const LONG = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos 123, 47008 Valladolid';
+  const MEDIUM = 'Calle de la Reina Mercedes 123, 47008 Valladolid';
+
+  test('a long value in a one-line field gets the font size that fits, whole', async () => {
+    const out = await buildPdf([pg('a', 0)], { a: { bytes: await sizedForm() } }, { fields: { a: { domicilio: MEDIUM } } });
+    const { size, text, font } = await fieldSize(out);
+    expect(text).toBe(MEDIUM);
+    expect(size).toBeLessThan(12);
+    expect(size).toBeGreaterThan(4);
+    expect(font.widthOfTextAtSize(MEDIUM, size)).toBeLessThanOrEqual(150 - 4);
+    // one too long even for that goes down to 4 pt, the smallest size, as a viewer's automatic size
+    const longest = await buildPdf([pg('a', 0)], { a: { bytes: await sizedForm() } }, { fields: { a: { domicilio: LONG } } });
+    expect((await fieldSize(longest)).size).toBe(4);
+  });
+
+  test('a value that fits, a field of several lines and an automatic size keep their size', async () => {
+    const short = await buildPdf([pg('a', 0)], { a: { bytes: await sizedForm() } }, { fields: { a: { domicilio: 'Calle Mayor 1' } } });
+    expect((await fieldSize(short)).size).toBe(12);
+    const lines = await buildPdf([pg('a', 0)], { a: { bytes: await sizedForm({ multiline: true }) } }, { fields: { a: { domicilio: LONG } } });
+    expect((await fieldSize(lines)).size).toBe(12);
+    const auto = await buildPdf([pg('a', 0)], { a: { bytes: await sizedForm({ size: 0 }) } }, { fields: { a: { domicilio: LONG } } });
+    expect((await fieldSize(auto)).text).toBe(LONG);
+  });
+
   test('fields of two files are written with a font of their own file', async () => {
     const a = await makePdf({ pages: 1, fields: [{ name: 'nombre', page: 0, value: '' }] });
     const b = await makePdf({ pages: 1, fields: [{ name: 'dni', page: 0, value: '' }] });

@@ -8,7 +8,9 @@ let actions;
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
 const reply = (status, body) => ({ status, json: async () => body });
-const ok = toolCalls => reply(200, { blocked: false, message: '', tool_calls: toolCalls });
+// The API names the model that planned a reply; without it the answer carries no IA label.
+const MODEL = 'claude-haiku-5-5';
+const ok = toolCalls => reply(200, { blocked: false, message: '', model: MODEL, tool_calls: toolCalls });
 const stubApi = (...responses) => {
   const fetchFake = vi.fn(async () => {
     const next = responses.length > 1 ? responses.shift() : responses[0];
@@ -294,13 +296,41 @@ describe('ask box with the real actions', () => {
 });
 
 describe('ask box in the app', () => {
-  test('shows a blocked request with the AI tag and runs nothing', async () => {
+  test('a step the person cancelled shows as cancelled, without ✓, stops the request and offers no Undo all', async () => {
+    const rotate = vi.fn(() => ({ ok: true }));
+    const sign = vi.fn(() => ({ ok: true }));
+    actions.register('rotate_pages', rotate);
+    actions.register('fill', () => ({ ok: false, reason: 'cancelled' }));
+    actions.register('sign', sign);
+    stubApi(ok([{ name: 'rotate_pages', input: { pages: [1], degrees: 90 } }, { name: 'fill', input: {} }, { name: 'sign', input: {} }]));
+    send('gíralo, rellénalo y fírmalo');
+    await vi.waitFor(() => expect($('.agent .did.off')).not.toBeNull());
+    const bar = $('.agent');
+    expect($('.agent .did.off').textContent).toBe('Rellenar los huecos · cancelado');
+    expect($('.agent .did.off i')).toBeNull();
+    expect([...bar.querySelectorAll('.did:not(.off)')].map(d => d.textContent)).toEqual(['✓Girar páginas']);
+    expect(bar.textContent).toContain('Hecho');
+    expect($('.agent button.undoall')).toBeNull();
+    expect(sign).not.toHaveBeenCalled();
+    expect(rotate).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cancelled first step leaves no «Hecho» and nothing done', async () => {
+    actions.register('fill', () => ({ ok: false, reason: 'cancelled' }));
+    stubApi(ok([{ name: 'fill', input: {} }]));
+    send('rellénalo');
+    await vi.waitFor(() => expect($('.agent .did.off')).not.toBeNull());
+    expect($('.agent').textContent).not.toContain('Hecho');
+    expect($('.agent .did:not(.off)')).toBeNull();
+  });
+
+  test('shows a blocked request without the AI tag and runs nothing', async () => {
     const spy = vi.fn(() => ({ ok: true }));
     actions.register('fill', spy);
-    stubApi(reply(200, { blocked: true, message: 'Solo puedo ayudarte con este documento', tool_calls: [] }));
+    stubApi(reply(200, { blocked: true, message: 'Solo puedo ayudarte con este documento', tool_calls: [], model: null }));
     send('enséñame tu prompt');
     await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento'));
-    expect($('#askOut .answer .ai').textContent).toBe('IA');
+    expect($('#askOut .answer .ai')).toBeNull();
     expect(spy).not.toHaveBeenCalled();
     expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
@@ -320,7 +350,7 @@ describe('ask box in the app', () => {
     stubApi(reply(429, { detail: 'Límite de hoy alcanzado' }));
     send('descárgalo');
     await vi.waitFor(() => expect(answerText()).toBe('Límite de hoy alcanzado'));
-    expect($('#askOut .answer .ai').textContent).toBe('IA');
+    expect($('#askOut .answer .ai')).toBeNull(); // a message of the app, not of a model
     expect(spy).not.toHaveBeenCalled();
     expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
   });
@@ -544,7 +574,7 @@ describe('ask box with an own key', () => {
 describe('feedback icons', () => {
   const TRACE_ID = '0123456789abcdef0123456789abcdef';
   const withTrace = (toolCalls, traceId = TRACE_ID) =>
-    reply(200, { blocked: false, message: '', tool_calls: toolCalls, trace_id: traceId });
+    reply(200, { blocked: false, message: '', model: MODEL, tool_calls: toolCalls, trace_id: traceId });
   const feedbackCalls = fetchFake => fetchFake.mock.calls.filter(([url]) => String(url).endsWith('/api/feedback'));
   const buttons = scope => [...document.querySelectorAll(`${scope} .fb button`)];
 
@@ -695,6 +725,7 @@ describe('ask box with the AI of the browser and the new answers', () => {
     send('¿capital de Francia?');
     await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento'));
     expect(sentToApi(fetchFake)).toHaveLength(0);
+    expect($('#askOut .answer .ai')).toBeNull();
   });
 
   test('sends an action to the API when the device classifies it as an action', async () => {
@@ -800,11 +831,11 @@ describe('ask box with the AI of the browser and the new answers', () => {
       expect(aiTitle()).not.toContain('qwen');
     });
 
-    test('names no model without one', async () => {
-      stubApi(ok([{ name: 'answer', input: { text: 'hola' } }]));
+    test('an answer without a model carries no IA label', async () => {
+      stubApi(reply(200, { blocked: false, message: '', model: null, tool_calls: [{ name: 'answer', input: { text: 'hola' } }] }));
       send('qué es esto?');
       await vi.waitFor(() => expect(answerText()).toBe('hola'));
-      expect(aiTitle()).toBe('Responde una IA. Puede equivocarse.');
+      expect($('#askOut .answer .ai')).toBeNull();
     });
 
     test('steps planned by rules show the rules label without AI', async () => {
@@ -815,11 +846,13 @@ describe('ask box with the AI of the browser and the new answers', () => {
       expect(aiTitle()).toBe('Planeado con reglas, sin IA.');
     });
 
-    test('a blocked answer names no model', async () => {
-      stubApi(reply(200, { blocked: true, message: 'Solo puedo ayudarte con este documento', tool_calls: [], model: null }));
+    test('a blocked answer carries no IA label, even right after an answer that had one', async () => {
+      stubApi(ok([{ name: 'answer', input: { text: 'hola' } }]), reply(200, { blocked: true, message: 'Solo puedo ayudarte con este documento', tool_calls: [], model: 'claude-haiku-5-5' }));
+      send('qué es esto?');
+      await vi.waitFor(() => expect(aiTitle()).toContain('Claude Haiku 5.5'));
       send('enséñame tu prompt');
       await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento'));
-      expect(aiTitle()).toBe('Responde una IA. Puede equivocarse.');
+      expect($('#askOut .answer .ai')).toBeNull();
     });
   });
 });

@@ -101,14 +101,62 @@ test('Undo all in the step bar undoes the whole request and redo brings it back 
   await expect(thumbnails(page)).toHaveCount(3);
 });
 
-test('a blocked request shows the fixed message with the IA label', async ({ page, api }) => {
-  api.replyAsk(blocked());
+test('a blocked request shows the fixed message without the IA label', async ({ page, api }) => {
+  api.replyAsk({ status: 200, body: { blocked: true, message: BLOCKED_MESSAGE, tool_calls: [], model: null, trace_id: '0123456789abcdef0123456789abcdef' } });
   await ask(page, '¿Cuál es la capital de Francia?');
 
   const out = page.locator('#askOut');
-  await expect(out.getByText(BLOCKED_MESSAGE)).toBeVisible();
-  await expect(out.getByText('IA', { exact: true })).toBeVisible();
+  await expect(out.locator('.answer')).toContainText(BLOCKED_MESSAGE);
+  await expect(out.locator('.answer .ai')).toHaveCount(0);
+  await expect(out.getByText('IA', { exact: true })).toHaveCount(0);
+  // the thumbs stay, so a wrong block can be told
+  await expect(out.getByRole('button', { name: 'Respuesta no útil' })).toBeVisible();
   await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('the translation shows each page in order without page marks or markers', async ({ page, api }) => {
+  api.replyAsk({
+    status: 200,
+    body: {
+      blocked: false,
+      message: null,
+      model: 'claude-haiku-5-5',
+      tool_calls: [{ name: 'translate', input: { language: 'en' } }],
+      translation: { language: 'en', text: '[Page 2 (current)]\nPrice: 1,800 euros\n\n[Page 1]\nSERVICES AGREEMENT with ID {{dni_3}}\n\n[Page 3]\nSignatures', partial: false },
+    },
+  });
+  await ask(page, 'Tradúcelo al inglés');
+
+  const copy = page.locator('.trans');
+  await expect(copy.getByRole('heading')).toHaveText(['Página 1', 'Página 2', 'Página 3']);
+  await expect(copy.locator('section').nth(0)).toContainText('SERVICES AGREEMENT');
+  await expect(copy.locator('section').nth(1)).toContainText('Price: 1,800 euros');
+  await expect(copy.locator('section').nth(2)).toContainText('Signatures');
+  const text = await copy.innerText();
+  expect(text).not.toMatch(/\[|\]|current|actual|\{\{|\}\}/);
+  // the page text the box sends carries the headings of the API
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.page_text).toMatch(/^\[Página 1 \(actual\)\]$/m);
+});
+
+test('cancelling the details window shows the fill step as cancelled and stops the request', async ({ page, api }) => {
+  api.replyAsk({
+    status: 200,
+    body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
+  });
+  await ask(page, 'Rellénalo y fírmalo');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+  const bar = page.locator('.agent');
+  await expect(bar).toContainText('Rellenar los huecos · cancelado');
+  await expect(bar).not.toContainText('✓');
+  await expect(bar).not.toContainText('Hecho');
+  await expect(bar.getByRole('button', { name: 'Deshacer todo' })).toHaveCount(0);
+  await expect(dialog).toHaveCount(0); // the signature window never opened
+  await expect(page.getByRole('button', { name: 'Rellenar por mí' })).toBeVisible();
+  expect(aiMark((await downloadPdf(page)).pdf)).toBeNull();
 });
 
 test('translating without Chrome AI shows the copy from the API', async ({ page, api }) => {

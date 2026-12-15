@@ -34,6 +34,7 @@ const TEXTS = {
     nothingToUndo: 'Nada que deshacer',
     did: 'He hecho:',
     done: 'Hecho',
+    cancelled: 'cancelado',
     actions: {
       open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
       fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
@@ -73,6 +74,7 @@ const TEXTS = {
     nothingToUndo: 'Nothing to undo',
     did: 'Done:',
     done: 'Done',
+    cancelled: 'cancelled',
     actions: {
       open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
       fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
@@ -208,7 +210,8 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   /* Names the model that answered in the IA label of the answer and of the step bar. With route «rules» the label
-     says that rules planned it, without AI. */
+     says that rules planned it, without AI. The answer carries the label only when a model answered or the rules planned:
+     a blocked answer or a message of the app (model null) has none, so it is added or removed here. */
   function showModel(model, route = null) {
     currentModel = typeof model === 'string' && model ? model : null;
     currentRoute = route === 'rules' ? 'rules' : null;
@@ -217,7 +220,14 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
       tag.title = title;
       if (currentRoute) tag.textContent = texts.rulesLabel;
     };
-    out.querySelectorAll('.answer .ai').forEach(mark);
+    const labelled = Boolean(currentModel || currentRoute);
+    for (const answer of out.querySelectorAll('.answer:not(.notice):not(.waking)')) {
+      if (answer.querySelector('.dots')) continue;
+      const tag = answer.querySelector(':scope > .ai');
+      if (!labelled) tag?.remove();
+      else if (tag) mark(tag);
+      else answer.prepend(aiTag());
+    }
     bar?.querySelectorAll('.ai').forEach(mark);
   }
 
@@ -257,10 +267,13 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     root.querySelectorAll('.fb').forEach(group => group.remove());
   }
 
+  /* The thumbs of the answer: after its IA label, or first in an answer without one (a blocked answer). */
   function showAnswerFeedback() {
-    const tag = out.querySelector('.answer .ai');
-    if (!onRate || !tag || out.querySelector('.answer .fb')) return;
-    tag.after(feedbackIcons());
+    const answer = out.querySelector('.answer:not(.notice):not(.waking)');
+    if (!onRate || !answer || answer.querySelector('.fb, .dots')) return;
+    const tag = answer.querySelector(':scope > .ai');
+    if (tag) tag.after(feedbackIcons());
+    else answer.prepend(feedbackIcons());
   }
 
   /* Marks the chosen thumb and disables both, in the bar and in the answer. */
@@ -315,18 +328,30 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     });
   }
 
-  /* Ends the bar with «Hecho» and the list of the steps done (done: [{ name, input }]). With onUndoAll it adds the «Undo all» button
-     and stays like a notice with a button: 8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
-  function finishSteps({ onUndoAll, done: steps = [] } = {}) {
+  /* A step the person cancelled, without ✓: «Rellenar los huecos · cancelado». */
+  function cancelledItem(step) {
+    const name = nameIn(texts.actions, step);
+    if (!name) return [];
+    const item = root.createElement('span');
+    item.className = 'did off';
+    item.textContent = `${name[0].toUpperCase()}${name.slice(1)} · ${texts.cancelled}`;
+    return [item];
+  }
+
+  /* Ends the bar with «Hecho» and the list of the steps done (done: [{ name, input }]), and after them the step the person
+     cancelled, if any (cancelled: { name, input }), without ✓; «Hecho» only shows when a step was done. With onUndoAll it adds
+     the «Undo all» button and stays like a notice with a button: 8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
+  function finishSteps({ onUndoAll, done: steps = [], cancelled = null } = {}) {
     if (!bar) return;
-    const done = root.createElement('b');
-    done.textContent = texts.done;
-    const list = doneList(steps);
+    const list = [...doneList(steps), ...(cancelled ? cancelledItem(cancelled) : [])];
+    const label = root.createElement('b');
+    label.textContent = texts.done;
+    const done = steps.length ? [label] : [];
     const finished = bar;
     bar = null;
     finished.classList.toggle('list', list.length > 0);
     if (!onUndoAll) {
-      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done, ...list);
+      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), ...done, ...list);
       removeTimer = setTimeout(() => finished.remove(), 1400 + 600 * list.length);
       return;
     }
@@ -338,7 +363,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
       hideFinished();
       onUndoAll();
     });
-    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), done, ...list, button);
+    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), ...done, ...list, button);
     const leave = delay => { clearTimeout(removeTimer); removeTimer = setTimeout(hideFinished, delay); };
     finished.addEventListener('mouseenter', () => clearTimeout(removeTimer));
     finished.addEventListener('mouseleave', () => leave(UNDO_ALL_AFTER_LEAVE_MS));

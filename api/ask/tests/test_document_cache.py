@@ -13,6 +13,7 @@ from api.ask.domain import (
     AskCommand,
     PageText,
     compose_document,
+    translation_source,
 )
 from api.ask.infrastructure import anthropic_model
 from api.ask.infrastructure.anthropic_model import HaikuModel
@@ -237,9 +238,11 @@ def test_translation_uses_whole_document(harness):
     answer = h.use_case.answer(
         _command("¿Cuánto es la renta?", translate_on_server=True)
     )
-    whole = compose_document(_lease(), 1)
+    # El documento entero, con sus encabezados sin «(actual)» (#127).
+    whole = translation_source(compose_document(_lease(), 1))
     ((text, language),) = translator.calls
     assert (text, language) == (whole[:MAX_TRANSLATION_CHARS], "en")
+    assert "(actual)" not in text
     assert answer.translation["partial"] is True
     assert h.model.extra_texts[0].startswith("[Página 3]")
 

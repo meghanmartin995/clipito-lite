@@ -142,6 +142,7 @@ svg{flex:none}
 .agent.list{flex-wrap:wrap;white-space:normal;row-gap:4px;border-radius:18px}
 .agent .did{display:inline-flex;align-items:center;gap:4px;color:var(--text);overflow:visible}
 .agent .did i{font-style:normal;color:var(--success)}
+.agent .did.off{color:var(--muted)}
 .ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;gap:8px;z-index:5}
 .answer{border-radius:14px;padding:12px 14px;line-height:1.5;background:var(--surface)!important;color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)!important}
 .sugs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
@@ -150,6 +151,7 @@ svg{flex:none}
 .askform{margin:0;display:flex;align-items:center;gap:6px;border-radius:999px;padding:5px 5px 5px 18px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
 .askform:focus-within{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 12px 32px -8px rgba(0,0,0,.55)}
 .askform input{flex:1;min-width:0;border:0;outline:0;background:none;height:32px;color:var(--text);font-size:14px}
+.askform input:focus-visible{box-shadow:none} /* the pill shows the focus (:focus-within), not a square ring inside it */
 .askform input::placeholder{color:#b4b1bf}
 .askform .go{width:32px;height:32px;border-radius:999px;background:var(--accent);color:#0f0f12;display:grid;place-items:center}
 .dots{display:inline-flex;gap:4px}
@@ -167,7 +169,8 @@ svg{flex:none}
 @keyframes up2{from{transform:translateY(8px);opacity:0}}
 @keyframes dn{from{transform:translate(-50%,8px);opacity:0}}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:100;padding:16px}
-.modal{border-radius:18px;width:min(380px,100%);padding:20px;display:grid;gap:14px;background:var(--glass-strong)}
+/* opaque, so the ask bar and the notices never show through a dialog or a sheet (iPhone draws no blur here) */
+.modal{border-radius:18px;width:min(380px,100%);padding:20px;display:grid;gap:14px;background:var(--raised)}
 .modal h2{margin:0;font-size:15px;font-weight:600}
 .field{display:grid;gap:6px}
 .field label{font-size:12px;color:var(--muted)}
