@@ -34,3 +34,10 @@ services:
       # la URL *.netlify.app y https://lite.clipito.app.
       - key: ALLOWED_ORIGINS
         sync: false
+      # Base de datos de los envíos a firmar: la URL de conexión interna de la Postgres gratis
+      # de Render (clipito-lite-db, Fráncfort). Sin ella, los envíos viven en memoria y se pierden.
+      - key: DATABASE_URL
+        sync: false
+      # Clave Fernet que cifra lo enviado en la base. Si cambia, lo guardado deja de poder abrirse.
+      - key: SIGN_STORE_KEY
+        sync: false

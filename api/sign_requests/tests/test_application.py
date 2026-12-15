@@ -1,0 +1,222 @@
+from datetime import timedelta
+
+import pytest
+
+from api.sign_requests.application import SignRequestError
+from api.sign_requests.domain import digest, digest_bytes
+from api.sign_requests.tests.conftest import PDF, PNG, SIGNED_PDF, Cases, make_command
+
+
+def code_of(call) -> str:
+    with pytest.raises(SignRequestError) as caught:
+        call()
+    return caught.value.code
+
+
+def send(cases: Cases, **changes):
+    return cases.use_cases.send.send(make_command(**changes))
+
+
+def test_send_returns_distinct_tokens_and_expiry(cases):
+    created = send(cases)
+    assert created.signer_token != created.sender_token
+    assert created.expires_at == cases.clock.now() + timedelta(days=30)
+
+
+def test_store_keeps_only_hashes_and_sealed_content(cases):
+    created = send(cases)
+    stored = cases.store.find_by_signer(digest(created.signer_token))
+    assert stored.document_sha256 == digest_bytes(PDF)
+    assert stored.client_hash == digest("cliente-1")
+    dump = b"".join(stored.sealed.values()) + repr(stored).encode()
+    for secret in (PDF, b"Laura", b"Meghan", b"alquiler", created.signer_token.encode()):
+        assert secret not in dump
+    assert cases.cipher.open(stored.sealed["signer_name"]) == b"Laura"
+
+
+def test_signer_sees_what_was_sent(cases):
+    created = send(cases)
+    view = cases.use_cases.find_for_signer.find(created.signer_token)
+    assert (view.kind, view.status) == ("document", "waiting")
+    assert (view.signer_name, view.sender_name) == ("Laura", "Meghan")
+    assert view.document_name == "alquiler-trastero.pdf"
+    assert view.spot == {"page": 2, "x": 10.0, "y": 80.0}
+    assert view.blanks[0]["page"] == 1
+    assert cases.use_cases.find_for_signer.find_document(created.signer_token) == PDF
+
+
+def test_send_without_spot_or_blanks(cases):
+    created = send(cases, spot=None, blanks=())
+    view = cases.use_cases.find_for_signer.find(created.signer_token)
+    assert view.spot is None
+    assert view.blanks == []
+
+
+def test_wrong_or_empty_token_is_not_found(cases):
+    send(cases)
+    assert code_of(lambda: cases.use_cases.find_for_signer.find("otro")) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.find_for_signer.find("")) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.find_for_sender.find("otro")) == "NOT_FOUND"
+
+
+def test_tokens_are_not_interchangeable(cases):
+    created = send(cases)
+    assert code_of(lambda: cases.use_cases.find_for_signer.find(created.sender_token)) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.find_for_sender.find(created.signer_token)) == "NOT_FOUND"
+
+
+def test_sign_records_hashes_and_time_and_sender_gets_the_signed_pdf(cases):
+    created = send(cases)
+    signed = cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)
+    assert signed.signed_at == cases.clock.now()
+    assert signed.document_sha256 == digest_bytes(PDF)
+    assert signed.signed_sha256 == digest_bytes(SIGNED_PDF)
+    view = cases.use_cases.find_for_sender.find(created.sender_token)
+    assert view.status == "signed"
+    assert view.record.signer_name == "Laura"
+    assert view.record.document_sha256 == digest_bytes(PDF)
+    assert view.record.signed_sha256 == digest_bytes(SIGNED_PDF)
+    assert cases.use_cases.find_for_sender.find_signed_document(created.sender_token) == SIGNED_PDF
+
+
+def test_second_answer_is_already_answered(cases):
+    created = send(cases)
+    cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)
+    assert code_of(lambda: cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)) == (
+        "ALREADY_ANSWERED"
+    )
+    assert code_of(lambda: cases.use_cases.decline.decline(created.signer_token, "no")) == (
+        "ALREADY_ANSWERED"
+    )
+
+
+def test_sign_rejects_what_is_not_a_pdf(cases):
+    created = send(cases)
+    assert code_of(lambda: cases.use_cases.sign.sign(created.signer_token, b"hola")) == (
+        "BAD_DOCUMENT"
+    )
+    assert cases.use_cases.find_for_signer.find(created.signer_token).status == "waiting"
+
+
+def test_decline_keeps_reason_for_the_sender_only(cases):
+    created = send(cases)
+    cases.use_cases.decline.decline(created.signer_token, "No es lo acordado")
+    view = cases.use_cases.find_for_sender.find(created.sender_token)
+    assert (view.status, view.reason, view.record) == ("declined", "No es lo acordado", None)
+    assert code_of(
+        lambda: cases.use_cases.find_for_sender.find_signed_document(created.sender_token)
+    ) == "NOT_SIGNED"
+
+
+def test_signed_document_before_signing_is_not_signed(cases):
+    created = send(cases)
+    assert code_of(
+        lambda: cases.use_cases.find_for_sender.find_signed_document(created.sender_token)
+    ) == "NOT_SIGNED"
+
+
+def test_send_rejects_bad_and_large_documents(cases):
+    assert code_of(lambda: send(cases, document=b"texto")) == "BAD_DOCUMENT"
+    assert code_of(lambda: send(cases, document=PDF + b"0" * (10 * 1024 * 1024))) == "TOO_LARGE"
+    assert cases.store.remove_by_client(digest("cliente-1")) == 0
+
+
+def test_creation_limit_per_client_and_per_ip():
+    cases = Cases(limit=2)
+    send(cases)
+    send(cases, ip="9.9.9.1")
+    assert code_of(lambda: send(cases, ip="9.9.9.2")) == "RATE_LIMITED"
+    send(cases, client_id="otro", ip="9.9.9.3")
+    send(cases, client_id="otro2", ip="9.9.9.3")
+    assert code_of(lambda: send(cases, client_id="otro3", ip="9.9.9.3")) == "RATE_LIMITED"
+
+
+def test_invalid_documents_do_not_use_up_the_limit():
+    cases = Cases(limit=1)
+    assert code_of(lambda: send(cases, document=b"x")) == "BAD_DOCUMENT"
+    send(cases)
+
+
+def test_limit_resets_the_next_day():
+    cases = Cases(limit=1)
+    send(cases)
+    cases.clock.advance(timedelta(days=1))
+    send(cases)
+
+
+def test_unanswered_send_is_gone_after_thirty_days(cases):
+    created = send(cases)
+    cases.clock.advance(timedelta(days=30, seconds=1))
+    assert code_of(lambda: cases.use_cases.find_for_signer.find(created.signer_token)) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.find_for_sender.find(created.sender_token)) == "NOT_FOUND"
+
+
+def test_answered_send_is_gone_seven_days_after_the_answer(cases):
+    created = send(cases)
+    cases.clock.advance(timedelta(days=20))
+    cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)
+    cases.clock.advance(timedelta(days=6, hours=23))
+    assert cases.use_cases.find_for_sender.find(created.sender_token).status == "signed"
+    cases.clock.advance(timedelta(hours=2))
+    assert code_of(lambda: cases.use_cases.find_for_sender.find(created.sender_token)) == "NOT_FOUND"
+
+
+def test_every_use_case_clears_what_is_gone(cases):
+    send(cases)
+    cases.clock.advance(timedelta(days=31))
+    send(cases, client_id="otro")
+    assert cases.store.remove_by_client(digest("cliente-1")) == 0
+
+
+def test_phone_signature_flow_collects_once(cases):
+    created = cases.use_cases.request_phone.request("cliente-1", "1.2.3.4")
+    assert created.expires_at == cases.clock.now() + timedelta(minutes=15)
+    assert cases.use_cases.find_for_signer.find(created.signer_token).kind == "signature"
+    assert code_of(lambda: cases.use_cases.collect_phone.collect(created.sender_token)) == (
+        "NOT_SIGNED"
+    )
+    cases.use_cases.give_phone.give(created.signer_token, PNG)
+    assert code_of(lambda: cases.use_cases.give_phone.give(created.signer_token, PNG)) == (
+        "ALREADY_ANSWERED"
+    )
+    assert cases.use_cases.collect_phone.collect(created.sender_token) == PNG
+    assert code_of(lambda: cases.use_cases.collect_phone.collect(created.sender_token)) == (
+        "NOT_FOUND"
+    )
+
+
+def test_phone_signature_expires_in_fifteen_minutes(cases):
+    created = cases.use_cases.request_phone.request("cliente-1", "1.2.3.4")
+    cases.clock.advance(timedelta(minutes=16))
+    assert code_of(lambda: cases.use_cases.give_phone.give(created.signer_token, PNG)) == (
+        "NOT_FOUND"
+    )
+
+
+def test_phone_signature_rejects_bad_png(cases):
+    created = cases.use_cases.request_phone.request("cliente-1", "1.2.3.4")
+    assert code_of(lambda: cases.use_cases.give_phone.give(created.signer_token, b"x")) == (
+        "BAD_DOCUMENT"
+    )
+
+
+def test_phone_and_document_tokens_do_not_cross(cases):
+    document = send(cases)
+    phone = cases.use_cases.request_phone.request("cliente-1", "1.2.3.4")
+    assert code_of(lambda: cases.use_cases.give_phone.give(document.signer_token, PNG)) == (
+        "NOT_FOUND"
+    )
+    assert code_of(lambda: cases.use_cases.sign.sign(phone.signer_token, SIGNED_PDF)) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.decline.decline(phone.signer_token, "")) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.collect_phone.collect(document.sender_token)) == (
+        "NOT_FOUND"
+    )
+
+
+def test_forget_removes_only_that_client(cases):
+    send(cases)
+    cases.use_cases.request_phone.request("cliente-1", "1.2.3.4")
+    other = send(cases, client_id="cliente-2")
+    assert cases.use_cases.forget.forget("cliente-1") == 2
+    assert cases.use_cases.forget.forget("cliente-1") == 0
+    assert cases.use_cases.find_for_signer.find(other.signer_token).status == "waiting"

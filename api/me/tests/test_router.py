@@ -110,7 +110,7 @@ def test_delete_sent_files_is_called_and_returns_zero(monkeypatch):
     assert calls == ["abc"]
 
 
-def test_delete_sent_files_returns_zero_today():
+def test_delete_sent_files_finds_nothing_to_delete_without_sends():
     from api.me.router import delete_sent_files
 
     assert delete_sent_files("abc") == 0
@@ -124,3 +124,16 @@ def test_main_app_includes_the_router_by_itself():
     assert response.status_code == 200
     assert response.json() == {"deleted": 0}
     assert TestClient(app).delete("/api/me").status_code == 400
+
+
+def test_unavailable_sign_store_is_502(monkeypatch):
+    from api.me import router as module
+    from api.sign_requests import SignStoreUnavailable
+
+    def fail(client_id):
+        raise SignStoreUnavailable("secreto interno")
+
+    monkeypatch.setattr(module, "delete_sent_files", fail)
+    response = make_client(None).delete("/api/me", headers={"X-Client-Id": "abc"})
+    assert response.status_code == 502
+    assert "secreto" not in response.text

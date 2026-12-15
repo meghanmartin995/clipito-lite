@@ -64,3 +64,50 @@ forbidden_modules =
     api.feedback.router
     fastapi
     langfuse
+
+[importlinter:contract:sign-requests-layers]
+name = api.sign_requests: presentación > aplicación > dominio
+type = layers
+layers =
+    (router)
+    application
+    domain
+containers =
+    api.sign_requests
+
+[importlinter:contract:sign-requests-domain-pure]
+name = api.sign_requests.domain no importa frameworks, drivers ni infraestructura
+type = forbidden
+source_modules =
+    api.sign_requests.domain
+forbidden_modules =
+    fastapi
+    pydantic
+    psycopg
+    cryptography
+    api.sign_requests.infrastructure
+
+[importlinter:contract:sign-requests-application-ports]
+name = api.sign_requests.application no importa infraestructura, router, FastAPI, psycopg ni cryptography
+type = forbidden
+source_modules =
+    api.sign_requests.application
+forbidden_modules =
+    api.sign_requests.infrastructure
+    api.sign_requests.router
+    fastapi
+    psycopg
+    cryptography
+
+[importlinter:contract:me-uses-sign-requests-package]
+name = api.me solo importa api.sign_requests por su paquete
+type = forbidden
+source_modules =
+    api.me
+forbidden_modules =
+    api.sign_requests.application
+    api.sign_requests.domain
+    api.sign_requests.infrastructure
+    api.sign_requests.router
+    api.sign_requests.wiring
+allow_indirect_imports = True
