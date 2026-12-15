@@ -32,12 +32,12 @@ Rellenar, firmar, editar páginas y descargar pasan solo en el navegador. La caj
 | API | `docker compose` (`api`) | Render, plan gratis, Fráncfort |
 | Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
 | Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
-| Conversor | `docker compose` (`gotenberg`) | Gotenberg en Render (`clipito-lite-gotenberg`), en un workspace propio, aparte del de la API, plan gratis, Fráncfort, con autenticación básica; se duerme sin uso y el monitor no lo despierta |
+| Conversor | `docker compose` (`gotenberg`) | Gotenberg en Render (`clipito-lite-gotenberg`), en el mismo Blueprint y workspace que la API, plan gratis, Fráncfort, con autenticación básica; se duerme sin uso y el monitor no lo despierta |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
 Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
 
-Un monitor en GitHub Actions comprueba cada 10 minutos `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta la API del plan gratis de Render. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
+Un monitor en GitHub Actions comprueba cada 10 minutos, solo de día (de 06:00 a 21:50 UTC), `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta de día la API del plan gratis de Render. De noche la API se duerme, el primer acceso tarda alrededor de un minuto y no hay avisos de caída. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
 
 ## Medidas de seguridad
 
