@@ -7,9 +7,7 @@ import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, thumbnails } from 
 /* The corpus of hard cases (docs/samples/corpus) in a real browser: each file opens without errors in the console and takes its path,
    filled and signed or one line that says what is wrong and what to do. web/src/corpus.test.js covers every file one by one;
    here they run in Chromium only, because the other browsers run the same code and the CI has a time limit. */
-test.beforeEach(({ page: _page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'The corpus runs in Chromium');
-});
+test.skip(({ browserName, isMobile }) => browserName !== 'chromium' || isMobile, 'The corpus runs in desktop Chromium');
 
 /* The details a form of the corpus asks for. */
 const ASKED = { Nombre: DETAILS.Nombre, 'DNI / NIE': DETAILS['DNI / NIE'], Domicilio: DETAILS.Domicilio, Correo: DETAILS.Correo };
