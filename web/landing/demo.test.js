@@ -109,7 +109,8 @@ describe('demo del hero', () => {
     // Cada paso deja su panel: al llegar al último, los datos ya están en el papel y la firma puesta.
     for (const [id, value] of Object.entries(FIELDS)) expect($(id).textContent).toBe(value);
     expect($('sigbadge').classList.contains('show')).toBe(true);
-    await run(9600);
+    // El aviso «Descargado» sale cerca de los 9,6 s del paso (el nombre se teclea con retardos al azar): se espera a que salga, sin atar la prueba a un instante.
+    for (let t = 0; t < 12000 && !$('toast').classList.contains('show'); t += 50) await run(50);
     expect(shown()).toEqual(['ins-status']);
     expect($('toast').classList.contains('show')).toBe(true);
 

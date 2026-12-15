@@ -99,11 +99,14 @@ export const validId = value => {
   return 'TRWAGMYFPDXBNJZSQVHLCKE'[n % 23] === m[3];
 };
 
-/* Value for set_detail: a trimmed text of 1 to 200 characters, or null. */
+const MARKER = /\{\{[^{}]*\}\}/;
+
+/* Value for set_detail: a trimmed text of 1 to 200 characters, or null. A {{…}} marker is a value the API masked,
+   not the person's detail, so it is null too. */
 export function cleanDetail(value) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
-  return text && text.length <= MAX_DETAIL_LENGTH ? text : null;
+  return text && text.length <= MAX_DETAIL_LENGTH && !MARKER.test(text) ? text : null;
 }
 
 /* The schema calls the DNI/NIE «id». */

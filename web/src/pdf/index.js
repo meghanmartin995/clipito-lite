@@ -8,7 +8,7 @@ import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARG
 import { createConvertClient } from './convert-client.js';
 import { getClientId } from '../client-id.js';
 import { isPhoto, convertPhoto, findImageText, HEIC_UNSUPPORTED } from '../ocr/index.js';
-import { saveSource, findSource, keepStorage } from '../files/index.js';
+import { saveSource, findSource, keepStorage, onSourcesRemoved, markSourceAi } from '../files/index.js';
 
 export * from './errors.js';
 
@@ -86,11 +86,60 @@ export async function reopenPdf(record, { askPassword } = {}) {
     if (!source) throw notPdf();
     const loaded = await loadPdf(source.bytes, { askPassword });
     open.set(id, { pdf: loaded.pdf, bytes: source.bytes, password: loaded.password, sizes: loaded.sizes, name: source.name });
+    if (source.ai) aiChanged.set(id, source.ai);
   }
   return { pages: record.pages, signed: false };
 }
 
 export const hasSource = id => open.has(id);
+
+const closedListeners = new Set();
+
+/* listener(srcId) runs after a source is closed. view.js uses it to free the canvases of that source. */
+export function onPdfClosed(listener) {
+  closedListeners.add(listener);
+  return () => closedListeners.delete(listener);
+}
+
+/* Forgets an opened source: destroys its pdf.js document and drops its bytes, password, readings and canvases. */
+export function closePdf(srcId) {
+  const entry = open.get(srcId);
+  if (!entry) return;
+  open.delete(srcId);
+  aiChanged.delete(srcId);
+  for (const key of [...readings.keys()]) if (key.startsWith(`${srcId}:`)) readings.delete(key);
+  entry.pdf.loadingTask?.destroy().catch(() => {});
+  for (const listener of closedListeners) listener(srcId);
+}
+
+/* The originals of the open document: the ones with a page on screen. */
+const shownSources = () => new Set([...(globalThis.document?.querySelectorAll('.pdfpage') ?? [])]
+  .filter(el => el.isConnected && el.dataset.src).map(el => el.dataset.src));
+
+/* A source with a page of the open document on screen stays open, so that document keeps working after its saved file goes. */
+const onScreen = id => shownSources().has(id);
+
+/* srcId -> { model, at }: originals of a document the AI box changed. Saved with the original too, so the mark outlives the visit. */
+const aiChanged = new Map();
+
+/* The AI box changed the open document (AI Act art. 50.2): every PDF written from its originals carries the AI mark. */
+export function noteAiChange({ model = null } = {}) {
+  const mark = { model, at: new Date().toISOString() };
+  for (const id of shownSources()) {
+    if (!open.has(id)) continue;
+    aiChanged.set(id, mark);
+    markSourceAi(id, mark).catch(() => { /* the mark still holds for this visit */ });
+  }
+}
+
+/* The latest AI mark among the originals of these pages, or null. */
+const aiMarkFor = pages => sourceIds(pages).map(id => aiChanged.get(id)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+
+// Originals deleted from the saved files (removing a file, or Olvidar with null) are closed here too.
+onSourcesRemoved(ids => {
+  for (const id of ids ?? [...open.keys()]) if (!onScreen(id)) closePdf(id);
+});
+
 export const sourceIds = pages => [...new Set(pages.filter(p => p.src).map(p => p.src))];
 
 /* Page size in points after the page's own giro; odd quarter turns swap width and height. */
@@ -128,7 +177,8 @@ const pdfBlob = bytes => new Blob([bytes], { type: 'application/pdf' });
 /* marks (optional): { fields, pages, items }, see writer.buildPdf; items[k] goes with pages[k]. Every download returns { skipped }: the characters that could not be written. */
 async function build(pages, marks) {
   const report = {};
-  const bytes = await buildPdf(pages, sourcesFor(pages), marks, report);
+  const ai = aiMarkFor(pages);
+  const bytes = await buildPdf(pages, sourcesFor(pages), marks, report, ai ? { ai } : {});
   return { bytes, skipped: report.skipped ?? 0 };
 }
 
@@ -228,7 +278,7 @@ function drawForOcr(entry, page) {
   const turned = (rot / 90) % 2 !== 0;
   const [tw, th] = turned ? [h, w] : [w, h];
   const k = Math.min(OCR_PPI / 72, MAX_OCR_PIXELS / Math.max(tw, th));
-  return drawPage(entry.pdf, page.n, (tw * k) / (globalThis.devicePixelRatio || 1), 0);
+  return drawPage(entry.pdf, page.n, tw * k, 0, { dpr: 1 });
 }
 
 async function readPage(entry, page) {

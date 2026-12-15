@@ -8,6 +8,21 @@ let forgetCount = 0; /* a write that began before a forget must not bring a file
 
 const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(36).slice(2)}`);
 
+const removedListeners = new Set();
+
+/* listener(ids) runs when originals are deleted: ids lists them, or is null when every original is (Olvidar).
+   pdf/ uses it to close what it has open. Returns a function that removes the listener. */
+export function onSourcesRemoved(listener) {
+  removedListeners.add(listener);
+  return () => removedListeners.delete(listener);
+}
+
+function tellRemoved(ids) {
+  for (const listener of removedListeners) {
+    try { listener(ids); } catch { /* a listener never stops a removal */ }
+  }
+}
+
 export async function saveSource(name, bytes) {
   const id = newId();
   await store.putSource({ id, name, bytes });
@@ -15,6 +30,12 @@ export async function saveSource(name, bytes) {
 }
 
 export const findSource = id => store.getSource(id);
+
+/* Keeps on a saved original that the AI box changed a document made from it: ai is { model, at }. */
+export async function markSourceAi(id, ai) {
+  const source = await store.getSource(id);
+  if (source) await store.putSource({ ...source, ai });
+}
 
 /* record: { id, name, pages, sources } */
 export async function saveFile(record) {
@@ -63,6 +84,7 @@ export async function removeFile(id) {
   await store.deleteFile(id);
   await store.deleteSources(orphans);
   await store.deleteSigned(id);
+  if (orphans.length) tellRemoved(orphans);
   return { record, sources, signed };
 }
 
@@ -80,6 +102,7 @@ export async function restoreFile(removed) {
 
 export function forgetFiles() {
   forgetCount += 1;
+  tellRemoved(null);
   return store.clearAll();
 }
 

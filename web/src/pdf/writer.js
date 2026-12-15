@@ -1,6 +1,6 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
 import { drawItems } from './overlay.js';
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, StandardFonts, rgb, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, PDFRawStream, PDFRef, PDFStream, StandardFonts, decodePDFRawStream, rgb, degrees } from '@cantoo/pdf-lib';
 
 /* Characters of text that the standard Helvetica (WinAnsi) can write; the rest is counted in skipped. */
 function writable(font, text) {
@@ -40,18 +40,20 @@ function drawMarks(page, list, font, tally) {
 /* pages: [{ id, src, n, rot }]; sources: { [srcId]: { bytes, password } }.
    marks (optional): { fields: { [srcId]: { [name]: value } }, pages: { [pageId]: [{ kind: 'text', x, y, size, text } | { kind: 'cover', x, y, w, h }] },
      items: added items, items[k] is what is drawn on pages[k] (see overlay.js) }.
+   options.ai ({ model }) marks the file as changed with AI (see markAiAssisted).
    Returns Uint8Array; report.skipped counts the characters that could not be written. */
-export async function buildPdf(pages, sources, marks, report = {}) {
+export async function buildPdf(pages, sources, marks, report = {}, { ai } = {}) {
   const baseId = pages[0].src;
   const docs = new Map();
   const tally = { skipped: 0 };
-  let font = null;
   const load = async id => {
     if (!docs.has(id)) {
-      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password, ignoreEncryption: false, updateMetadata: false });
+      // A file with only an owner password opens with ''; pdf-lib decrypts only when the password is defined.
+      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password ?? '', ignoreEncryption: false, updateMetadata: false });
       const values = marks?.fields?.[id];
       if (values && Object.keys(values).length) {
-        font ??= await doc.embedFont(StandardFonts.Helvetica);
+        // Each document gets its own font: a font embedded in another document is not an object of this one.
+        const font = await doc.embedFont(StandardFonts.Helvetica);
         applyFields(doc, values, font, tally);
       }
       docs.set(id, doc);
@@ -102,8 +104,95 @@ export async function buildPdf(pages, sources, marks, report = {}) {
   // Rewrite instead of appending an incremental update: that update would keep the original
   // encrypted bytes (and their trailer /Encrypt) in the file. The loaded objects are decrypted.
   dropEncryption(out);
+  if (ai) markAiAssisted(out, ai);
+  dropUnreachable(out, placed.map(pl => pl.page.ref), basePages.map(p => p.ref));
   report.skipped = tally.skipped;
   return out.save({ rewrite: true });
+}
+
+export const AI_DESCRIPTION = 'Changed with AI: the request box of Clipito Lite applied at least one step to this document.';
+export const AI_XMP_NS = 'https://lite.clipito.app/ns/ai/1.0/';
+const IPTC_EXT = 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/';
+const COMPOSITE_WITH_AI = 'http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia';
+const xmlText = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/* Machine-readable mark of content changed with AI (AI Act art. 50.2), in the Info dictionary
+   (ClipitoAIAssisted, ClipitoAIModel, ClipitoAIDescription) and in the XMP metadata (clipito:aiAssisted,
+   clipito:aiModel, clipito:aiDescription and the IPTC digital source type). An XMP packet the file already
+   has keeps its other descriptions; an earlier Clipito mark is replaced. */
+function markAiAssisted(doc, { model }) {
+  const { context, catalog } = doc;
+  let info = context.lookup(context.trailerInfo.Info);
+  if (!(info instanceof PDFDict)) {
+    info = context.obj({});
+    context.trailerInfo.Info = context.register(info);
+  }
+  const name = model || 'unknown';
+  info.set(PDFName.of('ClipitoAIAssisted'), PDFString.of('true'));
+  info.set(PDFName.of('ClipitoAIModel'), PDFHexString.fromText(name));
+  info.set(PDFName.of('ClipitoAIDescription'), PDFHexString.fromText(AI_DESCRIPTION));
+
+  const description = `<rdf:Description rdf:about="" xmlns:clipito="${AI_XMP_NS}" xmlns:Iptc4xmpExt="${IPTC_EXT}">
+<clipito:aiAssisted>true</clipito:aiAssisted>
+<clipito:aiModel>${xmlText(name)}</clipito:aiModel>
+<clipito:aiDescription>${xmlText(AI_DESCRIPTION)}</clipito:aiDescription>
+<Iptc4xmpExt:DigitalSourceType>${COMPOSITE_WITH_AI}</Iptc4xmpExt:DigitalSourceType>
+</rdf:Description>`;
+  const kept = readXmp(doc)?.replace(/<rdf:Description\b[^>]*xmlns:clipito="[^"]*"[^>]*>[\s\S]*?<\/rdf:Description>\s*/g, '');
+  const xml = kept?.includes('</rdf:RDF>')
+    ? kept.replace('</rdf:RDF>', `${description}\n</rdf:RDF>`)
+    : `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+${description}
+</rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+  const stream = PDFRawStream.of(context.obj({ Type: 'Metadata', Subtype: 'XML' }), new TextEncoder().encode(xml));
+  catalog.set(PDFName.of('Metadata'), context.register(stream));
+}
+
+/* The XMP packet of the catalog as text, or null. */
+function readXmp(doc) {
+  try {
+    const stream = doc.catalog.lookup(PDFName.of('Metadata'));
+    return stream instanceof PDFRawStream ? new TextDecoder().decode(decodePDFRawStream(stream).decode()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* Deletes every object the written file cannot reach from its catalog and info, so a removed page leaves
+   neither its dictionary nor its content in the file. A page that is not in the list is never entered,
+   even when a link, a destination or a field still points to it: that reference is left to an object
+   that no longer exists, which readers take as null. */
+function dropUnreachable(doc, keptRefs, sourcePageRefs) {
+  const { context } = doc;
+  const kept = new Set(keptRefs);
+  const removed = new Set(sourcePageRefs.filter(ref => !kept.has(ref)));
+  const isPage = obj => {
+    const dict = obj instanceof PDFDict ? obj : obj?.dict;
+    return dict instanceof PDFDict && dict.get(PDFName.of('Type')) === PDFName.of('Page');
+  };
+  const reached = new Set();
+  const stack = [context.trailerInfo.Root, context.trailerInfo.Info].filter(Boolean);
+  while (stack.length) {
+    const obj = stack.pop();
+    if (obj instanceof PDFRef) {
+      if (reached.has(obj) || removed.has(obj)) continue;
+      const target = context.lookup(obj);
+      if (target === undefined || (isPage(target) && !kept.has(obj))) continue;
+      reached.add(obj);
+      stack.push(target);
+    } else if (obj instanceof PDFDict) {
+      for (const [, value] of obj.entries()) stack.push(value);
+    } else if (obj instanceof PDFArray) {
+      for (let i = 0; i < obj.size(); i++) stack.push(obj.get(i));
+    } else if (obj instanceof PDFStream) {
+      stack.push(obj.dict);
+    }
+  }
+  for (const [ref] of [...context.enumerateIndirectObjects()]) if (!reached.has(ref)) context.delete(ref);
 }
 
 /* Removes what is left of the encryption of a decrypted source: the trailer entry, the Encrypt

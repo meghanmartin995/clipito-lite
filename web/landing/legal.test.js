@@ -56,10 +56,14 @@ describe('páginas legales', () => {
     });
   }
 
-  it('el aviso legal deja los cuatro datos del titular como [pendiente]', () => {
-    const html = read('legal');
-    expect(html.match(/\[pendiente\]/g).length).toBeGreaterThanOrEqual(8);
-    expect(html).toMatch(/MIT/);
+  it('el aviso legal y la privacidad dicen el titular y el contacto', () => {
+    const legal = read('legal');
+    const privacy = read('privacidad');
+    for (const value of ['Meghan Martin', 'Y6859680J', 'meghanxmartin@gmail.com']) expect(legal.split(value)).toHaveLength(3);
+    for (const value of ['Meghan Martin', 'meghanxmartin@gmail.com']) expect(privacy).toContain(value);
+    expect(legal.match(/\[pendiente\]/g)).toHaveLength(2); // el domicilio, en ES y EN
+    expect(privacy).not.toMatch(/(Contacto|Contact|escribe a|write to):? \[pendiente\]/);
+    expect(legal).toMatch(/MIT/);
   });
 
   it('las condiciones dicen los límites, la IA y la firma simple', () => {
