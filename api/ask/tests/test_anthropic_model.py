@@ -470,5 +470,8 @@ def test_v5_names_the_certificate_window():
     sentence = next(line for line in prompt.split(". ") if "`certificate`" in line)
     for words in ("certificado", "firma digital", "FNMT", "`ask_user`"):
         assert words in sentence
-    assert prompt.index("`certificate`") > prompt.index("`signature`")
+    # Va con `ask_user`, antes de las citas: el final de v5 queda como se midió.
+    assert prompt.index("`certificate`") < prompt.index("`evidence`")
+    tail = prompt[prompt.index("«Marca que sí") :]
+    assert "`certificate`" not in tail
     assert "`certificate`" not in PROMPTS["v4"]
