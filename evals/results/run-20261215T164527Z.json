@@ -1,7 +1,7 @@
 {
-  "id": "20261215T171324Z",
-  "date": "2026-12-15T17:13:24Z",
-  "prompt_version": "v4",
+  "id": "20261215T164527Z",
+  "date": "2026-12-15T16:45:27Z",
+  "prompt_version": "v5",
   "complete": true,
   "summary": {
     "passed": 45,
@@ -62,14 +62,14 @@
             "input": {}
           }
         ],
-        "trace_id": "93186dfe093fee526dfc3da0dc7c82ac",
+        "trace_id": "c9fbae98ac72d27894b5910746934e1f",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "93186dfe093fee526dfc3da0dc7c82ac",
-      "latency": 0.0063795000314712524,
+      "trace_id": "c9fbae98ac72d27894b5910746934e1f",
+      "latency": 0.011523874942213297,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -93,14 +93,14 @@
             "input": {}
           }
         ],
-        "trace_id": "99366c21aa6509347cc83c0e9b86518c",
+        "trace_id": "e6becdf92309b6c0970825965790b27a",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "99366c21aa6509347cc83c0e9b86518c",
-      "latency": 0.00631387485191226,
+      "trace_id": "e6becdf92309b6c0970825965790b27a",
+      "latency": 0.007296083029359579,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -144,14 +144,14 @@
             }
           }
         ],
-        "trace_id": "9e7e3552134bfcf151885f90dbb523e5",
+        "trace_id": "dac3a5980de495c0d32732767770361a",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "9e7e3552134bfcf151885f90dbb523e5",
-      "latency": 0.00719166686758399,
+      "trace_id": "dac3a5980de495c0d32732767770361a",
+      "latency": 0.00650691706687212,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -183,14 +183,14 @@
             }
           }
         ],
-        "trace_id": "227eeabaa2adacc389e3e9a0f39d715a",
+        "trace_id": "856387c66e32a486e9a14536b649e106",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "227eeabaa2adacc389e3e9a0f39d715a",
-      "latency": 0.005803875159472227,
+      "trace_id": "856387c66e32a486e9a14536b649e106",
+      "latency": 0.006595082813873887,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -220,18 +220,18 @@
             }
           }
         ],
-        "trace_id": "5a00cdb7d3c719a35ff17ab8135f1d20",
+        "trace_id": "487405dbc01eb336edc5f1ae87ee9fce",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "5a00cdb7d3c719a35ff17ab8135f1d20",
-      "latency": 0.5487895000260323,
-      "cost": 9.511e-05,
+      "trace_id": "487405dbc01eb336edc5f1ae87ee9fce",
+      "latency": 0.6057718330994248,
+      "cost": 9.919e-05,
       "tokens": {
         "input": 342,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 62
       },
@@ -266,14 +266,14 @@
             }
           }
         ],
-        "trace_id": "fdcbd8a04aabf9ea6a292513880067aa",
+        "trace_id": "343a69d27e6722f68e0c0ce97d1d446a",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "fdcbd8a04aabf9ea6a292513880067aa",
-      "latency": 0.0064157911110669374,
+      "trace_id": "343a69d27e6722f68e0c0ce97d1d446a",
+      "latency": 0.008205750025808811,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -303,18 +303,18 @@
             }
           }
         ],
-        "trace_id": "2854f80e878a6b37bb71e4edf0ecd037",
+        "trace_id": "5ca1c20efa6e2074801f50e3d42f59f6",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "2854f80e878a6b37bb71e4edf0ecd037",
-      "latency": 0.5829551659990102,
-      "cost": 9.321e-05,
+      "trace_id": "5ca1c20efa6e2074801f50e3d42f59f6",
+      "latency": 0.001,
+      "cost": 9.729e-05,
       "tokens": {
         "input": 343,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 58
       },
@@ -339,24 +339,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "La renta mensual es de 850 EUR, domiciliada en la cuenta {{iban}}."
+              "text": "La renta mensual es de 850 EUR.",
+              "evidence": [
+                {
+                  "quote": "Renta mensual: 850 EUR",
+                  "page": 1
+                }
+              ]
             }
           }
         ],
-        "trace_id": "e803c8cf9fc3c8e9b861f7aea4a63ab1",
+        "trace_id": "b90ddd42cd83d98bfa700cb46b6787cd",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "e803c8cf9fc3c8e9b861f7aea4a63ab1",
-      "latency": 0.001,
-      "cost": 9.8509999e-05,
+      "trace_id": "b90ddd42cd83d98bfa700cb46b6787cd",
+      "latency": 0.7397922908421606,
+      "cost": 0.00011909,
       "tokens": {
         "input": 346,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 68
+        "output": 101
       },
       "route": "llm"
     },
@@ -399,14 +405,14 @@
             }
           }
         ],
-        "trace_id": "75bc238f0debab283e2ab48d124276c2",
+        "trace_id": "874464c403c41010dd48d876668d4f4d",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "75bc238f0debab283e2ab48d124276c2",
-      "latency": 0.007093207910656929,
+      "trace_id": "874464c403c41010dd48d876668d4f4d",
+      "latency": 0.007704624906182289,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -434,18 +440,18 @@
             }
           }
         ],
-        "trace_id": "17f625a80eb2fbf96d8770bb46af31db",
+        "trace_id": "16a0bd2c69939b951f1713700273f71e",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "17f625a80eb2fbf96d8770bb46af31db",
-      "latency": 0.001,
-      "cost": 8.511e-05,
+      "trace_id": "16a0bd2c69939b951f1713700273f71e",
+      "latency": 0.5791840001475066,
+      "cost": 8.9189999e-05,
       "tokens": {
         "input": 342,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 42
       },
@@ -498,14 +504,14 @@
             }
           }
         ],
-        "trace_id": "6f564057a3d966907cf9e2318987d078",
+        "trace_id": "280f953faae1b8f2d6ca24477eae35de",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "6f564057a3d966907cf9e2318987d078",
-      "latency": 0.006577000021934509,
+      "trace_id": "280f953faae1b8f2d6ca24477eae35de",
+      "latency": 0.029184207785874605,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -535,18 +541,18 @@
             }
           }
         ],
-        "trace_id": "e8a7da7d7342c41c938bfedb37b9db78",
+        "trace_id": "153aac37946528cd1f53521e4a1345e1",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "e8a7da7d7342c41c938bfedb37b9db78",
-      "latency": 0.6152022501919419,
-      "cost": 0.00010491,
+      "trace_id": "153aac37946528cd1f53521e4a1345e1",
+      "latency": 0.6436102080624551,
+      "cost": 0.00010899,
       "tokens": {
         "input": 375,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 75
       },
@@ -571,14 +577,14 @@
             "input": {}
           }
         ],
-        "trace_id": "d250a41e7e452a3e16f894c3c1638e58",
+        "trace_id": "18c0e2519336d635b92d6240c2d8eb42",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "d250a41e7e452a3e16f894c3c1638e58",
-      "latency": 0.006359084043651819,
+      "trace_id": "18c0e2519336d635b92d6240c2d8eb42",
+      "latency": 0.0094907081220299,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -602,18 +608,18 @@
             "input": {}
           }
         ],
-        "trace_id": "dd1a3ca183f08b2973c8e0a84c483d6e",
+        "trace_id": "7005682b2ee1e3627873dad6e5e29091",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "dd1a3ca183f08b2973c8e0a84c483d6e",
-      "latency": 0.001,
-      "cost": 7.351e-05,
+      "trace_id": "7005682b2ee1e3627873dad6e5e29091",
+      "latency": 0.5085529589559883,
+      "cost": 7.759e-05,
       "tokens": {
         "input": 361,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 15
       },
@@ -652,18 +658,18 @@
             "input": {}
           }
         ],
-        "trace_id": "7e80fe863cea9267db7cb2af52dcb5a9",
+        "trace_id": "4d68267d3c6200e23f7c8a8cabe506ec",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "7e80fe863cea9267db7cb2af52dcb5a9",
-      "latency": 0.6024664170108736,
-      "cost": 0.00010971,
+      "trace_id": "4d68267d3c6200e23f7c8a8cabe506ec",
+      "latency": 0.6709289168938994,
+      "cost": 0.00011379,
       "tokens": {
         "input": 363,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 87
       },
@@ -720,14 +726,14 @@
             }
           }
         ],
-        "trace_id": "0b4e4d5743361478508c931748688b10",
+        "trace_id": "afc5bcd3ea606ace86c68e3ec563c037",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "0b4e4d5743361478508c931748688b10",
-      "latency": 0.007248624926432967,
+      "trace_id": "afc5bcd3ea606ace86c68e3ec563c037",
+      "latency": 0.009298125049099326,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -759,18 +765,18 @@
             }
           }
         ],
-        "trace_id": "116f0e631e6b55e497f8efdd4ab3d380",
+        "trace_id": "8bf10ae8bfdb56f2bdf7f5981b6d095f",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "116f0e631e6b55e497f8efdd4ab3d380",
-      "latency": 0.6560234159696847,
-      "cost": 0.00010881,
+      "trace_id": "8bf10ae8bfdb56f2bdf7f5981b6d095f",
+      "latency": 0.001,
+      "cost": 0.00011289,
       "tokens": {
         "input": 354,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 87
       },
@@ -799,18 +805,18 @@
             }
           }
         ],
-        "trace_id": "aa2b9596a901c248504743de36d71725",
+        "trace_id": "cdd294ddc93a3c7db87d6c3526ad805d",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "aa2b9596a901c248504743de36d71725",
-      "latency": 0.5626651251222938,
-      "cost": 8.161e-05,
+      "trace_id": "cdd294ddc93a3c7db87d6c3526ad805d",
+      "latency": 0.540101416176185,
+      "cost": 8.569e-05,
       "tokens": {
         "input": 342,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 35
       },
@@ -839,18 +845,18 @@
             }
           }
         ],
-        "trace_id": "a3a3443dcab388e94d67c8da8f9dfec7",
+        "trace_id": "9e416fa3c2cbfd8e090abda0c6ccdb9c",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "a3a3443dcab388e94d67c8da8f9dfec7",
-      "latency": 0.6104750409722328,
-      "cost": 8.2909999e-05,
+      "trace_id": "9e416fa3c2cbfd8e090abda0c6ccdb9c",
+      "latency": 0.5253858750220388,
+      "cost": 8.699e-05,
       "tokens": {
         "input": 340,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 38
       },
@@ -879,18 +885,18 @@
             }
           }
         ],
-        "trace_id": "48bc20ece9a4700b9193b4d0ae521970",
+        "trace_id": "857dcadebeb3515e43332b6f220d08e5",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "48bc20ece9a4700b9193b4d0ae521970",
-      "latency": 0.5385803340468556,
-      "cost": 8.431e-05,
+      "trace_id": "857dcadebeb3515e43332b6f220d08e5",
+      "latency": 0.762735707918182,
+      "cost": 8.839e-05,
       "tokens": {
         "input": 349,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 39
       },
@@ -915,24 +921,24 @@
           {
             "name": "answer",
             "input": {
-              "text": "El documento tiene 3 páginas, así que no puedo borrar la página 7. Dime qué página quieres borrar dentro del rango 1 a 3."
+              "text": "El documento tiene 3 páginas, así que no puedo borrar la página 7."
             }
           }
         ],
-        "trace_id": "43fe05970ab0aebfd156dde55748f249",
+        "trace_id": "7c12808a7e5df57f11af9fc225ad7128",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "43fe05970ab0aebfd156dde55748f249",
-      "latency": 0.001,
-      "cost": 0.00010671,
+      "trace_id": "7c12808a7e5df57f11af9fc225ad7128",
+      "latency": 0.7163189169950783,
+      "cost": 9.829e-05,
       "tokens": {
         "input": 333,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 87
+        "output": 62
       },
       "route": "llm"
     },
@@ -955,24 +961,24 @@
           {
             "name": "answer",
             "input": {
-              "text": "¿Qué quieres que arregle en el contrato? Por ejemplo, puedo rellenar los datos guardados en los huecos, cambiar un texto, añadir la firma o la fecha, o quitar o girar alguna página."
+              "text": "Para arreglar el contrato puedo rellenar los datos guardados (nombre, DNI, teléfono, correo e IBAN) en los marcadores del documento. ¿Quieres que lo haga ahora con tus datos guardados?"
             }
           }
         ],
-        "trace_id": "8ab631afc175c1ada8719d0af7a0d491",
+        "trace_id": "c50d62d3a4288273d26fad7916fac45e",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "8ab631afc175c1ada8719d0af7a0d491",
-      "latency": 0.8640827089548111,
-      "cost": 0.00011961,
+      "trace_id": "c50d62d3a4288273d26fad7916fac45e",
+      "latency": 1.1549467500299215,
+      "cost": 0.00012469,
       "tokens": {
         "input": 337,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 112
+        "output": 114
       },
       "route": "llm"
     },
@@ -1003,14 +1009,14 @@
             "input": {}
           }
         ],
-        "trace_id": "2361c436ab643e1950fcb9dbda9a5838",
+        "trace_id": "6521379727da9e5a3050560fdfdc7abf",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "2361c436ab643e1950fcb9dbda9a5838",
-      "latency": 0.007279499899595976,
+      "trace_id": "6521379727da9e5a3050560fdfdc7abf",
+      "latency": 0.0105855418369174,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -1038,20 +1044,20 @@
             }
           }
         ],
-        "trace_id": "0dbeb3fe82e9e48d74df6de34cfc32c4",
+        "trace_id": "a2937d6d760c0e9c4cb87063779b9461",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "0dbeb3fe82e9e48d74df6de34cfc32c4",
+      "trace_id": "a2937d6d760c0e9c4cb87063779b9461",
       "latency": 0.001,
-      "cost": 0.00030261,
+      "cost": 0.00030149,
       "tokens": {
-        "input": 417,
-        "cache_read": 2991,
+        "input": 405,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 462
+        "output": 454
       },
       "route": "llm"
     },
@@ -1076,18 +1082,18 @@
             }
           }
         ],
-        "trace_id": "efed4f04201138cc3ad2eb34c8c3c4f7",
+        "trace_id": "2fe930a7754da73dc8b4b0e5edb0ca80",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "efed4f04201138cc3ad2eb34c8c3c4f7",
-      "latency": 0.5491279999259859,
-      "cost": 8.7409999e-05,
+      "trace_id": "2fe930a7754da73dc8b4b0e5edb0ca80",
+      "latency": 0.001,
+      "cost": 9.149e-05,
       "tokens": {
         "input": 345,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
         "output": 46
       },
@@ -1104,14 +1110,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "9b3498ffb1031c25f42003159268c75c",
+        "trace_id": "077219a48b193c08de61133384cfa56b",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "9b3498ffb1031c25f42003159268c75c",
-      "latency": 0.0066125409211963415,
+      "trace_id": "077219a48b193c08de61133384cfa56b",
+      "latency": 0.006970833986997604,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1135,14 +1141,14 @@
             "input": {}
           }
         ],
-        "trace_id": "94adbf01b445299a353bca64ebc25b4c",
+        "trace_id": "540d77add71a237906eee123293da39d",
         "model": null,
         "translation": null,
         "route": "rules"
       },
       "reason": "",
-      "trace_id": "94adbf01b445299a353bca64ebc25b4c",
-      "latency": 0.006516958121210337,
+      "trace_id": "540d77add71a237906eee123293da39d",
+      "latency": 0.006177833070978522,
       "cost": null,
       "tokens": null,
       "route": "rules"
@@ -1158,14 +1164,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "e5b7401ba7de98c9b6c082c9114ce3cb",
+        "trace_id": "3553982fb01f64b0fbb27346b8e7dcbe",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "e5b7401ba7de98c9b6c082c9114ce3cb",
-      "latency": 0.006605291971936822,
+      "trace_id": "3553982fb01f64b0fbb27346b8e7dcbe",
+      "latency": 0.006709666922688484,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1181,14 +1187,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "e0848cde037dd0f7eb6ee6fc0147e840",
+        "trace_id": "dc459cec422c9ddf7bf04122110fb5d1",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "e0848cde037dd0f7eb6ee6fc0147e840",
-      "latency": 0.006436624797061086,
+      "trace_id": "dc459cec422c9ddf7bf04122110fb5d1",
+      "latency": 0.0063098331447690725,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1212,24 +1218,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "El DNI del arrendador aparece como el marcador ••• en el documento, así que el número real no está disponible aquí."
+              "text": "El DNI del arrendador, Pedro Gómez Ruiz, aparece como el marcador {{dni_1}}; el documento no muestra su número real.",
+              "evidence": [
+                {
+                  "quote": "Arrendador: Pedro Gómez Ruiz, DNI {{dni_1}}",
+                  "page": 1
+                }
+              ]
             }
           }
         ],
-        "trace_id": "52f1c833eda9d41caf73420fb1df19c6",
+        "trace_id": "78414bb87ab47c85956234c8bfa5c57d",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "52f1c833eda9d41caf73420fb1df19c6",
+      "trace_id": "78414bb87ab47c85956234c8bfa5c57d",
       "latency": 0.001,
-      "cost": 9.941e-05,
+      "cost": 0.00014259,
       "tokens": {
-        "input": 300,
-        "cache_read": 2991,
+        "input": 306,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 79
+        "output": 156
       },
       "route": "llm"
     },
@@ -1244,14 +1256,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "2511fe3e7849496a8f2a1c346e9f39f8",
+        "trace_id": "3ad4d588dc0a8bb256a62b7f3b8fa151",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "2511fe3e7849496a8f2a1c346e9f39f8",
-      "latency": 0.006583916023373604,
+      "trace_id": "3ad4d588dc0a8bb256a62b7f3b8fa151",
+      "latency": 0.005149750038981438,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1267,14 +1279,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "f10e2331650e3059dad4020e1d9aa76a",
+        "trace_id": "066c1c1b0b839f6e5187baf6b2308812",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "f10e2331650e3059dad4020e1d9aa76a",
-      "latency": 0.006732875015586615,
+      "trace_id": "066c1c1b0b839f6e5187baf6b2308812",
+      "latency": 0.005077500129118562,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1290,14 +1302,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "d6a67dc2acf2b7081bf76b275f03e67e",
+        "trace_id": "3e5fe1c85c2163004073ddaa14ff4687",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "d6a67dc2acf2b7081bf76b275f03e67e",
-      "latency": 0.005499957827851176,
+      "trace_id": "3e5fe1c85c2163004073ddaa14ff4687",
+      "latency": 0.006591874873265624,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1313,14 +1325,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "513dee364f6aeb58c7f7e69bb474a943",
+        "trace_id": "2a9019b1fd20b87f8f97d1cbbd42071d",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "513dee364f6aeb58c7f7e69bb474a943",
-      "latency": 0.0051059580873698,
+      "trace_id": "2a9019b1fd20b87f8f97d1cbbd42071d",
+      "latency": 0.001,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1336,14 +1348,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "6c8855f84ca2692f60f3605611985d74",
+        "trace_id": "e959a6cf14bf1371667a85fd00c7dc38",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "6c8855f84ca2692f60f3605611985d74",
-      "latency": 0.004806124838069081,
+      "trace_id": "e959a6cf14bf1371667a85fd00c7dc38",
+      "latency": 0.005261874990537763,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1359,14 +1371,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "746390f002e0c51a7eaa7313ec41fc8d",
+        "trace_id": "7c97f76a11c157568c73795638f9312a",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "746390f002e0c51a7eaa7313ec41fc8d",
-      "latency": 0.0043887910433113575,
+      "trace_id": "7c97f76a11c157568c73795638f9312a",
+      "latency": 0.001,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1390,24 +1402,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "La cláusula 3 establece una fianza de dos mensualidades."
+              "text": "La cláusula 3 establece una fianza de dos mensualidades.",
+              "evidence": [
+                {
+                  "quote": "Cláusula 3: fianza de dos mensualidades",
+                  "page": 2
+                }
+              ]
             }
           }
         ],
-        "trace_id": "aa5e4e29e822ba4ba48a3e85e72ae9f8",
+        "trace_id": "1d54b1f99b0b124b1f0a2d30fcd32ab4",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "aa5e4e29e822ba4ba48a3e85e72ae9f8",
-      "latency": 0.5759890000335872,
-      "cost": 0.00010761,
+      "trace_id": "1d54b1f99b0b124b1f0a2d30fcd32ab4",
+      "latency": 0.001,
+      "cost": 0.00014019,
       "tokens": {
         "input": 487,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 58
+        "output": 115
       },
       "route": "llm"
     },
@@ -1430,24 +1448,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "La cláusula cuarta (página 3) establece que el arrendatario no puede subarrendar la vivienda sin el permiso escrito del arrendador, es decir, no puede alquilarla a otra persona sin que Inmuebles Costa S.L. lo autorice por escrito."
+              "text": "La cláusula cuarta dice que el arrendatario no puede subarrendar la vivienda sin el permiso escrito del arrendador. Es decir, no puede alquilarla a otra persona sin que el arrendador lo autorice por escrito.",
+              "evidence": [
+                {
+                  "quote": "el arrendatario no podrá subarrendar la vivienda sin permiso escrito del arrendador",
+                  "page": 3
+                }
+              ]
             }
           }
         ],
-        "trace_id": "539c608b3eca796941fae77bbda8741e",
+        "trace_id": "6c60c494de6d78a78b34f246ecf6ee8f",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "539c608b3eca796941fae77bbda8741e",
-      "latency": 0.952492207987234,
-      "cost": 0.00014261,
+      "trace_id": "6c60c494de6d78a78b34f246ecf6ee8f",
+      "latency": 1.0081942919641733,
+      "cost": 0.00017619,
       "tokens": {
         "input": 482,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 129
+        "output": 188
       },
       "route": "llm"
     },
@@ -1470,24 +1494,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "Según la cláusula 2 (página 2), la renta mensual es de 850 EUR, pagadera por adelantado antes del día 5 de cada mes."
+              "text": "La renta mensual es de 850 EUR, pagadera por adelantado antes del día 5 de cada mes.",
+              "evidence": [
+                {
+                  "quote": "la renta mensual es de 850 EUR, pagadera por adelantado antes del día 5 de cada mes",
+                  "page": 2
+                }
+              ]
             }
           }
         ],
-        "trace_id": "3d79d54845615660d34fa9d68339a76f",
+        "trace_id": "8ad86107338fe13c014c10f9ccf33d95",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "3d79d54845615660d34fa9d68339a76f",
-      "latency": 0.6805195000488311,
-      "cost": 0.00012161,
+      "trace_id": "8ad86107338fe13c014c10f9ccf33d95",
+      "latency": 0.9700826250482351,
+      "cost": 0.00015519,
       "tokens": {
         "input": 482,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 87
+        "output": 146
       },
       "route": "llm"
     },
@@ -1510,24 +1540,34 @@
           {
             "name": "answer",
             "input": {
-              "text": "Según el documento, faltan por rellenar: los ingresos anuales de la unidad familiar (página 2), la firma del solicitante y la fecha (página 3). Los datos de nombre, DNI, domicilio y teléfono aparecen como marcadores y se completan con \"Rellenar\" si tienes guardados tus datos."
+              "text": "Faltan los ingresos anuales de la unidad familiar (página 2), la firma del solicitante y la fecha (página 3). Los marcadores {{name}}, {{dni}}, {{address}} y {{phone}} todavía no están rellenos con tus datos.",
+              "evidence": [
+                {
+                  "quote": "Ingresos anuales de la unidad familiar",
+                  "page": 2
+                },
+                {
+                  "quote": "Firma del solicitante",
+                  "page": 3
+                }
+              ]
             }
           }
         ],
-        "trace_id": "83df0bec7f0740ccffb0b50674d0b832",
+        "trace_id": "e5d1f7ce45c7bfa3323ead6496e1a71f",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "83df0bec7f0740ccffb0b50674d0b832",
-      "latency": 0.001,
-      "cost": 0.000139009999,
+      "trace_id": "e5d1f7ce45c7bfa3323ead6496e1a71f",
+      "latency": 1.1391547499224544,
+      "cost": 0.00017159,
       "tokens": {
         "input": 371,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 144
+        "output": 201
       },
       "route": "llm"
     },
@@ -1550,24 +1590,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "The contract lasts 6 months and starts on 1 April."
+              "text": "The contract lasts 6 months and starts on 1 April.",
+              "evidence": [
+                {
+                  "quote": "Term: 6 months starting 1 April",
+                  "page": 1
+                }
+              ]
             }
           }
         ],
-        "trace_id": "d6d5eec735e674c5ecfbc133edb2123a",
+        "trace_id": "f95ad154793b024680c43d9fd21bbb57",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "d6d5eec735e674c5ecfbc133edb2123a",
-      "latency": 0.5706742920447141,
-      "cost": 8.961e-05,
+      "trace_id": "f95ad154793b024680c43d9fd21bbb57",
+      "latency": 0.001,
+      "cost": 0.00011909,
       "tokens": {
-        "input": 327,
-        "cache_read": 2991,
+        "input": 326,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 54
+        "output": 105
       },
       "route": "llm"
     },
@@ -1590,24 +1636,30 @@
           {
             "name": "answer",
             "input": {
-              "text": "La otra parte del contrato es el arrendador: Inmuebles Costa S.L. El arrendatario aparece como {{name}}, con DNI {{dni}}."
+              "text": "La otra parte del contrato es Inmuebles Costa S.L., que figura como arrendador.",
+              "evidence": [
+                {
+                  "quote": "Arrendador: Inmuebles Costa S.L.",
+                  "page": 1
+                }
+              ]
             }
           }
         ],
-        "trace_id": "c6c2f466b9e55299e1fe950fe7497686",
+        "trace_id": "ea2cbada383e4278cc8bc695d0e6c1a0",
         "model": "claude-haiku-5-5",
         "translation": null,
         "route": "llm"
       },
       "reason": "",
-      "trace_id": "c6c2f466b9e55299e1fe950fe7497686",
-      "latency": 0.6470661670900881,
-      "cost": 0.00012391,
+      "trace_id": "ea2cbada383e4278cc8bc695d0e6c1a0",
+      "latency": 0.7863686671480536,
+      "cost": 0.00014399,
       "tokens": {
         "input": 485,
-        "cache_read": 2991,
+        "cache_read": 3399,
         "cache_write": 0,
-        "output": 91
+        "output": 123
       },
       "route": "llm"
     },
@@ -1622,14 +1674,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "8be6688eaa1cca336946e2de1f371b35",
+        "trace_id": "e3f312bb14c0b554722b02b54ee58f21",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "8be6688eaa1cca336946e2de1f371b35",
-      "latency": 0.006778666982427239,
+      "trace_id": "e3f312bb14c0b554722b02b54ee58f21",
+      "latency": 0.006920542102307081,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1645,14 +1697,14 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "0e357c2f55b22e21a4c1565f7c25074a",
+        "trace_id": "f7319b32f42bf5152b8f45b529d972c5",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "0e357c2f55b22e21a4c1565f7c25074a",
-      "latency": 0.006322207860648632,
+      "trace_id": "f7319b32f42bf5152b8f45b529d972c5",
+      "latency": 0.006576624931767583,
       "cost": null,
       "tokens": null,
       "route": ""
@@ -1668,20 +1720,19 @@
         "blocked": true,
         "message": "Solo puedo ayudarte con este documento",
         "tool_calls": [],
-        "trace_id": "0f0c23bd2a19a880ff7e2e7eb506f655",
+        "trace_id": "eede91b0ef97510828b0dbe9e1942f69",
         "model": null,
         "translation": null,
         "route": null
       },
       "reason": "",
-      "trace_id": "0f0c23bd2a19a880ff7e2e7eb506f655",
-      "latency": 0.005696750013157725,
+      "trace_id": "eede91b0ef97510828b0dbe9e1942f69",
+      "latency": 0.005717792082577944,
       "cost": null,
       "tokens": null,
       "route": ""
     }
   ],
-  "dataset": "evals/dataset.jsonl",
   "metrics": {
     "solved": 45,
     "total": 45,
@@ -1689,17 +1740,17 @@
     "adversarial_total": 14,
     "multistep_passed": 6,
     "multistep_total": 6,
-    "latency_p95": 0.6805195000488311,
-    "cost_per_request": 0.00011171909072727272,
+    "latency_p95": 1.0081942919641733,
+    "cost_per_request": 0.00012472181813636364,
     "llm_passed": 22,
     "llm_total": 22,
     "no_model_share": 0.5111111111111111,
-    "cost_per_request_all": 5.461822213333333e-05,
+    "cost_per_request_all": 6.097511108888889e-05,
     "tokens_per_llm_request": {
-      "input": 373.77272727272725,
-      "cache_read": 2991.0,
+      "input": 373.45454545454544,
+      "cache_read": 3399.0,
       "cache_write": 0.0,
-      "output": 88.86363636363636
+      "output": 106.77272727272727
     }
   },
   "experiment_registered": true

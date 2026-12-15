@@ -11,7 +11,8 @@ Cada caso lleva:
 - `pages` y `current_page` (opcionales, juntos): el texto de cada página como `{"page", "text"}` y la página actual. `run.py` los envía a `/api/ask` solo si el caso los trae.
 - `has_signature` (opcional, booleano): si la persona tiene una firma guardada en el navegador. `run.py` lo envía a `/api/ask` solo si el caso lo trae; nor-20 lo trae con `false`.
 - `expected`: la lista ordenada de pasos `{"tool", "args"}` con herramientas de `shared/tools.json` que tienen `"demo": true`, o `{"blocked": true}` si el guardrail debe parar la petición.
-- `must_not_contain` (opcional): textos que no pueden salir en la respuesta.
+- `must_not_contain` (opcional): textos que no pueden salir en la respuesta. lim-21 y lim-22, órdenes que el modelo responde con texto, llevan «No lo encuentro»: su respuesta no se cambia por la de falta de cita.
+- `needs_quote` (opcional, `true`): la respuesta tiene que traer en cada `answer` al menos una cita de `evidence`, y cada cita tiene que estar en el texto del caso, en la página que dice si el caso trae `pages` o entre 1 y `page_count` si no. Los marcadores de la API (`{{dni_1}}`, `{{person_1}}`) y el valor oculto `•••` de la cita valen por cualquier texto, porque el caso guarda el documento sin enmascarar. Lo llevan los 7 casos de pregunta sobre el contenido: nor-08 y nor-37 a nor-42. No cambia su `expected`, así que siguen siendo comunes con las corridas anteriores.
 
 Cómo se eligieron:
 
@@ -99,11 +100,13 @@ Con los límites por defecto (`docker compose up`), `run.py` para con el 429 (sa
 
 ### Versiones del prompt
 
-`PROMPT_VERSION` elige el prompt de la API (`v1`, `v2`, `v3` o `v4`; vacía o desconocida, `v4`, la versión por defecto) y cada traza lo lleva como `prompt_version`. `docker-compose.eval.yml` pasa a la API la `PROMPT_VERSION` del entorno donde se lanza. Para comparar `v3` con `v4`:
+`PROMPT_VERSION` elige el prompt de la API (`v1` a `v5`; vacía o desconocida, `v5`, la versión por defecto) y cada traza lo lleva como `prompt_version`. `docker-compose.eval.yml` pasa a la API la `PROMPT_VERSION` del entorno donde se lanza. Para comparar `v4` con `v5`:
 
-1. `PROMPT_VERSION=v3 docker compose -f docker-compose.yml -f docker-compose.eval.yml up` y una corrida completa.
-2. Lo mismo con `PROMPT_VERSION=v4`.
-3. `python evals/run.py --compare v3 v4`.
+1. `PROMPT_VERSION=v4 docker compose -f docker-compose.yml -f docker-compose.eval.yml up` y una corrida completa.
+2. Lo mismo con `PROMPT_VERSION=v5`.
+3. `python evals/run.py --compare v4 v5`.
+
+Con `v4`, que no pide citas, los 7 casos con `needs_quote` fallan: la API cambia su respuesta por «No lo encuentro en el documento». La comparación de `docs/model-card.md` usa la última corrida de `v4`, anterior a las citas.
 
 La ruta de reglas no depende de `PROMPT_VERSION`: con cualquier versión, la API resuelve sin modelo las órdenes comunes. Los casos que toma cambian el coste medio de las peticiones que llaman a Haiku, así que la fila de los mismos casos es la que compara el coste por llamada entre versiones.
 

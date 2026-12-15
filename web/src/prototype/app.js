@@ -1,6 +1,6 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, hasOwnKey } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, hasOwnKey, quoteList } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -338,8 +338,11 @@ function i18n(root=document.body){
     if(LANG==='en'){ const base=el._esA[a]??v; const t=tr(base); if(t&&v!==t){ el._esA[a]=base; el.setAttribute(a,t); } }
     else if(el._esA[a]&&v!==el._esA[a]){ el.setAttribute(a,el._esA[a]); delete el._esA[a]; } }); });
 }
-// Fixed answer of /api/ask when a plan has more than 8 steps (api/ask/domain.py).
+// Fixed answers of /api/ask (api/ask/domain.py): more than 8 steps, a quote that is not in the document, someone else's data.
 D['Pide como mucho 8 pasos a la vez.']='Ask for at most 8 steps at a time.';
+D['No lo encuentro en el documento']="I can't find it in the document";
+D['No puedo mostrar datos personales de otra persona']="I can't show another person's personal data";
+P.push([/^pág\. (\d+)$/,'p. $1']);
 let i18nBusy=false;
 new MutationObserver(ms=>{ if(LANG!=='en'||i18nBusy) return; i18nBusy=true; ms.forEach(m=>{ if(m.type==='characterData'){ const n=m.target; if(n._es&&tr(n._es)!==n.nodeValue.trim()) delete n._es; i18n(n.parentElement||document.body); } else if(m.type==='attributes'){ const el=m.target; if(el._esA) delete el._esA[m.attributeName]; i18n(el.parentElement||el); } else m.addedNodes.forEach(a=>a.nodeType===1?i18n(a):a.parentElement&&i18n(a.parentElement)); }); i18nBusy=false; }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']});
 function setLang(l){ LANG=l; today=new Date().toLocaleDateString(l==='en'?'en-GB':'es-ES',{day:'numeric',month:'long',year:'numeric'}); document.documentElement.lang=l; i18nBusy=true; i18n(); i18nBusy=false; }
@@ -629,7 +632,7 @@ function putSignature(i,x,y,align){ if(!S.pages[i]) return; push(); const a={t:'
   if(align==='start'&&el){ const left=async()=>{ try{ await el.querySelector('img')?.decode(); }catch{} const w=el.offsetParent?.clientWidth; if(w&&el.isConnected){ a.x=Math.min(x+el.offsetWidth/2/w*100,100-el.offsetWidth/2/w*100); el.style.left=a.x+'%'; } }; left(); }
   select(el); drawSignature(el); toast('Firmado',true); }
 /* the actions of the prototype, with the names of shared/tools.json; the input follows each input_schema */
-register('answer',({text})=>{ answer(text); return done(); });
+register('answer',({text,evidence})=>{ answer(text,evidence); return done(); });
 register('open_file',({mode})=>{ if(mode==='open'){ $('#fileIn').value=''; $('#fileIn').click(); } else { $('#pdfIn').value=''; $('#pdfIn').click(); } return done(); });
 register('delete_pages',({pages})=>{ if(badPage(pages)) return invalid(); delIdx(pages.map(x=>x-1)); return done(); });
 const glowPages=idx=>glow(idx.flatMap(i=>[document.querySelectorAll('#pages .sheet')[i],document.querySelectorAll('#rail .thumb .mini')[i]]));
@@ -681,7 +684,10 @@ function findText(term){ document.querySelectorAll('#pages mark.hit').forEach(m=
   document.querySelectorAll('#pages .pg').forEach(pg=>{ const w=document.createTreeWalker(pg,NodeFilter.SHOW_TEXT); const nodes=[]; let x; while((x=w.nextNode())) if(re.test(x.nodeValue)) nodes.push(x); re.lastIndex=0;
     nodes.forEach(nd=>{ const span=document.createElement('span'); span.innerHTML=esc(nd.nodeValue).replace(new RegExp(re.source,'gi'),m=>{ n++; return `<mark class="hit">${m}</mark>`; }); nd.replaceWith(...span.childNodes); }); });
   first=document.querySelector('#pages mark.hit'); first?.scrollIntoView({behavior:scrollBehavior(),block:'center'}); toast(n?`${n} resultado${n>1?'s':''}`:'No aparece en el documento'); }
-function answer(txt){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><abbr class="ai" tabindex="0" title="Responde una IA (Claude Haiku 5.5). Puede equivocarse.">IA</abbr><span></span><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('span').textContent=txt; o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
+function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><abbr class="ai" tabindex="0" title="Responde una IA (Claude Haiku 5.5). Puede equivocarse.">IA</abbr><span></span><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('span').textContent=txt;
+  /* the quotes the API checked, under the answer: a click scrolls to their page */
+  const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.answer').append(q);
+  o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
 /* art. 50: the IA tag says an AI answers; tap shows it on a phone */
 function aiTip(root){ root.querySelectorAll('.ai').forEach(a=>a.onclick=()=>toast(a.title)); }
 function flash(k){ document.querySelectorAll(`#pages .blank[data-k="${k}"]`).forEach(b=>{b.classList.add('hl');b.scrollIntoView({behavior:scrollBehavior(),block:'center'});setTimeout(()=>b.classList.remove('hl'),1500)}); }

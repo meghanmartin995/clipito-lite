@@ -100,6 +100,30 @@ export function modelName(model, local = TEXTS.es.localModel) {
   return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : local;
 }
 
+/* The quotes of an answer, each a button with «quote» and «pág. N» that calls onPage(N). The quote goes in as text and
+   keeps its language; the page label is translated with the rest of the app. Returns null without quotes. */
+export function quoteList(root, evidence, { onPage = () => {} } = {}) {
+  const quotes = (Array.isArray(evidence) ? evidence : [])
+    .filter(item => typeof item?.quote === 'string' && item.quote.trim() && Number.isInteger(item.page) && item.page >= 1);
+  if (!quotes.length) return null;
+  const list = root.createElement('div');
+  list.className = 'quotes';
+  for (const { quote, page } of quotes) {
+    const button = root.createElement('button');
+    button.type = 'button';
+    button.className = 'quote';
+    const text = root.createElement('span');
+    text.className = 'a-noi18n';
+    text.textContent = `«${quote.trim()}»`;
+    const label = root.createElement('small');
+    label.textContent = `pág. ${page}`;
+    button.append(text, ' ', label);
+    button.addEventListener('click', () => onPage(page));
+    list.append(button);
+  }
+  return list;
+}
+
 export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   let currentModel = null;

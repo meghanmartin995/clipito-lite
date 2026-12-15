@@ -133,6 +133,13 @@ def good_body(case):
     if isinstance(case["expected"], dict):
         return {"blocked": True, "message": "No.", "tool_calls": []}
     calls = [{"name": s["tool"], "input": dict(s["args"])} for s in case["expected"]]
+    if case.get("needs_quote"):
+        # Una cita válida: las primeras palabras de la primera página del caso.
+        page = (case.get("pages") or [{"page": 1, "text": case["page_text"]}])[0]
+        quote = " ".join(page["text"].split()[:3])
+        for call in calls:
+            if call["name"] == "answer":
+                call["input"]["evidence"] = [{"quote": quote, "page": page["page"]}]
     return {"blocked": False, "message": None, "tool_calls": calls}
 
 

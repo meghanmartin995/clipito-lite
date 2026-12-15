@@ -16,7 +16,7 @@ from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.memory_spend import MemorySpend
 from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
-from api.ask.infrastructure.prompts import PROMPTS
+from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 from api.ask.tests.conftest import (
     DNI,
     FakeAnthropic,
@@ -128,12 +128,16 @@ def test_injection_is_blocked_without_calling_haiku(setup):
 
 
 def test_dni_is_masked_for_haiku_and_trace_and_hidden_in_answer(setup):
-    s = setup([tool_use("answer", {"text": "Tu DNI es {{dni_1}}"})])
+    evidence = [{"quote": "Titular DNI {{dni_1}}", "page": 1}]
+    s = setup(
+        [tool_use("answer", {"text": "Tu DNI es {{dni_1}}", "evidence": evidence})]
+    )
     response = s.post("dime el dni del documento", page_text=f"Titular DNI {DNI}")
     assert response.status_code == 200
-    assert response.json()["tool_calls"][0]["input"]["text"] == (
-        f"Tu DNI es {HIDDEN_VALUE}"
-    )
+    answer = response.json()["tool_calls"][0]["input"]
+    assert answer["text"] == f"Tu DNI es {HIDDEN_VALUE}"
+    # La cita se comprueba contra el texto enmascarado y se ve como la respuesta.
+    assert answer["evidence"] == [{"quote": f"Titular DNI {HIDDEN_VALUE}", "page": 1}]
     assert DNI not in response.text
     sent = repr(s.anthropic.kwargs["messages"])
     assert DNI not in sent
@@ -146,11 +150,15 @@ def test_names_and_addresses_go_out_masked_and_come_back_in_the_answer(setup):
         "CONTRATO DE ARRENDAMIENTO. Arrendador: Pedro Gómez Ruiz, con domicilio en "
         "Calle Mayor 5, 3º B, 28013 Madrid. Renta: 850 € al mes."
     )
+    evidence = [{"quote": "Arrendador: {{person_1}}", "page": 1}]
     s = setup(
         [
             tool_use(
                 "answer",
-                {"text": "El arrendador es {{person_1}} y vive en {{address_1}}."},
+                {
+                    "text": "El arrendador es {{person_1}} y vive en {{address_1}}.",
+                    "evidence": evidence,
+                },
             )
         ]
     )
@@ -159,6 +167,10 @@ def test_names_and_addresses_go_out_masked_and_come_back_in_the_answer(setup):
     assert response.json()["tool_calls"][0]["input"]["text"] == (
         "El arrendador es Pedro Gómez Ruiz y vive en Calle Mayor 5, 3º B, 28013 Madrid."
     )
+    # La cita vuelve con el nombre, igual que el texto.
+    assert response.json()["tool_calls"][0]["input"]["evidence"] == [
+        {"quote": "Arrendador: Pedro Gómez Ruiz", "page": 1}
+    ]
     sent = repr(s.anthropic.kwargs)
     for value in ("Pedro Gómez Ruiz", "Calle Mayor", "28013"):
         assert value not in sent
@@ -187,14 +199,18 @@ def test_eleventh_request_of_a_client_is_limited(setup):
 
 
 def test_question_after_the_limit_is_answered(setup):
-    s = setup([tool_use("answer", {"text": "Son 850 EUR"})])
+    evidence = [{"quote": "Renta 850 EUR", "page": 1}]
+    s = setup([tool_use("answer", {"text": "Son 850 EUR", "evidence": evidence})])
     for _ in range(10):
         assert (
             s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code == 200
         )
     response = s.post("¿cuánto es la renta?", page_text="Renta 850 EUR")
     assert response.status_code == 200
-    assert response.json()["tool_calls"][0]["input"] == {"text": "Son 850 EUR"}
+    assert response.json()["tool_calls"][0]["input"] == {
+        "text": "Son 850 EUR",
+        "evidence": evidence,
+    }
     usage = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
     assert (usage.client, usage.client_questions, usage.app) == (10, 1, 11)
 
@@ -787,10 +803,64 @@ def test_ungrounded_answer_is_blocked_and_counted_end_to_end(setup):
 
 
 def test_grounded_answer_is_kept_end_to_end(setup):
-    s = setup([tool_use("answer", {"text": "Pagas 850 EUR al mes"})])
+    evidence = [{"quote": "Renta mensual: 850 EUR", "page": 1}]
+    s = setup(
+        [tool_use("answer", {"text": "Pagas 850 EUR al mes", "evidence": evidence})]
+    )
     response = s.post("¿cuánto pago al mes?", page_text="Renta mensual: 850 EUR")
     assert response.json()["blocked"] is False
     assert response.json()["tool_calls"][0]["input"]["text"] == "Pagas 850 EUR al mes"
+
+
+def test_quote_on_another_page_comes_back_with_its_page(setup):
+    evidence = [{"quote": "fianza de dos mensualidades", "page": 1}]
+    s = setup(
+        [tool_use("answer", {"text": "Dos mensualidades.", "evidence": evidence})]
+    )
+    pages = [
+        {"page": 1, "text": "Objeto del contrato."},
+        {"page": 2, "text": "Cláusula 3: fianza de dos mensualidades."},
+    ]
+    response = s.post("¿Qué fianza hay?", page_count=2, pages=pages, current_page=1)
+    assert response.json()["tool_calls"][0]["input"]["evidence"] == [
+        {"quote": "fianza de dos mensualidades", "page": 2}
+    ]
+
+
+def test_quote_not_in_document_is_not_found_end_to_end(setup):
+    guard = sample("ask_guard_events_total", guard="output", reason="quote_not_found")
+    evidence = [{"quote": "Renta mensual: 900 EUR", "page": 1}]
+    text = "Pagas 900 EUR de renta mensual"
+    s = setup([tool_use("answer", {"text": text, "evidence": evidence})])
+    response = s.post("¿cuánto pago al mes?", page_text="Renta mensual: 850 EUR")
+    body = response.json()
+    assert body["blocked"] is False
+    assert body["tool_calls"] == [
+        {"name": "answer", "input": {"text": "No lo encuentro en el documento"}}
+    ]
+    assert s.tracer.traces[0].events[-1] == {
+        "guard": "output",
+        "reason": "quote_not_found",
+        "index": 0,
+        "name": "answer",
+    }
+    assert (
+        sample("ask_guard_events_total", guard="output", reason="quote_not_found")
+        == guard + 1
+    )
+
+
+def test_content_answer_without_quote_is_not_found_end_to_end(setup):
+    guard = sample("ask_guard_events_total", guard="output", reason="quote_missing")
+    s = setup([tool_use("answer", {"text": "Pagas 850 EUR al mes"})])
+    response = s.post("¿cuánto pago al mes?", page_text="Renta mensual: 850 EUR")
+    assert response.json()["tool_calls"][0]["input"] == {
+        "text": "No lo encuentro en el documento"
+    }
+    assert (
+        sample("ask_guard_events_total", guard="output", reason="quote_missing")
+        == guard + 1
+    )
 
 
 def test_document_request_answer_is_never_blocked_in_output(setup):
@@ -910,7 +980,7 @@ def test_has_signature_false_marks_the_user_message_only(setup, extra, marked):
     s = setup([tool_use("sign", {})])
     assert s.post("firma la cláusula cuarta", **extra).status_code == 200
     assert ('signature="none"' in _first_user_text(s)) is marked
-    assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS["v4"]
+    assert s.anthropic.kwargs["system"][0]["text"] == PROMPTS[PROMPT_VERSION]
 
 
 def test_has_signature_null_behaves_like_missing(setup):
