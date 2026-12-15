@@ -199,11 +199,10 @@ describe('clips arrastrables', () => {
     expect(animations.length).toBe(n);
   });
 
-  it('se engancha a una imagen, a una tarjeta, a la caja de privacidad o a una hoja', () => {
+  it('se engancha a una imagen, a una tarjeta o a una hoja', () => {
     const targets = [
       ['.mini.pic-scan', 'una imagen'],
       ['.plan-free', 'una tarjeta'],
-      ['.priv', 'la caja de privacidad'],
       ['#faq', 'una hoja'],
       ['.leaf-close', 'la hoja de cierre'],
     ];
@@ -288,7 +287,9 @@ describe('clips arrastrables', () => {
   it('no hay clips dentro de la demo y los destinos de la tabla existen', () => {
     layout();
     expect(document.querySelectorAll('#demo svg.clip').length).toBe(0);
-    for (const sel of ['.tile .mini', '.plan', '.priv', 'section.leaf']) expect(document.querySelectorAll(sel).length, sel).toBeGreaterThan(0);
+    for (const sel of ['.tile .mini', '.plan', 'section.leaf']) expect(document.querySelectorAll(sel).length, sel).toBeGreaterThan(0);
+    // La caja de privacidad se quitó: ya no es destino.
+    expect(document.querySelectorAll('.priv').length).toBe(0);
     expect(document.querySelectorAll('.tile .mini').length).toBe(6);
     expect(document.querySelectorAll('.plan').length).toBe(2);
     expect(document.querySelectorAll('svg.clip').length).toBe(3);

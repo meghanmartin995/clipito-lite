@@ -8,6 +8,12 @@ test.beforeEach(({}, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'axe analyses the DOM; it runs in chromium only');
 });
 
+/* The text only measures the same everywhere once Inter is in: wait for the fonts the page asked for. */
+async function fontsLoaded(page) {
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded' && f.family.includes('Inter')).length)).toBeGreaterThan(0);
+}
+
 async function seriousViolations(page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   return violations
@@ -18,12 +24,14 @@ async function seriousViolations(page) {
 test('the landing has no serious or critical accessibility failures', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await fontsLoaded(page);
   expect(await seriousViolations(page)).toEqual([]);
 });
 
 test('the landing in English has no serious or critical accessibility failures', async ({ page }) => {
   await page.goto('/?lang=en');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await fontsLoaded(page);
   expect(await seriousViolations(page)).toEqual([]);
 });
 
@@ -34,12 +42,18 @@ test.describe('the landing with motion', () => {
     test(`${path} has no serious or critical failures while the demo plays and after every step`, async ({ page }) => {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await fontsLoaded(page);
       await page.waitForTimeout(1500);
       expect(await seriousViolations(page)).toEqual([]);
       for (const tab of await page.getByRole('tab').all()) {
         await tab.click();
         await page.waitForTimeout(600);
         expect(await seriousViolations(page)).toEqual([]);
+      }
+      // Each sheet while it rises: axe runs right after the scroll, with the text still entering.
+      for (const id of ['features', 'free', 'faq']) {
+        await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+        expect(await seriousViolations(page), id).toEqual([]);
       }
       // Every sheet and the open questions, once they have risen.
       await page.locator('.faq details').first().locator('summary').scrollIntoViewIfNeeded();

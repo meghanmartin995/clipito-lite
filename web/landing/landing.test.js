@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { applyLang, langFrom, startFaq, startFill, startFit, startFolder, startMotion } from './landing.js';
@@ -51,14 +51,14 @@ describe('estructura', () => {
     const tabs = [...document.querySelectorAll('.itabs .itab')];
     expect(tabs.map((t) => t.dataset.sheet)).toEqual(SHEETS);
     for (const tab of tabs) expect(tab.getAttribute('href')).toBe(`#${tab.dataset.sheet}`);
-    // Carpeta: pestaña con el logo y el nombre, y el selector de idioma.
+    // Carpeta: pestaña con el logo y el nombre, y ningún selector de idioma en la cabecera.
     const tab = document.querySelector('.folder-top .folder-tab');
     expect(tab.querySelector('img')).not.toBeNull();
     expect(tab.textContent.trim()).toBe('Clipito Lite');
-    expect(document.querySelector('.folder-top [data-lang-switch].lang')).not.toBeNull();
-    // Hero: un H1, la demo con sus cuatro pasos, un CTA a la app y la línea «gratis».
+    expect(document.querySelectorAll('.folder-top [data-lang-switch], .folder-top .lang, .folder-actions').length).toBe(0);
+    // Hero: un H1, la demo con sus cuatro pasos, un CTA a la app y un solo subtítulo.
     expect(document.querySelectorAll('h1').length).toBe(1);
-    expect(document.querySelectorAll('#overview .hero-grid .lede .lede-l').length).toBe(2);
+    expect(document.querySelectorAll('#overview .hero-grid .lede .lede-l').length).toBe(1);
     expect(document.querySelectorAll('#overview a.btn[data-open]').length).toBe(1);
     expect(document.querySelectorAll('.steps .step').length).toBe(4);
     // Seis imágenes con pie, dibujadas en HTML.
@@ -69,19 +69,22 @@ describe('estructura', () => {
       expect(tile.querySelector('figcaption b'), tile.className).not.toBeNull();
     }
     expect(tiles.map((t) => TILES.find((c) => t.querySelector(`.mini.${c}`)))).toEqual(TILES);
-    expect(document.querySelectorAll('.priv .pv').length).toBe(3);
+    // Sin sección de tus datos.
+    expect(document.querySelectorAll('.priv, .priv3, .pv, .more-row, .more-link').length).toBe(0);
     // Tarjetas: Gratis y Con tu clave, cada una con su botón a la app.
     const plans = [...document.querySelectorAll('#free .plans .plan')];
     expect(plans.map((p) => p.classList.contains('plan-free') ? 'free' : p.classList.contains('plan-pro') ? 'key' : '?')).toEqual(['free', 'key']);
     for (const plan of plans) expect(plan.querySelector('a.btn[data-open]')).not.toBeNull();
     expect(document.querySelector('.plan-free a.btn').classList.contains('btn-ghost')).toBe(true);
-    // Preguntas plegables.
-    expect(document.querySelectorAll('#faq .faq details').length).toBe(8);
+    // Preguntas plegables: las ocho de siempre más la de quien firma.
+    expect(document.querySelectorAll('#faq .faq details').length).toBe(9);
     for (const d of document.querySelectorAll('#faq details')) expect(d.querySelector('summary + .ans')).not.toBeNull();
-    // Pie: marca más tres columnas, y una sola línea de base sin datos de empresa.
+    // Pie: marca más tres columnas, y una sola línea de base sin datos de empresa, con el enlace de idioma.
     expect(document.querySelectorAll('footer .foot-brand').length).toBe(1);
     expect(document.querySelectorAll('footer .foot-col').length).toBe(3);
-    expect(document.querySelector('footer .foot-base').textContent.trim()).toBe('© 2026 Clipito Lite');
+    expect(document.querySelector('footer .foot-base span').textContent.trim()).toBe('© 2026 Clipito Lite');
+    expect(document.querySelectorAll('footer .foot-base [data-lang-switch].lang').length).toBe(1);
+    expect(document.querySelectorAll('[data-lang-switch]').length).toBe(1);
     // Lo que se quita.
     for (const gone of ['.platforms', '.priv-row', '.priv-link', '.plan-plus', 'video', 'figure.shot', '#compare', '[data-compare]', '[data-soon]', 'script:not([src])', '[data-spaces]']) {
       expect(document.querySelectorAll(gone).length, gone).toBe(0);
@@ -139,16 +142,16 @@ describe('estructura', () => {
 describe('contenido', () => {
   it('no menciona funciones que la app no tiene en ningún idioma', () => {
     const banned = {
-      es: /pr[oó]ximamente|\bmac\b|suscripci|\bplus\b|plantilla|enviar a firmar|env[ií]a(?:r|s)? (?:a|para) firma|otros firmantes|esperar a (?:los )?firmantes|descarga(?:r)? (?:la|una|nuestra) app|\bespacios?\b|precios?\b|planes? de pago|de pago\b|premium|\bpro\b/i,
-      en: /coming soon|\bmac\b|subscription|\bplus\b|templates?\b|send (?:it )?(?:for|to) sign|other signers|wait(?:ing)? for signers|download (?:the|our) app|\bspaces?\b|pricing|\bprices?\b|paid plans?|premium|\bpro\b/i,
+      es: /pr[oó]ximamente|\bmac\b|suscripci|\bplus\b|plantilla|otros firmantes|esperar a (?:los )?firmantes|descarga(?:r)? (?:la|una|nuestra) app|\bespacios?\b|precios?\b|planes? de pago|de pago\b|premium|\bpro\b/i,
+      en: /coming soon|\bmac\b|subscription|\bplus\b|templates?\b|other signers|wait(?:ing)? for signers|download (?:the|our) app|\bspaces?\b|pricing|\bprices?\b|paid plans?|premium|\bpro\b/i,
     };
     for (const lang of ['es', 'en']) {
       load();
       applyLang(document, lang);
       expect(readable(), lang).not.toMatch(banned[lang]);
-      // Todo lo que cuesta algo es 0 €: ninguna otra cifra de dinero en las tarjetas.
+      // Las únicas cifras de dinero de las tarjetas son 0 € y el coste por petición con tu clave (menos de 0,001 $).
       const plans = document.querySelector('.plans').textContent;
-      expect([...plans.matchAll(/(?:(\d[\d.,]*)\s*(?:€|\$|eur|usd)|[€$]\s*(\d[\d.,]*))/gi)].map((m) => m[1] ?? m[2]), lang).toEqual(['0']);
+      expect([...plans.matchAll(/(?:(\d[\d.,]*)\s*(?:€|\$|eur|usd)|[€$]\s*(\d[\d.,]*))/gi)].map((m) => m[1] ?? m[2]), lang).toEqual(['0', lang === 'es' ? '0,001' : '0.001']);
     }
     // Cada clave de texto, sin pasar por el DOM.
     for (const lang of ['es', 'en']) {
@@ -156,16 +159,47 @@ describe('contenido', () => {
     }
   });
 
-  it('la landing no anuncia enviar a firmar ni esperar a otros firmantes', () => {
+  it('lo que la landing dice de enviar a firmar coincide con su especificación en cada idioma', () => {
+    // Lo que no se promete: recordatorios, que Clipito abra WhatsApp o mande correos, varios firmantes, cuentas, plantillas.
     const forbidden = {
-      es: /enviar[^.]*firm|env[ií]a[^.]*firm|a otros|otros firmantes|firmantes|esperar|espera a|varias personas|solicitud de firma/i,
-      en: /send[^.]*sign|sent for sign|other signers|signers|for others|others (?:to )?sign|wait(?:ing)? for|several people|signature request/i,
+      es: /recordatorio|recuerd|abre WhatsApp|abrir WhatsApp|manda(?:mos|rá)? (?:un |el )?correo|env[ií]a(?:mos|rá)? (?:un |el )?correo|a la vez|varios firmantes|varias personas|firmantes|cuentas|crea(?:s|mos)? una cuenta|plantilla|validez (?:legal )?(?:cualificada|reforzada)/i,
+      en: /reminder|remind |opens? WhatsApp|sends? (?:an |the )?email|at the same time|several signers|multiple signers|several people|signers|accounts|create an account|template|qualified signature/i,
+    };
+    const must = {
+      es: { image: /enlace[^.]*m[oó]vil/i, q: /firma\b.*necesita Clipito o una cuenta/i, a: [/Enviar/, /enlace/, /WhatsApp/, /correo/, /no lo env[ií]a por ti/, /m[oó]vil/, /sin cuenta/, /registro de firma/, /huella/], store: /cifrado[^.]*7 días[^.]*30 días/ },
+      en: { image: /link[^.]*phone/i, q: /signing need Clipito or an account/i, a: [/Send/, /link/, /WhatsApp/, /email/, /does not send it for you/, /phone/, /no account/, /signature record/, /fingerprint/], store: /encrypted[^.]*7 days[^.]*30 days/ },
     };
     for (const lang of ['es', 'en']) {
       load();
       applyLang(document, lang);
-      expect(readable(), lang).not.toMatch(forbidden[lang]);
+      const text = readable();
+      expect(text, lang).not.toMatch(forbidden[lang]);
       for (const [key, value] of Object.entries(STRINGS[lang])) expect(value, `${lang} ${key}`).not.toMatch(forbidden[lang]);
+      const S = STRINGS[lang];
+      // La imagen «Envíalo a firmar» de la rejilla: dos líneas de firma, la segunda con la bandera y su tinta que llega después.
+      const tile = document.querySelector('.pic-sign').closest('.tile');
+      expect(tile.querySelector('figcaption b').textContent.trim(), lang).toBe(S.tSendT);
+      expect(tile.querySelector('figcaption').textContent, lang).toMatch(must[lang].image);
+      expect(tile.querySelectorAll('.pp-send .pp-sigline').length, lang).toBe(2);
+      expect(tile.querySelectorAll('.pp-send .pp-sigline.later .ink-later').length, lang).toBe(1);
+      expect(tile.querySelector('.pp-send .flag').textContent.trim(), lang).toBe(S.pSignFlag);
+      // El cuarto paso de la demo es Enviar, con su ventana, el estado de espera y el registro.
+      const step = document.querySelector('.steps .step[data-i="3"]');
+      expect(step.querySelector('b').textContent, lang).toBe(S.stepSendT);
+      expect(document.querySelector('#tb-send-l').textContent, lang).toBe(S.dBtnSend);
+      expect(document.querySelector('#sheet .sheet-h').textContent, lang).toBe(S.dSendH);
+      expect(document.querySelector('#sheet-copy').textContent, lang).toBe(S.dSendCopy);
+      expect(document.querySelector('#ins-status [data-l="dTlWait"]').textContent, lang).toMatch(/Laura/);
+      expect(document.querySelector('#ins-status [data-l="dRecH"]').textContent, lang).toBe(S.dRecH);
+      expect(document.querySelectorAll('#ins-status .tl li').length, lang).toBe(2); // solo esperando y firmado
+      expect(document.querySelector('#ins-down'), lang).toBeNull();
+      // La pregunta de quien firma y las respuestas sobre dónde se guarda y cuándo se sube.
+      const q9 = [...document.querySelectorAll('#faq details')].find((d) => d.querySelector('[data-l="q9"]'));
+      expect(q9.querySelector('summary').textContent, lang).toMatch(must[lang].q);
+      for (const re of must[lang].a) expect(q9.querySelector('.ans').textContent, `${lang} ${re}`).toMatch(re);
+      expect(S.a2, lang).toMatch(must[lang].store);
+      expect(S.a7, lang).toMatch(must[lang].store);
+      expect(S.a3, lang).toMatch(lang === 'es' ? /salvo que lo envíes a firmar/ : /unless you send it for signature/);
     }
   });
 
@@ -235,25 +269,169 @@ describe('contenido', () => {
     }
   });
 
-  it('bajo las funciones hay un botón píldora a /privacidad con el idioma', () => {
+  it('la landing no tiene caja de privacidad ni botón píldora y el pie enlaza /privacidad con el idioma', () => {
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      expect(document.querySelectorAll('.priv, .priv3, .priv-points, .pv, .more-row, .more-link').length, lang).toBe(0);
+      expect(document.querySelectorAll('#features > *').length).toBeGreaterThan(0);
+      // Ni sus textos ni sus claves quedan.
+      for (const key of ['privA', 'privAS', 'privB', 'privBS', 'privC', 'privCS', 'dataMore']) expect(STRINGS[lang][key], `${lang} ${key}`).toBeUndefined();
+      expect(readable(), lang).not.toMatch(/se quedan en tu navegador|subir solo para convertir|olvidar lo borra todo|c[oó]mo se tratan tus datos|stay in your browser|uploaded only to convert|forget erases it all|how your details are handled/i);
+      // La privacidad queda como enlace del pie, con el idioma.
+      const link = document.querySelector('footer a[href^="/privacidad"]');
+      expect(link, lang).not.toBeNull();
+      expect(link.hasAttribute('data-keep-lang'), lang).toBe(true);
+      expect(link.getAttribute('href'), lang).toBe(lang === 'en' ? '/privacidad?lang=en' : '/privacidad');
+    }
+    // El CSS no conserva sus reglas.
+    expect(plainCss).not.toMatch(/\.priv\b|\.priv-points|\.priv3|\.pv\b|\.more-row|\.more-link/);
+    // La hoja de funciones acaba en la rejilla de imágenes, sin hueco extra de la caja quitada.
     load();
-    const row = document.querySelector('#features .more-row');
-    expect(row).not.toBeNull();
-    expect(document.querySelectorAll('.more-link').length).toBe(1);
-    const link = row.querySelector('a.more-link');
-    expect(link).not.toBeNull();
-    expect(link.querySelector('svg')).not.toBeNull(); // la flecha
-    applyLang(document, 'en');
-    expect(link.getAttribute('href')).toBe('/privacidad?lang=en');
-    expect(link.textContent.trim()).toBe(STRINGS.en.dataMore);
-    applyLang(document, 'es');
-    expect(link.getAttribute('href')).toBe('/privacidad');
-    expect(link.textContent.trim()).toBe(STRINGS.es.dataMore);
-    // Píldora: radio completo y sin subrayado en ningún estado.
-    const pill = plainCss.match(/\.more-link\s*\{([^}]*)\}/)[1];
-    expect(pill).toMatch(/border-radius:\s*999px/);
-    expect(pill).toMatch(/text-decoration:\s*none/);
-    expect(plainCss).toMatch(/\.more-link:visited[^{]*\{[^}]*text-decoration:\s*none/);
+    expect(document.querySelector('#features .wrap').lastElementChild.matches('.tiles')).toBe(true);
+  });
+
+  it('las tarjetas Gratis y Con tu clave de IA dicen sus límites (10 y 100) en cada idioma', () => {
+    const per = { es: /10 peticiones al d[ií]a/, en: /10 requests a day/ };
+    const hundred = { es: /100 peticiones al d[ií]a/, en: /100 requests a day/ };
+    const cost = { es: /0,001 \$/, en: /\$0\.001/ };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      const S = STRINGS[lang];
+      const free = document.querySelector('.plan-free');
+      const key = document.querySelector('.plan-pro');
+      // Una línea .alt bajo el precio en cada tarjeta, con su clave.
+      expect(free.querySelectorAll('.alt').length, lang).toBe(1);
+      expect(free.querySelector('.alt').dataset.l, lang).toBe('freeAlt');
+      expect(key.querySelectorAll('.alt').length, lang).toBe(1);
+      expect(key.querySelector('.alt').dataset.l, lang).toBe('keyAlt');
+      expect(free.querySelector('.alt').textContent, lang).toBe(S.freeAlt);
+      expect(key.querySelector('.alt').textContent, lang).toBe(S.keyAlt);
+      // Gratis: todo es gratis y la caja de IA incluye 10 peticiones al día.
+      expect(free.querySelector('.plan-name').textContent, lang).toBe(S.freeName);
+      expect(free.textContent, lang).toMatch(per[lang]);
+      expect(free.textContent, lang).toMatch(lang === 'es' ? /gratis/i : /free/i);
+      // Con tu clave de IA: la clave de Anthropic, se paga a Anthropic, coste por petición, solo en el navegador y 100 al día.
+      expect(key.querySelector('.plan-name').textContent, lang).toBe(lang === 'es' ? 'Con tu clave de IA' : 'With your AI key');
+      const kt = key.textContent;
+      expect(kt, lang).toMatch(/Anthropic/);
+      expect(kt, lang).toMatch(lang === 'es' ? /Pagas a Anthropic/ : /pay Anthropic/);
+      expect(kt, lang).toMatch(cost[lang]);
+      expect(kt, lang).toMatch(lang === 'es' ? /solo en tu navegador/ : /only in your browser/);
+      expect(kt, lang).toMatch(hundred[lang]);
+      // Cada punto de la lista dice una cosa y no repite la línea .alt; sin jerga.
+      const points = [...document.querySelectorAll('.plan li')].map((li) => li.textContent.trim());
+      expect(new Set(points).size, lang).toBe(points.length);
+      for (const text of [S.freeAlt, S.keyAlt, ...points]) expect(text, lang).not.toMatch(/\bAPI\b|token|claude|sonnet|haiku|opus/i);
+      // Los números son los del código: 10 por persona y 100 con clave, y la caja no dice otros límites por tarjeta.
+      expect([...document.querySelector('.plans').textContent.matchAll(/(\d+) (?:peticiones|requests)/g)].map((m) => m[1]), lang).toEqual(['10', '100']);
+    }
+  });
+
+  it('la hoja de preguntas y su pestaña se titulan Preguntas frecuentes y FAQ', () => {
+    const want = { es: 'Preguntas frecuentes', en: 'FAQ' };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      expect(STRINGS[lang].faqT, lang).toBe(want[lang]);
+      expect(STRINGS[lang].tabFaq, lang).toBe(want[lang]);
+      expect(document.querySelector('#faq h2').textContent, lang).toBe(want[lang]);
+      expect(document.querySelector('.itab[data-sheet="faq"]').textContent.trim(), lang).toBe(want[lang]);
+    }
+    // El texto por omisión del HTML es el español.
+    load();
+    expect(document.querySelector('#faq h2').textContent).toBe('Preguntas frecuentes');
+    expect(document.querySelector('.itab[data-sheet="faq"]').textContent.trim()).toBe('Preguntas frecuentes');
+  });
+
+  it('el hero tiene un solo subtítulo de una línea en cada idioma', () => {
+    const want = { es: 'Rellena y firma tus documentos por ti.', en: 'Fills in and signs your documents for you.' };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      const lines = document.querySelectorAll('#overview .hero-grid .lede .lede-l');
+      expect(lines.length, lang).toBe(1);
+      expect(lines[0].dataset.l, lang).toBe('lede');
+      expect(lines[0].textContent, lang).toBe(want[lang]);
+      expect(STRINGS[lang].ledeA, lang).toBeUndefined();
+      expect(STRINGS[lang].ledeB, lang).toBeUndefined();
+      // El H1 no cambia.
+      expect(document.querySelector('h1').textContent, lang).toBe(lang === 'es' ? 'Tu asistente para el papeleo.' : 'Your paperwork assistant.');
+    }
+    // title y meta description de siempre.
+    expect(STRINGS.es.title).toBe('Tu asistente para el papeleo · Clipito Lite');
+    expect(STRINGS.es.meta).toBe('Clipito Lite, tu asistente para el papeleo: rellena y firma por ti.');
+    expect(STRINGS.en.title).toBe('Your paperwork assistant · Clipito Lite');
+    expect(STRINGS.en.meta).toBe('Clipito Lite, your paperwork assistant: it fills and signs for you.');
+  });
+});
+
+describe('fuentes y entradas', () => {
+  it('el HTML no enlaza Google Fonts y package.json fija @fontsource', () => {
+    expect(html).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com|rel="preconnect"|rel="preload"/);
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
+    for (const name of ['@fontsource/inter', '@fontsource/caveat']) {
+      expect(pkg.dependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(pkg.devDependencies?.[name], name).toBeUndefined();
+    }
+    // Y la app sigue pidiendo Allura a Google Fonts: no cambia.
+    const app = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
+    expect(app).toMatch(/fonts\.googleapis\.com/);
+  });
+
+  it('el CSS declara Inter 400, 500 y 600 y Caveat 400 en latin y latin-ext desde @fontsource, con swap', () => {
+    const faces = [...plainCss.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
+    const parsed = faces.map((f) => ({
+      family: f.match(/font-family:\s*'([^']+)'/)[1],
+      weight: f.match(/font-weight:\s*(\d+)/)[1],
+      display: f.match(/font-display:\s*(\w+)/)?.[1],
+      src: f.match(/url\('([^']+)'\)/)[1],
+      range: /unicode-range:/.test(f),
+    }));
+    const want = [['Inter', '400'], ['Inter', '500'], ['Inter', '600'], ['Caveat', '400']];
+    for (const [family, weight] of want) {
+      for (const subset of ['latin', 'latin-ext']) {
+        const slug = family.toLowerCase();
+        const face = parsed.find((p) => p.family === family && p.weight === weight && p.src === `@fontsource/${slug}/files/${slug}-${subset}-${weight}-normal.woff2`);
+        expect(face, `${family} ${weight} ${subset}`).toBeDefined();
+        expect(face.display, `${family} ${weight} ${subset}`).toBe('swap');
+        expect(face.range, `${family} ${weight} ${subset}`).toBe(true);
+      }
+    }
+    expect(parsed.length).toBe(want.length * 2);
+    // Los ficheros existen en el paquete y ninguna fuente viene de fuera.
+    for (const { src } of parsed) expect(existsSync(resolve(__dirname, '../node_modules', src)), src).toBe(true);
+    expect(plainCss).not.toMatch(/url\(\s*['"]?https?:/);
+    expect(css).not.toMatch(/googleapis|gstatic/);
+    // La pila de reserva sigue ahí para CB-01.
+    expect(plainCss).toMatch(/font:\s*15px\/1\.6 'Inter', -apple-system/);
+  });
+
+  it('el H1 reparte el texto con text-wrap balance y ancho máximo, y donde toca hay nowrap', () => {
+    const rule = (sel) => [...plainCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].split(',').map((x) => x.trim()).includes(sel)).map((m) => m[2]).join(';');
+    expect(rule('.hero-main h1')).toMatch(/text-wrap:\s*balance/);
+    expect(rule('.hero-main h1')).toMatch(/max-width:/);
+    expect(rule('.plan li')).toMatch(/white-space:\s*nowrap/);
+    expect(rule('.plan .alt')).toMatch(/white-space:\s*nowrap/);
+    expect(rule('.side-i')).toMatch(/white-space:\s*nowrap/);
+    expect(rule('.hero-side .lede .lede-l')).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it('las entradas no dejan texto con opacidad intermedia', () => {
+    // Ningún @keyframes de entrada (arrive, swap, show-anyway, tab-in) usa opacidad: el texto está oculto o con su opacidad final.
+    for (const name of ['arrive', 'swap', 'show-anyway', 'tab-in']) {
+      const body = plainCss.match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1] ?? '';
+      expect(body, name).not.toBe('');
+      expect(body, name).not.toMatch(/opacity/);
+    }
+    // Las reglas de las entradas .rv, .ms .a y las hojas ocultas no usan opacidad parcial: 0 (oculto) o nada.
+    const rules = [...plainCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }));
+    const entering = rules.filter((r) => /(^|[\s,])(?:\.js\s+)?\.(?:rv|leaf)\b|\.ms \.a\b|\.js \.tile:not\(\.in\)/.test(r.sel) && !/@/.test(r.sel));
+    expect(entering.length).toBeGreaterThan(0);
+    for (const { sel, body } of entering) {
+      for (const m of body.matchAll(/(?<![\w-])opacity:\s*([\d.]+)/g)) expect(['0', '1'], `${sel} opacity ${m[1]}`).toContain(m[1]);
+    }
   });
 });
 
@@ -285,7 +463,10 @@ describe('idioma', () => {
     expect(keys.size).toBeGreaterThan(80);
     // Las claves de interfaz que cambian con el idioma no se quedan en español.
     for (const key of ['lead', 'open', 'featT', 'closeT', 'demoLabel', 'q1', 'a1', 'tFillT', 'stepFillT']) expect(STRINGS.en[key], key).not.toBe(STRINGS.es[key]);
-    const sw = document.querySelector('[data-lang-switch]');
+    // El único enlace de idioma está en el pie, no en la cabecera de la carpeta.
+    expect(document.querySelectorAll('[data-lang-switch]').length).toBe(1);
+    expect(document.querySelectorAll('.folder-top [data-lang-switch], .folder-actions').length).toBe(0);
+    const sw = document.querySelector('footer [data-lang-switch]');
     expect(sw.getAttribute('href')).toBe('/');
     expect(sw.textContent).toBe('Español');
     applyLang(document, 'es');
@@ -324,9 +505,13 @@ describe('RF-10: botones y pestañas sin subrayado', () => {
     // La base: todo enlace sin subrayado.
     const base = rules.find((r) => r.sel === 'a');
     expect(base.body).toMatch(/text-decoration:\s*none/);
-    const buttons = [...document.querySelectorAll('a.btn, .more-link, .lang, .folder-tab, .itab')];
-    expect(buttons.length).toBe(11); // cuatro botones (hero, dos tarjetas y cierre), el botón píldora, el selector, la pestaña de la carpeta y cuatro de índice
-    for (const cls of ['.btn', '.more-link', '.lang', '.folder-tab', '.itab']) expect(buttons.some((b) => b.matches(cls)), cls).toBe(true);
+    const buttons = [...document.querySelectorAll('a.btn, .lang, .folder-tab, .itab, footer a')];
+    // Cuatro botones (hero, dos tarjetas y cierre), la pestaña de la carpeta, cuatro de índice y los enlaces del pie, con el de idioma entre ellos.
+    expect(document.querySelectorAll('footer a').length).toBe(12);
+    expect(buttons.length).toBe(4 + 1 + 4 + 12);
+    for (const cls of ['.btn', '.lang', '.folder-tab', '.itab']) expect(buttons.some((b) => b.matches(cls)), cls).toBe(true);
+    expect(buttons.some((b) => b.matches('footer .lang[data-lang-switch]'))).toBe(true);
+    expect(buttons.some((b) => b.matches('.more-link'))).toBe(false);
     expect(buttons.some((b) => b.matches('a.btn[data-open]') && b.querySelector('[data-l="open"]'))).toBe(true);
 
     const offenders = [];
@@ -344,7 +529,7 @@ describe('RF-10: botones y pestañas sin subrayado', () => {
     expect(offenders).toEqual([]);
     // Y ninguna regla de estado de esos elementos pide subrayar con text-decoration-line ni border-bottom de pestaña.
     for (const { sel, body } of rules) {
-      if (/^\.(?:btn|more-link|lang|folder-tab|itab)(?:[:.\s,]|$)/.test(sel)) expect(body, sel).not.toMatch(/underline|text-decoration-line:\s*(?!none)/);
+      if (/^\.(?:btn|lang|folder-tab|itab)(?:[:.\s,]|$)/.test(sel)) expect(body, sel).not.toMatch(/underline|text-decoration-line:\s*(?!none)/);
     }
   });
 
@@ -370,15 +555,13 @@ describe('CSP y capas', () => {
     const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
     expect(scripts).toEqual(['/landing/landing.js']);
     const sheets = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)].map((m) => m[1]);
-    expect(sheets.length).toBeGreaterThanOrEqual(2);
+    // Una sola hoja, la propia: las fuentes salen del mismo origen (font-src 'self'), sin Google Fonts.
+    expect(sheets).toEqual(['/landing/landing.css']);
     for (const href of sheets) {
       if (href.startsWith('/')) continue;
       expect(dirs['style-src'], href).toContain(origin(href));
     }
-    // Fuentes: Inter (400, 500 y 600) y Caveat desde Google Fonts, y ningún fichero de fuente propio.
-    const fonts = sheets.find((h) => h.includes('fonts.googleapis.com'));
-    expect(fonts).toMatch(/family=Inter:wght@400;500;600/);
-    expect(fonts).toMatch(/family=Caveat/);
+    expect(dirs['font-src']).toContain("'self'");
     expect(readdirSync(resolve(__dirname)).filter((f) => /\.(woff2?|ttf|otf)$/.test(f))).toEqual([]);
     for (const m of html.matchAll(/<img[^>]+src="([^"]+)"/g)) {
       if (m[1].startsWith('data:') || m[1].startsWith('blob:') || m[1].startsWith('/')) continue;
@@ -388,6 +571,8 @@ describe('CSP y capas', () => {
       const url = m[1];
       // %23 es la referencia a un filtro dentro de un SVG en data:, no una URL.
       if (url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('/') || url.startsWith('#') || url.startsWith('%23')) continue;
+      // Las fuentes de @fontsource las resuelve Vite y salen empaquetadas en el mismo origen.
+      if (url.startsWith('@fontsource/')) continue;
       const kind = /\.(woff2?|ttf|otf)(\?|$)/.test(url) ? 'font-src' : 'img-src';
       expect(dirs[kind], url).toContain(origin(url));
     }
@@ -514,7 +699,7 @@ describe('arranques', () => {
     const anims = [];
     Element.prototype.animate = function animate(frames, options) { const an = { el: this, frames, options, onfinish: null }; anims.push(an); return an; };
     const win = { matchMedia: () => ({ matches: false }) };
-    expect(startFaq(document, win)).toBe(8);
+    expect(startFaq(document, win)).toBe(9);
     const item = document.querySelector('.faq details');
     const summary = item.querySelector('summary');
     expect(item.open).toBe(false);
@@ -530,7 +715,7 @@ describe('arranques', () => {
     // Reducido: el navegador abre y cierra sin más; ningún escuchador.
     load();
     const before = anims.length;
-    expect(startFaq(document, { matchMedia: () => ({ matches: true }) })).toBe(8);
+    expect(startFaq(document, { matchMedia: () => ({ matches: true }) })).toBe(9);
     const s2 = document.querySelector('.faq details summary');
     const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
     s2.dispatchEvent(ev);

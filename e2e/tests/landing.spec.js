@@ -3,7 +3,18 @@ import { test, expect } from '../fixtures/fake-api.js';
 const TITLE = { es: 'Tu asistente para el papeleo · Clipito Lite', en: 'Your paperwork assistant · Clipito Lite' };
 const H1 = { es: 'Tu asistente para el papeleo.', en: 'Your paperwork assistant.' };
 const LEGAL = ['/legal', '/privacidad', '/cookies', '/condiciones'];
-const NO_UNDERLINE = ['a.btn', '.more-link', '.lang', '.folder-tab', '.itab'];
+const NO_UNDERLINE = ['a.btn', '.lang', '.folder-tab', '.itab', 'footer a'];
+const FAQ = { es: 'Preguntas frecuentes', en: 'FAQ' };
+
+/* Inter and Caveat come from the page's own origin. Wait for the fonts the page asked for and return the faces that loaded. */
+async function loadedFaces(page) {
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family.replace(/["']/g, '')} ${f.weight}`));
+}
+/* The text only gets its final split once Inter is in: wait for the faces the layout uses before measuring lines. */
+async function interReady(page) {
+  await expect.poll(() => loadedFaces(page), { message: 'Inter 400 y 600 cargadas' }).toEqual(expect.arrayContaining(['Inter 400', 'Inter 600']));
+}
 
 const underline = (loc) => loc.evaluate((el) => getComputedStyle(el).textDecorationLine);
 const content = (loc) => loc.evaluate((el) => [el, ...el.querySelectorAll('*')].map((n) => getComputedStyle(n).textDecorationLine));
@@ -26,7 +37,11 @@ test.describe('la landing', () => {
     await expect(page).toHaveTitle(TITLE.en);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /paperwork/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    const sw = page.locator('[data-lang-switch]');
+    // El único enlace de idioma está en el pie; la cabecera de la carpeta no tiene selector.
+    await expect(page.locator('[data-lang-switch]')).toHaveCount(1);
+    await expect(page.locator('footer [data-lang-switch]')).toHaveCount(1);
+    await expect(page.locator('.folder-top .lang, .folder-actions')).toHaveCount(0);
+    const sw = page.locator('footer [data-lang-switch]');
     await expect(sw).toHaveText('Español');
     await expect(sw).toHaveAttribute('href', '/');
     for (const route of LEGAL) await expect(page.locator(`footer a[href="${route}?lang=en"]`)).toHaveCount(1);
@@ -41,14 +56,21 @@ test.describe('la landing', () => {
   test('tiene las hojas, imágenes, tarjetas, preguntas y pie de la tabla, y nada de lo que se quitó', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('main > section.leaf')).toHaveCount(5);
-    await expect(page.locator('.itab')).toHaveText(['Inicio', 'Funciones', 'Gratis', 'Preguntas']);
+    await expect(page.locator('.itab')).toHaveText(['Inicio', 'Funciones', 'Gratis', FAQ.es]);
+    await expect(page.locator('#faq h2')).toHaveText(FAQ.es);
     await expect(page.locator('.tile')).toHaveCount(6);
     await expect(page.locator('.plan')).toHaveCount(2);
-    await expect(page.locator('.faq details')).toHaveCount(8);
+    await expect(page.locator('.faq details')).toHaveCount(9);
     await expect(page.locator('.foot-col')).toHaveCount(3);
     await expect(page.locator('video, .platforms, .priv-link, #compare')).toHaveCount(0);
-    await expect(page.locator('#features .more-row a.more-link[href="/privacidad"]')).toHaveCount(1);
-    await expect(page.locator('body')).not.toContainText(/pr[oó]ximamente|\bMac\b|suscripci|plantilla|enviar a firmar/i);
+    // Sin sección de tus datos: ni caja, ni tarjetas, ni botón píldora; la privacidad queda como enlace del pie.
+    await expect(page.locator('.priv, .pv, .more-row, .more-link')).toHaveCount(0);
+    await expect(page.locator('footer a[href="/privacidad"]')).toHaveCount(1);
+    await expect(page.locator('body')).not.toContainText(/pr[oó]ximamente|\bMac\b|suscripci|plantilla|recordatorio|varios firmantes/i);
+    // Enviar a firmar sí está: la imagen, el paso de la demo y la pregunta.
+    await expect(page.locator('.tile figcaption b').nth(2)).toHaveText('Envíalo a firmar');
+    await expect(page.getByRole('tab').nth(3)).toContainText('Envía');
+    await expect(page.locator('.faq summary').nth(3)).toHaveText('¿Quien firma necesita Clipito o una cuenta?');
     for (const route of LEGAL) await expect(page.locator(`footer a[href="${route}"]`)).toHaveCount(1);
     // Cada hoja se ve con movimiento reducido (el de la configuración): nada oculto.
     for (const el of await page.locator('.rv').all()) await expect(el).toHaveCSS('opacity', '1');
@@ -77,7 +99,54 @@ test.describe('la landing', () => {
     await page.goto('/?lang=en');
     await expect(page.getByRole('img', { name: /fills in a contract/ })).toBeVisible();
     await expect(page.getByRole('tab').first()).toContainText('Fill');
+    await expect(page.locator('.itab').last()).toHaveText(FAQ.en);
+    await expect(page.locator('#faq h2')).toHaveText(FAQ.en);
+    await expect(page.locator('.lede-l')).toHaveText('Fills in and signs your documents for you.');
+    await expect(page.locator('.tile figcaption b').nth(2)).toHaveText('Send it for signature');
   });
+
+  test('el hero tiene un solo subtítulo, el de rellenar y firmar', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.lede-l')).toHaveCount(1);
+    await expect(page.locator('.lede-l')).toHaveText('Rellena y firma tus documentos por ti.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(H1.es);
+  });
+
+  for (const lang of ['', '?lang=en']) {
+    test(`las tarjetas Gratis y Con tu clave de IA dicen 10 y 100 al día${lang ? ' (en)' : ''}`, async ({ page }) => {
+      await page.goto(`/${lang}`);
+      const [free, key] = [page.locator('.plan-free'), page.locator('.plan-pro')];
+      await expect(free.locator('.alt')).toHaveCount(1);
+      await expect(key.locator('.alt')).toHaveCount(1);
+      const per = lang ? /10 requests a day/ : /10 peticiones al día/;
+      const hundred = lang ? /100 requests a day/ : /100 peticiones al día/;
+      await expect(free).toContainText(per);
+      await expect(key).toContainText(hundred);
+      await expect(key).toContainText(lang ? /\$0\.001/ : /0,001 \$/);
+      await expect(key.locator('.plan-name')).toHaveText(lang ? 'With your AI key' : 'Con tu clave de IA');
+    });
+  }
+});
+
+test.describe('fuentes del propio origen', () => {
+  for (const path of ['/', '/?lang=en', '/privacidad']) {
+    test(`${path} carga Inter y Caveat del mismo origen y ninguna petición a Google Fonts`, async ({ page, baseURL }) => {
+      const urls = [];
+      page.on('request', (request) => urls.push(request.url()));
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Pide las cuatro fuentes aunque la página no pinte Caveat hasta que se ve la imagen: así se comprueba que están y llegan de aquí.
+      await page.evaluate(() => Promise.all(['400 16px Inter', '500 16px Inter', '600 16px Inter', '400 16px Caveat'].map((f) => document.fonts.load(f, 'Aa'))));
+      const faces = await loadedFaces(page);
+      expect(faces).toEqual(expect.arrayContaining(['Inter 400', 'Inter 500', 'Inter 600', 'Caveat 400']));
+      expect(urls.filter((u) => /fonts\.googleapis\.com|fonts\.gstatic\.com/.test(u))).toEqual([]);
+      const fontFiles = urls.filter((u) => /\.woff2(\?|$)/.test(u));
+      expect(fontFiles.length).toBeGreaterThanOrEqual(4);
+      for (const u of fontFiles) expect(new URL(u).origin, u).toBe(new URL(baseURL).origin);
+      for (const name of ['inter-latin-400', 'inter-latin-500', 'inter-latin-600', 'caveat-latin-400']) expect(fontFiles.some((u) => u.includes(name)), name).toBe(true);
+      await expect(page.locator('link[href*="fonts.g"]')).toHaveCount(0);
+    });
+  }
 });
 
 test.describe('las pestañas de pasos de la demo', () => {
@@ -89,9 +158,14 @@ test.describe('las pestañas de pasos de la demo', () => {
       () => expect(page.locator('#f-name')).toHaveText('Ana Pérez Gil'),
       () => expect(page.locator('#aska')).toBeVisible(),
       () => expect(page.locator('#sigbadge')).toBeVisible(),
-      () => expect(page.locator('#toast')).toBeVisible(),
+      async () => {
+        await expect(page.locator('#toast')).toBeVisible();
+        await expect(page.locator('#tb-send-l')).toHaveText('Firmado por Laura');
+        await expect(page.locator('#rec')).toBeVisible();
+        await expect(page.locator('#sheet')).toBeHidden();
+      },
     ];
-    const panel = ['#ins-data', '#ins-ask', '#ins-sign', '#ins-down'];
+    const panel = ['#ins-data', '#ins-ask', '#ins-sign', '#ins-status'];
     for (let i = 0; i < 4; i++) {
       await tabs.nth(i).click();
       await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
@@ -120,6 +194,10 @@ test.describe('las pestañas de pasos de la demo', () => {
       await expect(page.locator('#sigbadge')).toBeVisible({ timeout: 12_000 });
       await tabs.nth(3).click();
       await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
+      // El cuarto paso: la ventana Enviar, la espera, la firma que vuelve con su registro y el aviso Descargado.
+      await expect(page.locator('#sheet')).toBeVisible({ timeout: 12_000 });
+      await expect(page.locator('#tb-send-l')).toHaveText('Esperando a Laura', { timeout: 12_000 });
+      await expect(page.locator('#rec')).toBeVisible({ timeout: 12_000 });
       await expect(page.locator('#toast')).toBeVisible({ timeout: 12_000 });
       await tabs.first().click();
       await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
@@ -147,7 +225,7 @@ test.describe('las pestañas de pasos de la demo', () => {
       await page.locator('#faq').scrollIntoViewIfNeeded();
       await page.locator('#faq .faq').scrollIntoViewIfNeeded();
       await expect(page.locator('#faq')).toHaveClass(/\bin\b/);
-      await expect(page.locator('.itab.on')).toHaveText('Preguntas');
+      await expect(page.locator('.itab.on')).toHaveText(FAQ.es);
       await expect(page.locator('#faq .faq')).toHaveCSS('opacity', '1');
       await page.locator('.tile').first().scrollIntoViewIfNeeded();
       await expect(page.locator('.tile').first()).toHaveClass(/\bin\b/);
@@ -251,6 +329,8 @@ test.describe('RF-12: reparto del texto a 1440 px', () => {
       test.skip(isMobile, 'el reparto a 1440 px no aplica al móvil');
       await page.goto(`/${lang}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Con Inter cargada, como en el producto: sin ella el reparto depende de la fuente de reserva de cada sistema.
+      await interReady(page);
       // Líneas = filas distintas de rectángulos del texto del elemento.
       const lines = (loc) => loc.evaluate((el) => {
         const range = document.createRange();
@@ -258,9 +338,12 @@ test.describe('RF-12: reparto del texto a 1440 px', () => {
         return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top / 4))).size;
       });
       expect(await lines(page.locator('.hero-main h1')), 'H1').toBe(2);
+      expect(await lines(page.locator('.lede-l')), 'subtítulo').toBe(1);
+      for (const [i, alt] of (await page.locator('.plan .alt').all()).entries()) expect(await lines(alt), `línea .alt ${i}: ${await alt.textContent()}`).toBe(1);
+      expect(await page.locator('.plan .alt').count()).toBe(2);
       const points = page.locator('.plan li');
       const n = await points.count();
-      expect(n).toBe(8);
+      expect(n).toBe(9);
       for (let i = 0; i < n; i++) expect(await lines(points.nth(i)), `punto ${i}: ${await points.nth(i).textContent()}`).toBe(1);
       const names = page.locator('.side-i span');
       expect(await names.count()).toBe(5);
@@ -269,6 +352,11 @@ test.describe('RF-12: reparto del texto a 1440 px', () => {
         expect(cut.text, 'sin puntos suspensivos').not.toMatch(/…|\.\.\./);
         expect(cut.clipped, cut.text).toBe(false);
         expect(cut.row, cut.text).toBe(false);
+      }
+      // La pestaña «Preguntas frecuentes» cabe entera en su pestaña vertical.
+      for (const tab of await page.locator('.itab').all()) {
+        const fit = await tab.evaluate((el) => { const a = el.getBoundingClientRect(); const b = el.querySelector('span').getBoundingClientRect(); return { top: b.top - a.top, bottom: a.bottom - b.bottom, left: b.left - a.left, right: a.right - b.right }; });
+        for (const side of Object.keys(fit)) expect(fit[side], `${await tab.textContent()} ${side}`).toBeGreaterThanOrEqual(-1);
       }
       // La línea de cada paso bajo la demo no acaba en una palabra sola.
       const steps = page.locator('.step > span:last-child');
@@ -304,7 +392,7 @@ test.describe('sin scroll horizontal', () => {
         expect(m.doc).toBeLessThanOrEqual(m.inner);
         expect(m.body).toBeLessThanOrEqual(m.inner);
         // La demo y las imágenes caben en su contenedor.
-        const over = await page.evaluate(() => [...document.querySelectorAll('.demo, .tile, .mini, .plan, .priv, .faq')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.className));
+        const over = await page.evaluate(() => [...document.querySelectorAll('.demo, .tile, .mini, .plan, .faq')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.className));
         expect(over).toEqual([]);
       });
     }
@@ -360,10 +448,10 @@ test.describe('clips arrastrables', () => {
     await expect(page.locator('.clip-target')).toHaveCount(0);
   });
 
-  test('sobre una tarjeta, la caja de privacidad o una hoja también', async ({ page, isMobile }) => {
+  test('sobre una tarjeta o una hoja también', async ({ page, isMobile }) => {
     test.skip(isMobile, 'el arrastre con ratón no aplica al móvil');
     await page.goto('/');
-    const targets = ['.plan-free', '.priv', '#faq'];
+    const targets = ['.plan-free', '#faq'];
     for (const sel of targets) {
       const host = page.locator(sel);
       await host.scrollIntoViewIfNeeded();

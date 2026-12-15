@@ -15,7 +15,15 @@ const END = [
   { ins: 'ins-data', check: () => Object.entries(FIELDS).forEach(([id, v]) => expect($(id).textContent).toBe(v)) },
   { ins: 'ins-ask', check: () => { expect($('aska').classList.contains('show')).toBe(true); expect($('askt').textContent).toBe(STRINGS.es.dCmd); expect($('hl').style.backgroundSize).toBe('100% 100%'); } },
   { ins: 'ins-sign', check: () => { expect($('sigbadge').classList.contains('show')).toBe(true); expect($('sigbox').classList.contains('ask')).toBe(false); expect($('sigpath').style.strokeDashoffset).toBe('0'); } },
-  { ins: 'ins-down', check: () => expect($('toast').classList.contains('show')).toBe(true) },
+  { ins: 'ins-status', check: () => {
+    expect($('toast').classList.contains('show')).toBe(true);
+    expect($('sheet').classList.contains('on')).toBe(false);
+    expect($('tl1').classList.contains('on') && $('tl2').classList.contains('on')).toBe(true);
+    expect($('rec').classList.contains('show')).toBe(true);
+    expect($('st-t').dataset.k).toBe('signed');
+    expect($('tb-send-l').textContent).toBe(STRINGS.es.dSendDone);
+    expect($('sigbox2').classList.contains('signed')).toBe(true);
+  } },
 ];
 
 /* A stand-in for window: fake timers, a manual IntersectionObserver and a media query that can be switched. */
@@ -101,8 +109,8 @@ describe('demo del hero', () => {
     // Cada paso deja su panel: al llegar al último, los datos ya están en el papel y la firma puesta.
     for (const [id, value] of Object.entries(FIELDS)) expect($(id).textContent).toBe(value);
     expect($('sigbadge').classList.contains('show')).toBe(true);
-    await run(2000);
-    expect(shown()).toEqual(['ins-down']);
+    await run(9600);
+    expect(shown()).toEqual(['ins-status']);
     expect($('toast').classList.contains('show')).toBe(true);
 
     // Una pestaña pulsada pasa a ser la seleccionada y la demo salta a su paso.
@@ -120,8 +128,34 @@ describe('demo del hero', () => {
     expect(selected()).toBe(3);
     expect($('sigbadge').classList.contains('show')).toBe(true); // el firmado de antes ya está
     expect(shown()).toEqual(['ins-sign']);
-    await run(3000);
-    expect(shown()).toEqual(['ins-down']);
+    await run(6000);
+    expect(shown()).toEqual(['ins-status']);
+    demo.stop();
+  });
+
+  it('el cuarto paso abre la ventana Enviar, espera a Laura, recibe su firma con el registro y acaba con Descargado', async () => {
+    const win = fakeWin();
+    const demo = startDemo(document, win);
+    win.see(true);
+    steps()[3].click();
+    expect(selected()).toBe(3);
+    expect($('tb-send-l').textContent).toBe(STRINGS.es.dBtnSend);
+    const seen = { sheet: false, typed: '', wait: false, signedChip: false, rec: false, toast: false };
+    const order = [];
+    for (let t = 0; t < 14000; t += 100) {
+      await run(100);
+      if ($('sheet').classList.contains('on')) { seen.sheet = true; seen.typed = $('sheet-name').textContent; }
+      if ($('tb-send-l').textContent === STRINGS.es.dSendWait && !seen.wait) { seen.wait = true; order.push('wait'); }
+      if ($('st-t').dataset.k === 'signed' && !seen.signedChip) { seen.signedChip = true; order.push('signed'); }
+      if ($('rec').classList.contains('show') && !seen.rec) { seen.rec = true; order.push('rec'); }
+      if ($('toast').classList.contains('show') && !seen.toast) { seen.toast = true; order.push('toast'); }
+    }
+    expect(seen.sheet).toBe(true);
+    expect(seen.typed).toBe('Laura');
+    expect(order).toEqual(['wait', 'signed', 'rec', 'toast']);
+    expect(document.querySelectorAll('#ins-status .tl li.on').length).toBe(2);
+    expect($('toast').textContent).toContain(STRINGS.es.dDone);
+    expect($('toast-open').textContent.trim()).toBe(STRINGS.es.dOpen);
     demo.stop();
   });
 
@@ -187,7 +221,7 @@ describe('demo del hero', () => {
     expect(vi.getTimerCount()).toBe(0);
     expect($('cursor').classList.contains('on')).toBe(false);
     expect(selected()).toBe(3);
-    expect(shown()).toEqual(['ins-down']);
+    expect(shown()).toEqual(['ins-status']);
     steps()[0].click();
     expect($('f-name').textContent).toBe(FIELDS['f-name']);
     expect(document.getElementById('stage').classList.contains('instant')).toBe(false);
