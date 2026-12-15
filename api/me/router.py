@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from api.me.langfuse import LangfuseClient, LangfuseError, get_langfuse_client
@@ -19,8 +21,8 @@ def delete_sent_files(client_id: str) -> int:
 
 @router.delete("/api/me")
 def delete_me(
-    x_client_id: str | None = Header(default=None),
-    client: LangfuseClient | None = Depends(get_langfuse_client),
+    client: Annotated[LangfuseClient | None, Depends(get_langfuse_client)],
+    x_client_id: Annotated[str | None, Header()] = None,
 ) -> dict[str, int]:
     client_id = (x_client_id or "").strip()
     if not client_id:

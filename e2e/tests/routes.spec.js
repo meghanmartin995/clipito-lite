@@ -1,0 +1,35 @@
+import { test, expect } from '../fixtures/fake-api.js';
+import { ALL_SAMPLES } from '../fixtures/samples.js';
+import { openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+
+test.describe('landing and app', () => {
+  test('the landing at / links to the app', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tu asistente para el papeleo.');
+    await page.getByRole('link', { name: 'Abrir la app' }).first().click();
+    await expect(page).toHaveURL(/\/app\/$/);
+    await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  });
+
+  test('the app at /app/ starts in Archivos', async ({ page }) => {
+    await openApp(page);
+    await expect(page.getByRole('heading', { name: 'Tus archivos' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tus datos' })).toBeVisible();
+    await expect(page.locator('#doc')).toBeHidden();
+  });
+});
+
+test.describe('sample PDFs', () => {
+  for (const path of ALL_SAMPLES) {
+    const name = path.split('/').pop();
+    test(`opens ${name} in Documento without a warning`, async ({ page }) => {
+      const { pageCount } = await readPdf(path);
+      await openApp(page);
+      await openPdf(page, path);
+      await expect(page.locator('#doc')).toBeVisible();
+      await expect(page.locator('#fname')).toHaveText(name.replace(/\.pdf$/, ''));
+      await expect(thumbnails(page)).toHaveCount(pageCount);
+      await expect(page.getByText(/No se puede abrir|Algo ha fallado|Este archivo no se puede/)).toHaveCount(0);
+    });
+  }
+});

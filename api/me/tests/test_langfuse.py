@@ -1,7 +1,9 @@
 import base64
 import io
+import itertools
 import json
 import urllib.error
+from typing import ClassVar
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -27,8 +29,8 @@ def urlopen(monkeypatch):
     """Sustituye `urllib.request.urlopen`: guarda las peticiones y sirve las respuestas en cola."""
 
     class Recorder:
-        requests: list = []
-        responses: list = []
+        requests: ClassVar[list] = []
+        responses: ClassVar[list] = []
 
     def fake(request, timeout=None):
         Recorder.requests.append(request)
@@ -115,7 +117,7 @@ def test_delete_traces_batches(urlopen):
     make().delete_traces(ids)
     sent = [json.loads(request.data)["traceIds"] for request in urlopen.requests]
     assert [len(batch) for batch in sent] == [langfuse.BATCH_SIZE, 1]
-    assert sum(sent, []) == ids
+    assert list(itertools.chain.from_iterable(sent)) == ids
 
 
 def test_delete_with_no_traces_makes_no_request(urlopen):
