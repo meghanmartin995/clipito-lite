@@ -123,7 +123,8 @@ export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {}
   }
 }
 
-/* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps. */
+/* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
+   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date). */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const result = await client.ask({
@@ -161,7 +162,7 @@ export async function runAsk(request, deps) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         return { kind: 'stopped', steps: step, result };
       }
-      if (name !== 'answer') ran.push(name);
+      if (name !== 'answer') ran.push({ name, input });
     } catch (error) {
       captureError(error);
       return { kind: 'error', result };
