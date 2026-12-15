@@ -1,3 +1,4 @@
+@import "@fontsource/allura/latin-400.css";
 /* Clipito's UI in dark, cut down to the PRD: thumbnails left, PDF centre, one main button, ask box under the document */
 :root{
   --canvas:#0f0f12; --surface:#1d1c22; --raised:#24232a; --text:#ecebf0; --muted:#9a97a6; --faint:#5f5c69;

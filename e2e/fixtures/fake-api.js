@@ -114,7 +114,6 @@ export const test = base.extend({
       replyConvert(...replies) { convertQueue.push(...replies); },
       callsTo(method, path) { return calls.filter(call => call.method === method && call.path === path); },
       async serve(other) {
-        await other.route('https://fonts.googleapis.com/**', route => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
         await other.route(url => url.pathname.startsWith('/api/'), handle);
       },
     };

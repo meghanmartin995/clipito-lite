@@ -41,6 +41,7 @@ export const SEND_EN = {
   'Enviar firma': 'Send signature',
   'Firma enviada': 'Signature sent',
   'Ya puedes volver al ordenador.': 'You can go back to the computer now.',
+  'Privacidad': 'Privacy',
   'Te piden que firmes': "You're asked to sign",
   'Abriendo el documento…': 'Opening the document…',
   'Este enlace no existe o ha caducado.': 'This link does not exist or has expired.',

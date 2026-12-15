@@ -135,7 +135,7 @@ export function createSignerView(host) {
   const head = (info = {}) => {
     const who = info.headline ? t(info.headline) : info.senderName ? t(`${info.senderName} te pide que firmes`) : t('Te piden que firmes');
     const sub = [info.documentName, info.expiresAt && dateText(info.expiresAt, lang) ? t(`Caduca el ${dateText(info.expiresAt, lang)}`) : ''].filter(Boolean).join(' · ');
-    return `<header class="sg-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b>${esc(who)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
+    return `<header class="sg-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b>${esc(who)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><a class="sg-priv" href="/privacidad${lang === 'en' ? '?lang=en' : ''}" target="_blank" rel="noopener">${text('Privacidad')}</a></header>`;
   };
   const frame = (info, body) => { root.innerHTML = `${head(info)}${body}`; };
 

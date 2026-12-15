@@ -101,6 +101,24 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
 });
 
+test('the signer page links the privacy policy', async ({ page, context, api }) => {
+  await signedByMe(page);
+  const link = await sendTo(page, 'Laura');
+  const laura = await openAsSigner(context, api, link);
+  const privacy = laura.getByRole('link', { name: 'Privacidad' });
+  await expect(privacy).toBeVisible();
+  await expect(privacy).toHaveAttribute('href', '/privacidad');
+  await expect(laura.locator('.sheet').first()).toBeVisible();
+  await expect(laura.getByRole('button', { name: 'Firmar', exact: true })).toBeVisible();
+  // it sits in the fixed header: above the scrolling document and clear of the buttons
+  const linkBox = await privacy.boundingBox();
+  const bodyBox = await laura.locator('.sg-body').boundingBox();
+  const signBox = await laura.getByRole('button', { name: 'Firmar', exact: true }).boundingBox();
+  expect(linkBox.y + linkBox.height).toBeLessThanOrEqual(bodyBox.y + 1);
+  expect(linkBox.y + linkBox.height).toBeLessThanOrEqual(signBox.y);
+  expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(laura.viewportSize().width);
+});
+
 test('declining with a reason shows on the sender copy', async ({ page, context, api }) => {
   await signedByMe(page);
   const link = await sendTo(page, 'Laura');
@@ -191,5 +209,5 @@ test('the page of who signs runs under the CSP of Netlify without errors', async
   await expect(laura.locator('.sheet').first()).toBeVisible();
   await signAsSigner(laura);
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
-  expect(problems.filter(text => !/Failed to load resource.*(404|fonts)/i.test(text))).toEqual([]);
+  expect(problems.filter(text => !/Failed to load resource.*404/i.test(text))).toEqual([]);
 });
