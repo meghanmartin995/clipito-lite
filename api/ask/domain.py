@@ -18,6 +18,9 @@ MAX_DOCUMENT_CHARS = 12_000
 MIN_REPEATED_LINE_CHARS = 12
 REPEATED_LINE_TIMES = 3
 MAX_REQUEST_CHARS = 1_000
+# Primera línea de la nota del envío (`sendContext` de web/src/send/service.js); el control
+# de citas (`SEND_STATUS_HEADING` de api/guards/output.py) la reconoce.
+SEND_STATUS_HEADING = "Estado del envío a firmar de este documento:"
 MONTHLY_BUDGET_USD = 10.0
 
 BLOCKED_MESSAGE = "Solo puedo ayudarte con este documento"
@@ -346,6 +349,17 @@ def _cue_scores(
     return cues
 
 
+def _headed(note: str) -> str:
+    """La nota con `SEND_STATUS_HEADING` en su primera línea; vacía, igual.
+
+    Con esa línea el control de citas la separa de la última página y una cita suya no
+    lleva número de página.
+    """
+    if not note or note.splitlines()[0].strip() == SEND_STATUS_HEADING:
+        return note
+    return f"{SEND_STATUS_HEADING}\n{note}"
+
+
 def _with_note(text: str, note: str) -> str:
     """El texto con la nota detrás, separada por una línea en blanco; sin nota, igual."""
     return "\n\n".join(part for part in (text, note) if part)
@@ -469,7 +483,7 @@ class AskCommand:
         command = cls(
             request, "", page_count, client_id, ip, translate_on_server, has_signature
         )
-        note = compact_document(note or "")[:MAX_DOCUMENT_CHARS]
+        note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
         if not pages:
             text = compact_document(page_text or "")[: max(limit, 0)]

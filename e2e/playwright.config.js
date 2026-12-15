@@ -8,8 +8,8 @@ export default defineConfig({
   testDir: './tests',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  // the whole suite takes about 8 minutes on the CI runner with 2 workers; 12 leaves room for retries
-  globalTimeout: CI ? 12 * 60_000 : 0,
+  // the whole suite takes about 11 minutes on the CI runner with 2 workers; 18 leaves room for retries and new tests
+  globalTimeout: CI ? 18 * 60_000 : 0,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   workers: CI ? 2 : undefined,
@@ -27,8 +27,8 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
-    // Safari on an iPhone (WebKit with the iPhone's screen, touch and user agent): signing on a phone, the phone photo and the timed run, and the dialogs over the ask bar
-    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: /\/(sign|send|fill-sign-date|photo|timed|dialogs)\.spec\.js$/ },
+    // Safari on an iPhone (WebKit with the iPhone's screen, touch and user agent): signing on a phone, the phone photo and the timed run, and the dialogs over the ask bar, and choosing several elements with a long press
+    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: /\/(sign|send|fill-sign-date|photo|timed|dialogs|group)\.spec\.js$/ },
   ],
   webServer: {
     command: `npm --prefix ../web run build && npm --prefix ../web run preview -- --port ${PORT} --strictPort`,

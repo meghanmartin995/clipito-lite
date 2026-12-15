@@ -280,8 +280,9 @@ class AnswerAsk:
         started = self._clock.elapsed()
         day = self._clock.today()
         usage = self._usage.find(day, command.client_id, command.ip)
-        if self._is_over_limit(usage):
-            # Sin Presidio ni traza: la petición solo cuenta en las métricas.
+        if self._is_over_limit(usage) and not self._may_plan_by_rules(command):
+            # Sin Presidio ni traza: la petición solo cuenta en las métricas. Una orden que
+            # puede ir por la ruta de reglas sigue: no llama al modelo y no cuenta (#136).
             self._metrics.count("limited")
             self._metrics.latency(self._clock.elapsed() - started)
             raise limit_reached()
@@ -310,6 +311,17 @@ class AnswerAsk:
             not actions_left and is_question_limit_reached(usage, self._limits)
         )
 
+    @staticmethod
+    def _may_plan_by_rules(command: AskCommand) -> bool:
+        """Dice si la ruta de reglas puede planear el texto sin enmascarar. Decide el texto
+        enmascarado: con un dato personal enmascarado, la petición va al modelo y la para
+        la comprobación del límite con cerrojo."""
+        request = command.request.replace(_SEPARATOR_MARK, "")
+        return (
+            plan_by_rules(request, command.page_count, command.has_signature)
+            is not None
+        )
+
     def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
         # El documento va delante: sus marcadores no dependen de la petición, y el mismo
@@ -335,12 +347,6 @@ class AnswerAsk:
     ) -> AskAnswer:
         day = self._clock.today()
         month = month_of(day)
-        if self._spend is not None and (
-            self.is_paused() or is_budget_exhausted(self._spend.find(month), self._budget)
-        ):
-            trace.outcome = "budget"
-            raise budget_exhausted()
-
         verdict = self._guards.check(masked.request)
         if not verdict.get("allowed"):
             reason = str(verdict.get("reason", ""))
@@ -351,18 +357,21 @@ class AnswerAsk:
             self._metrics.guard_event("topic", reason)
             return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
 
-        # Comprobar y registrar es atómico: otra petición pudo llenar el hueco.
-        with self._usage_lock:
-            usage = self._usage.find(day, command.client_id, command.ip)
-            actions_left = not is_limit_reached(usage, self._limits)
-            if self._is_over_limit(usage):
-                trace.outcome = "limited"
-                raise limit_reached()
-            if actions_left:
-                self._usage.record(day, command.client_id, command.ip)
-            else:
-                self._usage.record_question(day, command.client_id, command.ip)
-        reply = self._plan(command, masked, trace, month)
+        # Solo cuenta lo que llega al modelo (#136). Una orden que planean las reglas no lo
+        # llama ni cuesta nada: no pasa por el presupuesto, la pausa ni los límites del día.
+        by_rules = plan_by_rules(
+            masked.request, command.page_count, command.has_signature
+        )
+        actions_left = True
+        if by_rules is None:
+            if self._spend is not None and (
+                self.is_paused()
+                or is_budget_exhausted(self._spend.find(month), self._budget)
+            ):
+                trace.outcome = "budget"
+                raise budget_exhausted()
+            actions_left = self._count(command, day, trace)
+        reply = self._plan(command, masked, trace, month, by_rules)
         trace.model_tool_calls = reply.tool_calls
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
@@ -434,13 +443,31 @@ class AnswerAsk:
             route=trace.route,
         )
 
+    def _count(self, command: AskCommand, day: date, trace: AskTrace) -> bool:
+        """Comprueba y registra una petición que va al modelo; dice si le quedan acciones.
+
+        Comprobar y registrar es atómico: otra petición pudo llenar el hueco."""
+        with self._usage_lock:
+            usage = self._usage.find(day, command.client_id, command.ip)
+            actions_left = not is_limit_reached(usage, self._limits)
+            if self._is_over_limit(usage):
+                trace.outcome = "limited"
+                raise limit_reached()
+            if actions_left:
+                self._usage.record(day, command.client_id, command.ip)
+            else:
+                self._usage.record_question(day, command.client_id, command.ip)
+        return actions_left
+
     def _plan(
-        self, command: AskCommand, masked: AskCommand, trace: AskTrace, month: date
+        self,
+        command: AskCommand,
+        masked: AskCommand,
+        trace: AskTrace,
+        month: date,
+        by_rules: list[dict[str, Any]] | None,
     ) -> ModelReply:
-        """Plan de la ruta de reglas si la petición es una orden común; si no, el del modelo."""
-        by_rules = plan_by_rules(
-            masked.request, command.page_count, command.has_signature
-        )
+        """Plan de la ruta de reglas si ya lo hay (`by_rules`); si no, el del modelo."""
         if by_rules is not None:
             trace.route = "rules"
             return ModelReply(

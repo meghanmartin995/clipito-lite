@@ -21,3 +21,9 @@
 .textbar .dot.blue { background: var(--pen); }
 .textbar button[aria-pressed="true"] .dot { box-shadow: 0 0 0 2px var(--accent); }
 @keyframes textbarIn { from { opacity: 0; transform: translate(-50%, -100%) translateY(-2px); } }
+/* Several elements chosen together: each keeps the selection outline, without its own remove and resize handles; the box dragged over the page to choose them. */
+#pages.grp .pl.sel .pldel, #pages.grp .pl.sel .plsize { display: none; }
+.marquee { position: fixed; z-index: 30; pointer-events: none; border: 1px solid #6c63e6; background: rgba(108, 99, 230, .08); border-radius: 2px; }
+body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: none; }
+.toast.bare { padding: 6px; }
+.pl { -webkit-touch-callout: none; }

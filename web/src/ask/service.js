@@ -197,12 +197,13 @@ export function remaining(usage, today) {
   return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
 }
 
-/* New usage after an answer: 200 not blocked and 502 count, 429 fills the day. A blocked 200 counts only when it
-   carries a route, which means the API planned it and already counted it (the output check); the topic filter does not. */
+/* New usage after an answer, as the API counts it: only what reaches the model. A 200 with route «llm» counts, blocked
+   or not (the output check), and so does a 502; route «rules» and the topic filter (no route) do not; 429 fills the day.
+   A 200 without a route, from an API older than routes, counts unless it is blocked. */
 export function countAnswer(usage, today, result) {
   const used = usage.day === today ? usage.used : 0;
   if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT };
-  const counts = result.ok ? !result.blocked || Boolean(result.route) : result.counted === true;
+  const counts = result.ok ? (result.route ? result.route === 'llm' : !result.blocked) : result.counted === true;
   return { day: today, used: counts ? used + 1 : used };
 }
 

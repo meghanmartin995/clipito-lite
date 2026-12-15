@@ -140,20 +140,24 @@ describe('Rellenar por mí on real PDFs', () => {
     await actions.run('undo', {});
   });
 
-  test('a value too long for its blank is cut, marked and told in one line; one that fits is not', async () => {
-    const rows = [['DNI/NIE: ____________________', 330], ['Domicilio: ____________________', 312], ['Correo: ____________________', 294]];
+  test('a value too long for its blank even at 5 pt is cut, marked and named in the notice, whose Editar goes to it; one that fits is not', async () => {
+    const rows = [['DNI/NIE: ____________________', 330], ['Domicilio: ________', 316], ['Correo: ____________________', 302]];
     const pdf = await makePdf({ pages: 1, lines: rows.map(([text, y]) => ({ text, x: 20, y, size: 10 })) });
     const long = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos Encantados número 123, bloque 4, escalera B, piso 5º puerta C, 47008 Valladolid';
     localStorage.setItem('clipito.details', JSON.stringify({ name: '', dni: ANA.d_dni, address: long, email: ANA.d_email, phone: '', iban: '' }));
     await open(pdf);
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(toast()).toContain('Rellenado. Un dato no cabe entero.'));
+    await vi.waitFor(() => expect(toast()).toContain('Rellenado. La dirección no cabe entera.'));
     const address = $('#pages .fillspot[data-k="address"]');
     expect(address.classList.contains('cut')).toBe(true);
     expect(address.title).toBe('No cabe entero');
     expect(address.textContent).toBe(long); // the value stays whole in the spot; only what is shown is cut
     expect($('#pages .fillspot[data-k="email"]').classList.contains('cut')).toBe(false);
+    const edit = $('.toast button');
+    expect(edit.textContent).toBe('Editar');
+    edit.click();
+    expect(document.activeElement).toBe(address);
     await actions.run('undo', {});
     localStorage.setItem('clipito.details', JSON.stringify({ name: '', dni: ANA.d_dni, address: ANA.d_address, email: ANA.d_email, phone: '', iban: '' }));
     await press();

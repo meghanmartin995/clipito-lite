@@ -6,9 +6,9 @@ import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { CHANGED_ALSO, DATE_PUT, FILLED_TOO_LONG, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, TOO_LONG } from './strings.js';
+import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
+  DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -29,7 +29,7 @@ const realPages = doc => {
 };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-/* host: { doc(), change(mutate, message), push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
+/* host: { doc(), change(mutate, message, action?): action is the notice's button ({ label, fn }) instead of Deshacer, push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
    onDetails(details), certificate(), savedSigning(), savedOther(): files, sends or an own key kept, forgotten(), savedChanged(),
    sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
    askUserOther(input) } */
@@ -113,12 +113,13 @@ export function startFill(host) {
       if (spots.length) fills[page.id] = fillSpots(spots, next, doc.fills?.[page.id]);
     }
     const lacking = Object.values(fills).flat().some(f => isBlank(f.value));
+    const cut = lacking ? null : firstCut(fills, textWidth);
     host.change(S => {
       S.fills = fills;
       S.filledOnce = true;
       S.filledAt = Date.now();
       if (S.stage === 'fill') S.stage = 'sign';
-    }, lacking ? 'Rellenado' : tooLong(fills) ? FILLED_TOO_LONG : 'Rellenado con tus datos');
+    }, lacking ? 'Rellenado' : cut ? filledTooLong(cut.key) : 'Rellenado con tus datos', cut ? goToCut : undefined);
     view.typeIn();
     if (lacking) setTimeout(host.toMissing, 500);
   }
@@ -176,12 +177,13 @@ export function startFill(host) {
     const doc = host.doc();
     const updated = doc.filledOnce && doc.stage !== 'done' ? updateFills(doc.fills, old, next) : { changed: 0 };
     if (!updated.changed) return host.toast(SAVED);
-    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, tooLong(updated.fills) ? TOO_LONG : CHANGED_ALSO);
+    const cut = firstCut(updated.fills, textWidth);
+    host.change(S => { S.fills = updateFills(S.fills, old, next).fills; }, cut ? tooLongText(cut.key) : CHANGED_ALSO, cut ? goToCut : undefined);
     view.flash(DETAIL_KEYS.filter(key => old[key] !== next[key]));
   }
 
-  /* True when a value of these fills ({ [pageId]: [fill] }) does not fit whole in its blank or field. */
-  const tooLong = fills => Object.values(fills ?? {}).flat().some(f => fitFill(f, textWidth).cut);
+  /* The button of the notice that a value does not fit whole: it takes the person to that blank to edit it. */
+  const goToCut = { label: GO_TO_CUT, fn: () => view.showCut() };
 
   /* Something Olvidar can delete: details, a pending deletion, the certificate, the signature, or what the prototype keeps (files, sends, an own key). */
   const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate())
