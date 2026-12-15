@@ -5,7 +5,7 @@ Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). Situ
 | # | Caso | Pasos | Resultado |
 |---|---|---|---|
 | 1 | Abrir un documento | Pulsa el contrato en "Tus archivos" o suelta un PDF | Se abre con miniaturas a la izquierda y una sola acción sugerida |
-| 2 | Rellenar mis datos | Rellenar por mí → escribe solo lo que pide el documento → Rellenar | Los huecos se rellenan. Si falta algo, el botón dice "Faltan N datos" y lleva al hueco. Lo escrito en el documento se respeta |
+| 2 | Rellenar mis datos | Rellenar por mí → escribe solo lo que pide el documento → Rellenar | Los huecos y la fecha de hoy se rellenan. Si falta algo, el botón dice "Faltan N datos" y lleva al hueco, y *Firmar por mí* sigue a su lado. Lo escrito en el documento se respeta |
 | 3 | Firmar yo | Firmar por mí → escribe, dibuja o firma con el móvil | La firma va a tu línea; el resto del documento no cambia |
 | 4 | Enviar a firmar y recibir firmado | Enviar → escribe quién firma → Copiar enlace → lo pegas en WhatsApp o correo → el cliente abre el enlace en el móvil, rellena sus huecos y firma con el dedo → vuelves | Tu copia muestra "Esperando a Juan" y después su firma y la página del registro de firma; puedes descargar el PDF firmado |
 | 5 | Firmar con certificado | Firmar por mí → Certificado (o suelta tu .p12 en el documento) → contraseña → Firmar | Aparece "Firmado digitalmente por…" en tu línea |

@@ -2,7 +2,7 @@
    A result is { ok: true, ... } or { ok: false, reason } with reason: not_found, already_answered, not_signed, too_large,
    bad_document, rate_limited, unavailable or network. */
 const KNOWN = new Set(['not_found', 'already_answered', 'not_signed', 'too_large', 'bad_document', 'rate_limited']);
-const BY_STATUS = { 404: 'not_found', 409: 'already_answered', 422: 'bad_document', 429: 'rate_limited' };
+const BY_STATUS = { 404: 'not_found', 409: 'already_answered', 413: 'too_large', 422: 'bad_document', 429: 'rate_limited' };
 const CHUNK = 0x8000;
 
 export function toBase64(bytes) {

@@ -5,9 +5,9 @@ import { captureError } from '../sentry.js';
 import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { CHANGED_ALSO, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
+import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED } from './strings.js';
 import {
-  DETAIL_KEYS, applyEdits, cleanDetail, detailKey, findMatches, fitFill, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
+  DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -52,7 +52,7 @@ export function startFill(host) {
     try { items = await findPageText(page); } catch (error) { if (!harmless(error)) captureError(error); }
     try { fields = (await readFields(page.src)).filter(f => f.n === page.n); } catch (error) { if (!harmless(error)) captureError(error); }
     const { w, h } = pageGeometry(page);
-    scanned.set(pageKey(page), { items, spots: findSpots({ fields, text: items, size: { w, h } }) });
+    scanned.set(pageKey(page), { items, spots: findSpots({ fields, text: items, size: { w, h }, measure: textWidth }) });
   }
 
   function scanOne(page) {
@@ -128,6 +128,35 @@ export function startFill(host) {
     if (!lacking.length) { apply(saved); return done(); }
     openDetails({ keys: lacking, edit: false, then: apply });
     return done();
+  }
+
+  /* «pon la fecha»: today's date in the date blanks of the page asked for (1-based), or of the whole document when that page has none,
+     as part of the fill and in one undo step. False when the document has no date blank (the caller then adds a date to place). */
+  async function putDate(page) {
+    if (!isReal()) return false;
+    await scan(host.doc().pages);
+    const doc = host.doc();
+    const dated = realPages(doc).map(p => ({ p, spots: spotsOf(p).filter(s => s.key === DATE_KEY) })).filter(d => d.spots.length);
+    if (!dated.length) return false;
+    const asked = page === undefined ? [] : dated.filter(d => d.p.id === doc.pages[page - 1]?.id);
+    const today = new Date();
+    const next = {};
+    for (const { p, spots } of asked.length ? asked : dated) {
+      const list = [...(doc.fills?.[p.id] ?? [])];
+      let changed = false;
+      for (const spot of spots) {
+        const value = dateValue(spot, today);
+        const at = list.findIndex(f => f.id === spot.id);
+        if (at >= 0 && list[at].value === value) continue;
+        changed = true;
+        if (at >= 0) list[at] = { ...list[at], value };
+        else list.push({ ...spot, value });
+      }
+      if (changed) next[p.id] = list;
+    }
+    if (Object.keys(next).length) host.change(S => { S.fills = { ...(S.fills ?? {}), ...next }; }, DATE_PUT);
+    view.glowSpots([DATE_KEY]);
+    return true;
   }
 
   /* After a change of details: the sample and the real document update their own spots. */
@@ -264,7 +293,7 @@ export function startFill(host) {
   });
 
   return {
-    scan, needed, missing, details, openDetails, hasSavedData,
+    scan, needed, missing, details, openDetails, hasSavedData, putDate,
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {
       const fills = doc.fills?.[page.id] ?? [];

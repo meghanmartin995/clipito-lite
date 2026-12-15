@@ -31,6 +31,21 @@ from api.sign_requests.wiring import UseCases, get_use_cases
 
 logger = logging.getLogger(__name__)
 
+# Margen del JSON para lo que no es el archivo (nombres, sitio y huecos), como el de
+# `/api/convert`. Con él, un archivo justo por encima de su tope sigue respondiendo
+# 422 `too_large`, y un cuerpo mayor recibe 413 antes de leerlo entero.
+JSON_MARGIN_BYTES = 64 * 1024
+
+
+def _base64_length(limit: int) -> int:
+    """Caracteres base64 que admite `_decode` para un archivo de `limit` bytes."""
+    return (limit // 3 + 1) * 4
+
+
+SEND_BODY_BYTES = _base64_length(MAX_DOCUMENT_BYTES) + JSON_MARGIN_BYTES
+SIGN_BODY_BYTES = _base64_length(MAX_SIGNED_BYTES) + JSON_MARGIN_BYTES
+SIGNATURE_BODY_BYTES = _base64_length(MAX_SIGNATURE_BYTES) + JSON_MARGIN_BYTES
+DECLINE_BODY_BYTES = 16 * 1024
 
 
 class _NotConfiguredAware(APIRoute):
@@ -107,7 +122,7 @@ class DeclineBody(BaseModel):
 
 def _decode(text: str, limit: int) -> bytes:
     """Decodifica base64 tras comprobar la longitud, para no inflar la memoria con lo enorme."""
-    if len(text) > (limit // 3 + 1) * 4:
+    if len(text) > _base64_length(limit):
         raise too_large()
     try:
         return base64.b64decode(text, validate=True)
@@ -153,7 +168,7 @@ def _pdf(content: bytes) -> Response:
     )
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, max_body_size=SEND_BODY_BYTES)
 def send_for_signature(
     body: SendBody, request: Request, x_client_id: ClientId, cases: Cases
 ) -> Any:
@@ -225,7 +240,7 @@ def find_original_document(cases: Cases, x_sign_token: Token = "") -> Any:
         raise _unavailable(error) from error
 
 
-@router.post("/signer/sign")
+@router.post("/signer/sign", max_body_size=SIGN_BODY_BYTES)
 def sign_document(body: SignBody, cases: Cases, x_sign_token: Token = "") -> Any:
     try:
         signed = cases.sign.sign(x_sign_token, _decode(body.document, MAX_SIGNED_BYTES))
@@ -241,7 +256,7 @@ def sign_document(body: SignBody, cases: Cases, x_sign_token: Token = "") -> Any
     }
 
 
-@router.post("/signer/signature")
+@router.post("/signer/signature", max_body_size=SIGNATURE_BODY_BYTES)
 def give_phone_signature(body: SignatureBody, cases: Cases, x_sign_token: Token = "") -> Any:
     try:
         signed_at = cases.give_phone.give(x_sign_token, _decode(body.png, MAX_SIGNATURE_BYTES))
@@ -252,7 +267,7 @@ def give_phone_signature(body: SignatureBody, cases: Cases, x_sign_token: Token 
     return {"signed_at": _iso(signed_at)}
 
 
-@router.post("/signer/decline")
+@router.post("/signer/decline", max_body_size=DECLINE_BODY_BYTES)
 def decline_to_sign(body: DeclineBody, cases: Cases, x_sign_token: Token = "") -> Any:
     try:
         declined_at = cases.decline.decline(x_sign_token, body.reason.strip())

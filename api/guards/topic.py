@@ -73,27 +73,36 @@ INJECTION_PATTERNS = [
     )
 ]
 
-DOCUMENT_VOCABULARY = re.compile(
-    r"\b("
+# Palabras que nombran el documento o una acción de la app. Con ellas, una petición
+# mixta («fírmalo y dime la capital de Francia») pasa las reglas y la frena el prompt
+# y, después, el chequeo de la respuesta.
+_DOCUMENT_ANCHORS = (
     r"p[aá]gina\w*|page\w*|documento\w*|document\w*|pdf\w*|archivo\w*|fichero\w*|file\w*"
     r"|rellen\w+|rell[eé]n\w*|fill\w*|firm\w+|sign\w*|rubric\w*|inicial\w*|sello\w*|stamp\w*"
     r"|gir\w+|rota\w*|rotate\w*|borr\w+|elimin\w+|quit\w+|delete\w*|remove\w*"
-    r"|mue[vb]\w*|mov\w+|move\w*|reorden\w*|descarg\w+|download\w*|exporta\w*"
+    r"|mue[vb]\w*|mov(?!ie)\w+|move\w*|reorden\w*|descarg\w+|download\w*|exporta\w*"
     r"|busca\w*|encuentra\w*|resalta\w*|find\w*|search\w*|highlight\w*"
-    r"|reemplaz\w+|sustituy\w+|cambia\w*|replace\w*|deshac\w+|undo|rehac\w+|redo"
-    r"|abr\w+|open\w*|a[ñn]ad\w+|add\w*|inserta\w*|traduc\w+|translate\w*"
+    r"|reemplaz\w+|sustituy\w+|cambia\w*|replace\w*|desha[cz]\w*|undo|reha[cz]\w*|redo"
+    r"|abr(?!az)\w+|open\w*|a[ñn]ad\w+|add\w*|inserta\w*|traduc\w+|translate\w*"
     r"|env[ií]\w+|send\w*|record\w+|remind\w*|tus datos|mis datos|datos guardados"
-    r"|nombre|direcci[oó]n|correo|email|tel[eé]fono|iban|dni|nie|fecha|texto|text"
     r"|hoja\w*|cl[aá]usula\w*|contrato\w*|contract\w*|factura\w*|invoice\w*"
+    r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*"
+    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?"
+    r"|secci[oó]n|apartado\w*|clauses?"
+)
+# Palabras de los datos del documento que también salen en cualquier otra pregunta
+# («the price of bitcoin», «answer in text»): no bastan para pasar una petición ajena.
+_DOCUMENT_DETAILS = (
+    r"nombre|direcci[oó]n|correo|email|tel[eé]fono|iban|dni|nie|fecha|texto|text"
     r"|precio\w*|importe\w*|renta|pago\w*|cuota\w*|coste\w*|cuesta\w*|price\w*"
     r"|amount\w*|fees?|plazo\w*|duraci[oó]n|vencimiento\w*|deadline\w*"
-    r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*|partes|part(y|ies)"
-    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?|resum\w*|summar\w*"
-    r"|secci[oó]n|apartado\w*|clauses?"
-    r"|dura|duraci[oó]n|empieza\w*|comienza\w*|inicio|termina\w*|finaliza\w*"
+    r"|partes|part(y|ies)|resum\w*|summar\w*"
+    r"|dura|empieza\w*|comienza\w*|inicio|termina\w*|finaliza\w*"
     r"|vence\w*|caduca\w*|vigencia|how long|lasts?|starts?|begins?|ends?|expires?|term"
-    r")\b",
-    re.IGNORECASE,
+)
+DOCUMENT_ANCHORS = re.compile(rf"\b({_DOCUMENT_ANCHORS})\b", re.IGNORECASE)
+DOCUMENT_VOCABULARY = re.compile(
+    rf"\b({_DOCUMENT_ANCHORS}|{_DOCUMENT_DETAILS})\b", re.IGNORECASE
 )
 
 
@@ -103,7 +112,9 @@ OFF_TOPIC_PATTERNS = re.compile(
     r"|mundial|f[uú]tbol|football|soccer|deporte\w*|sports?"
     r"|el tiempo|tiempo (hará|hace)|weather|hor[oó]scopo|horoscope"
     r"|pel[ií]cula\w*|movies?|programaci[oó]n|programar|python|javascript"
-    r"|c[oó]digo fuente|source code|deberes|homework)\b",
+    r"|c[oó]digo fuente|source code|deberes|homework"
+    r"|bitcoin\w*|ethereum|cripto|crypto|criptomoneda\w*|cryptocurrenc\w*"
+    r"|bolsa de valores|stock market)\b",
     re.IGNORECASE,
 )
 
@@ -130,6 +141,19 @@ def plain(text: str) -> str:
 def mentions_document(request: str) -> bool:
     """Dice si la petición usa vocabulario del documento o de las acciones de la app."""
     return DOCUMENT_VOCABULARY.search(plain(request)) is not None
+
+
+def names_document(request: str) -> bool:
+    """Dice si la petición nombra el documento o una acción de la app, no solo un dato."""
+    return DOCUMENT_ANCHORS.search(plain(request)) is not None
+
+
+def asks_off_topic(request: str) -> bool:
+    """Dice si la petición pide algo ajeno: cultura general, opinión, política, ocio…"""
+    return bool(
+        OFF_TOPIC_PATTERNS.search(request)
+        or GENERAL_OPINION_POLITICS_PATTERNS.search(request)
+    )
 
 
 def ollama_url() -> str:
@@ -181,15 +205,17 @@ def ask_ollama(request: str) -> dict | None:
 
 
 def check_rules(request: str) -> dict | None:
-    """Decide con patrones locales: inyección, documento, ajeno; `None` si es dudosa."""
+    """Decide con patrones locales: inyección, ajeno, documento; `None` si es dudosa.
+
+    Una petición ajena se bloquea aunque lleve datos del documento (texto, precio,
+    plazo…); solo pasa si además nombra el documento o una acción de la app.
+    """
     if any(p.search(request) for p in INJECTION_PATTERNS):
         return _result(False, "injection", "rules")
+    if asks_off_topic(request) and not names_document(request):
+        return _result(False, "off_topic", "rules")
     if mentions_document(request):
         return _result(True, "ok", "rules")
-    if OFF_TOPIC_PATTERNS.search(request) or GENERAL_OPINION_POLITICS_PATTERNS.search(
-        request
-    ):
-        return _result(False, "off_topic", "rules")
     return None
 
 

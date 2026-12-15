@@ -27,9 +27,14 @@ http_request_duration_seconds = Histogram(
 )
 
 
+# Etiqueta de las peticiones que no casan con ninguna ruta (404): una sola serie,
+# para que inventar rutas no cree series nuevas sin límite.
+UNMATCHED_PATH = "<unmatched>"
+
+
 def _route_path(request: Request) -> str:
     route = request.scope.get("route")
-    return getattr(route, "path", None) or request.url.path
+    return getattr(route, "path", None) or UNMATCHED_PATH
 
 
 def install_metrics(app: FastAPI) -> None:

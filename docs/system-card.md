@@ -59,5 +59,5 @@ El detalle por riesgo está en `docs/security.md`.
 ## Qué no se mide todavía
 
 - Calidad con personas usuarias reales.
-- Alucinaciones en respuestas largas: las respuestas se limitan a 600 caracteres y a lo que hay en el documento. Un chequeo determinista bloquea las que no comparten palabras, números ni marcadores con él, pero no comprueba que lo que dicen sea cierto.
+- Alucinaciones en respuestas largas: las respuestas tienen menos de 600 caracteres y a lo que hay en el documento. Un chequeo determinista bloquea las que no comparten palabras, números ni marcadores con él, pero no comprueba que lo que dicen sea cierto.
 - Rendimiento con documentos largos o escaneados.

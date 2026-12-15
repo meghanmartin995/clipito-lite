@@ -1,10 +1,19 @@
+import json
 from datetime import timedelta
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from api.sign_requests.router import router
+from api.sign_requests.domain import MAX_DOCUMENT_BYTES
+from api.sign_requests.router import (
+    DECLINE_BODY_BYTES,
+    SEND_BODY_BYTES,
+    SIGN_BODY_BYTES,
+    SIGNATURE_BODY_BYTES,
+    _base64_length,
+    router,
+)
 from api.sign_requests.tests.conftest import (
     PDF,
     PNG,
@@ -176,10 +185,46 @@ def test_bad_documents_are_422(client):
 
 
 def test_huge_base64_is_refused_before_decoding(client):
+    just_over = "A" * (_base64_length(MAX_DOCUMENT_BYTES) + 4)
     response = client.post(
-        "/api/sign-requests", json=body(document="A" * (14 * 1024 * 1024)), headers=CLIENT
+        "/api/sign-requests", json=body(document=just_over), headers=CLIENT
     )
     assert (response.status_code, response.json()["error"]) == (422, "too_large")
+
+
+@pytest.mark.parametrize(
+    ("path", "limit", "field"),
+    [
+        ("/api/sign-requests", SEND_BODY_BYTES, "document"),
+        ("/api/sign-requests/signer/sign", SIGN_BODY_BYTES, "document"),
+        ("/api/sign-requests/signer/signature", SIGNATURE_BODY_BYTES, "png"),
+        ("/api/sign-requests/signer/decline", DECLINE_BODY_BYTES, "reason"),
+    ],
+)
+def test_body_over_its_cap_is_413_before_reading_it(client, path, limit, field):
+    content = json.dumps({field: "A" * limit}).encode()
+    response = client.post(
+        path,
+        content=content,
+        headers={**CLIENT, **token("t"), "Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+
+
+def test_declared_length_over_the_cap_is_413(client):
+    def chunks():
+        yield b"{}"
+
+    response = client.post(
+        "/api/sign-requests",
+        content=chunks(),
+        headers={
+            **CLIENT,
+            "Content-Type": "application/json",
+            "Content-Length": str(SEND_BODY_BYTES + 1),
+        },
+    )
+    assert response.status_code == 413
 
 
 def test_shape_is_validated(client):

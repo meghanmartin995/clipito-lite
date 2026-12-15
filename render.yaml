@@ -26,6 +26,11 @@ services:
         sync: false
       - key: ANTHROPIC_MODEL
         value: claude-haiku-5-5
+      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). Una clase en la misma
+      # wifi sale por una sola IP: súbelo ese día (por ejemplo, a 300). El límite por persona,
+      # ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10.
+      - key: ASK_LIMIT_PER_IP
+        value: "10"
       - key: LANGFUSE_PUBLIC_KEY
         sync: false
       - key: LANGFUSE_SECRET_KEY

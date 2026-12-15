@@ -139,6 +139,9 @@ svg{flex:none}
 .agent{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));z-index:120;display:flex;gap:8px;align-items:center;padding:7px 14px;border-radius:999px;font-size:13px;max-width:calc(100% - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:pop .25s var(--ease-out,ease)}
 .agent b{font-weight:600;color:var(--accent)}.agent span{color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 .agent .undoall{padding:2px 10px;font-size:12px;border-radius:999px;cursor:pointer}
+.agent.list{flex-wrap:wrap;white-space:normal;row-gap:4px;border-radius:18px}
+.agent .did{display:inline-flex;align-items:center;gap:4px;color:var(--text);overflow:visible}
+.agent .did i{font-style:normal;color:var(--success)}
 .ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;gap:8px;z-index:5}
 .answer{border-radius:14px;padding:12px 14px;line-height:1.5;background:var(--surface)!important;color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)!important}
 .sugs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}

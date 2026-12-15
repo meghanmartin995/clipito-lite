@@ -2,21 +2,33 @@
 export const DETAIL_KEYS = ['name', 'dni', 'address', 'email', 'phone', 'iban'];
 export const MAX_DETAIL_LENGTH = 200;
 
-/* Labels that name each detail (case, accents, dots and slashes do not count). */
+/* Labels that name each detail, in Spanish and English (case, accents, dots and slashes do not count). */
 export const LABELS = {
-  name: ['Nombre', 'Nombre y apellidos', 'Apellidos y nombre', 'Nombre completo'],
-  dni: ['DNI', 'NIE', 'DNI/NIE', 'NIF'],
-  address: ['Domicilio', 'Dirección'],
-  email: ['Correo', 'Correo electrónico', 'Email'],
-  phone: ['Teléfono', 'Móvil'],
-  iban: ['IBAN'],
+  name: ['Nombre', 'Nombre y apellidos', 'Apellidos y nombre', 'Nombre completo', 'Name', 'Full name', 'Name and surname', 'First and last name'],
+  dni: ['DNI', 'NIE', 'DNI/NIE', 'NIF', 'ID', 'ID number', 'Identity number', 'National ID', 'National ID number'],
+  address: ['Domicilio', 'Dirección', 'Address', 'Home address', 'Postal address'],
+  email: ['Correo', 'Correo electrónico', 'Email', 'E-mail', 'Email address'],
+  phone: ['Teléfono', 'Móvil', 'Phone', 'Phone number', 'Telephone', 'Mobile', 'Mobile phone'],
+  iban: ['IBAN', 'Bank account'],
 };
 
+/* Today's date goes in the blanks of these labels; it is no detail the person keeps. */
+export const DATE_KEY = 'date';
+export const DATE_LABELS = {
+  es: ['Fecha', 'Lugar y fecha', 'Fecha y lugar', 'Fecha de firma', 'Fecha firma'],
+  en: ['Date', 'Date signed', 'Signature date', 'Date of signature', 'Dated', 'Place and date'],
+};
+
+/* A box of the text («[ ]», «☐», «□») is ticked only when its label clearly names the saved DNI/NIE: «DNI» for a DNI, «NIE» for a NIE. */
+export const CHECK_KEY = 'check';
+export const CHECK_LABELS = { dni: 'dni', nie: 'nie' };
+
 /* Complements that say what a detail is for, not whose it is: «IBAN para la tasa». */
-export const PURPOSE = ['para'];
+export const PURPOSE = ['para', 'for'];
 
 /* Complements that name the person who fills in: «Nombre del solicitante». Any other complement names someone else. */
-export const OTHERS_OK = ['solicitante', 'interesado/a', 'interesado', 'interesada', 'titular', 'declarante', 'firmante'];
+export const OTHERS_OK = ['solicitante', 'interesado/a', 'interesado', 'interesada', 'titular', 'declarante', 'firmante',
+  'applicant', 'holder', 'account holder', 'signatory', 'signer', 'declarant'];
 
 export const MIN_FILL_SIZE = 7;
 export const LINE_GAP = 1.2;
@@ -73,23 +85,28 @@ const LABEL_LINE = /^(.*?)\s*:?\s*([_.…-]{2,})?\s*$/;
 
 export const normalize = text => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[\s/_.-]+/g, ' ').trim();
 const isBlank = value => typeof value !== 'string' || !value.trim();
-const isKey = value => DETAIL_KEYS.includes(value);
+const isKey = value => DETAIL_KEYS.includes(value) || value === DATE_KEY;
 
-const LABEL_LIST = DETAIL_KEYS.flatMap(key => LABELS[key].map(label => [normalize(label), key])).sort((a, b) => b[0].length - a[0].length);
+const LABEL_LIST = [...DETAIL_KEYS.flatMap(key => LABELS[key].map(label => [normalize(label), key])), ...Object.values(DATE_LABELS).flat().map(label => [normalize(label), DATE_KEY])]
+  .sort((a, b) => b[0].length - a[0].length);
 const OWN = new Set(OTHERS_OK.map(normalize));
+const ENGLISH_DATE = new Set(DATE_LABELS.en.map(normalize));
 
-/* A detail key, 'other' (a label with a complement that names someone else) or null. */
+/* A detail key, 'date', 'other' (a label with a complement that names someone else, «Fecha de nacimiento») or null. */
 function classify(text) {
   const norm = normalize(text);
   const exact = LABEL_LIST.find(([label]) => label === norm);
   if (exact) return exact[1];
   for (const [label, key] of LABEL_LIST) {
     if (!norm.startsWith(`${label} `)) continue;
-    const rest = norm.slice(label.length + 1).replace(/^(del|de la|de) /, '');
+    const rest = norm.slice(label.length + 1).replace(/^(del|de la|de|of the|of) /, '');
     return OWN.has(rest) || PURPOSE.some(word => rest === word || rest.startsWith(`${word} `)) ? key : OTHER;
   }
   return null;
 }
+
+/* The language a date label is written in, for the form of the date: 'en' or 'es'. */
+const dateLang = (...texts) => (texts.some(t => ENGLISH_DATE.has(normalize(t ?? '').replace(/\s*:$/, ''))) ? 'en' : 'es');
 
 export const validId = value => {
   const id = String(value).toUpperCase().replace(/[\s-]/g, '');
@@ -99,11 +116,14 @@ export const validId = value => {
   return 'TRWAGMYFPDXBNJZSQVHLCKE'[n % 23] === m[3];
 };
 
-/* Value for set_detail: a trimmed text of 1 to 200 characters, or null. */
+const MARKER = /\{\{[^{}]*\}\}/;
+
+/* Value for set_detail: a trimmed text of 1 to 200 characters, or null. A {{…}} marker is a value the API masked,
+   not the person's detail, so it is null too. */
 export function cleanDetail(value) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
-  return text && text.length <= MAX_DETAIL_LENGTH ? text : null;
+  return text && text.length <= MAX_DETAIL_LENGTH && !MARKER.test(text) ? text : null;
 }
 
 /* The schema calls the DNI/NIE «id». */
@@ -138,22 +158,27 @@ const spot = (kind, key, rect, size, base, name) => {
   return { id: spotId(s), ...s };
 };
 
-function gapSpots(lines, items, page) {
+/* Gaps next to a known label. blanksOnly: only the ones drawn with underscores or dots (a page with form fields). skip: segments that are a date already. */
+function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } = {}) {
   const out = [];
   for (const segs of lines) {
     segs.forEach((seg, i) => {
+      if (skip.has(seg)) return;
       const m = seg.str.match(LABEL_LINE);
       const key = m && classify(m[1]);
       if (!isKey(key)) return;
+      const next = segs[i + 1];
+      if (key === DATE_KEY && next && skip.has(next)) return;
       const size = seg.size;
-      const at = (x0, x1, base) => out.push(spot('gap', key, { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size }, size, base));
+      const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
+      const at = (x0, x1, base) => out.push({ ...spot('gap', key, { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size }, size, base), ...extra });
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
         const charW = seg.w / seg.str.length;
         return at(seg.x + (trimmed - m[2].length) * charW + 2, seg.x + trimmed * charW, seg.y);
       }
-      const next = segs[i + 1];
       if (next && FILLER.test(next.str)) return at(next.x, next.x2, seg.y);
+      if (blanksOnly) return;
       const x0 = seg.x2 + 4;
       const limit = next ? next.x - 4 : page.w - MARGIN;
       if (limit - x0 >= MIN_GAP) return at(x0, Math.min(limit, x0 + MAX_GAP), seg.y);
@@ -188,26 +213,121 @@ function fieldSpots(fields, lines) {
     const key = isKey(byName) ? byName : isKey(byLabel) ? byLabel : null;
     if (!key) continue;
     const size = Math.min(11, Math.max(7, f.h * 0.55));
-    out.push(spot('field', key, { x: f.x, y: f.y, w: f.w, h: f.h }, size, f.y + (f.h - size) / 2 + 0.22 * size, f.name));
+    const s = spot('field', key, { x: f.x, y: f.y, w: f.w, h: f.h }, size, f.y + (f.h - size) / 2 + 0.22 * size, f.name);
+    out.push(key === DATE_KEY ? { ...s, lang: dateLang(label?.str.match(LABEL_LINE)?.[1], f.name) } : s);
   }
   return out;
 }
 
-/* Spots of one page: [{ id, key, kind: 'field' | 'gap', name?, x, y, w, h, size, base }] in PDF points, origin bottom left.
-   A page with text fields takes its fields; any other page takes the gaps next to a known label. */
-export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 } }) {
+const BLANK = '(?:_{2,}|\\.{6,}|…{2,})';
+const DATE_SEP = '(?:\\/|-|day of|dia de|de|of)';
+const DATE_GROUP = new RegExp(`${BLANK}(?:\\s*${DATE_SEP}\\s*(?:${BLANK}|\\d{2,4}))+`, 'g');
+const DATE_TOKEN = new RegExp(`${BLANK}|\\d{2,4}`, 'g');
+const DATE_INTRO = /(^|[^a-z])(a|el|en|este|esta|this|fecha|date|dated|day|dia|on)\s*:?\s*$/;
+const OTHER_DATE = /\b(nacimiento|caducidad|expedicion|vencimiento|validez|inicio|fin|alta|baja|entrada|salida|birth|expiry|expiration|issue|issued|start|end)\b/;
+const PARTS = ['day', 'month', 'year'];
+const plain = text => { const p = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return p.length === text.length ? p : text.toLowerCase(); };
+
+/* Where character i of a segment starts, in points from its left: by the font's widths when measure is given, else by its share of the characters. */
+const offsetIn = (seg, i, measure) => {
+  const whole = measure?.(seg.str, seg.size);
+  return whole ? seg.w * measure(seg.str.slice(0, i), seg.size) / whole : seg.w * i / seg.str.length;
+};
+
+/* The blanks of a date in the text, one spot per part: «a __ de ____ de ____», «Fecha: __ / __ / 2026», «this __ day of ____», or «__ / __ / ____» at the start of a line.
+   A date of something else («Fecha de nacimiento: __/__/____») and a date already written are no blanks. used: the segments that hold a date. */
+function dateSpots(lines, measure) {
+  const out = [];
+  const used = new Set();
+  for (const segs of lines) {
+    segs.forEach((seg, i) => {
+      const text = plain(seg.str);
+      const before = plain(segs.slice(0, i).map(s => s.str).join(' '));
+      for (const g of text.matchAll(DATE_GROUP)) {
+        const lead = `${before} ${text.slice(0, g.index)}`;
+        const sep = /[/-]/.test(g[0].replace(new RegExp(BLANK, 'g'), ' ')) ? 'num' : /\bof\b/.test(g[0]) ? 'of' : 'de';
+        if (OTHER_DATE.test(lead) || !(DATE_INTRO.test(lead) || (sep === 'num' && !lead.trim()))) continue;
+        const tokens = [...g[0].matchAll(DATE_TOKEN)].slice(0, PARTS.length);
+        tokens.forEach((t, k) => {
+          if (/\d/.test(t[0])) return;
+          const x0 = seg.x + offsetIn(seg, g.index + t.index, measure);
+          const w = seg.x + offsetIn(seg, g.index + t.index + t[0].length, measure) - x0;
+          const size = seg.size;
+          out.push({ ...spot('gap', DATE_KEY, { x: x0, y: seg.y - DESCENT * size, w, h: (ASCENT + DESCENT) * size }, size, seg.y), part: PARTS[k], sep });
+        });
+        used.add(seg);
+      }
+    });
+  }
+  return { spots: out, used };
+}
+
+const BOX = /\[\s?\]|☐|□/g;
+
+/* The boxes of the text with a label that clearly names a DNI or a NIE: «[ ] DNI  [ ] NIE  [ ] Pasaporte». Other boxes are left alone. */
+function checkSpots(lines, measure) {
+  const out = [];
+  for (const seg of lines.flat()) {
+    const boxes = [...seg.str.matchAll(BOX)];
+    boxes.forEach((b, k) => {
+      const end = boxes[k + 1]?.index ?? seg.str.length;
+      const test = CHECK_LABELS[normalize(seg.str.slice(b.index + b[0].length, end)).replace(/[:;,]+$/, '')];
+      if (!test) return;
+      const size = seg.size;
+      const x0 = seg.x + offsetIn(seg, b.index, measure);
+      const w = Math.max(seg.x + offsetIn(seg, b.index + b[0].length, measure) - x0, 0.8 * size);
+      out.push({ ...spot('gap', CHECK_KEY, { x: x0, y: seg.y - DESCENT * size, w, h: (ASCENT + DESCENT) * size }, size, seg.y), test });
+    });
+  }
+  return out;
+}
+
+/* Spots of one page: [{ id, key, kind: 'field' | 'gap', name?, x, y, w, h, size, base, part?, sep?, lang?, test? }] in PDF points, origin bottom left.
+   key is a detail, 'date' (today's date goes there) or 'check' (a box ticked when it names the saved DNI/NIE).
+   A page with text fields takes its fields and the blanks drawn with underscores that no field covers; any other page takes every gap next to a known label.
+   measure(text, size), optional: the width of a text, to place the blanks of a date and the boxes inside their text. */
+export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, measure }) {
   const lines = lineSegments(text);
-  return fields.some(f => f.kind === 'text') ? fieldSpots(fields, lines) : gapSpots(lines, text, size);
+  const dates = dateSpots(lines, measure);
+  const checks = checkSpots(lines, measure);
+  if (!fields.some(f => f.kind === 'text')) return [...gapSpots(lines, text, size, { skip: dates.used }), ...dates.spots, ...checks];
+  const free = s => !fields.some(f => overlaps(s, f));
+  return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip: dates.used }), ...dates.spots, ...checks].filter(free)];
 }
 
 export const neededKeys = spots => DETAIL_KEYS.filter(key => spots.some(s => s.key === key));
 export const missingKeys = (spots, details) => neededKeys(spots).filter(key => isBlank(details?.[key]));
 
-/* Fills for the spots; a value the person already typed in the same spot stays. */
-export function fillSpots(spots, details, previous = []) {
-  return spots.map(s => {
+const MONTHS = {
+  es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+const pad = n => String(n).padStart(2, '0');
+
+/* What a date spot says today: its part (with a zero in front in numeric blanks, the month's name after «de» or «of») or the whole date. */
+export function dateValue(s, today = new Date()) {
+  const d = today.getDate();
+  const m = today.getMonth();
+  if (s.part === 'day') return s.sep === 'num' ? pad(d) : String(d);
+  if (s.part === 'month') return s.sep === 'num' ? pad(m + 1) : MONTHS[s.sep === 'of' ? 'en' : 'es'][m];
+  if (s.part === 'year') return String(today.getFullYear());
+  return s.lang === 'en' ? `${d} ${MONTHS.en[m]} ${today.getFullYear()}` : `${pad(d)}/${pad(m + 1)}/${today.getFullYear()}`;
+}
+
+/* True when the saved DNI/NIE is the kind the box names. */
+function ticks(s, details) {
+  const id = String(details?.dni ?? '').toUpperCase().replace(/[\s-]/g, '');
+  return validId(id) && (s.test === 'nie' ? /^[XYZ]/.test(id) : /^\d/.test(id));
+}
+
+/* Fills for the spots; a value the person already typed in the same spot stays. A date spot takes today's date;
+   a box is ticked with «X» only when it names the saved DNI/NIE, and is left out otherwise. */
+export function fillSpots(spots, details, previous = [], today = new Date()) {
+  return spots.flatMap(s => {
     const kept = previous.find(p => p.id === s.id)?.value;
-    return { ...s, value: kept || (isBlank(details?.[s.key]) ? '' : details[s.key].trim()) };
+    if (s.key === CHECK_KEY) return ticks(s, details) ? [{ ...s, value: kept ?? 'X' }] : [];
+    if (s.key === DATE_KEY) return [{ ...s, value: kept || dateValue(s, today) }];
+    return [{ ...s, value: kept || (isBlank(details?.[s.key]) ? '' : details[s.key].trim()) }];
   });
 }
 

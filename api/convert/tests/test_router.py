@@ -6,12 +6,12 @@ import tempfile
 
 import pytest
 from fastapi.testclient import TestClient
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from api.convert.application import ConverterUnavailable
 from api.convert.domain import DAILY_LIMIT_PER_IP, MAX_FILE_BYTES, conversion_failed
 from api.convert.router import MULTIPART_MARGIN_BYTES
 from api.convert.tests.conftest import PDF, SAMPLE_DOCX, FakeConverter, unavailable
+from api.proxy import RenderProxyHeaders
 
 
 def test_converts_docx_sample(setup):
@@ -177,8 +177,9 @@ def test_conversion_failed_is_422(setup):
     response = s.post()
     assert response.status_code == 422
     assert response.json()["error"] == "conversion_failed"
+    # Un archivo que el conversor rechaza cuenta: se reservó al empezar (#90).
     found = s.usage.find(s.clock.today(), "client-1", "testclient")
-    assert (found.client, found.ip) == (0, 0)
+    assert (found.client, found.ip) == (1, 1)
 
 
 def test_no_temporary_files(setup, monkeypatch):
@@ -238,9 +239,10 @@ def test_multipart_with_extra_fields_still_finds_file(setup):
 
 
 def test_limit_per_ip_behind_proxy(setup):
-    # Como arranca el CMD del Dockerfile: la IP sale de X-Forwarded-For.
+    # Como arranca el CMD del Dockerfile: el proxy de Render llama desde su red
+    # privada y su salto, el último de X-Forwarded-For, da la IP.
     s = setup()
-    behind_proxy = TestClient(ProxyHeadersMiddleware(s.app, trusted_hosts="*"))
+    behind_proxy = TestClient(RenderProxyHeaders(s.app), client=("10.0.0.2", 40000))
 
     def post(client_id: str, forwarded_for: str):
         return behind_proxy.post(

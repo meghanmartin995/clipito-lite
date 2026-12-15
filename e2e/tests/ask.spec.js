@@ -1,6 +1,10 @@
 import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+import { PDFName } from '@cantoo/pdf-lib';
+import { askBox, downloadPdf, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+
+/* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
+const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
 
 async function ask(page, request) {
   await askBox(page).fill(request);
@@ -50,7 +54,7 @@ test('a request with several steps shows each step, changes the document and can
   ));
   await ask(page, 'Gira la primera página y borra la tercera');
 
-  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'IAHechoDeshacer todo']);
+  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'IAHecho✓Girar páginas✓Borrar páginasDeshacer todo']);
   await expect(thumbnails(page)).toHaveCount(2);
   await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
 
@@ -60,6 +64,19 @@ test('a request with several steps shows each step, changes the document and can
   await page.keyboard.press('ControlOrMeta+z');
   await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
   await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('a PDF the box changed carries the machine-readable AI mark; one changed only by hand does not', async ({ page, api }) => {
+  await thumbnails(page).first().hover();
+  await page.getByRole('button', { name: 'Girar página 1' }).click();
+  expect(aiMark((await downloadPdf(page)).pdf)).toBeNull();
+
+  api.replyAsk(actions({ name: 'rotate_pages', input: { pages: [2], degrees: 90 } }));
+  await ask(page, 'Gira la segunda página');
+  await expect(page.locator('#pages .sheet').nth(1)).toHaveCSS('aspect-ratio', '842 / 595');
+  const { bytes, pdf } = await downloadPdf(page);
+  expect(aiMark(pdf)).toBe('true');
+  expect(Buffer.from(bytes).toString('utf8')).toContain('<clipito:aiAssisted>true</clipito:aiAssisted>');
 });
 
 test('Undo all in the step bar undoes the whole request and redo brings it back one step at a time', async ({ page, api }) => {

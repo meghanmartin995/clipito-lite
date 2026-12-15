@@ -93,6 +93,7 @@ describe('sign requests client', () => {
     [409, { error: 'already_answered' }, 'already_answered'],
     [409, { error: 'not_signed' }, 'not_signed'],
     [422, { error: 'too_large' }, 'too_large'],
+    [413, null, 'too_large'],
     [422, { error: 'bad_document' }, 'bad_document'],
     [422, { detail: [] }, 'bad_document'],
     [429, { error: 'rate_limited' }, 'rate_limited'],
