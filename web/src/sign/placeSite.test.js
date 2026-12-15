@@ -2,18 +2,19 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const found = { spots: [], lines: [] };
 const captureError = vi.hoisted(() => vi.fn());
-vi.mock('../pdf/index.js', () => ({ findSignSpots: async () => found }));
+vi.mock('../pdf/index.js', () => ({ findSignSpots: async () => found, pageGeometry: () => ({ w: 600, h: 800, rot: 0 }) }));
 vi.mock('../sentry.js', () => ({ captureError }));
 
 let setupSigning;
 let signing;
 let signForMe;
 let isSigning;
+let findSignSite;
 let host;
 let item;
 beforeEach(async () => {
   vi.resetModules();
-  ({ setupSigning, signForMe, isSigning } = await import('./index.js'));
+  ({ setupSigning, signForMe, isSigning, findSignSite } = await import('./index.js'));
   item = { t: 'sig', x: 0, y: 0 };
   const el = {};
   host = {
@@ -119,5 +120,35 @@ describe('placing the signature at a site', () => {
     expect(captureError).toHaveBeenCalledTimes(1);
     expect(host.placeSignature).toHaveBeenCalledTimes(1);
     expect(20 * item.s).toBeLessThanOrEqual(12 + 1e-9);
+  });
+});
+
+describe('what Rellenar por mí wrote decides the side', () => {
+  const text = (t, y, x = 10) => ({ page: 0, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text: t });
+  const labelSite = (label, x) => ({ page: 0, kind: 'label', label, x: x + 10, y: 66, s: 1, w: 20, h: 6, box: { x0: x, x1: x + 15, y0: 69, y1: 71 } });
+  const cliente = labelSite('Fdo. El cliente', 10);
+  const profesional = labelSite('Fdo. El profesional', 50);
+  const doc = fills => ({ pages: [{ id: 'p1', src: 's1', n: 0, adds: [] }], fills });
+  // a value over the blank at y 23 % of a page of 600 x 800 points: its box in points of the page, y from the bottom
+  const over = (value, yPct) => ({ key: 'name', kind: 'gap', value, x: 120, w: 150, h: 12, y: 800 - (yPct / 100) * 800 - 6 });
+
+  beforeEach(() => {
+    found.spots = [cliente, profesional];
+    found.lines = [
+      text('De una parte, EL CLIENTE: Estudio Pérez, S.L., representada', 10), text('por D. Juan Pérez Gómez, con DNI 12345678Z.', 13),
+      text('De otra parte, EL PROFESIONAL:', 20), text('Nombre: ______________', 23), text('DNI/NIE: ______________', 26),
+      text('Ambas partes se reconocen capacidad', 34), text('Fdo. El cliente', 70), text('Fdo. El profesional', 70, 50),
+    ];
+    host.details = () => ({ name: 'Laura Martín Ruiz', dni: '12345678Z' });
+  });
+
+  test('without fills the DNI in the client\'s paragraph picks the client', async () => {
+    host.state = () => doc({});
+    expect(await findSignSite()).toMatchObject({ x: cliente.x });
+  });
+
+  test('what Rellenar por mí wrote over the blanks of a party picks that party, even with the other party\'s DNI', async () => {
+    host.state = () => doc({ p1: [over('Laura Martín Ruiz', 23), { ...over('12345678Z', 26), key: 'dni' }, { ...over('', 30), key: 'email' }] });
+    expect(await findSignSite()).toMatchObject({ x: profesional.x });
   });
 });
