@@ -137,6 +137,36 @@ export function cardText(entry) {
   return '';
 }
 
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const pad2 = n => String(n).padStart(2, '0');
+
+/* A moment as the ask box reads it, in local time: «15 de diciembre de 2026, a las 10:42». '' when there is none or it is not a date. */
+export function momentText(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getDate()} de ${MONTHS[d.getMonth()]} de ${d.getFullYear()}, a las ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/* The state of one document's send as the ask box reads it, after the pages: who it went to and when, and whether they signed
+   (and when), are still to sign, or will not sign (and why). '' when the document was not sent. Only this entry: never other documents. */
+export function sendContext(entry) {
+  if (!entry || !['waiting', 'signed', 'declined'].includes(entry.status)) return '';
+  const who = cleanName(entry.signer) || 'La otra persona';
+  const sent = momentText(entry.sentAt);
+  const lines = ['Estado del envío a firmar de este documento:', `Enviado a ${who}${sent ? ` el ${sent}` : ''}.`];
+  if (entry.status === 'waiting') lines.push(`${who} aún no ha firmado.`);
+  if (entry.status === 'signed') {
+    const at = momentText(entry.record?.signedAt);
+    lines.push(at ? `${who} firmó el ${at}.` : `${who} ya ha firmado.`);
+  }
+  if (entry.status === 'declined') {
+    const reason = cleanReason(entry.reason);
+    lines.push(reason ? `${who} no va a firmar. Motivo: «${reason}».` : `${who} no va a firmar.`);
+  }
+  return lines.join('\n');
+}
+
 /* The main button is Enviar when I signed, the document has a site that is not mine and it was not sent (or was refused). */
 export function offersSend({ isReal, hasCert, signed, hasSite, entry }) {
   return Boolean(isReal && !hasCert && signed && hasSite && (!entry || entry.status === 'declined'));

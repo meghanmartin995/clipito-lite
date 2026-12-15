@@ -54,7 +54,7 @@ test('a request with several steps shows each step, changes the document and can
   ));
   await ask(page, 'Gira la primera página y borra la tercera');
 
-  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'IAHecho✓Girar páginas✓Borrar páginasDeshacer todo']);
+  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2Girando páginas', 'IAPaso 2 de 2Borrando páginas', 'IAHecho✓Girar páginas✓Borrar páginasDeshacer todo']);
   await expect(thumbnails(page)).toHaveCount(2);
   await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
 

@@ -203,4 +203,29 @@ describe('motion on a real PDF', () => {
     await vi.waitFor(() => expect(animateCalls.some(c => c.args[1]?.duration === 180)).toBe(true));
     await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before - 1));
   });
+
+  test('con reducir movimiento todos los desplazamientos de la app son instantáneos, y sin él suaves', async () => {
+    const seen = [];
+    Element.prototype.scrollIntoView = function (opts) { seen.push(opts?.behavior); };
+    Element.prototype.scrollTo = function (opts) { seen.push(opts?.behavior); };
+    const thumb = i => $$('#rail .thumb')[i];
+    try {
+      for (const [on, behavior] of [[true, 'auto'], [false, 'smooth']]) {
+        reduce(on);
+        await openPdf();
+        seen.length = 0;
+        thumb(1).click(); // the page of a thumbnail
+        thumb(0).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        thumb(0).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })); // the moved page stays in view
+        await actions.run('add_item', { type: 'check', page: 3 }); // the page asked for
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(seen.length).toBeGreaterThanOrEqual(4);
+        expect([...new Set(seen)]).toEqual([behavior]);
+        vi.unstubAllGlobals();
+      }
+    } finally {
+      Element.prototype.scrollIntoView = () => {};
+      Element.prototype.scrollTo = () => {};
+    }
+  });
 });

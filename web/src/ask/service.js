@@ -113,6 +113,15 @@ export function documentText(pages, current, max = MAX_PAGE_TEXT) {
   return join(kept.sort((a, b) => a.n - b.n));
 }
 
+/* The text the box reads: the pages and, after them, the state of this document's send (status, '' when it was not sent).
+   The status always fits in max; the pages get what is left. pageText(max) gives the text of the pages in at most max characters. */
+export async function withSendStatus(pageText, status = '', max = MAX_PAGE_TEXT) {
+  const block = String(status ?? '').trim().slice(0, max);
+  if (!block) return pageText(max);
+  const pages = await pageText(Math.max(0, max - block.length - 2));
+  return pages ? `${pages}\n\n${block}` : block;
+}
+
 export const MAX_ANSWER_LENGTH = 600;
 /* The same text as BLOCKED_MESSAGE of the API (api/ask/domain.py), which a test of the API compares with this one. */
 export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento';
@@ -216,7 +225,7 @@ export async function runAsk(request, deps) {
   let step = 0;
   for (const { name, input } of result.toolCalls) {
     while (!isIdle()) await wait();
-    if (name !== 'answer') onStep(++step, steps);
+    if (name !== 'answer') onStep(++step, steps, { name, input });
     try {
       const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
       const outcome = await run(name, unmasked);

@@ -102,7 +102,7 @@ jobs:
         run: npx playwright install-deps
       - name: Playwright tests
         working-directory: e2e
-        timeout-minutes: 10
+        timeout-minutes: 13
         run: npx playwright test
       - name: Upload report
         if: failure()

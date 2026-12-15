@@ -194,6 +194,20 @@ describe('pdf api', () => {
     expect(res.pages).toEqual(r.pages);
   });
 
+  test('reopenPdf says whether an original is digitally signed, also when it is already in memory', async () => {
+    const signedPdf = await api.openPdf(asFile(await makePdf({ pages: 1, signature: true }), 'firmado.pdf'));
+    const plain = await api.openPdf(asFile(await makePdf({ pages: 1 }), 'normal.pdf'));
+    expect(signedPdf.signed).toBe(true);
+    expect(api.isSignedSource(signedPdf.pages)).toBe(true);
+    expect(api.isSignedSource(plain.pages)).toBe(false);
+    expect(api.isSignedSource([...plain.pages, ...signedPdf.pages])).toBe(true);
+    expect((await api.reopenPdf({ sources: [signedPdf.srcId], pages: signedPdf.pages })).signed).toBe(true);
+    vi.resetModules();
+    const again = await import('./index.js');
+    expect((await again.reopenPdf({ sources: [signedPdf.srcId], pages: signedPdf.pages }, { askPassword: async () => null })).signed).toBe(true);
+    expect((await again.reopenPdf({ sources: [plain.srcId], pages: plain.pages }, { askPassword: async () => null })).signed).toBe(false);
+  });
+
   test('reopening a password pdf asks once and cancelling throws', async () => {
     const ask = vi.fn(async () => 'clave');
     const r = await api.openPdf(asFile(await makePdf({ pages: 1, password: 'clave' })), { askPassword: ask });

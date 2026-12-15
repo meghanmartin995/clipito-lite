@@ -55,7 +55,7 @@ python -m pytest evals
 
 Cómo lanzar `evals/run.py` y la corrida real: [evals/README.md](evals/README.md).
 
-Las pruebas de punta a punta, con Playwright en Chromium, Firefox, WebKit y un móvil. Construyen `web/`, la sirven con `vite preview` en el puerto 4173 (`E2E_PORT` lo cambia) y falsean la API con `page.route`, así que no necesitan la API ni Ollama. Las comprobaciones de accesibilidad (axe) corren solo en Chromium. Antes, `npm install` en `web/`:
+Las pruebas de punta a punta, con Playwright en Chromium, Firefox, WebKit, un móvil Android y un iPhone (WebKit). El iPhone corre solo la firma en el móvil, la foto de un formulario en papel y la prueba cronometrada de abrir, rellenar y firmar, que deja su tiempo en el informe. La foto (`e2e/fixtures/formulario-foto.jpg`) se rehace con `node fixtures/make-form-photo.mjs` desde `e2e/`. Construyen `web/`, la sirven con `vite preview` en el puerto 4173 (`E2E_PORT` lo cambia) y falsean la API con `page.route`, así que no necesitan la API ni Ollama. Las comprobaciones de accesibilidad (axe) corren solo en Chromium. Antes, `npm install` en `web/`:
 
 ```sh
 cd e2e

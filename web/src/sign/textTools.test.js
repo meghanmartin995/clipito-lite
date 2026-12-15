@@ -74,6 +74,12 @@ describe('clipboard', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(host.putItem).toHaveBeenCalledWith(0, { t: 'text', text: 'uno\ndos', x: 50, y: 62 });
   });
+  test('text from another app with an element selected makes a new text', () => {
+    expect(host.selected()).not.toBeNull();
+    const e = fire('paste', 'de otra app');
+    expect(e.defaultPrevented).toBe(true);
+    expect(host.putItem).toHaveBeenCalledWith(0, { t: 'text', text: 'de otra app', x: 50, y: 62 });
+  });
   test('text copied outside after copying inside wins', () => {
     fire('copy');
     host.selected = () => null;
