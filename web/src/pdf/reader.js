@@ -1,9 +1,9 @@
 /* Reads and draws PDFs with pdf.js. Infrastructure. */
 import './compat.js';
 import * as pdfjs from 'pdfjs-dist';
-import { PDFDocument, PDFName, PDFDict } from '@cantoo/pdf-lib';
 import workerUrl from './pdf.worker.js?worker&url';
 import { damaged, notPdf, passwordCancelled } from './errors.js';
+import { inspectPdf, repairBytes, rewriteWithPdfjs } from './repair.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -19,11 +19,10 @@ export function pdfjsAssets(origin = globalThis.location?.origin) {
   return { cMapUrl: `${base}cmaps/`, standardFontDataUrl: `${base}standard_fonts/` };
 }
 
-/* askPassword(reason) resolves with the password or null; reason is "needed" or "incorrect". */
-export async function loadPdf(bytes, { askPassword, password } = {}) {
-  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024));
-  if (!head.includes('%PDF-')) throw notPdf();
+/* Opens bytes with pdf.js. askPassword(reason) resolves with the password or null; reason is "needed" or "incorrect". */
+async function openWithPdfjs(bytes, { askPassword, password } = {}) {
   let used = password;
+  let cancelled = false;
   const task = pdfjs.getDocument({
     data: bytes.slice(),
     password,
@@ -36,35 +35,52 @@ export async function loadPdf(bytes, { askPassword, password } = {}) {
       if (p == null) { task.destroy(); cancelled = true; } else { used = p; update(p); }
     });
   };
-  let cancelled = false;
-  let pdf;
   try {
-    pdf = await task.promise;
+    return { pdf: await task.promise, password: used };
   } catch (e) {
     if (cancelled) throw passwordCancelled(e);
-    throw damaged(e);
+    if (e?.name === 'PasswordException') throw damaged(e);
+    return { error: e };
   }
-  const sizes = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const [x0, y0, x1, y1] = page.view;
-    sizes.push({ w: x1 - x0, h: y1 - y0, rot: page.rotate || 0 });
-  }
-  // pdf.js opens a file with only an owner password without asking; pdf-lib decrypts it only with a defined password, so it is ''.
-  return { pdf, pageCount: pdf.numPages, sizes, signed: await hasSignature(bytes, used), password: used ?? '' };
 }
 
-/* True when a signature field has a /V entry. pdf.js leaves fieldValue null on signature fields, so the dictionaries are read directly. */
-async function hasSignature(bytes, password) {
-  try {
-    const doc = await PDFDocument.load(bytes, { password, ignoreEncryption: !password, updateMetadata: false, throwOnInvalidObject: false });
-    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFDict)) continue;
-      const ft = obj.get(PDFName.of('FT'));
-      if (ft === PDFName.of('Sig') && obj.get(PDFName.of('V'))) return true;
-    }
-  } catch { /* an unreadable file is not reported as signed */ }
-  return false;
+/* Size of each page in points, its own giro, and the corner its visible box starts at (x, y): text and fields are read from there. */
+async function sizesOf(pdf) {
+  const pages = await Promise.all(Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1)));
+  return pages.map(page => {
+    const [x0, y0, x1, y1] = page.view;
+    return { w: x1 - x0, h: y1 - y0, rot: page.rotate || 0, x: x0, y: y0 };
+  });
+}
+
+/* Opens a PDF for showing and writing. A file pdf.js cannot open is repaired with pdf-lib; a file pdf.js opens and pdf-lib cannot
+   write is written again by pdf.js. Returns { pdf, pageCount, sizes, signed, password, bytes, repaired, xfa }: bytes are the ones
+   to keep (the repaired ones when repaired), xfa is 'dynamic', 'static' or null. */
+export async function loadPdf(bytes, { askPassword, password } = {}) {
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024));
+  if (!head.includes('%PDF-')) throw notPdf();
+  let repaired = false;
+  let opened = await openWithPdfjs(bytes, { askPassword, password });
+  if (opened.error) {
+    const fixed = await repairBytes(bytes);
+    const again = fixed && await openWithPdfjs(fixed);
+    if (!again?.pdf) throw damaged(opened.error);
+    [bytes, opened, repaired] = [fixed, again, true];
+  }
+  let { pdf, password: used } = opened;
+  let info = await inspectPdf(bytes, used, pdf.numPages);
+  if (!info.writable) {
+    const rewritten = await rewriteWithPdfjs(pdf);
+    // pdf.js keeps the encryption of the file it writes from, so the same password opens it
+    const again = rewritten && await openWithPdfjs(rewritten, { password: used });
+    if (again?.pdf && (await inspectPdf(rewritten, used, again.pdf.numPages)).writable) {
+      pdf.loadingTask?.destroy().catch(() => {});
+      [bytes, pdf, repaired] = [rewritten, again.pdf, true];
+      info = { ...info, writable: true };
+    } else again?.pdf?.loadingTask?.destroy().catch(() => {});
+  }
+  // pdf.js opens a file with only an owner password without asking; pdf-lib decrypts it only with a defined password, so it is ''.
+  return { pdf, pageCount: pdf.numPages, sizes: await sizesOf(pdf), signed: info.signed, password: used ?? '', bytes, repaired, xfa: info.xfa };
 }
 
 /* Draws page n (0-based) at the given CSS width plus an extra rotation. Returns a canvas.
@@ -87,16 +103,17 @@ export async function drawPage(pdf, n, width, rot = 0, { dpr = globalThis.device
   return canvas;
 }
 
-/* Text items of page n (0-based) in PDF user space, in the order pdf.js gives them. y is the baseline. */
+/* Text items of page n (0-based) in PDF points from the corner of the visible box, in the order pdf.js gives them. y is the baseline. */
 export async function readText(pdf, n) {
   const page = await pdf.getPage(n + 1);
+  const [ox, oy] = page.view;
   const { items } = await page.getTextContent();
   return items
     .filter(item => typeof item.str === 'string')
     .map(item => ({
       str: item.str,
-      x: item.transform[4],
-      y: item.transform[5],
+      x: item.transform[4] - ox,
+      y: item.transform[5] - oy,
       w: item.width,
       h: item.height,
       size: Math.hypot(item.transform[2], item.transform[3]) || item.height,
@@ -121,14 +138,15 @@ const kindOf = a => {
   return 'other';
 };
 
-/* Form fields with a widget, one entry per widget, in user space. n is the 0-based page. */
+/* Form fields with a widget, one entry per widget, in points from the corner of the visible box. n is the 0-based page. */
 export async function readFields(pdf) {
   const out = [];
   for (let n = 0; n < pdf.numPages; n++) {
     const page = await pdf.getPage(n + 1);
+    const [ox, oy] = page.view;
     for (const a of await page.getAnnotations()) {
       if (a.subtype !== 'Widget' || !a.fieldName || !a.rect) continue;
-      const [x0, y0, x1, y1] = a.rect;
+      const [x0, y0, x1, y1] = [a.rect[0] - ox, a.rect[1] - oy, a.rect[2] - ox, a.rect[3] - oy];
       const value = Array.isArray(a.fieldValue) ? a.fieldValue.join(', ') : String(a.fieldValue ?? '');
       out.push({
         name: a.fieldName, n, x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0),

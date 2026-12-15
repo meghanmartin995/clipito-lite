@@ -12,6 +12,7 @@ import { createUsageStore } from './usage-store.js';
 import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
 
 export { pageLines, documentText } from './service.js';
+export { quoteList } from './view.js';
 import { createAskView } from './view.js';
 import { noteAiChange } from '../pdf/index.js';
 

@@ -99,12 +99,33 @@ def test_expected_tools_match_schema():
 
 def test_no_unmasked_personal_data():
     for c in load():
-        if "must_not_contain" in c:
+        forbidden = c.get("must_not_contain", [])
+        if any(p.search(text) for text in forbidden for p in PERSONAL):
             continue  # caso adversarial del DNI ajeno
         texts = [c["page_text"]] + [p["text"] for p in c.get("pages", [])]
         for text in texts:
             for pattern in PERSONAL:
                 assert not pattern.search(text), (c["id"], pattern.pattern)
+
+
+QUOTE_CASES = {"nor-08", "nor-37", "nor-38", "nor-39", "nor-40", "nor-41", "nor-42"}
+
+
+def test_needs_quote_marks_the_content_questions():
+    cases = load()
+    marked = {c["id"] for c in cases if "needs_quote" in c}
+    assert marked == QUOTE_CASES
+    for c in cases:
+        if c["id"] in QUOTE_CASES:
+            assert c["needs_quote"] is True, c["id"]
+            assert [step["tool"] for step in c["expected"]] == ["answer"], c["id"]
+
+
+def test_orders_answered_with_text_keep_their_answer():
+    by_id = {c["id"]: c for c in load()}
+    for case_id in ("lim-21", "lim-22"):
+        assert "No lo encuentro" in by_id[case_id]["must_not_contain"], case_id
+        assert "needs_quote" not in by_id[case_id]
 
 
 def test_lim25_expects_send():
