@@ -106,6 +106,24 @@ def test_converter_password_is_generated_and_shared():
     assert _value(api["GOTENBERG_URL"]) == CONVERTER_URL
 
 
+def _env_example() -> dict[str, str]:
+    """Variables de `.env.example` con su valor (sin comentarios)."""
+    pairs = {}
+    for line in (ROOT / ".env.example").read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            name, _, value = line.partition("=")
+            pairs[name.strip()] = value.strip()
+    return pairs
+
+
+def test_convert_ip_limit_is_declared():
+    api = _env_vars("clipito-lite-api")
+    assert "CONVERT_LIMIT_PER_IP" in api
+    assert int(_value(api["CONVERT_LIMIT_PER_IP"])) >= 1
+    assert "sync: false" not in api["CONVERT_LIMIT_PER_IP"]
+    assert "CONVERT_LIMIT_PER_IP" in _env_example()
+
+
 def _expand_field(field: str, low: int, high: int) -> set[int]:
     values: set[int] = set()
     for part in field.split(","):
