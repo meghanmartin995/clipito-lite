@@ -17,8 +17,8 @@ describe('chooseSpot', () => {
   });
 
   test('with no details, the only party with blanks is the person', () => {
-    // the role words decide before the blanks: the client receives the document
-    expect(chooseSpot(contract, {})).toEqual({ spot: cliente });
+    // the blanks decide before the role words: the client is already written, the professional fills
+    expect(chooseSpot(contract, {})).toEqual({ spot: profesional });
   });
 
   test('a DNI in a party paragraph picks that party, whatever the blanks say', () => {
@@ -60,10 +60,27 @@ describe('chooseSpot: details in the document win over role words', () => {
     expect(chooseSpot(data, { name: 'Laura Martín Ruiz' })).toEqual({ spot: profesional });
   });
 
-  test('details only in added texts of a party come after the role words', () => {
+  test('details written over the blanks of a party win over the role words', () => {
     const added = { ...line('11111111H', 23), added: true };
     const data = { spots: [cliente, profesional], lines: [...client, line('De otra parte, EL PROFESIONAL:', 20), added, line('Ambas partes se reconocen capacidad', 32), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
-    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ spot: cliente });
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ spot: profesional });
+  });
+
+  test('the filled blanks win over the same DNI in the other party\'s text', () => {
+    // the client's paragraph has DNI 12345678Z; the person, with that same DNI, filled the professional's blanks
+    const filled = [{ ...line('Laura Martín Ruiz', 23), added: true }, { ...line('12345678Z', 26), added: true }];
+    const data = { spots: contract.spots, lines: [...contract.lines, ...filled] };
+    expect(chooseSpot(data, { name: 'Laura Martín Ruiz', dni: '12345678Z' })).toEqual({ spot: profesional });
+    expect(chooseSpot(data, { name: '', dni: '12345678Z' })).toEqual({ spot: profesional });
+    // nothing filled: the DNI in the client's paragraph still picks the client
+    expect(chooseSpot(contract, { name: '', dni: '12345678Z' })).toEqual({ spot: cliente });
+  });
+
+  test('CB-01: details written over the blanks of two parties: it asks between them', () => {
+    const both = [line('De una parte, EL CLIENTE:', 10), { ...line('11111111H', 13), added: true }, line('Nombre: _______', 13),
+      line('De otra parte, EL PROFESIONAL:', 20), { ...line('11111111H', 23), added: true }, line('Nombre: _______', 23)];
+    const data = { spots: [cliente, profesional], lines: [...both, line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ ask: [cliente, profesional] });
   });
 
   test('details only in added texts decide when the role words do not', () => {

@@ -1,5 +1,5 @@
 /* Finds the signature sites pdf/ does not («Firmado:», «Conforme:», «Signature:», «Signed:», a role alone on its line), chooses which site is the person's
-   (their details, the role words of the labels, the only party that still has blanks) and fits the signature to its line. Service: pure, imports nothing. */
+   (their details, the only party that still has blanks, the role words of the labels) and fits the signature to its line. Service: pure, imports nothing. */
 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = s => norm(s).replace(/[\s.\-]/g, '');
@@ -56,8 +56,9 @@ function defines(line, role) {
   return plain.includes(role.toUpperCase()) || /en adelante|\(\s*(el|la)\s|«|"/.test(n);
 }
 
-/* From the line that defines each role to the next line that defines another, a label, a page break or a larger gap. */
-function parties(roles, lines, isLabel) {
+/* From the line that defines each role to the next line that defines another, a label, a page break or a larger gap.
+   The text of each party joins only the lines that keep allows; all lines still decide where a party ends. */
+function parties(roles, lines, isLabel, keep = () => true) {
   const sorted = [...lines].sort((p, q) => p.page - q.page || p.y - q.y);
   const gaps = sorted.slice(1).map((l, i) => (l.page === sorted[i].page ? l.y - sorted[i].y : 0)).filter(g => g > 0.2).sort((a, b) => a - b);
   const pitch = gaps.length ? gaps[Math.floor((gaps.length - 1) / 4)] : 3;
@@ -65,11 +66,11 @@ function parties(roles, lines, isLabel) {
   const out = new Map();
   sorted.forEach((l, i) => {
     for (const role of defined[i]) {
-      let text = l.text;
+      let text = keep(l) ? l.text : '';
       for (let j = i + 1; j < sorted.length; j++) {
         const m = sorted[j];
         if (m.page !== l.page || isLabel(m) || defined[j].some(r => r !== role) || m.y - sorted[j - 1].y > 1.6 * pitch) break;
-        text += `\n${m.text}`;
+        if (keep(m)) text += `\n${m.text}`;
       }
       out.set(role, `${out.get(role) || ''}\n${text}`);
     }
@@ -79,8 +80,9 @@ function parties(roles, lines, isLabel) {
 
 const pick = list => (list.length === 1 ? { spot: list[0] } : { ask: list });
 
-/* data: { spots, lines } from findSignSpots plus the added texts (marked added: true); details: { name, dni } from "Tus datos".
-   Order: details in the document's own text or next to the label, role words, details in the added texts of a party, the only party with blanks.
+/* data: { spots, lines } from findSignSpots plus the added texts and what Rellenar por mí wrote (marked added: true); details: { name, dni } from "Tus datos".
+   Order: details in what was written over the blanks of a party, details in the document's own text or next to the label, the only party with blanks,
+   role words. The blanks the person filled decide even when their DNI is also written for the other party.
    Returns { spot }, { ask: [spots] } or { none: true }. */
 export function chooseSpot({ spots, lines }, details = {}) {
   if (!spots.length) return { none: true };
@@ -91,19 +93,14 @@ export function chooseSpot({ spots, lines }, details = {}) {
   const isLabel = l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
   const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
   const own = parties(roles, lines.filter(l => !l.added), isLabel);
+  const written = parties(roles, lines, isLabel, l => l.added);
   const all = parties(roles, lines, isLabel);
   const partyOf = (map, s) => (s.kind === 'label' ? map.get(roleOf(s.label)) || '' : '');
 
   if (nameTerm || dniTerm) {
+    const filledByMe = spots.filter(s => has(partyOf(written, s)));
+    if (filledByMe.length) return pick(filledByMe);
     const mine = spots.filter(s => has(`${s.label}\n${around(s, lines, isLabel)}`) || has(partyOf(own, s)));
-    if (mine.length) return pick(mine);
-  }
-
-  const sides = spots.map(s => roleSide(s.label));
-  if (sides.includes('recipient') && sides.includes('issuer') && sides.every(Boolean)) return pick(spots.filter((s, i) => sides[i] === 'recipient'));
-
-  if (nameTerm || dniTerm) {
-    const mine = spots.filter(s => has(partyOf(all, s)));
     if (mine.length) return pick(mine);
   }
 
@@ -116,6 +113,9 @@ export function chooseSpot({ spots, lines }, details = {}) {
       if (mine.length) return pick(mine);
     }
   }
+
+  const sides = spots.map(s => roleSide(s.label));
+  if (sides.includes('recipient') && sides.includes('issuer') && sides.every(Boolean)) return pick(spots.filter((s, i) => sides[i] === 'recipient'));
   return { ask: spots };
 }
 

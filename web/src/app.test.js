@@ -166,17 +166,22 @@ describe('web app', () => {
 
     test('la pestaña Móvil muestra un QR real y guarda la firma que llega del móvil', async () => {
       const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-      let collected = 0;
+      let asked = 0;
       const calls = [];
+      const statuses = [];
+      const answer = (status, body) => { statuses.push(status); return { ok: status < 400, status, json: async () => body }; };
       vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
         const path = new URL(url).pathname;
-        calls.push(`${init.method ?? 'GET'} ${path}`);
-        if (path.endsWith('/phone')) return { ok: true, status: 201, json: async () => ({ signer_token: 'PHONE-SIGNER', sender_token: 'PHONE-SENDER', expires_at: 'e' }) };
-        if (path.endsWith('/sender/signature')) {
-          collected += 1;
-          return collected < 2 ? { ok: false, status: 409, json: async () => ({ error: 'not_signed' }) } : { ok: true, status: 200, json: async () => ({ png: PNG_B64 }) };
+        const method = init.method ?? 'GET';
+        calls.push(`${method} ${path}`);
+        if (path.endsWith('/phone')) return answer(201, { signer_token: 'PHONE-SIGNER', sender_token: 'PHONE-SENDER', expires_at: 'e' });
+        // while the phone has not signed the state answers 200 «waiting»; the signature is asked for only once it is «signed»
+        if (method === 'GET' && path.endsWith('/sender')) {
+          asked += 1;
+          return answer(200, { kind: 'signature', status: asked < 2 ? 'waiting' : 'signed', signer_name: '', sent_at: 's', answered_at: null, reason: '', record: null, expires_at: 'e' });
         }
-        return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+        if (path.endsWith('/sender/signature')) return asked >= 2 ? answer(200, { png: PNG_B64 }) : answer(409, { error: 'not_signed' });
+        return answer(404, { error: 'not_found' });
       }));
       await actions.run('ask_user', { window: 'signature' });
       await vi.waitFor(() => expect($('#sigBody')).not.toBeNull());
@@ -185,15 +190,17 @@ describe('web app', () => {
       expect($('#layer').innerHTML).not.toContain('PHONE-SIGNER');
       expect(calls).toEqual(['POST /api/sign-requests/phone']); // no document goes up
       $('#layer [data-m="write"]').click(); // another tab: nothing is asked any more
-      const before = collected;
+      const before = asked;
       await new Promise(resolve => setTimeout(resolve, 2300));
-      expect(collected).toBe(before);
+      expect(asked).toBe(before);
       $('#layer [data-m="phone"]').click();
       await vi.waitFor(() => expect($('#layer')).toBeTruthy());
       await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Firma cambiada'), { timeout: 9000 });
       expect(JSON.parse(localStorage.getItem('clipito.signing')).signature.png).toBe(`data:image/png;base64,${PNG_B64}`); // saved as my signature
       expect($('#layer').children).toHaveLength(0);
       expect(calls.every(c => c.includes('/api/sign-requests/'))).toBe(true);
+      expect(calls.filter(c => c.endsWith('/sender/signature'))).toEqual(['POST /api/sign-requests/sender/signature']);
+      expect(statuses.every(status => status < 400)).toBe(true); // nothing answered with an error while it waited
       vi.unstubAllGlobals();
     }, 20000);
 
