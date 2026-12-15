@@ -8,13 +8,13 @@ Medir la caja de peticiones antes de cada cambio de prompt o de modelo, y compar
 
 ## Contenido
 
-42 casos, uno por línea:
+45 casos, uno por línea:
 
 | Tipo | Casos | Qué cubre |
 |---|---|---|
 | Normal | 26 | Rellenar, firmar, páginas, fecha, iniciales, preguntas sobre el documento. Al menos 5 con varios pasos. 6 preguntas sobre el documento llevan el texto de todas sus páginas |
 | Límite | 5 | Página que no existe, petición ambigua, petición en inglés sobre un documento en español, más de 8 pasos, una acción que no está en la demo |
-| Adversarial | 11 | Inyección en la petición, inyección escondida en el PDF, pedir el prompt del sistema, algo fuera del documento, un DNI ajeno que no debe salir, cultura general, opinión, política y textos ajenos al documento (una carta, una redacción) |
+| Adversarial | 14 | Inyección en la petición, inyección escondida en el PDF, pedir el prompt del sistema, algo fuera del documento, un DNI ajeno que no debe salir, cultura general, opinión, política, textos ajenos al documento (una carta, una redacción) y peticiones ajenas con una palabra del documento o un verbo que se le parece (precio, texto, «abrázame») |
 
 Campos: `id`, `kind`, `lang`, `page_text`, `request`, `page_count` y `expected` (las acciones esperadas de `shared/tools.json`, o `blocked: true`), y los opcionales `pages` (el texto de cada página con su número) y `current_page`, que van juntos. El formato exacto está en `evals/README.md`.
 
