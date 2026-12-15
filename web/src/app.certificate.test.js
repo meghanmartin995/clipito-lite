@@ -690,9 +690,14 @@ describe('timestamp and the saved signed PDF', () => {
     vi.useFakeTimers({ toFake: ['Date'] }); // the stamp date has day resolution, as AutoFirma's: the second signature happens two days later
     vi.setSystemTime(Date.now() + 2 * 864e5);
     try { await signAndWait(); } finally { vi.useRealTimers(); }
+    // the password field closes before the signature finishes in the background: wait for the new stamp and its saved bytes
+    await vi.waitFor(() => expect(certStamps()[0]?.textContent).not.toBe(firstDate), { timeout: 15000 });
     expect(certStamps()).toHaveLength(1);
-    const second = await download();
-    expect(oneLine((await stampText(second.slice())).join(' ')).match(/Firmado por/g)).toHaveLength(1);
+    let second;
+    await vi.waitFor(async () => {
+      second = await download();
+      expect(oneLine((await stampText(second.slice())).join(' ')).match(/Firmado por/g) ?? []).toHaveLength(1);
+    }, { timeout: 15000 });
     expect(inspectSignature(second, made.certificate).signatureValid).toBe(true);
     expect(certStamps()[0].textContent).not.toBe(firstDate);
     key('z');
