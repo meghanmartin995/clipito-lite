@@ -1,8 +1,29 @@
 /* Draws real pages and thumbnails when they scroll into view. Presentation. */
+import { captureError } from '../sentry.js';
 import { pageSize, pageGeometry, renderPage, findPageText } from './index.js';
 
 const cache = new Map();
 const KEY = (p, w) => `${p.src}:${p.n}:${p.rot || 0}:${w}`;
+
+const reported = new Set();
+
+/* One report per document (page.src), so a broken file does not flood Sentry. A cancelled pdf.js drawing is not a failure. */
+function report(error, page) {
+  if (error?.name === 'RenderingCancelledException') return;
+  if (reported.has(page.src)) return;
+  reported.add(page.src);
+  captureError(error);
+}
+
+/* Notice in the slot of a page that could not be drawn; nothing is painted if the slot left the document. */
+function showFailure(el, page, error) {
+  report(error, page);
+  if (!el.isConnected) return;
+  const note = document.createElement('div');
+  note.className = 'pdffail';
+  note.textContent = 'No se ha podido mostrar esta página';
+  el.replaceChildren(note);
+}
 
 let observer = null;
 const pending = new WeakMap();
@@ -58,7 +79,7 @@ export function placeText(item, geo) {
 /* A selectable layer of transparent spans, one per text item (data-item is the index in findPageText). */
 async function addTextLayer(el, page) {
   let items;
-  try { items = await findPageText(page); } catch { return; }
+  try { items = await findPageText(page); } catch (error) { report(error, page); return; }
   const geo = pageGeometry(page);
   const layer = document.createElement('div');
   layer.className = 'pdftext';
@@ -83,7 +104,7 @@ function mount(el, page, width, cls) {
   el.style.aspectRatio = `${w} / ${h}`;
   el.dataset.src = page.src;
   ensureObserver();
-  const job = () => fill(el, page, width).catch(() => {});
+  const job = () => fill(el, page, width).catch(error => showFailure(el, page, error));
   if (cache.has(KEY(page, width)) || !observer) return job();
   pending.set(el, job);
   observer.observe(el);
