@@ -910,3 +910,8 @@ body:not(.lp) .foot a:hover { color: var(--text); }
 .priv-link, .priv-link:hover, .priv-link:focus-visible { text-decoration: none; }
 @media (max-width: 640px) { .lp .foot-in { grid-template-columns: 1fr 1fr; } }
 .tiles + .priv { margin-top: 56px; }
+
+/* Ask: the answer on the sticky note carries the AI label. */
+.postit .ai { position: absolute; right: 8px; top: -8px; margin: 0; padding: 0 6px; font: 600 8px/14px 'Inter', system-ui, sans-serif; color: #5b52e0; background: #fff; box-shadow: 0 0 0 1px #5b52e0; vertical-align: baseline; }
+/* Fill: the second field sits under the first. */
+.pp-edit p + p { margin-top: 4px; }

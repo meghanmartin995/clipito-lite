@@ -124,6 +124,26 @@ export function startFaq(doc, win) {
   return items.length;
 }
 
+/* Fill in: hovering the picture empties each field and types the detail back, one character at a time. */
+export function startFill(doc, win) {
+  const tile = doc.querySelector('.pic-fill')?.closest('.tile');
+  if (!tile) return false;
+  if (win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+  const boxes = [...tile.querySelectorAll('.pp-box')].map((box) => ({ node: box.firstChild, value: box.firstChild.textContent }));
+  let busy = false;
+  const wait = (ms) => new Promise((r) => win.setTimeout(r, ms));
+  tile.addEventListener('mouseenter', async () => {
+    if (busy) return;
+    busy = true;
+    for (const { node, value } of boxes) {
+      while (node.textContent.length) { node.textContent = node.textContent.slice(0, -1); await wait(30); }
+      for (const ch of value) { node.textContent += ch; await wait(70); }
+    }
+    busy = false;
+  });
+  return true;
+}
+
 /* The pictures are drawn at 360 x 225 and scaled to their tile with --k. */
 export function startFit(doc, win) {
   const minis = [...doc.querySelectorAll('.mini')];
@@ -299,6 +319,7 @@ function boot(doc, win) {
   run('folder', startFolder);
   run('faq', startFaq);
   run('fit', startFit);
+  run('fill', startFill);
   run('clips', startClips);
 }
 
