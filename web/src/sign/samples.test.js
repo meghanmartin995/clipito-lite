@@ -150,8 +150,7 @@ describe('the signature on its line', () => {
           const fit = fitToLine(spot, f.lines, nat);
           const where = `${name}: ${spot.label} at ${w}%`;
           expect(fit.page, where).toBe(spot.page);
-          // the scale is rounded to two decimals, so the width may pass the line by a few hundredths of a percent
-          expect(nat.w * fit.s, where).toBeLessThanOrEqual(rule.x1 - rule.x + 0.1);
+          expect(nat.w * fit.s, where).toBeLessThanOrEqual(rule.x1 - rule.x);
           expect(Math.abs(fit.x - (rule.x + rule.x1) / 2), where).toBeLessThanOrEqual(1);
           const box = boxOfFit(fit, nat);
           expect(box.y1, where).toBeGreaterThanOrEqual(rule.y0 - 0.5);

@@ -168,6 +168,18 @@ describe('findRule and fitToLine', () => {
     expect(f.page).toBe(2);
   });
 
+  test('the scale is rounded down: rounding to the nearest hundredth would pass the line', () => {
+    // 20 / 33 = 0.6060…, which rounds up to 0.61 and gives a width of 20.13
+    const f = fitToLine(site(10, 30), [under(10, 30)], { w: 33, h: 6 });
+    expect(33 * f.s).toBeLessThanOrEqual(20);
+    expect(f.s).toBe(0.6);
+    // the first step and the narrow-line fallback also round down
+    for (const [line, w] of [[20, 33], [20, 77], [13, 29], [20, 21], [7, 83]]) {
+      const g = fitToLine(site(10, 30), [under(10, 10 + line)], { w, h: 6 });
+      expect(w * g.s, `${w} on ${line}`).toBeLessThanOrEqual(line);
+    }
+  });
+
   test('a signature narrower than the line keeps its size and sits on the line', () => {
     const f = fitToLine(site(10, 30), [under(10, 50)], { w: 20, h: 6 });
     expect(f.s).toBe(1);
