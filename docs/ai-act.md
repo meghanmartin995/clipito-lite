@@ -4,7 +4,7 @@ Reglamento (UE) 2024/1689. Esta clasificación cubre Clipito Lite tal como lo de
 
 ## Qué parte es IA
 
-Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.5 (Anthropic) devuelve acciones de la app (rellenar, firmar, borrar una página) o una respuesta sobre el documento. En Chrome, cuando el navegador la tiene, su IA integrada responde en el dispositivo las preguntas y los resúmenes y traduce el documento; las acciones van siempre a Haiku. Un modelo local (Ollama, `qwen2.5:1.5b`) comprueba antes cada petición que llega a la API. Rellenar, firmar, enviar y la firma digital funcionan sin IA.
+Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.5 (Anthropic) devuelve acciones de la app (rellenar, firmar, borrar una página) o una respuesta sobre el documento. En Chrome, cuando el navegador la tiene, su IA integrada responde en el dispositivo las preguntas y los resúmenes y traduce el documento; las acciones van siempre a Haiku. Antes, un filtro de tema e inyección revisa cada petición que llega a la API. Unas reglas deciden los casos claros: bloquean una inyección evidente o una petición ajena y dejan pasar la que trata del documento. En local, con `docker compose`, las dudosas van a un modelo local (Ollama, `qwen2.5:1.5b`), que tiene 2 segundos para decidir; si no responde, la petición sigue. En producción, en Render, no hay Ollama: las reglas deciden solas y las dudosas siguen a Haiku y a la validación de la salida. Rellenar, firmar, enviar y la firma digital funcionan sin IA.
 
 ## Clasificación: riesgo limitado
 
