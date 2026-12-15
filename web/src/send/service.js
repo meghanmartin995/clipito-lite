@@ -121,8 +121,9 @@ export function signerRule(at, lines = []) {
   for (const line of lines) {
     if (line.page !== at.page - 1 || line.added) continue;
     const text = String(line.text ?? '');
-    const end = RULE.test(text.trim()) ? null : RULE_END.exec(text);
-    if (!RULE.test(text.trim()) && !end) continue;
+    const alone = RULE.test(text.trim());
+    const end = alone ? null : RULE_END.exec(text);
+    if (!alone && !end) continue;
     const x = end ? line.x + ((line.x1 - line.x) * end.index) / text.length : line.x;
     if (x <= at.x && line.x1 >= at.x && line.x1 > x && line.y1 >= at.y && line.y0 - at.y <= RULE_BELOW) found.push({ x, x1: line.x1, y0: line.y0, y1: line.y1, y: line.y, line });
   }
