@@ -6,7 +6,7 @@ import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index
 import '../download/download.css';
 import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, sourceIds, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
-import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES } from '../pdf/strings.js';
+import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
 import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
@@ -372,13 +372,14 @@ async function noticeReading(page){
   if(r.failed){ captureError(r.error); return toast('No se ha podido leer el texto. Escribe a mano en los huecos.'); }
   toast(r.blurry?'La foto está demasiado borrosa para leerla. Escribe a mano en los huecos.':'Texto leído. Ya se puede rellenar.');
 }
-function pdfFail(e,adding){ const c=e?.code; if(c===PASSWORD_CANCELLED) return; if(c===HEIC_UNSUPPORTED) return toast(adding?'Este navegador no abre fotos .heic. Añádela como JPG o PNG.':'Este navegador no abre fotos .heic. Ábrela como JPG o PNG.'); if(c===BAD_IMAGE) return toast(adding?'Esta foto no se puede añadir':'Esta foto no se puede abrir'); if(c===DAMAGED||c===NOT_PDF) return toast(adding?'No se puede añadir este archivo':'No se puede abrir este PDF'); captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); }
+function pdfFail(e,adding){ const c=e?.code; if(c===PASSWORD_CANCELLED) return; if(c===HEIC_UNSUPPORTED) return toast(adding?'Este navegador no abre fotos .heic. Añádela como JPG o PNG.':'Este navegador no abre fotos .heic. Ábrela como JPG o PNG.'); if(c===BAD_IMAGE) return toast(adding?'Esta foto no se puede añadir':'Esta foto no se puede abrir'); if(c===DAMAGED) return toast(adding?DAMAGED_ADD:DAMAGED_OPEN); if(c===NOT_PDF) return toast(adding?'No se puede añadir este archivo':'No se puede abrir este PDF'); captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); }
 async function openReal(f){
   let r; try{ r=await openPdf(f,{askPassword}); }catch(e){ return pdfFail(e); }
   const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages}; if(r.saved) FILES[key]=r.srcId; addCard(key); openDoc(key);
   if(r.signed) toast('Este PDF tiene firma digital: cambiarlo rompe la firma');
   if(!r.saved) setTimeout(()=>toast('No se ha podido guardar en este navegador'),r.signed?3000:0);
   if(r.scanned) noticeReading(r.pages[0]);
+  if(r.notice) setTimeout(()=>toast(r.notice),r.signed?3000:0); // a dynamic XFA form or a repaired file: one line on what it means
 }
 function addFile(f){
   if(!isReal()) return OPENABLE.test(f.name)?merge(f.name):toast('Este archivo no se puede añadir. Prueba con un documento, un PDF o una foto.');

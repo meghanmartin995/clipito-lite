@@ -131,6 +131,18 @@ describe('form fields', () => {
     expect(fillSpots(spots, {}, [], day).map(f => f.value)).toEqual(['05/03/2026', '05/03/2026']);
     expect(fillSpots(findSpots({ fields: [field('date', 600)] }), {}, [], day)[0].value).toBe('5 March 2026');
   });
+
+  test('a check box labelled DNI or NIE (beside it, or by name) is ticked in its field for the saved kind of ID', () => {
+    const box = (name, x, extra = {}) => field(name, 600, { kind: 'check', x, w: 14, h: 14, value: 'Off', ...extra });
+    const fields = [box('tipo1', 200), box('tipo2', 290), box('tipo3', 380), box('nie', 470), box('dni', 520, { value: 'Yes' })];
+    const text = [item('DNI', 220, 603), item('NIE:', 310, 603), item('Pasaporte', 400, 603)];
+    const spots = findSpots({ fields, text });
+    expect(spots.map(s => [s.kind, s.key, s.name, s.test])).toEqual([['field', 'check', 'tipo1', 'dni'], ['field', 'check', 'tipo2', 'nie'], ['field', 'check', 'nie', 'nie']]);
+    expect(fillSpots(spots, { dni: '12345678Z' }).map(f => [f.name, f.value])).toEqual([['tipo1', 'X']]);
+    expect(fillSpots(spots, { dni: 'X1234567L' }).map(f => f.name)).toEqual(['tipo2', 'nie']);
+    expect(fillSpots(spots, {})).toEqual([]);
+    expect(toMarks({ pages: [{ id: 'a:0', src: 'a' }], fills: { 'a:0': fillSpots(spots, { dni: '12345678Z' }) } }).fields).toEqual({ a: { tipo1: 'X' } });
+  });
 });
 
 describe('English labels', () => {

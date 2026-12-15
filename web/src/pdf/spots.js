@@ -181,5 +181,16 @@ export async function findSpots(pages) {
       }
     }
   }
-  return { spots, lines };
+  return { spots: spots.filter(s => !onField(s, spots)), lines };
+}
+
+/* A «Firma:» that labels an empty signature field of its page is that same site: the field is kept, the label is not.
+   It labels the field when its site overlaps the field, or when it sits on the field's row, just left of it. */
+function onField(s, spots) {
+  if (s.kind !== 'label') return false;
+  const x0 = s.align === 'start' ? s.x : s.x - s.w / 2;
+  const site = { x0, x1: x0 + s.w, y0: s.y - s.h / 2, y1: s.y + s.h / 2 };
+  const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  return spots.some(f => f.kind === 'field' && f.page === s.page && (overlap(site, f.box)
+    || (s.box.y0 < f.box.y1 && f.box.y0 < s.box.y1 && s.box.x1 <= f.box.x0 + 1 && f.box.x0 - s.box.x1 < 25)));
 }
