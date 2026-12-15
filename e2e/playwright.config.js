@@ -8,8 +8,8 @@ export default defineConfig({
   testDir: './tests',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  // the whole suite takes about 8 minutes on the CI runner with 2 workers; 12 leaves room for retries
-  globalTimeout: CI ? 12 * 60_000 : 0,
+  // the whole suite takes about 11 minutes on the CI runner with 2 workers; 18 leaves room for retries and new tests
+  globalTimeout: CI ? 18 * 60_000 : 0,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   workers: CI ? 2 : undefined,
