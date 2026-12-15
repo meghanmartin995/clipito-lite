@@ -63,7 +63,7 @@ En local, con las claves de Langfuse en el `.env` y el entorno de `scripts/` de 
 
 | Cabecera | Qué hace |
 |---|---|
-| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), Google Fonts, el worker de pdf.js y las URL `blob:` y `data:`. `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
+| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), Google Fonts, el worker de pdf.js y las URL `blob:` y `data:`. `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR y el del decodificador de .heic. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
 | `Strict-Transport-Security` | Solo HTTPS durante un año, también en los subdominios |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
@@ -77,7 +77,7 @@ Si la web empieza a cargar algo de otro origen (otra URL de la API, un DSN de Se
 2. Construir la web y abrirla servida con las cabeceras de `netlify.toml`, por ejemplo en un deploy de borrador de Netlify (`netlify deploy` sin `--prod`, que da una URL propia). Recorrer la landing y la app: abrir un PDF y una foto (la foto pasa por el OCR), rellenarlo, firmarlo, descargarlo y usar la caja de peticiones, sin errores de CSP en la consola.
 3. `npm test` en `web/` comprueba que las cabeceras siguen declaradas y que las redirecciones de `/app` no cambian.
 
-`script-src` no lleva nunca `'unsafe-eval'` ni `'unsafe-inline'`. Lleva `'wasm-unsafe-eval'` porque el OCR (tesseract.js) compila WebAssembly; esa fuente no permite `eval` de JavaScript. `'unsafe-inline'` va solo en `style-src`, porque la interfaz pinta atributos `style`.
+`script-src` no lleva nunca `'unsafe-eval'` ni `'unsafe-inline'`. Lleva `'wasm-unsafe-eval'` porque el OCR (tesseract.js) y el decodificador de .heic (heic-to, entrada `heic-to/csp`) compilan WebAssembly; esa fuente no permite `eval` de JavaScript, y la foto no sale del navegador. `'unsafe-inline'` va solo en `style-src`, porque la interfaz pinta atributos `style`.
 
 ## Alertas
 
@@ -176,7 +176,7 @@ Por orden:
 2. **Errores:** el proyecto `api` de Sentry, y el `web` si el fallo es del navegador.
 3. **Trazas:** Langfuse, proyecto de Clipito Lite, **Tracing**: si la petición llegó, qué guardrail la paró, qué devolvió Haiku y cuánto tardó. La puntuación `user_feedback` de la traza es 0 si la persona marcó la respuesta con 👎 y 1 si la marcó con 👍; cómo leer la tasa de 👍, en [model-card.md](model-card.md).
 4. **Saldo de Anthropic:** el saldo y el límite del workspace en la Claude Console. Sin saldo, con el límite alcanzado o con el contador mensual agotado, la API devuelve 429 con `"error": "budget_exhausted"`; ver «Gasto de Anthropic». Un 502 indica otro fallo de Haiku.
-5. **Límites diarios:** 10 peticiones por persona y 500 por app al día. Pasados, la API devuelve 429 con `"error": "limit_reached"`.
+5. **Límites diarios:** 10 peticiones por persona y 500 por app al día. Pasadas las 10, una persona sigue con hasta 20 preguntas más (`ASK_QUESTION_LIMIT`), y una petición de acciones recibe 429 con `"error": "actions_limit_reached"`. Con las preguntas agotadas o el límite de la app alcanzado, la API devuelve 429 con `"error": "limit_reached"`.
 6. **Origen permitido:** `ALLOWED_ORIGINS` en Render tiene que incluir el origen desde el que se abre la web (`https://lite.clipito.app` y la URL `*.netlify.app`). Si falta, el navegador bloquea la respuesta por CORS.
 7. **CSP:** la consola del navegador. Un error de *Content Security Policy* en la llamada a la API indica que `connect-src` no admite su origen; ver «Ajustar la CSP».
 

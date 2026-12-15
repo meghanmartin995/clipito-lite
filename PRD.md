@@ -84,14 +84,14 @@ Six features, in this order. Parts that don't depend on each other are built at 
 - **Adds:** *Sign for me* as the main button, the **+** button, and the signature window with *Type* and *Draw*.
 - **Build:**
   1. **Your signature:** typed or drawn once and saved in this browser, with your initials and stamp, until *Forget* in *Your details* deletes them. Click your signature on the page to change it.
-  2. **Sign for me:** looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details, and asks only if it can't tell. If it finds none, it asks you to click where to sign.
+  2. **Sign for me:** looks for signature spots (signature fields, or "Fdo." and "Firma" in the text), shows a preview and signs on press. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details; otherwise, when the labels name the roles, the side of whoever receives the document (tenant, client, buyer…); and asks, showing all the spots, only if neither decides. It scales the signature to fit the width of its line and centres it there. If it finds none, it asks you to click where to sign.
   3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed, and they go into every download: drawn into the PDF, and on the images too.
   4. **Text and copy-paste:** a selected text item shows a small icon bar: align (left, centre, right), size, bold and colour (black or blue). Cmd/Ctrl+C, X and V copy, cut and paste added items within the document and between pages, and text from other apps pastes in as a new text item. Typing anywhere supports normal copy and paste.
 - **Later:** images, a stamp image, duplicating an item.
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 
 ### 3. Fill and edit
-- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen.
+- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen once something is saved.
 - **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE", "Domicilio", "Teléfono" or "IBAN". It knows six details: name, DNI/NIE, address, email, phone and IBAN.
   - **First time:** it asks only for what this document needs, for example "This document needs 4 details", and saves them in this browser.
   - **Next time:** it fills at once and asks only for what it doesn't have yet.
@@ -116,9 +116,9 @@ Six features, in this order. Parts that don't depend on each other are built at 
 
 ### 5. Ask box
 - **Adds:** "Say what you need" at the bottom of the Document screen.
-- **Build:** anything you can do with a button, you can ask for in your own words, in Spanish or English, and several steps at once ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 gets every app action as a tool: open and add files, page edits (delete, rotate, move, add), fill, change your details, sign, add a signature, initials (on one page or all), stamp, text, date or checkmark, change wording across the document, send, remind, download in any format, translate, and undo or redo. It plans the steps and you watch each one happen on the page, with a short line saying what it's doing; each step can be undone on its own. It also answers questions about the document ("what's this about?", "where do I sign?", "has Laura signed?"). If it needs something only you can give (a certificate password, who signs), it opens that window instead of guessing. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day; a request with several steps counts once.
-  - **Marked as AI and guarded:** every answer and the steps bar carry an "IA" tag (AI Act art. 50), and each request passes the three guardrails in *AI ops and compliance*.
-  - **On this device first:** in Chrome on a computer, questions about the document and summaries use Chrome's built-in AI (Summarizer and Prompt APIs, running on the device). They're free, nothing leaves the browser, and they don't count toward the 10. Elsewhere, Haiku answers. After the 10 requests, questions still work.
+- **Build:** anything you can do with a button, you can ask for in your own words, in Spanish or English, and several steps at once ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 gets every app action as a tool: open and add files, page edits (delete, rotate, move, add), fill, change your details, sign, add a signature, initials (on one page or all), stamp, text, date or checkmark, change wording across the document, send, remind, download in any format, translate, and undo or redo. It plans the steps and you watch each one happen on the page, with a short line saying what it's doing; each step can be undone on its own (Cmd/Ctrl+Z undoes them one by one), and after several steps it sums up what it did in one line. When a request leaves two or more steps, the finished step bar shows *Undo all*, with the AI tag, which undoes the whole request. It also answers questions about the document ("what's this about?", "where do I sign?", "has Laura signed?"). If it needs something only you can give (a certificate password, who signs), it opens that window instead of guessing. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day; a request with several steps counts once.
+  - **Marked as AI and guarded:** every answer and the steps bar carry an "IA" tag (AI Act art. 50) that names the model that answered, and each request passes the three guardrails in *AI ops and compliance*.
+  - **On this device first:** in Chrome on a computer, questions about the document and summaries use Chrome's built-in AI (Summarizer and Prompt APIs, running on the device). They're free, nothing leaves the browser, and they don't count toward the 10. Elsewhere, Haiku answers. After the 10 requests, questions still go to Haiku, up to 20 more per person a day (`ASK_QUESTION_LIMIT`) within the app limit; only actions stay limited.
   - **Translate:** "translate it into English" (or another language) shows a reading copy next to the original, made with Chrome's Translator and Language Detector APIs on the device. The document itself isn't changed. Where those APIs aren't available, Haiku translates and it counts as a request.
 - **Later:** actions outside the document (emailing it, saving to Drive).
 - **Done when:** 18 of 20 test requests work, including 5 with several steps, and in Chrome a question and a translation run on the device without using a request.
@@ -140,10 +140,10 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Evals | `evals/dataset.jsonl` has 42 cases: 26 normal, 5 edge and 11 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. In real use, the 👍 and 👎 next to each answer's "IA" tag are stored as the `user_feedback` score of its trace (`docs/model-card.md`). |
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
 | Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
-| Ask-box model and key | Without `ANTHROPIC_API_KEY`, `/api/ask` uses the free local model (Ollama, `qwen2.5:1.5b`), so a self-hosted copy works with no key and no cost (3 of 30 eval cases). With your own Anthropic key in `.env` it uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`), the cheapest Claude model (25 of 30). The hosted demo uses the owner's key, stored only as a Render secret, with Haiku 5.5. You can also save your own Anthropic key from the ask box: it stays only in your browser, goes with each request in `X-Api-Key` and is never stored on the server. Those requests use the same model, don't spend the $10 budget or count toward the app limits, and have their own limit of 100 per person and per IP a day (`ASK_OWN_KEY_LIMIT`). No key ships in the repository. |
+| Ask-box model and key | Without `ANTHROPIC_API_KEY`, `/api/ask` uses the free local model (Ollama, `qwen2.5:1.5b`), so a self-hosted copy works with no key and no cost, with more mistakes; it has not been scored on the 42 eval cases. With your own Anthropic key in `.env` it uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`), the cheapest Claude model (38 of 42 eval cases with prompt `v3`). The hosted demo uses the owner's key, stored only as a Render secret, with Haiku 5.5. You can also save your own Anthropic key from the ask box: it stays only in your browser, goes with each request in `X-Api-Key` and is never stored on the server. Those requests use the same model, don't spend the $10 budget or count toward the app limits, and have their own limit of 100 per person and per IP a day (`ASK_OWN_KEY_LIMIT`). No key ships in the repository. |
 | Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app and the API on Render's free plan (Frankfurt). |
 | Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` and `docs/security.md`, linked from the README. |
-| Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says the answer comes from an AI (Claude Haiku 5.5) and can be wrong. |
+| Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says which AI answered (Claude Haiku 5.5, the local model or Chrome's AI) and that it can be wrong. |
 
 ### Guardrails
 
@@ -151,11 +151,11 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Rules block general knowledge, opinion and politics. Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
 3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document.
 
-The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day.
+The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day; after the 10, only questions go through, up to 20 more.
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, sent files are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 
@@ -165,7 +165,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 ## Where things are stored
 
 - **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
-- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back.
+- **Your files and their status (what was added, the step and the signature):** only in this browser (IndexedDB), so Files still shows them when you come back. *Forget* in *Your details* deletes them.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
@@ -234,10 +234,11 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
 - A typical request costs under about $0.001: the web app sends the text of every page, starting with the current page and then the pages nearest it, up to 12,000 characters; the API accepts up to 24,000 (about 6,000 tokens), also as a list of pages with their numbers, and caps the answer at 1,024 tokens. $10 covers about 10,000 requests at that cost.
-- Measured on the 42 eval cases: a request costs about $0.00032, with a p95 latency of 0.70–0.97 s.
+- Measured on the 42 eval cases with prompt `v3`: Haiku solves 38 of 42, and a request costs about $0.00036, with a p95 latency of 1.12 s.
 - **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
-- When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
+- **20 more questions per person per day** after the 10 (`ASK_QUESTION_LIMIT`), inside the app limit; actions stay limited.
+- When a limit is reached, the ask box says "Limit reached for today"; when only the actions are used up, it says that questions still work. Everything else still works, because only the ask box uses the API.
 - Sent PDFs are deleted 30 days after signing.
 
 ## Risks

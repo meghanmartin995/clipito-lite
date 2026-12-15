@@ -78,3 +78,9 @@ export function toDrawable(item, saved = {}) {
     default: return null;
   }
 }
+
+/* The width of the saved signature at scale 1, in % of the page width as the download draws it. handEm: width in em of the typed signature; png: { w, h } in pixels of the drawn one. Null when there is no signature. */
+export function signatureWidth(saved = {}, { handEm = 0, png = null } = {}) {
+  if (saved.png) return png?.w && png?.h ? 100 * SIZE.drawn * png.w / png.h : null;
+  return saved.text && handEm ? 100 * SIZE.hand * handEm : null;
+}

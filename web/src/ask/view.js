@@ -1,34 +1,84 @@
 /* DOM of the ask box: waiting dots, the step bar and the help text. Texts from the API go in with textContent. */
-const AI_TITLE = 'Responde una IA (Claude Haiku 5.5). Puede equivocarse.';
 export const PLACEHOLDER = 'Di lo que necesitas';
 export const MAX_REQUEST_LENGTH = 1000;
 const LOW_REMAINING = 3;
+const UNDO_ALL_MS = 8000;
+const UNDO_ALL_AFTER_LEAVE_MS = 2500;
 const RATINGS = [
   [1, 'Respuesta útil', '<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.7 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.9 20H7"/>'],
   [0, 'Respuesta no útil', '<path d="M7 13V4H4v9z"/><path d="M7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.7 15H19a2 2 0 0 0 2-2.3l-1.2-7A2 2 0 0 0 17.9 4H7"/>'],
 ];
 
+const DEVICE_MODEL = 'chrome-on-device';
+
 const TEXTS = {
   es: {
+    aiAnswers: name => (name ? `Responde una IA (${name}). Puede equivocarse.` : 'Responde una IA. Puede equivocarse.'),
+    chromeAnswers: 'Responde la IA de Chrome. Puede equivocarse.',
+    onlyQuestions: 'Hoy ya solo preguntas',
+    translationHeading: name => `Traducción al ${name}`,
+    pageLabel: 'Página',
+    translationNote: 'Copia para leer. El documento no cambia.',
+    translationPartial: 'Solo está traducido el principio del documento.',
+    sameLanguage: 'El documento ya está en ese idioma.',
+    noText: 'El documento no tiene texto que traducir.',
+    translationFailed: 'No he podido traducir el documento ahora. Prueba de nuevo en un rato.',
     waking: 'Despertando…',
     asleep: 'El asistente no está disponible ahora. Prueba de nuevo en un rato.',
     paused: 'La IA de la demo está en pausa. Puedes usar tu propia clave de Anthropic.',
     useOwnKey: 'Usar mi clave',
+    undoAll: 'Deshacer todo',
+    nothingToUndo: 'Nada que deshacer',
+    did: 'He hecho:',
+    actions: {
+      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
+      fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar', add_item: 'añadir un elemento',
+      replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer',
+      redo: 'rehacer', ask_user: 'pedirte un dato', send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+    },
   },
   en: {
+    aiAnswers: name => (name ? `An AI (${name}) answers. It can be wrong.` : 'An AI answers. It can be wrong.'),
+    chromeAnswers: "Chrome's AI answers. It can be wrong.",
+    onlyQuestions: 'Only questions for today',
+    translationHeading: name => `${name} translation`,
+    pageLabel: 'Page',
+    translationNote: "A copy to read. The document doesn't change.",
+    translationPartial: 'Only the start of the document is translated.',
+    sameLanguage: 'The document is already in that language.',
+    noText: 'The document has no text to translate.',
+    translationFailed: "I couldn't translate the document right now. Try again in a while.",
     waking: 'Waking up…',
     asleep: 'The assistant is not available right now. Try again in a while.',
     paused: 'The demo AI is paused. You can use your own Anthropic key.',
     useOwnKey: 'Use my key',
+    undoAll: 'Undo all',
+    nothingToUndo: 'Nothing to undo',
+    did: 'Done:',
+    actions: {
+      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
+      fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed', add_item: 'added an item',
+      replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid',
+      redo: 'redid', ask_user: 'asked you for a detail', send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+    },
   },
 };
 
+/* The name shown for a model id: «Claude Haiku 5.5» for claude-haiku-5-5, the id itself for any other, none for no id (the device model has its own sentence). */
+export function modelName(model) {
+  if (typeof model !== 'string' || !model) return '';
+  const claude = /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/.exec(model);
+  return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : model;
+}
+
 export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
+  let currentModel = null;
   const input = root.querySelector('#askIn');
   const out = root.querySelector('#askOut');
   const send = root.querySelector('#askForm .go');
   let bar = null;
+  let finishedBar = null;
   let removeTimer = null;
   let onRate = null;
   let chosen = null;
@@ -40,6 +90,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   function startWaiting() {
+    hideFinished();
     send.disabled = true;
     out.innerHTML = '<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
   }
@@ -78,11 +129,42 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     syncSend();
   }
 
+  /* The tooltip of the IA label: which AI answers, by the model that did. */
+  function aiTitle(model, language = lang) {
+    const t = TEXTS[language === 'en' ? 'en' : 'es'];
+    return model === DEVICE_MODEL ? t.chromeAnswers : t.aiAnswers(modelName(model));
+  }
+
+  /* Heading and note of a translated copy, and the text of each reason it could not be made. */
+  function translationLabels(language, { partial = false } = {}) {
+    let name = language;
+    try {
+      name = new Intl.DisplayNames([lang === 'en' ? 'en' : 'es'], { type: 'language' }).of(language) || language;
+    } catch { /* an unknown code is shown as it is */ }
+    return {
+      pageLabel: texts.pageLabel,
+      heading: texts.translationHeading(lang === 'en' ? name : name.toLowerCase()),
+      note: partial ? `${texts.translationNote} ${texts.translationPartial}` : texts.translationNote,
+    };
+  }
+
+  function translationFailure(reason) {
+    return reason === 'same_language' ? texts.sameLanguage : reason === 'no_text' ? texts.noText : texts.translationFailed;
+  }
+
+  /* Names the model that answered in the IA label of the answer and of the step bar. */
+  function showModel(model) {
+    currentModel = typeof model === 'string' && model ? model : null;
+    const title = aiTitle(currentModel);
+    out.querySelectorAll('.answer .ai').forEach(tag => { tag.title = title; });
+    bar?.querySelectorAll('.ai').forEach(tag => { tag.title = title; });
+  }
+
   function aiTag() {
     const tag = root.createElement('abbr');
     tag.className = 'ai';
     tag.tabIndex = 0;
-    tag.title = AI_TITLE;
+    tag.title = aiTitle(currentModel);
     tag.textContent = 'IA';
     tag.onclick = () => onTip(tag.title);
     return tag;
@@ -143,25 +225,50 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label);
   }
 
-  function finishSteps() {
+  /* Ends the bar. With onUndoAll it adds the «Undo all» button and stays like a notice with a button:
+     8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
+  function finishSteps({ onUndoAll } = {}) {
     if (!bar) return;
     const done = root.createElement('b');
     done.textContent = 'Hecho';
-    bar.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done);
     const finished = bar;
     bar = null;
-    removeTimer = setTimeout(() => finished.remove(), 1400);
+    if (!onUndoAll) {
+      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done);
+      removeTimer = setTimeout(() => finished.remove(), 1400);
+      return;
+    }
+    const button = root.createElement('button');
+    button.type = 'button';
+    button.className = 'btn g undoall';
+    button.textContent = texts.undoAll;
+    button.addEventListener('click', () => {
+      hideFinished();
+      onUndoAll();
+    });
+    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), done, button);
+    const leave = delay => { clearTimeout(removeTimer); removeTimer = setTimeout(hideFinished, delay); };
+    finished.addEventListener('mouseenter', () => clearTimeout(removeTimer));
+    finished.addEventListener('mouseleave', () => leave(UNDO_ALL_AFTER_LEAVE_MS));
+    finishedBar = finished;
+    leave(UNDO_ALL_MS);
+  }
+
+  function hideFinished() {
+    clearTimeout(removeTimer);
+    finishedBar?.remove();
+    finishedBar = null;
   }
 
   function hideSteps() {
-    clearTimeout(removeTimer);
+    hideFinished();
     bar?.remove();
     bar = null;
   }
 
   function showRemaining(left) {
     input.placeholder = left <= 0
-      ? 'Límite de hoy alcanzado'
+      ? texts.onlyQuestions
       : left <= LOW_REMAINING ? `${PLACEHOLDER} · te quedan ${left}` : PLACEHOLDER;
   }
 
@@ -170,5 +277,11 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     syncSend();
   }
 
-  return { input, texts, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  /* One line that says what the steps did, from the names of the actions. */
+  function summary(names) {
+    const parts = names.map(name => texts.actions[name]).filter(Boolean);
+    return `${texts.did} ${[...new Set(parts)].join(', ')}.`;
+  }
+
+  return { input, texts, summary, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
 }

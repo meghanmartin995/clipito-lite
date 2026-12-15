@@ -1,7 +1,10 @@
 /* Saved files: public API. Originals and page lists live in IndexedDB, never leave the browser. */
 import * as store from './store.js';
 
+export { recordOf, docOf } from './service.js';
+
 let persistAsked = false;
+let forgetCount = 0; /* a write that began before a forget must not bring a file back */
 
 const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(36).slice(2)}`);
 
@@ -16,7 +19,9 @@ export const findSource = id => store.getSource(id);
 /* record: { id, name, pages, sources } */
 export async function saveFile(record) {
   const now = Date.now();
+  const epoch = forgetCount;
   const previous = await store.getFile(record.id);
+  if (epoch !== forgetCount) return;
   await store.putFile({ ...record, createdAt: previous?.createdAt ?? now, updatedAt: now });
 }
 
@@ -28,8 +33,9 @@ export async function listFiles() {
 }
 
 export async function renameFile(id, name) {
+  const epoch = forgetCount;
   const record = await store.getFile(id);
-  if (!record) return;
+  if (!record || epoch !== forgetCount) return;
   await store.putFile({ ...record, name, updatedAt: Date.now() });
 }
 
@@ -48,11 +54,19 @@ export async function removeFile(id) {
 
 export async function restoreFile(removed) {
   if (!removed) return;
-  for (const s of removed.sources) await store.putSource(s);
+  const epoch = forgetCount;
+  for (const s of removed.sources) {
+    if (epoch !== forgetCount) return;
+    await store.putSource(s);
+  }
+  if (epoch !== forgetCount) return;
   await store.putFile(removed.record);
 }
 
-export const forgetFiles = () => store.clearAll();
+export function forgetFiles() {
+  forgetCount += 1;
+  return store.clearAll();
+}
 
 export async function keepStorage() {
   if (persistAsked) return;

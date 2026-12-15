@@ -4,7 +4,7 @@ Reglamento (UE) 2024/1689. Esta clasificación cubre Clipito Lite tal como lo de
 
 ## Qué parte es IA
 
-Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.5 (Anthropic) devuelve acciones de la app (rellenar, firmar, borrar una página) o una respuesta sobre el documento. Un modelo local (Ollama, `qwen2.5:1.5b`) comprueba antes cada petición. Rellenar, firmar, enviar y la firma digital funcionan sin IA.
+Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.5 (Anthropic) devuelve acciones de la app (rellenar, firmar, borrar una página) o una respuesta sobre el documento. En Chrome, cuando el navegador la tiene, su IA integrada responde en el dispositivo las preguntas y los resúmenes y traduce el documento; las acciones van siempre a Haiku. Un modelo local (Ollama, `qwen2.5:1.5b`) comprueba antes cada petición que llega a la API. Rellenar, firmar, enviar y la firma digital funcionan sin IA.
 
 ## Clasificación: riesgo limitado
 
@@ -12,20 +12,22 @@ Solo la caja de peticiones. La persona escribe lo que necesita y Claude Haiku 5.
 2. **No es de alto riesgo (art. 6 y Anexo III).** No decide sobre empleo, crédito, educación, acceso a servicios públicos, justicia ni migración. No es componente de seguridad de un producto regulado. Ayuda a editar un documento que la persona revisa y firma ella misma.
 3. **Interactúa con personas (art. 50.1).** Por eso tiene la obligación de transparencia: la persona tiene que saber que responde una IA.
 
-Clipito Lite usa un modelo de IA de uso general, pero no lo pone en el mercado. Las obligaciones de proveedor de modelos de uso general (art. 53) son de Anthropic.
+Clipito Lite no introduce en el mercado ningún modelo de IA de uso general: integra modelos de terceros en su propio sistema de IA, la caja de peticiones, del que es proveedor (art. 3, puntos 3 y 68). Las obligaciones de proveedor de modelos de uso general (art. 53) son de Anthropic, por Claude Haiku 5.5, y de Google, por el modelo de la IA integrada de Chrome; las del modelo local `qwen2.5:1.5b` son de Alibaba, con las exenciones del art. 53.2 si su licencia es abierta. El art. 25 no se aplica mientras el sistema no sea de alto riesgo. Quien usa la app para algo personal no es responsable del despliegue (art. 3.4).
 
 ## Obligaciones que se aplican y cómo se cumplen
 
 | Obligación | Cómo se cumple |
 |---|---|
-| Transparencia (art. 50.1) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice que responde una IA (Claude Haiku 5.5) y que puede equivocarse |
+| Transparencia (art. 50.1) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, nombra el modelo que respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y dice que puede equivocarse |
+| Información en la primera interacción (art. 50.5) | La etiqueta "IA" sale ya con la primera respuesta de la caja y con la primera barra de pasos, en español y en inglés |
+| Marcado del contenido generado en formato legible por máquina (art. 50.2, desde el 2 de diciembre de 2026) | La respuesta de `/api/ask` lleva `model`, con el id del modelo que respondió. En la página, cada respuesta, la barra de pasos y la copia traducida llevan un elemento `abbr` de clase `ai` cuyo `title` nombra ese modelo. La traducción es una copia de lectura que no cambia el documento ni lo que dice, así que puede acogerse a la excepción de no alterar la semántica de la entrada. Pendiente: el PDF descargado no lleva ninguna marca legible por máquina del texto que la IA escribe en él con `add_item` (tipo `text`) o `replace_text` |
 | Alfabetización en IA (art. 4) | El README y la `docs/system-card.md` explican qué hace la IA, qué no hace y sus límites |
 
 ## Buenas prácticas que no son obligatorias
 
 Se aplican aunque el sistema no sea de alto riesgo, porque son baratas y se ven en la demo:
 
-- **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta: abre la ventana y la persona pulsa. Cada paso se ve y se puede deshacer.
+- **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta: abre la ventana y la persona pulsa. Cada paso se ve y se deshace por separado (Deshacer o Cmd/Ctrl+Z), y *Deshacer todo*, en la barra de pasos, quita la petición entera.
 - **Registro (inspirado en el art. 12).** Cada petición deja una traza en Langfuse con la versión del prompt, las herramientas, el coste y los bloqueos. Langfuse la borra a los 30 días; cada lunes, `.github/workflows/langfuse-export.yml` guarda una copia de los metadatos de la semana, sin el texto de las peticiones, durante 23 días, para que ningún metadato pase de los 30 días de [dpia.md](dpia.md) ([operations.md](operations.md#exportación-semanal-de-langfuse)).
 - **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 42 casos (`evals/`) y tres guardrails (`docs/security.md`).
 - **Gestión de riesgos (inspirada en el art. 9).** Riesgos con probabilidad, impacto, mitigación y revisión en [risk-management.md](risk-management.md).

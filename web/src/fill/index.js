@@ -27,7 +27,7 @@ const realPages = doc => {
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /* host: { doc(), change(mutate, message), push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
-   onDetails(details), certificate(), savedSigning(), forgotten(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
+   onDetails(details), certificate(), savedSigning(), forgotten(), savedChanged(), sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
    askUserOther(input) } */
 export function startFill(host) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
@@ -95,6 +95,7 @@ export function startFill(host) {
   function persist(next) {
     const result = store.save(next);
     host.onDetails(store.find());
+    host.savedChanged?.();
     return result.ok;
   }
 
@@ -139,6 +140,8 @@ export function startFill(host) {
     view.flash(DETAIL_KEYS.filter(key => old[key] !== next[key]));
   }
 
+  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate()) || Boolean(host.savedSigning?.());
+
   async function forgetAll() {
     store.forget();
     store.setPending(true);
@@ -146,6 +149,7 @@ export function startFill(host) {
     host.forgotten();
     const result = await me.forget();
     if (result.ok) store.setPending(false);
+    if (result.ok) host.savedChanged?.();
     host.toast(result.ok ? FORGOTTEN : NOT_DELETED);
   }
 
@@ -157,7 +161,7 @@ export function startFill(host) {
     const certificate = host.certificate();
     view.openDetails({
       keys: opts.keys ?? DETAIL_KEYS, edit, values, prefill: opts.prefill, certificate,
-      saved: DETAIL_KEYS.some(key => !isBlank(values[key])) || store.isPending() || Boolean(certificate) || Boolean(host.savedSigning?.()),
+      saved: hasSavedData(),
       onSave(entered) {
         const old = details();
         const next = { ...old, ...entered };
@@ -260,14 +264,14 @@ export function startFill(host) {
   });
 
   return {
-    scan, needed, missing, details, openDetails,
+    scan, needed, missing, details, openDetails, hasSavedData,
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {
       const fills = doc.fills?.[page.id] ?? [];
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
       view.decorate(sheet, pageGeometry(page), {
-        fills: fills.map(f => fitFill(f, textWidth)), edits, refit: f => fitFill(f, textWidth).size,
+        fills: fills.map(f => fitFill(f, textWidth)), edits, refit: f => fitFill(f, textWidth),
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);

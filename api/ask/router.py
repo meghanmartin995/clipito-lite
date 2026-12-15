@@ -51,6 +51,7 @@ class AskBody(BaseModel):
     page_count: int = Field(ge=1)
     pages: list[PageIn] | None = None
     current_page: int | None = Field(default=None, ge=1)
+    translate_on_server: bool = False
 
 
 class ToolCall(BaseModel):
@@ -58,11 +59,19 @@ class ToolCall(BaseModel):
     input: dict[str, Any]
 
 
+class TranslationOut(BaseModel):
+    language: str
+    text: str
+    partial: bool = False
+
+
 class AskResponse(BaseModel):
     blocked: bool
     message: str | None = None
     tool_calls: list[ToolCall]
     trace_id: str | None = None
+    model: str | None = None
+    translation: TranslationOut | None = None
 
 
 @router.post("/api/ask", response_model=AskResponse)
@@ -86,6 +95,7 @@ def ask(
             ip,
             pages=[PageText(p.page, p.text) for p in body.pages or []],
             current_page=body.current_page,
+            translate_on_server=body.translate_on_server,
         )
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:
@@ -108,4 +118,8 @@ def ask(
         message=answer.message,
         tool_calls=answer.tool_calls,
         trace_id=answer.trace_id,
+        model=answer.model,
+        translation=(
+            TranslationOut(**answer.translation) if answer.translation else None
+        ),
     )

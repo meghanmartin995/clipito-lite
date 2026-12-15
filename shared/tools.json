@@ -36,7 +36,7 @@
      "input_schema": {"type": "object", "properties": {"signer": {"type": "string", "maxLength": 80}}, "additionalProperties": false}},
     {"name": "remind", "demo": false, "description": "Copia de nuevo el enlace para recordar a quien aún no ha firmado.",
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
-    {"name": "translate", "demo": false, "description": "Muestra una copia traducida para leer. El documento no cambia.",
+    {"name": "translate", "demo": true, "description": "Muestra una copia traducida para leer. El documento no cambia.",
      "input_schema": {"type": "object", "properties": {"language": {"type": "string", "minLength": 2, "maxLength": 5}}, "required": ["language"], "additionalProperties": false}}
   ],
   "limits": {"max_steps": 8, "answer_max_chars": 600}

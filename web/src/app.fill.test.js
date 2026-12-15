@@ -291,6 +291,81 @@ describe('Tus datos', () => {
     expect(toast()).toContain('Datos cambiados también en este documento');
   });
 
+  const savedFiles = async () => (await import('./files/index.js')).listFiles();
+  const goStart = () => $('[data-go="start"]').click();
+  const wipe = (...keys) => keys.forEach(k => localStorage.setItem(k, '') || localStorage.removeItem(k));
+  const forgetNow = async () => {
+    localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    $('#dForget').click();
+    await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
+  };
+
+  test('Olvidar borra los archivos, sus originales y sus tarjetas', async () => {
+    stubFetch(204);
+    await open(await formPdf());
+    await vi.waitFor(async () => expect((await savedFiles()).length).toBeGreaterThan(0));
+    const [rec] = await savedFiles();
+    const { findSource } = await import('./files/index.js');
+    expect(await findSource(rec.sources[0])).toBeDefined();
+    goStart();
+    expect($('.files').hidden).toBe(false);
+    await forgetNow();
+    expect(await savedFiles()).toEqual([]);
+    expect(await findSource(rec.sources[0])).toBeUndefined();
+    expect($$('[data-open]').filter(c => !c.hidden)).toHaveLength(0);
+    expect($('.files').hidden).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  test('Olvidar cancela el guardado pendiente', async () => {
+    stubFetch(204);
+    await open(await formPdf());
+    await vi.waitFor(async () => expect((await savedFiles()).length).toBeGreaterThan(0));
+    await actions.run('rotate_pages', { pages: [1], degrees: 90 }); // its save is still waiting
+    await forgetNow();
+    await new Promise(r => setTimeout(r, 900));
+    expect(await savedFiles()).toEqual([]);
+    expect($('#fname').textContent).toMatch(/^doc\d+$/); // the open document stays on screen
+    vi.unstubAllGlobals();
+  });
+
+  test('Tus datos se muestra solo con algo guardado y Olvidar lo oculta', async () => {
+    stubFetch(204);
+    wipe('clipito.details', 'clipito.signing', 'clipito.forget-pending');
+    goStart();
+    expect($('#myData').hidden).toBe(true);
+    await open(await formPdf());
+    await press(); // Rellenar por mí asks for the missing details
+    await fillWindow(ANA);
+    goStart();
+    expect($('#myData').hidden).toBe(false);
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    $('#dForget').click();
+    await vi.waitFor(() => expect(toast()).toContain('Datos olvidados'));
+    expect($('#myData').hidden).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  test('si el servidor no borra, Tus datos sigue visible y los archivos se quitan', async () => {
+    stubFetch('down');
+    wipe('clipito.details', 'clipito.signing');
+    await open(await formPdf());
+    await vi.waitFor(async () => expect((await savedFiles()).length).toBeGreaterThan(0));
+    localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: '', address: '', email: '', phone: '', iban: '' }));
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#dForget')).not.toBeNull());
+    $('#dForget').click();
+    await vi.waitFor(() => expect(toast()).toContain('No se ha podido borrar en el servidor'));
+    expect(await savedFiles()).toEqual([]);
+    goStart();
+    expect($('#myData').hidden).toBe(false);
+    expect(localStorage.getItem('clipito.forget-pending')).toBe('1');
+    vi.unstubAllGlobals();
+  });
+
   test('Olvidar aparece con solo una firma y la borra', async () => {
     stubFetch(204);
     localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' } }));
@@ -447,7 +522,28 @@ describe('real sample documents and downloads', () => {
     const items = await readText(pdf, 0);
     const sizeOf = text => items.find(i => i.str.includes(text)).size;
     expect(sizeOf('Calle del Pez')).toBeLessThan(sizeOf(SAVED.name));
-    expect(sizeOf('Calle del Pez')).toBeGreaterThanOrEqual(5);
+    expect(sizeOf('Calle del Pez')).toBeGreaterThanOrEqual(7);
+  });
+
+  test('un domicilio de 146 caracteres sale en varias líneas, enteras en pantalla y en el PDF, a 7 pt o más', async () => {
+    const LONG = 'Calle del Doctor Fernández de la Vega número catorce, escalera izquierda, tercero B, 28004 Madrid, junto a la plaza mayor del barrio viejo, España';
+    expect(LONG).toHaveLength(146);
+    localStorage.setItem('clipito.details', JSON.stringify({ ...SAVED, address: LONG }));
+    const bytes = sample('contrato-servicios.pdf');
+    await open(bytes, await pageCount(bytes));
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
+    const box = $$('#pages .fillspot').find(b => b.dataset.k === 'address');
+    expect(box.textContent).toBe(LONG);
+    expect(box.classList.contains('multi')).toBe(true);
+    const one = $$('#pages .fillspot').find(b => b.dataset.k === 'name');
+    expect(parseFloat(box.style.height)).toBeGreaterThan(parseFloat(one.style.height));
+    const { loadPdf, readText } = await import('./pdf/reader.js');
+    const { pdf } = await loadPdf(await download(), {});
+    const items = (await readText(pdf, 0)).filter(i => LONG.includes(i.str.trim()) && i.str.trim().length > 3);
+    expect(items.length).toBeGreaterThan(1);
+    for (const i of items) expect(i.size).toBeGreaterThanOrEqual(7);
   });
 
   test('without usable localStorage the fill still works for the visit', async () => {

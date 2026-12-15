@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askUntilAwake, countAnswer, DAILY_LIMIT, documentText, maskDetails, pageLines, rate, remaining, runAsk, unmaskDetails } from './service.js';
+import { askUntilAwake, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -129,6 +129,38 @@ describe('runAsk', () => {
   });
 });
 
+describe('runAsk steps', () => {
+  test('runs the steps one by one, each through run', async () => {
+    const { deps, order } = setup(ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }]));
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2 });
+    expect(order).toEqual(['fill', 'sign']);
+  });
+
+  test('tells the actions it ran, in order, without the answer calls', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }, { name: 'answer', input: { text: 'hi' } }, { name: 'sign', input: {} }]));
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2, ran: ['fill', 'sign'] });
+  });
+});
+
+describe('stepsToUndo', () => {
+  test('undoes everything the request left', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 7 })).toBe(3);
+  });
+
+  test('after some steps were undone it undoes the rest', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 5 })).toBe(1);
+  });
+
+  test('with a change on top of the request it undoes nothing', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 8 })).toBe(0);
+  });
+
+  test('with all the steps already undone it undoes nothing', () => {
+    expect(stepsToUndo({ start: 4, end: 7, now: 4 })).toBe(0);
+    expect(stepsToUndo({ start: 4, end: 7, now: 2 })).toBe(0);
+  });
+});
+
 describe('rate', () => {
   const fresh = { traceId: 'a'.repeat(32), value: null };
 
@@ -238,5 +270,179 @@ describe('runAsk with the new reasons', () => {
     const usage = { day: '2026-01-01', used: 4 };
     expect(countAnswer(usage, '2026-01-01', paused)).toEqual(usage);
     expect(countAnswer(usage, '2026-01-01', asleep)).toEqual(usage);
+  });
+});
+
+describe('runAsk with the server translation', () => {
+  test('sends translateOnServer only when asked and gives the translation to the translate call', async () => {
+    const translation = { language: 'en', text: 'Page 1\nHello {{name}}', partial: false };
+    const { deps } = setup({ ok: true, blocked: false, toolCalls: [{ name: 'translate', input: { language: 'en' } }], model: 'claude-haiku-5-5', translation });
+    await runAsk('traduce', { ...deps, translateOnServer: true });
+    expect(deps.client.ask).toHaveBeenCalledWith({ request: 'traduce', pageText: '{{name}} vive aquí', pageCount: 2, translateOnServer: true });
+    expect(deps.run).toHaveBeenCalledWith('translate', {
+      language: 'en',
+      translation: { language: 'en', text: 'Page 1\nHello Ana Pérez', partial: false, model: 'claude-haiku-5-5' },
+    });
+  });
+
+  test('a translate call without translation in the answer keeps its input', async () => {
+    const { deps } = setup(ok([{ name: 'translate', input: { language: 'en' } }]));
+    await runAsk('traduce', deps);
+    expect(deps.run).toHaveBeenCalledWith('translate', { language: 'en' });
+  });
+
+  test('actions_limited is a limited outcome with its message', async () => {
+    const { deps } = setup({ ok: false, reason: 'actions_limited', message: 'Hoy ya no quedan acciones' });
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'limited', message: 'Hoy ya no quedan acciones' });
+  });
+
+  test('actions_limited fills the day', () => {
+    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'actions_limited' })).toEqual({ day: 'a', used: DAILY_LIMIT });
+  });
+});
+
+describe('clipAnswer and splitPages', () => {
+  test('keeps a short text and cuts a long one at a word within the limit', () => {
+    expect(clipAnswer('  hola  ')).toBe('hola');
+    const clipped = clipAnswer('palabra '.repeat(200));
+    expect(clipped.length).toBeLessThanOrEqual(MAX_ANSWER_LENGTH);
+    expect(clipped.endsWith('…')).toBe(true);
+  });
+
+  test('splits the text by its page headings in any language', () => {
+    expect(splitPages('Página 1\nUno\n\nPágina 2 (actual)\nDos')).toEqual([{ n: 1, text: 'Uno' }, { n: 2, text: 'Dos' }]);
+    expect(splitPages('Page 1\nOne')).toEqual([{ n: 1, text: 'One' }]);
+    expect(splitPages('sin cabeceras')).toEqual([{ n: 1, text: 'sin cabeceras' }]);
+    expect(splitPages('  ')).toEqual([]);
+  });
+});
+
+const DOC = 'Página 1\nHola mundo\n\nPágina 2\nAdiós';
+const fakeDevice = (overrides = {}) => ({
+  features: vi.fn(async () => ({ prompt: true, summarizer: true, translator: true, detector: true })),
+  classify: vi.fn(async () => null),
+  summarize: vi.fn(async () => null),
+  detectLanguage: vi.fn(async () => 'es'),
+  translate: vi.fn(async text => `EN(${text})`),
+  ...overrides,
+});
+
+describe('runOnDevice', () => {
+  const run = (found, deviceOverrides, features) => {
+    const device = fakeDevice({ classify: vi.fn(async () => found), ...deviceOverrides });
+    const deps = { device, pageText: async () => DOC, lang: 'es', ...(features ? { features } : {}) };
+    return { device, result: runOnDevice('pide', deps) };
+  };
+
+  test('goes to the API without the Prompt API', async () => {
+    const { device, result } = run({ kind: 'question', answer: 'x', language: '' }, {}, { prompt: false });
+    expect(await result).toBeNull();
+    expect(device.classify).not.toHaveBeenCalled();
+  });
+
+  test('answers a question on the device, clipped to the limit of answer', async () => {
+    const { result } = run({ kind: 'question', answer: 'respuesta '.repeat(200), language: '' });
+    const out = await result;
+    expect(out).toMatchObject({ kind: 'answered', model: 'chrome-on-device' });
+    expect(out.text.length).toBeLessThanOrEqual(MAX_ANSWER_LENGTH);
+  });
+
+  test('a question without answer goes to the API', async () => {
+    expect(await run({ kind: 'question', answer: '', language: '' }).result).toBeNull();
+  });
+
+  test('summarizes with the Summarizer', async () => {
+    const { device, result } = run({ kind: 'summary', answer: 'resumen del modelo', language: '' }, { summarize: vi.fn(async () => 'resumen '.repeat(200)) });
+    const out = await result;
+    expect(device.summarize).toHaveBeenCalledWith(DOC, 'es');
+    expect(out).toMatchObject({ kind: 'answered', model: 'chrome-on-device' });
+    expect(out.text.length).toBeLessThanOrEqual(MAX_ANSWER_LENGTH);
+    expect(out.text.startsWith('resumen')).toBe(true);
+  });
+
+  test('summarizes with the Prompt API when there is no Summarizer', async () => {
+    const { device, result } = run({ kind: 'summary', answer: 'resumen del modelo', language: '' }, {}, { prompt: true, summarizer: false });
+    expect(await result).toEqual({ kind: 'answered', text: 'resumen del modelo', model: 'chrome-on-device' });
+    expect(device.summarize).not.toHaveBeenCalled();
+  });
+
+  test('a failing Summarizer falls back to the answer of the classification', async () => {
+    const { result } = run({ kind: 'summary', answer: 'resumen del modelo', language: '' }, { summarize: vi.fn(async () => null) });
+    expect(await result).toMatchObject({ text: 'resumen del modelo' });
+  });
+
+  test('a translation gives its language, and an invalid code goes to the API', async () => {
+    expect(await run({ kind: 'translate', answer: '', language: 'en' }).result).toEqual({ kind: 'translate', language: 'en' });
+    expect(await run({ kind: 'translate', answer: '', language: 'inglés!' }).result).toBeNull();
+  });
+
+  test('off topic is blocked without the API', async () => {
+    expect(await run({ kind: 'off_topic', answer: '', language: '' }).result).toEqual({ kind: 'blocked' });
+  });
+
+  test('an action goes to the API', async () => {
+    expect(await run({ kind: 'action', answer: '', language: '' }).result).toBeNull();
+  });
+
+  test('a failing classification goes to the API', async () => {
+    expect(await run(null).result).toBeNull();
+  });
+});
+
+describe('translateDocument', () => {
+  const deps = (overrides = {}) => ({ device: fakeDevice(), pageText: async () => DOC, ...overrides });
+
+  test('translates each page on the device', async () => {
+    const d = deps();
+    const out = await translateDocument({ language: 'en' }, d);
+    expect(out).toEqual({
+      ok: true, language: 'en', partial: false, model: 'chrome-on-device',
+      pages: [{ n: 1, text: 'EN(Hola mundo)' }, { n: 2, text: 'EN(Adiós)' }],
+    });
+    expect(d.device.translate).toHaveBeenCalledTimes(2);
+    expect(d.device.translate).toHaveBeenCalledWith('Hola mundo', { from: 'es', to: 'en' });
+  });
+
+  test('the document already in the language asks for no copy', async () => {
+    const d = deps({ device: fakeDevice({ detectLanguage: vi.fn(async () => 'en') }) });
+    expect(await translateDocument({ language: 'en-GB' }, d)).toEqual({ ok: false, reason: 'same_language' });
+    expect(d.device.translate).not.toHaveBeenCalled();
+  });
+
+  test('a document without text has nothing to translate', async () => {
+    const d = deps({ pageText: async () => 'Página 1\n\n\nPágina 2\n' });
+    expect(await translateDocument({ language: 'en' }, d)).toEqual({ ok: false, reason: 'no_text' });
+    expect(d.device.translate).not.toHaveBeenCalled();
+    expect(await translateDocument({ language: 'en' }, deps({ pageText: async () => '' }))).toEqual({ ok: false, reason: 'no_text' });
+  });
+
+  test.each([
+    ['no Translator', { translator: false, detector: true }],
+    ['no Language Detector', { translator: true, detector: false }],
+  ])('%s is unavailable, so the caller asks the API', async (_name, features) => {
+    const d = deps({ device: fakeDevice({ features: vi.fn(async () => features) }) });
+    expect(await translateDocument({ language: 'en' }, d)).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  test('an undetected language or a pair that fails is unavailable', async () => {
+    expect(await translateDocument({ language: 'en' }, deps({ device: fakeDevice({ detectLanguage: vi.fn(async () => null) }) })))
+      .toEqual({ ok: false, reason: 'unavailable' });
+    expect(await translateDocument({ language: 'en' }, deps({ device: fakeDevice({ translate: vi.fn(async () => null) }) })))
+      .toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  test('uses the translation of the API as it comes, with its model', async () => {
+    const d = deps();
+    const out = await translateDocument({ language: 'en', translation: { language: 'en', text: 'Page 1\nHello\n\nPage 2\nBye', partial: true, model: 'claude-haiku-5-5' } }, d);
+    expect(out).toEqual({
+      ok: true, language: 'en', partial: true, model: 'claude-haiku-5-5',
+      pages: [{ n: 1, text: 'Hello' }, { n: 2, text: 'Bye' }],
+    });
+    expect(d.device.translate).not.toHaveBeenCalled();
+    expect(d.device.features).not.toHaveBeenCalled();
+  });
+
+  test('a translation of the API without text is no_text', async () => {
+    expect(await translateDocument({ language: 'en', translation: { language: 'en', text: '   ' } }, deps())).toEqual({ ok: false, reason: 'no_text' });
   });
 });
