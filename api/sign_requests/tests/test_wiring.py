@@ -36,19 +36,29 @@ def test_with_database_url_and_key_it_is_postgres():
     assert cipher.open(FernetCipher(key).seal(b"x")) == b"x"
 
 
-@pytest.mark.parametrize("key", [None, "", "no-es-una-clave"])
-def test_database_without_a_valid_key_stores_nothing(key, caplog):
+def test_a_key_as_render_generates_it_encrypts_and_decrypts():
+    render_key = "xK3+/9qLw0Zr8B5eT1u2VnYhJdCmPoA7sGfIk4RtU6E="  # base64 estándar, no url-safe
+    store, cipher = store_and_cipher_from_env(
+        {"DATABASE_URL": "postgresql://u:p@h/db", "SIGN_STORE_KEY": render_key}
+    )
+    assert isinstance(store, PostgresStore)
+    assert cipher.open(cipher.seal(b"x")) == b"x"
+    assert b"x" != cipher.seal(b"x")
+
+
+@pytest.mark.parametrize("key", [None, "", "   "])
+def test_database_without_a_key_stores_nothing(key, caplog):
     environ = {"DATABASE_URL": "postgresql://u:p@h/db"}
     if key is not None:
         environ["SIGN_STORE_KEY"] = key
     with caplog.at_level(logging.WARNING):
         store, _ = store_and_cipher_from_env(environ)
     assert isinstance(store, UnavailableStore)
-    assert "no-es-una-clave" not in caplog.text
+    assert "SIGN_STORE_KEY" in caplog.text
 
 
-def test_routes_answer_502_and_save_nothing_without_a_valid_key():
-    cases = build_use_cases({"DATABASE_URL": "postgresql://u:p@h/db", "SIGN_STORE_KEY": "mala"})
+def test_routes_answer_502_and_save_nothing_without_a_key():
+    cases = build_use_cases({"DATABASE_URL": "postgresql://u:p@h/db", "SIGN_STORE_KEY": ""})
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_use_cases] = lambda: cases

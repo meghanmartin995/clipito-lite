@@ -30,7 +30,7 @@ def test_request_shape():
     tools = json.loads(DEFAULT_TOOLS_PATH.read_text(encoding="utf-8"))["tools"]
     demo = [t for t in tools if t.get("demo") is True]
     assert [t["name"] for t in kwargs["tools"]] == [t["name"] for t in demo]
-    assert "send" not in {t["name"] for t in kwargs["tools"]}
+    assert "translate" not in {t["name"] for t in kwargs["tools"]}
     for sent, original in zip(kwargs["tools"], demo, strict=True):
         assert sent == {
             "name": original["name"],

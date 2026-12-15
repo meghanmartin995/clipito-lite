@@ -133,7 +133,7 @@ export function createSignerView(host) {
   const text = value => esc(t(value));
 
   const head = (info = {}) => {
-    const who = info.senderName ? t(`${info.senderName} te pide que firmes`) : t('Te piden que firmes');
+    const who = info.headline ? t(info.headline) : info.senderName ? t(`${info.senderName} te pide que firmes`) : t('Te piden que firmes');
     const sub = [info.documentName, info.expiresAt && dateText(info.expiresAt, lang) ? t(`Caduca el ${dateText(info.expiresAt, lang)}`) : ''].filter(Boolean).join(' · ');
     return `<header class="sg-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b>${esc(who)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
   };
@@ -339,6 +339,49 @@ export function createSignerView(host) {
     };
   }
 
+  /* The page opened from the QR of the computer: only a pad. No document is shown or sent.
+     onSend(png) -> Promise<{ ok } | { ok: false, reason }>; afterSent() shows the end. */
+  function showSignaturePad({ onSend, afterSent }) {
+    frame({ headline: 'Tu firma para el ordenador' }, `<main class="sg-body sg-center"><div class="sg-phone">
+        <b>${text('Dibuja tu firma')}</b>
+        <div class="pad sg-bigpad" id="sgPad"><canvas></canvas><div class="hint">${text('Firma aquí con el dedo')}</div></div>
+        <p class="sg-error" id="sgError" role="alert" hidden></p>
+        <button class="btn primary" type="button" id="sgGive">${text('Enviar firma')}</button></div></main>`);
+    const error = root.querySelector('#sgError');
+    const give = root.querySelector('#sgGive');
+    let busy = false;
+    const pad = createPad(root.querySelector('#sgPad'), {
+      label: t('Borrar'),
+      onInk() { root.querySelector('#sgPad .hint').hidden = true; error.hidden = true; },
+      onClear() {},
+    });
+    requestAnimationFrame(() => pad.size());
+    give.onclick = async () => {
+      if (busy) return;
+      const png = pad.png();
+      if (!png) { shake(root.querySelector('#sgPad')); error.textContent = t('Dibuja tu firma'); error.hidden = false; return; }
+      busy = true;
+      give.disabled = true;
+      error.hidden = true;
+      let result;
+      try { result = await onSend(png); } catch { result = { ok: false, reason: 'network' }; }
+      busy = false;
+      give.disabled = false;
+      if (!result.ok) { // CB-05: what she drew stays
+        error.textContent = t(SEND_FAILED[result.reason] ?? SEND_FAILED.network);
+        error.hidden = false;
+        return;
+      }
+      afterSent();
+    };
+  }
+
+  /* The signature reached the computer. */
+  function showSignatureSent() {
+    frame({ headline: 'Tu firma para el ordenador' }, `<main class="sg-body sg-center"><div class="signed-ok" role="status"><div class="tick">${TICK}</div><b>${text('Firma enviada')}</b>
+      <span class="muted">${text('Ya puedes volver al ordenador.')}</span></div></main>`);
+  }
+
   /* "Firmado": the sender gets the PDF; she can download her copy. */
   function showSigned({ senderName, onDownload }) {
     const who = senderName || 'Quien te lo envió';
@@ -354,5 +397,5 @@ export function createSignerView(host) {
     frame({}, `<main class="sg-body sg-center"><div class="signed-ok" role="status"><b>${text('Respuesta enviada')}</b><span class="muted">${esc(t(`${who} sabrá que no lo has firmado.`))}</span></div></main>`);
   }
 
-  return { showLoading, showProblem, showDocument, showSigned, showDeclined };
+  return { showLoading, showProblem, showDocument, showSigned, showDeclined, showSignaturePad, showSignatureSent };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
-  MAX_BLANKS, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
-  placeBlank, pngSize, sendAction, signLink, signatureItem, tokenOf,
+  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
+  phoneSignatureUrl, placeBlank, pngSize, sendAction, signLink, signatureItem, tokenOf,
 } from './service.js';
 
 const png = (w, h) => {
@@ -146,5 +146,38 @@ describe('texts of the state', () => {
     expect(sendAction(entry('declined'))).toBe('window');
     expect(sendAction(entry('waiting'))).toBe('copy');
     expect(sendAction(entry('signed'))).toBe('record');
+  });
+});
+
+describe('the signature from the phone', () => {
+  const base64 = btoa(String.fromCharCode(...png(40, 20)));
+
+  test('a PNG becomes an image address', () => {
+    expect(phoneSignatureUrl(base64)).toBe(`data:image/png;base64,${base64}`);
+  });
+
+  test('anything that is not a PNG in base64 is refused', () => {
+    expect(phoneSignatureUrl('')).toBeNull();
+    expect(phoneSignatureUrl(null)).toBeNull();
+    expect(phoneSignatureUrl(btoa('<svg onload=alert(1)>'))).toBeNull();
+    expect(phoneSignatureUrl(`${base64}" onerror="x`)).toBeNull();
+    expect(phoneSignatureUrl('data:image/png;base64,AAAA')).toBeNull();
+  });
+
+  test('a PNG over 300 KB is refused', () => {
+    expect(phoneSignatureUrl(`iVBORw0KGgo${'A'.repeat(420_000)}`)).toBeNull();
+  });
+});
+
+describe('the certificate goes last', () => {
+  test('a document signed with a certificate is not sent, new or after a refusal', () => {
+    expect(blocksSend({ hasCert: true, entry: null })).toBe(true);
+    expect(blocksSend({ hasCert: true, entry: { status: 'declined' } })).toBe(true);
+  });
+
+  test('nothing blocks without a certificate, or when the send already exists', () => {
+    expect(blocksSend({ hasCert: false, entry: null })).toBe(false);
+    expect(blocksSend({ hasCert: true, entry: { status: 'waiting' } })).toBe(false);
+    expect(blocksSend({ hasCert: true, entry: { status: 'signed' } })).toBe(false);
   });
 });

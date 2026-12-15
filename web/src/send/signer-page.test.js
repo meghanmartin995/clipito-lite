@@ -278,3 +278,63 @@ describe('the marks of her signing', () => {
     expect(marks.pages).toEqual({});
   });
 });
+
+describe('what stays in her browser', () => {
+  test('the original she opens is not kept in IndexedDB', async () => {
+    const files = await import('../files/index.js');
+    const client = await makeClient();
+    await open({ hash: '#tok', client });
+    await waitFor(() => expect(root.querySelector('.sheet')).not.toBeNull());
+    const srcId = root.querySelector('.content > div').dataset.real.split(':')[0];
+    expect(await files.findSource(srcId)).toBeUndefined();
+  });
+
+  test('she can still sign after the original is gone from IndexedDB', async () => {
+    const client = await makeClient();
+    await open({ hash: '#tok', client });
+    await waitFor(() => expect(root.querySelector('.sheet')).not.toBeNull());
+    draw();
+    root.querySelector('#sgDone').click();
+    await waitFor(() => expect(client.signDocument).toHaveBeenCalled());
+    expect(client.signDocument.mock.calls[0][1].length).toBeGreaterThan(100);
+  });
+});
+
+describe('the page opened from the QR of a computer', () => {
+  const phoneInfo = () => info({ kind: 'signature', documentName: '', senderName: '', spot: null });
+
+  test('shows only a pad: no document is requested', async () => {
+    const client = await makeClient({ results: { findForSigner: vi.fn(async () => phoneInfo()), givePhoneSignature: vi.fn() } });
+    await open({ hash: '#tok', client });
+    expect($('#sgPad')).not.toBeNull();
+    expect(root.querySelector('.sheet')).toBeNull();
+    expect(client.findDocument).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Tu firma para el ordenador');
+  });
+
+  test('sends the drawing as base64 PNG and says it was sent', async () => {
+    const give = vi.fn(async () => ({ ok: true, signedAt: 's' }));
+    const client = await makeClient({ results: { findForSigner: vi.fn(async () => phoneInfo()), givePhoneSignature: give } });
+    await open({ hash: '#tok', client });
+    draw();
+    $('#sgGive').click();
+    await waitFor(() => expect(root.textContent).toContain('Firma enviada'));
+    expect(give).toHaveBeenCalledWith('tok', Buffer.from(pngBytes()).toString('base64'));
+  });
+
+  test('without a drawing it sends nothing; without network it keeps the drawing and lets her retry', async () => {
+    const give = vi.fn(async () => ({ ok: false, reason: 'network' }));
+    const client = await makeClient({ results: { findForSigner: vi.fn(async () => phoneInfo()), givePhoneSignature: give } });
+    await open({ hash: '#tok', client });
+    $('#sgGive').click();
+    expect(give).not.toHaveBeenCalled();
+    expect($('#sgError').textContent).toContain('Dibuja tu firma');
+    draw();
+    $('#sgGive').click();
+    await waitFor(() => expect($('#sgError').textContent).toContain('No se ha enviado'));
+    expect($('#sgPad')).not.toBeNull();
+    give.mockResolvedValueOnce({ ok: true, signedAt: 's' });
+    $('#sgGive').click();
+    await waitFor(() => expect(root.textContent).toContain('Firma enviada'));
+  });
+});

@@ -130,11 +130,54 @@ describe('web app', () => {
       await actions.run('ask_user', { window: 'signature' });
       await vi.waitFor(() => expect($('#sigBody')).not.toBeNull());
       expect($('#layer .seg3').textContent).toContain('Escribir');
-      expect($('#layer [data-m="phone"]')).toBeNull();
+      expect($('#layer [data-m="phone"]')).not.toBeNull(); // a computer: jsdom has a fine pointer
       expect($('#layer [data-m="cert"]')).toBeNull();
-      expect($('#layer').textContent).not.toMatch(/Móvil|Certificado/);
+      expect($('#layer').textContent).not.toMatch(/Certificado/);
       $('#px').click();
     });
+
+    test('la pestaña Móvil solo está con puntero fino', async () => {
+      const real = window.matchMedia;
+      window.matchMedia = query => ({ matches: !query.includes('pointer: fine'), media: query });
+      await actions.run('ask_user', { window: 'signature' });
+      await vi.waitFor(() => expect($('#sigBody')).not.toBeNull());
+      expect($('#layer [data-m="phone"]')).toBeNull();
+      $('#px').click();
+      window.matchMedia = real;
+    });
+
+    test('la pestaña Móvil muestra un QR real y guarda la firma que llega del móvil', async () => {
+      const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+      let collected = 0;
+      const calls = [];
+      vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+        const path = new URL(url).pathname;
+        calls.push(`${init.method ?? 'GET'} ${path}`);
+        if (path.endsWith('/phone')) return { ok: true, status: 201, json: async () => ({ signer_token: 'PHONE-SIGNER', sender_token: 'PHONE-SENDER', expires_at: 'e' }) };
+        if (path.endsWith('/sender/signature')) {
+          collected += 1;
+          return collected < 2 ? { ok: false, status: 409, json: async () => ({ error: 'not_signed' }) } : { ok: true, status: 200, json: async () => ({ png: PNG_B64 }) };
+        }
+        return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+      }));
+      await actions.run('ask_user', { window: 'signature' });
+      await vi.waitFor(() => expect($('#sigBody')).not.toBeNull());
+      $('#layer [data-m="phone"]').click();
+      await vi.waitFor(() => expect($('#phoneQr svg path')).not.toBeNull());
+      expect($('#layer').innerHTML).not.toContain('PHONE-SIGNER');
+      expect(calls).toEqual(['POST /api/sign-requests/phone']); // no document goes up
+      $('#layer [data-m="write"]').click(); // another tab: nothing is asked any more
+      const before = collected;
+      await new Promise(resolve => setTimeout(resolve, 2300));
+      expect(collected).toBe(before);
+      $('#layer [data-m="phone"]').click();
+      await vi.waitFor(() => expect($('#layer')).toBeTruthy());
+      await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Firma cambiada'), { timeout: 9000 });
+      expect(JSON.parse(localStorage.getItem('clipito.signing')).signature.png).toBe(`data:image/png;base64,${PNG_B64}`); // saved as my signature
+      expect($('#layer').children).toHaveLength(0);
+      expect(calls.every(c => c.includes('/api/sign-requests/'))).toBe(true);
+      vi.unstubAllGlobals();
+    }, 20000);
 
     test('la caja abre Enviar con el nombre y no envía nada hasta pulsar Copiar enlace', async () => {
       const fetchSpy = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: 'not_found' }) }));
@@ -223,12 +266,24 @@ describe('web app', () => {
         answers['GET /api/sign-requests/sender/document'] = { bytes: contract };
         vi.stubGlobal('fetch', apiStub());
         const before = 3;
+        const files = await import('./files/index.js');
+        const [saved] = await files.listFiles();
+        const replaced = saved.sources;
+        expect(replaced.length).toBeGreaterThan(0);
+        expect(await files.findSource(replaced[0])).toBeDefined();
         // opening the file asks for the state of its send
         $('[data-open]').click();
         await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before + 1), { timeout: 8000 });
         expect($('#sendBtn').textContent).toBe('Firmado por Laura');
         expect($('#sendBtn').hidden).toBe(false);
         await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Laura ha firmado. Ya están las dos firmas.'));
+        // the file is saved with the signed original and the one it replaced is gone from IndexedDB
+        await vi.waitFor(async () => {
+          const [now] = await files.listFiles();
+          expect(now.sources).not.toContain(replaced[0]);
+          expect(await files.findSource(replaced[0])).toBeUndefined();
+          expect(await files.findSource(now.sources[0])).toBeDefined();
+        });
         await actions.run('undo', {});
         await actions.run('redo', {});
         expect($('#sendBtn').textContent).toBe('Firmado por Laura');

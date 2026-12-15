@@ -32,9 +32,9 @@
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
     {"name": "ask_user", "demo": true, "description": "Abre una ventana para algo que solo la persona puede dar, en vez de adivinarlo.",
      "input_schema": {"type": "object", "properties": {"window": {"enum": ["details", "signature", "signer", "certificate"]}}, "required": ["window"], "additionalProperties": false}},
-    {"name": "send", "demo": false, "description": "Abre Enviar para que otra persona firme por enlace. Nunca envía sin que la persona pulse.",
+    {"name": "send", "demo": true, "description": "Abre Enviar para que otra persona firme por enlace. Nunca envía sin que la persona pulse.",
      "input_schema": {"type": "object", "properties": {"signer": {"type": "string", "maxLength": 80}}, "additionalProperties": false}},
-    {"name": "remind", "demo": false, "description": "Copia de nuevo el enlace para recordar a quien aún no ha firmado.",
+    {"name": "remind", "demo": true, "description": "Copia de nuevo el enlace para recordar a quien aún no ha firmado.",
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
     {"name": "translate", "demo": false, "description": "Muestra una copia traducida para leer. El documento no cambia.",
      "input_schema": {"type": "object", "properties": {"language": {"type": "string", "minLength": 2, "maxLength": 5}}, "required": ["language"], "additionalProperties": false}}

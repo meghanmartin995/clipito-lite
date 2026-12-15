@@ -28,6 +28,9 @@
 .sg-edit input { height: 44px; font-size: 16px; border: 0; border-radius: 12px; padding: 0 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); outline: 0; min-width: 0; }
 .sg-edit input:focus { box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-ring); }
 #sgRoot .pad { height: 110px; }
+#sgRoot .pad.sg-bigpad { height: 240px; }
+.sg-phone { display: grid; gap: 12px; width: min(420px, 100%); }
+.sg-phone .btn { height: 44px; justify-content: center; }
 #sgDecline { justify-content: flex-start; padding-top: 12px; width: 100%; }
 #sgDecline .decline { width: min(520px, 100%); }
 

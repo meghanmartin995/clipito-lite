@@ -244,11 +244,18 @@ module.exports = {
       to: { path: ['^src/send/(service|index|signer-page|strings)\\.js$', '^src/send/[^/]*-view\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|fill|sign|ask|certificate|ocr|motion|download|prototype)/'] },
     },
     {
-      name: 'send-uses-only-pdf-and-motion',
-      comment: 'send/ uses pdf/ (index.js and view.js) and motion/ (index.js); no other module.',
+      name: 'send-uses-only-pdf-files-and-motion',
+      comment: 'send/ uses pdf/ (index.js and view.js), motion/ (index.js) and, only from signer-page.js, files/ (index.js, to delete the original it opened); no other module.',
       severity: 'error',
-      from: { path: '^src/send/' },
+      from: { path: '^src/send/', pathNot: '^src/send/signer-page\\.js$' },
       to: { path: '^src/(files|fill|sign|ask|certificate|ocr|download)/' },
+    },
+    {
+      name: 'send-signer-page-uses-no-other-module',
+      comment: 'signer-page.js uses pdf/, motion/ and files/ (index.js); no other module.',
+      severity: 'error',
+      from: { path: '^src/send/signer-page\\.js$' },
+      to: { path: '^src/(fill|sign|ask|certificate|ocr|download)/' },
     },
     {
       name: 'no-send-from-other-modules',

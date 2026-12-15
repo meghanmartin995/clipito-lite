@@ -1,5 +1,6 @@
 # API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico.
-# Las claves se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
+# Las claves de terceros se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
+# La base de los envíos y su clave de cifrado las crea el Blueprint: basta sincronizarlo.
 # Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
 services:
   - type: web
@@ -34,10 +35,18 @@ services:
       # la URL *.netlify.app y https://lite.clipito.app.
       - key: ALLOWED_ORIGINS
         sync: false
-      # Base de datos de los envíos a firmar: la URL de conexión interna de la Postgres gratis
-      # de Render (clipito-lite-db, Fráncfort). Sin ella, los envíos viven en memoria y se pierden.
+      # Base de datos de los envíos a firmar: la toma del Blueprint (la base clipito-lite-db, abajo).
       - key: DATABASE_URL
-        sync: false
-      # Clave Fernet que cifra lo enviado en la base. Si cambia, lo guardado deja de poder abrirse.
+        fromDatabase:
+          name: clipito-lite-db
+          property: connectionString
+      # Clave que cifra lo enviado en la base: la genera Render la primera vez y no se escribe en ninguna parte.
+      # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan a los 30 días).
       - key: SIGN_STORE_KEY
-        sync: false
+        generateValue: true
+# Postgres gratis de Render, en Fráncfort. Caduca pasado el plazo que fije Render para el plan free:
+# docs/operations.md dice cómo recrearla sincronizando de nuevo el Blueprint.
+databases:
+  - name: clipito-lite-db
+    plan: free
+    region: frankfurt

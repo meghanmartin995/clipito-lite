@@ -33,7 +33,7 @@ def test_nine_valid_calls_drop_the_ninth():
 
 
 def test_not_in_demo():
-    _, dropped = validate([call("remind")], 3)
+    _, dropped = validate([call("translate")], 3)
     assert dropped[0]["reason"] == "not_in_demo"
 
 

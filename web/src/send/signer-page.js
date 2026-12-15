@@ -5,7 +5,8 @@ import './send.css';
 import logo from '../../landing/logo.png';
 import { initSentry, captureError } from '../sentry.js';
 import { openPdf, buildPdfBytes, downloadPdfBytes, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
-import { createSignRequestsClient } from './sign-requests-client.js';
+import { removeUnusedSources } from '../files/index.js';
+import { createSignRequestsClient, toBase64 } from './sign-requests-client.js';
 import { createSignerView } from './signer-view.js';
 import { marksOfBlanks, signatureItem, tokenOf } from './service.js';
 import { translate } from './strings.js';
@@ -51,6 +52,12 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
     const info = await api.findForSigner(token);
     if (!info.ok) return problem(info.reason);
     if (info.status !== 'waiting') return view.showProblem('already_answered');
+    if (info.kind === 'signature') { // opened from the QR of a computer: a pad and nothing else, no document
+      return view.showSignaturePad({
+        onSend: png => api.givePhoneSignature(token, toBase64(png)),
+        afterSent: () => view.showSignatureSent(),
+      });
+    }
     if (info.kind !== 'document') return view.showProblem('not_found');
     const original = await api.findDocument(token);
     if (!original.ok) return problem(original.reason);
@@ -62,6 +69,9 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
       captureError(error);
       return view.showProblem('bad_document');
     }
+    // pdf/ keeps the original in this browser's IndexedDB to reopen files. She only reads and signs: nothing of the document stays after the page
+    // has it in memory. (pdf/ also asks the browser to keep storage; that is the only trace left.)
+    await removeUnusedSources([opened.srcId]).catch(error => captureError(error));
     const pages = opened.pages;
     let signedBytes = null;
 

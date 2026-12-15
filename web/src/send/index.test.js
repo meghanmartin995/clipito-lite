@@ -33,7 +33,7 @@ function setup({ client: clientOverrides = {}, host: hostOverrides = {}, copied 
     ...hostOverrides,
   };
   const copy = vi.fn(async () => copied);
-  const send = startSend(host, { client, store, origin: () => 'https://lite.clipito.app', copy, pollMs: 20_000 });
+  const send = startSend(host, { client, store, origin: () => 'https://lite.clipito.app', copy, pollMs: 20_000, phonePollMs: 2000 });
   return { send, host, client, store, copy };
 }
 
@@ -360,5 +360,127 @@ describe('Olvidar', () => {
     localStorage.setItem('clipito.sends', JSON.stringify({ f: { status: 'waiting' } }));
     forgetSends();
     expect(localStorage.getItem('clipito.sends')).toBeNull();
+  });
+});
+
+describe('the tab Móvil', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const phoneClient = overrides => ({
+    sendForSignature: vi.fn(),
+    requestPhoneSignature: vi.fn(async () => ({ ok: true, signerToken: 'PHONE-SIGNER', senderToken: 'PHONE-SENDER', expiresAt: 'e' })),
+    collectPhoneSignature: vi.fn(async () => ({ ok: false, reason: 'not_signed' })),
+    ...overrides,
+  });
+  const panel = () => { const el = document.createElement('div'); layer.appendChild(el); return el; };
+
+  test('shows a real QR, uploads no document and keeps the token out of the page', async () => {
+    const client = phoneClient();
+    const { send, host } = setup({ client });
+    const el = panel();
+    const tab = send.phoneTab(el, vi.fn());
+    expect(el.textContent).toContain('Preparando');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.requestPhoneSignature).toHaveBeenCalledTimes(1);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect(host.sentPdf).not.toHaveBeenCalled();
+    expect(el.querySelector('#phoneQr svg path').getAttribute('d').length).toBeGreaterThan(500);
+    expect(el.textContent).toContain('Esperando a tu móvil');
+    expect(el.innerHTML).not.toContain('PHONE-SIGNER');
+    expect(el.innerHTML).not.toContain('PHONE-SENDER');
+    tab.stop();
+  });
+
+  test('asks every 2 s with the token of the sender and gives the signature as an image address', async () => {
+    const client = phoneClient();
+    const { send } = setup({ client });
+    const onSignature = vi.fn();
+    send.phoneTab(panel(), onSignature);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(2);
+    expect(client.collectPhoneSignature).toHaveBeenCalledWith('PHONE-SENDER');
+    expect(onSignature).not.toHaveBeenCalled();
+    client.collectPhoneSignature.mockResolvedValueOnce({ ok: true, png: PNG });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(onSignature).toHaveBeenCalledWith(`data:image/png;base64,${PNG}`);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(3);
+  });
+
+  test('stops asking when the tab is closed or its element leaves the page', async () => {
+    const client = phoneClient();
+    const { send } = setup({ client });
+    const first = panel();
+    const tab = send.phoneTab(first, vi.fn());
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(1);
+    tab.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(1);
+    const second = panel();
+    send.phoneTab(second, vi.fn());
+    await vi.advanceTimersByTimeAsync(2000);
+    second.remove();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(2);
+  });
+
+  test('keeps asking through a network failure and says when the code expired', async () => {
+    const client = phoneClient();
+    const { send } = setup({ client });
+    const el = panel();
+    send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    client.collectPhoneSignature.mockResolvedValueOnce({ ok: false, reason: 'network' });
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(2);
+    client.collectPhoneSignature.mockResolvedValueOnce({ ok: false, reason: 'not_found' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(el.querySelector('[role="alert"]').textContent).toContain('caducado');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.collectPhoneSignature).toHaveBeenCalledTimes(3);
+    el.querySelector('#phoneRetry').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.requestPhoneSignature).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('#phoneQr')).not.toBeNull();
+  });
+
+  test('a failure creating the request offers to try again', async () => {
+    const client = phoneClient({ requestPhoneSignature: vi.fn(async () => ({ ok: false, reason: 'rate_limited' })) });
+    const { send } = setup({ client });
+    const el = panel();
+    send.phoneTab(el, vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el.querySelector('[role="alert"]').textContent).toContain('límite');
+    expect(el.querySelector('#phoneQr')).toBeNull();
+    expect(client.collectPhoneSignature).not.toHaveBeenCalled();
+  });
+
+  test('a signature that is not a PNG is not used', async () => {
+    const client = phoneClient({ collectPhoneSignature: vi.fn(async () => ({ ok: true, png: btoa('<svg onload=x>') })) });
+    const { send } = setup({ client });
+    const onSignature = vi.fn();
+    const el = panel();
+    send.phoneTab(el, onSignature);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(onSignature).not.toHaveBeenCalled();
+    expect(el.querySelector('[role="alert"]').textContent).toContain('no se puede usar');
+  });
+});
+
+describe('the certificate goes last', () => {
+  test('with the document signed with a certificate, Enviar is blocked and nothing is called', () => {
+    const { send, client } = setup({ host: { hasCert: () => true } });
+    expect(send.blockedByCertificate()).toBe(true);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+  });
+
+  test('without a certificate, or with the send already made, it is not blocked', () => {
+    expect(setup().send.blockedByCertificate()).toBe(false);
+    const { send, store } = setup({ host: { hasCert: () => true } });
+    store.save('file-1', sent);
+    expect(send.blockedByCertificate()).toBe(false);
   });
 });

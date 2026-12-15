@@ -5,6 +5,9 @@ export const MAX_REASON = 500;
 export const MAX_BLANKS = 20;
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const SIGN_PATH = '/firmar/';
+export const PHONE_POLL_MS = 2000; // how often the computer asks whether the phone has sent the signature
+export const PHONE_MAX_BYTES = 300 * 1024;
+const PNG_BASE64_START = 'iVBORw0KGgo'; // the 8 bytes every PNG starts with, in base64
 
 const DESCENT = 0.2; // of the font size, below the baseline: the box of a blank starts there (as fill/ draws it)
 const BOX_HEIGHT = 1.2; // of the font size
@@ -139,6 +142,10 @@ export function offersSend({ isReal, hasCert, signed, hasSite, entry }) {
   return Boolean(isReal && !hasCert && signed && hasSite && (!entry || entry.status === 'declined'));
 }
 
+/* The certificate goes last: a document signed with a certificate is not sent, because the other signature would make mine invalid.
+   Once it is waiting or signed there is nothing to block: the link is copied again or the record is shown. */
+export const blocksSend = ({ hasCert, entry }) => Boolean(hasCert && entry?.status !== 'waiting' && entry?.status !== 'signed');
+
 /* What the window Enviar does for the state of the send. */
 export function sendAction(entry) {
   if (entry?.status === 'signed') return 'record';
@@ -154,4 +161,12 @@ export function recordRows(record) {
     { label: 'Huella del documento enviado', value: record.documentSha256 },
     { label: 'Huella del documento firmado', value: record.signedSha256 },
   ];
+}
+
+/* The signature that came from the phone as an image address, or null when it is not a PNG of a size the API would have accepted. */
+export function phoneSignatureUrl(base64) {
+  const text = String(base64 ?? '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || !text.startsWith(PNG_BASE64_START)) return null;
+  if (Math.floor((text.length * 3) / 4) > PHONE_MAX_BYTES) return null;
+  return `data:image/png;base64,${text}`;
 }

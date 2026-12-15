@@ -5,8 +5,10 @@ import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
 import { addRecordPage } from './record-page.js';
 import { createSendView } from './send-view.js';
+import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
+import { qrSvg } from './qr.js';
 import {
-  MAX_DOCUMENT_BYTES, blanksOf, cardText, cleanName, mainText, offersSend, pickSignerSpot, sendAction, signLink,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, phoneSignatureUrl, pickSignerSpot, sendAction, signLink,
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
@@ -23,7 +25,7 @@ export const forgetSends = () => createSendStore().clear();
    pagesKey() a key of the pages, contentKey() a key of the content,
    applySigned({ bytes, name, record, changed }) -> Promise: the file becomes the signed copy, setTheirs(patch | null): patch { status, name, sentAt, reason, record },
    toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
-   deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs. */
+   deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs, phonePollMs. */
 export function startSend(host, deps = {}) {
   const client = deps.client ?? createSignRequestsClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
@@ -33,6 +35,7 @@ export function startSend(host, deps = {}) {
   const store = deps.store ?? createSendStore();
   const origin = deps.origin ?? (() => globalThis.location.origin);
   const pollMs = deps.pollMs ?? POLL_MS;
+  const phonePollMs = deps.phonePollMs ?? PHONE_POLL_MS;
   const copy = deps.copy ?? (async text => {
     try {
       await globalThis.navigator.clipboard.writeText(text);
@@ -42,6 +45,7 @@ export function startSend(host, deps = {}) {
     }
   });
   const view = createSendView({ modal: host.modal, close: host.close, lang: host.lang });
+  const phoneView = createPhoneView();
 
   const sentKeys = new Map(); // the content of the file at the moment it was sent: memory only
   const site = { key: null, spot: null };
@@ -177,8 +181,47 @@ export function startSend(host, deps = {}) {
     return changed;
   }
 
+  /* The tab Móvil, inside el: asks the API for a signature request that sends no document, shows the QR of its link and looks every 2 s
+     for the signature the phone draws. onSignature(url) gets it as an image address; the request is deleted when it is collected.
+     The tokens live only in this function: nothing is stored, logged or put in the page apart from the modules of the QR.
+     Returns { stop }: the look stops by itself when el leaves the page, and the request expires after 15 minutes. */
+  function phoneTab(el, onSignature) {
+    let alive = true;
+    let timer = null;
+    let round = 0;
+    const live = mine => alive && el.isConnected && mine === round;
+    const stop = () => { alive = false; clearTimeout(timer); timer = null; };
+
+    async function start() {
+      const mine = ++round;
+      clearTimeout(timer);
+      phoneView.showLoading(el);
+      const created = await client.requestPhoneSignature();
+      if (!live(mine)) return;
+      if (!created.ok) return phoneView.showError(el, created.reason in PHONE_ERRORS ? created.reason : 'unavailable', start);
+      phoneView.showQr(el, { qr: qrSvg(signLink(origin(), created.signerToken), { label: 'Código QR' }) });
+      const look = async () => {
+        if (!live(mine)) return;
+        const got = await client.collectPhoneSignature(created.senderToken);
+        if (!live(mine)) return;
+        if (got.ok) {
+          const url = phoneSignatureUrl(got.png);
+          if (!url) return phoneView.showError(el, 'bad_signature', start);
+          stop();
+          return onSignature(url);
+        }
+        if (got.reason === 'not_found') return phoneView.showError(el, 'expired', start); // CB-09: it expired before the signature came
+        timer = setTimeout(look, phonePollMs); // not_signed yet, or the network failed: ask again
+      };
+      timer = setTimeout(look, phonePollMs);
+    }
+    start().catch(error => host.onError(error));
+    return { stop };
+  }
+
   return {
     open,
+    phoneTab,
     /* remind: the link again when it is waiting, the window otherwise. */
     remind: () => open(),
     watch,
@@ -197,6 +240,8 @@ export function startSend(host, deps = {}) {
       if (entry) store.save(fileId, entry);
     },
     status: () => current()?.status ?? 'none',
+    /* true when Enviar must not send: the document is signed with a certificate (it goes last). */
+    blockedByCertificate: () => blocksSend({ hasCert: host.hasCert(), entry: current() }),
     paintButton: button => view.paintButton(button, current()),
     mainText: () => mainText(current()),
     offersSend: () => offersSend({ isReal: host.isReal(), hasCert: host.hasCert(), signed: host.signed(), hasSite: Boolean(site.spot), entry: current() }),

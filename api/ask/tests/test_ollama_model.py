@@ -42,7 +42,7 @@ def test_request_shape_and_tool_calls():
     assert body["messages"][1]["content"].startswith("<document>\nTexto\n</document>")
     assert body["messages"][1]["content"].endswith("gira la página 2")
     names = {t["function"]["name"] for t in body["tools"]}
-    assert "rotate_pages" in names and "send" not in names
+    assert "rotate_pages" in names and "translate" not in names
     assert all(t["type"] == "function" for t in body["tools"])
 
     assert result.tool_calls == [

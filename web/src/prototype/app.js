@@ -4,7 +4,7 @@ import { startAsk, pageLines, documentText } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, findSignSpots, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, findPageReading, findSignSpots, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, sourceIds, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -15,7 +15,7 @@ import { sweepPage, fillIn, drawSignature, glow, animate } from '../motion/index
 import '../motion/motion.css';
 import { setupCertificate, openCertificate, certificatePanel, findSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
-import { listFiles, saveFile, renameFile, removeFile, restoreFile } from '../files/index.js';
+import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources } from '../files/index.js';
 import { startSend, forgetSends, SEND_EN, SEND_PATTERNS } from '../send/index.js';
 import '../send/send.css';
 
@@ -91,7 +91,7 @@ function sigInner(cls){ return mySig?`<span class="sig ${cls}"><img src="${mySig
 
 /* ---------- render ---------- */
 /* Functions that come later: change a value to true to show one again. */
-const LATER={send:true,phone:false,cert:true};
+const LATER={send:true,phone:true,cert:true};
 let mainMode='fill';
 const IC={send:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',pen:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',spark:'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>',send:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',dl:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>'};
 let io;
@@ -377,8 +377,10 @@ async function openCard(k){
   openDoc(k);
 }
 /* every render of a real document saves its page list; the original never changes */
-function saveReal(){ const k=curDoc, id=FILES[k]; if(!id||!isReal()) return;
-  const pages=S.pages.filter(p=>p.src).map(({id,rot,src,n})=>({id,rot,src,n})), rec={id,pages,sources:[...new Set(pages.map(p=>p.src))],fills:S.fills||{},pdfEdits:S.pdfEdits||{},filledOnce:!!S.filledOnce,filledAt:S.filledAt||null};
+function realRecord(){ const id=FILES[curDoc]; if(!id||!isReal()) return null;
+  const pages=S.pages.filter(p=>p.src).map(({id,rot,src,n})=>({id,rot,src,n}));
+  return {id,pages,sources:[...new Set(pages.map(p=>p.src))],fills:S.fills||{},pdfEdits:S.pdfEdits||{},filledOnce:!!S.filledOnce,filledAt:S.filledAt||null}; }
+function saveReal(){ const k=curDoc, rec=realRecord(); if(!rec) return;
   clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile({...rec,name:NAMES[k]}).catch(()=>toast('No se ha podido guardar en este navegador')); },400); }
 function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
@@ -676,7 +678,7 @@ function openCert(file,fromMenu){ openCertificate({file,fromMenu}); }
 /* Enviar: the send module opens its window, or copies the link again, or shows the record; here only what the prototype decides */
 function openSend(prefWho){
   if(!isReal()) return toast('Abre un PDF para enviarlo a firmar');
-  if(hasCert()&&send.status()==='none') return modal(`<h2>Firmado con certificado</h2><p class="muted" style="margin:-8px 0 0">Ya has firmado con certificado. Si otra persona firma ahora, tu firma deja de valer, así que envíalo antes de firmar con certificado.</p><div class="actions"><button class="btn primary" type="button" id="cwx">Cerrar</button></div>`).querySelector('#cwx').onclick=close;
+  if(send.blockedByCertificate()) return modal(`<h2>Firmado con certificado</h2><p class="muted" style="margin:-8px 0 0">Ya has firmado con certificado. Si otra persona firma ahora, tu firma deja de valer, así que envíalo antes de firmar con certificado.</p><div class="actions"><button class="btn primary" type="button" id="cwx">Cerrar</button></div>`).querySelector('#cwx').onclick=close;
   send.open(prefWho);
 }
 /* what the send module needs from the prototype */
@@ -688,49 +690,46 @@ function setTheirs(p){
   if(t==='none'){ delete S.theirAt; delete S.sentAt; }
   if($('#doc').classList.contains('on')) render();
 }
+/* the signed copy came with its own original: the file is saved with it now, and only then are the originals it replaced deleted from IndexedDB */
+async function dropReplaced(k,old){ const rec=realRecord(); if(!rec||REMOVED.has(k)||!old.length) return; clearTimeout(SAVET[k]);
+  try{ await saveFile({...rec,name:NAMES[k]}); await removeUnusedSources(old); }catch{ toast('No se ha podido guardar en este navegador'); } }
 /* the signed copy arrives: it becomes the content of the file. What was filled in and added is already written in it. */
 async function applySigned({bytes,name,record,changed}){
-  const k=curDoc, mine=S.stage==='done';
+  const k=curDoc, mine=S.stage==='done', replaced=sourceIds(S.pages);
   let opened; try{ opened=await openPdf(new File([bytes],`${NAMES[k]}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ pdfFail(e); throw e; }
   if(k!==curDoc) return false;
   S.pages=opened.pages; S.fills={}; S.pdfEdits={}; S.textEdits={};
   S.theirs='signed'; S.who=name; WHO=name; S.theirAt=Date.now(); S.declineReason=''; S.record=record;
   past=[]; future=[]; SELP.clear(); lastPick=null; // Deshacer never takes the signature away
   render({enter:true});
+  dropReplaced(k,replaced);
   fx?.scan(S.pages).then(()=>{ if(isReal()) setMain(); });
   setTimeout(()=>{ toast(mine?`${name} ha firmado. Ya están las dos firmas.`:`${name} ha firmado. Te toca a ti.`); if(mine) setTimeout(()=>celebrate($('#pages .sheet')),400);
     if(changed) setTimeout(()=>toast('Los cambios hechos después de enviar no están en la copia firmada'),5200); },250);
   return true;
 }
-function qrSVG(){
-  let seed=7; const rnd=()=>(seed=(seed*9301+49297)%233280)/233280; const n=25, c=[];
-  const finder=(x,y)=>c.push(`<rect x="${x}" y="${y}" width="7" height="7" fill="#1c1b22"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#1c1b22"/>`);
-  for(let y=0;y<n;y++) for(let x=0;x<n;x++){ const inF=(x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16); if(!inF&&rnd()>.52) c.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="#1c1b22"/>`); }
-  finder(0,0); finder(18,0); finder(0,18);
-  return `<svg viewBox="-2 -2 29 29" width="168" height="168" shape-rendering="crispEdges" aria-label="Código QR"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/>${c.join('')}</svg>`;
-}
+/* the tab Móvil is for a computer: a phone can open the camera itself, and it needs a pointer to sit beside a phone */
+const phoneTabOffered=()=>LATER.phone&&Boolean(window.matchMedia?.('(pointer: fine)').matches);
 function openSigPad(opts={}){
   const s=modal(`<h2>Tu firma</h2>
-    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button>${LATER.phone?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
+    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
     <div class="actions"><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
-  let mode='write', p=null, ink=INK, certP=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
-  const finish=(msg)=>{ INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
-  const show=m=>{ mode=m; s.querySelectorAll('.seg3 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); s.querySelector('#inks').hidden=m==='phone'||m==='cert'; ps.hidden=false; ps.textContent=opts.label||(opts.then?'Firmar':'Guardar');
+  let mode='write', p=null, ink=INK, certP=null, phoneH=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
+  const finish=(msg)=>{ phoneH?.stop(); INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
+  const show=m=>{ phoneH?.stop(); phoneH=null; mode=m; s.querySelectorAll('.seg3 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); s.querySelector('#inks').hidden=m==='phone'||m==='cert'; ps.hidden=false; ps.textContent=opts.label||(opts.then?'Firmar':'Guardar');
     if(m==='cert'){ if(S.theirs==='waiting'){ body.innerHTML=`<p class="muted" style="margin:4px 0">Firma con certificado cuando firme ${esc(WHO)}</p>`; ps.hidden=true; return; }
       certP=certificatePanel(body,ps,null); return; }
     if(m==='write'){ body.innerHTML=`<div class="field"><label for="sigTxt">Tu nombre</label><input id="sigTxt" value="${esc(SIGTXT||ME.name||S.fields.name||'')}" placeholder="Tu nombre y apellido"></div><div class="sigprev" id="sigPrev"></div>`; const i=body.querySelector('#sigTxt'), pv=body.querySelector('#sigPrev'); const up=()=>{ pv.textContent=i.value||' '; pv.style.color=ink; ps.disabled=!i.value.trim(); }; up(); i.oninput=up; i.focus(); }
     if(m==='draw'){ body.innerHTML=`<div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div>`; p=pad(body.querySelector('#mp'),()=>{ body.querySelector('#mp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true,ink); requestAnimationFrame(p.size); ps.disabled=true; }
-    if(m==='phone'){ ps.hidden=true; body.innerHTML=`<div class="qrbox"><button type="button" class="qr" id="qr" title="En el prototipo, haz clic para firmar como si fuera tu móvil">${qrSVG()}</button><b>Escanéalo con la cámara del móvil</b><span class="muted"><i class="live"></i>Esperando a tu móvil</span></div>`;
-      body.querySelector('#qr').onclick=()=>{ body.innerHTML=`<div class="minphone"><small class="muted">En tu móvil</small><div class="pad" id="pp" style="height:150px"><canvas></canvas><div class="hint">Firma con el dedo</div></div></div>`; ps.hidden=false; ps.textContent='Listo'; ps.disabled=true;
-        p=pad(body.querySelector('#pp'),()=>{ body.querySelector('#pp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true,ink); requestAnimationFrame(p.size); mode='phonepad'; }; }
+    if(m==='phone'){ ps.hidden=true; phoneH=send.phoneTab(body,url=>{ phoneH=null; mySig=url; finish('Firma del móvil guardada'); }); } // the phone draws it; it arrives as the signature drawn here
   };
   s.querySelectorAll('.seg3 button').forEach(b=>b.onclick=()=>show(b.dataset.m));
   s.querySelectorAll('.ink').forEach(b=>b.onclick=()=>{ ink=b.dataset.c; s.querySelectorAll('.ink').forEach(x=>x.classList.toggle('on',x===b)); if(mode==='write') s.querySelector('#sigPrev').style.color=ink; if(p&&(mode==='draw')) p.setColor(ink); });
-  s.querySelector('#px').onclick=close;
+  s.querySelector('#px').onclick=()=>{ phoneH?.stop(); close(); };
   ps.onclick=()=>{ if(mode==='cert') return certP?.submit(); if(mode==='write'){ const v=s.querySelector('#sigTxt').value.trim(); if(!v) return; SIGTXT=v; mySig=null; finish('Firma guardada'); }
-    else if(p?.inked){ mySig=p.data(); finish(mode==='phonepad'?'Firma del móvil guardada':'Firma guardada'); } };
+    else if(p?.inked){ mySig=p.data(); finish('Firma guardada'); } };
   show('write');
 }
 

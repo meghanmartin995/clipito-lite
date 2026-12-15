@@ -65,7 +65,7 @@ def creation_limit_from_env(environ: Mapping[str, str]) -> int:
 def store_and_cipher_from_env(environ: Mapping[str, str]) -> tuple[SignRequestStore, Cipher]:
     """Con `DATABASE_URL`, Postgres y la clave de `SIGN_STORE_KEY`; sin ella, memoria.
 
-    Con base de datos y sin clave válida, un almacén que responde 502 y no guarda nada.
+    Con base de datos y sin clave (falta o está vacía), un almacén que responde 502 y no guarda nada.
     """
     url = (environ.get("DATABASE_URL") or "").strip()
     if not url:
@@ -74,7 +74,7 @@ def store_and_cipher_from_env(environ: Mapping[str, str]) -> tuple[SignRequestSt
         cipher = FernetCipher((environ.get("SIGN_STORE_KEY") or "").strip())
     except ValueError:
         # Sin el valor de la clave: solo se dice que falta o no es válida.
-        logger.warning("SIGN_STORE_KEY falta o no es una clave Fernet válida: no se guarda nada")
+        logger.warning("SIGN_STORE_KEY falta o está vacía: no se guarda nada")
         return UnavailableStore(), FernetCipher(FernetCipher.generate_key())
     return PostgresStore(url), cipher
 
