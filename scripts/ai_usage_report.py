@@ -738,7 +738,9 @@ def _origin_lines(report: Report) -> list[str]:
             "de un proceso con otro Python que el de Render (`service.name` distinto de "
             f"`{RENDER_SERVICE_NAME}`) es desarrollo local. Lo que queda es la demo o una "
             "prueba local con Python 3.12, y sale como «sin etiqueta»: es el máximo de "
-            "tráfico real de la demo antes de la etiqueta."
+            "tráfico real de la demo antes de la etiqueta. El prefijo del `X-Client-Id` lo "
+            "pone quien llama: la web manda un UUID, así que nunca sale como evaluación ni "
+            "como prueba de carga; quien llame a la API a mano con `eval-…` sí."
         ),
         "",
         "#### Peticiones por día y origen",
