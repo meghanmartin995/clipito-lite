@@ -4,8 +4,12 @@ import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, thumbnails
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
+/* On the iPhone only the whole signing on a phone runs; the rest of the send is the same code the Android phone already tries. */
+const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures']);
+
 test.beforeEach(({}, testInfo) => {
   test.skip(!['mobile', 'iphone'].includes(testInfo.project.name), 'The send is tried on a phone (Android and iPhone), with who sends and who signs as two pages');
+  test.skip(testInfo.project.name === 'iphone' && !ON_IPHONE.has(testInfo.title), 'On the iPhone only the whole signing on a phone runs');
 });
 
 /* The storage contract opened, filled and signed by the sender; the main button is then Enviar. */

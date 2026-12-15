@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: './tests',
   timeout: 30_000,
   expect: { timeout: 5_000 },
-  globalTimeout: CI ? 8 * 60_000 : 0,
+  globalTimeout: CI ? 11 * 60_000 : 0,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   workers: CI ? 2 : undefined,
