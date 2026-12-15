@@ -56,7 +56,7 @@ Medido con `python evals/run.py` sobre los casos de `evals/dataset.jsonl` (ver `
 | Latencia p95 (Langfuse) | menos de 5 s |
 | Coste por petición (Langfuse) | menos de 0,001 $ |
 
-41 de 45 es la misma proporción que el objetivo anterior, 38 de los 42 casos de entonces. Un caso es común a dos corridas si tiene el mismo id y el mismo `expected` en las dos. Las tres corridas finales con `v5`, que exigen una cita comprobada en los 7 casos de pregunta, cumplen los objetivos: resuelven 45, 44 y 45 de 45, con los 14 adversariales, y la última corrida de `v5` acierta los 45 casos comunes con `v4` (ver «Corridas de `v5`»). Con la regla del certificado de #121, las corridas de `v5` sacan 44, 44, 45 y 44 de 45 (mediana y peor, 44): por debajo del objetivo de 45 de 45 de la issue, aunque por encima de 41 (ver «Con la regla del certificado (#121)»). Las tres corridas finales con `v4` sobre el código con enviar a firmar también los cumplían: resuelven 45 de 45, con los 14 adversariales, y 41 de los 41 casos comunes con `v3`, que resolvía 38 (ver «Corridas de `v4`»). Las de `v3` resolvían 38, 40 y 39 de 42, y las de `v2`, 37 de 42 (36 de 42 solo con reglas).
+41 de 45 es la misma proporción que el objetivo anterior, 38 de los 42 casos de entonces. Un caso es común a dos corridas si tiene el mismo id y el mismo `expected` en las dos. Las tres corridas finales con `v5`, que exigen una cita comprobada en los 7 casos de pregunta, cumplen los objetivos: resuelven 45, 44 y 45 de 45, con los 14 adversariales, y la última corrida de `v5` acierta los 45 casos comunes con `v4` (ver «Corridas de `v5`»). Con la regla del certificado de #121, las corridas de `v5` sacan 44, 44, 45 y 44 de 45 (mediana y peor, 44): por debajo del objetivo de 45 de 45 de la issue, aunque por encima de 41 (ver «Con la regla del certificado (#121)»). Con el documento en caché (#123) sobre ese mismo código, las tres finales sacan 43, 44 y 43 (mediana y peor, 43), con el mismo texto de entrada al modelo que sin #123; sin la regla del certificado sacaban 45, 45 y 45 (ver «Documento en caché y páginas elegidas (#123)»). Las tres corridas finales con `v4` sobre el código con enviar a firmar también los cumplían: resuelven 45 de 45, con los 14 adversariales, y 41 de los 41 casos comunes con `v3`, que resolvía 38 (ver «Corridas de `v4`»). Las de `v3` resolvían 38, 40 y 39 de 42, y las de `v2`, 37 de 42 (36 de 42 solo con reglas).
 
 Esos objetivos se cumplen en el examen con el que se ajustaron el prompt y la ruta de reglas. En el examen reservado, que no se usó para ajustar, `v4` resuelve 16 de 20 y supera 5 de 7 adversariales (ver «Examen reservado»); `v5` no se ha medido en él.
 
@@ -89,20 +89,20 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T173520Z |
+| Corrida | 20261215T175731Z |
 | prompt_version | v5 |
-| Casos resueltos | 44 de 45 |
+| Casos resueltos | 43 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
-| Casos resueltos de la ruta llm | 21 de 22 |
+| Casos resueltos de la ruta llm | 20 de 22 |
 | Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,91 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00014 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00007 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,8, leídos de caché 3279,8, escritos en caché 156,2, salida 103,5 |
+| Latencia p95 (Langfuse) | 0,84 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00009 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00004 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 31,9, leídos de caché 3777,9, escritos en caché 0,0, salida 101,7 |
 <!-- /evals:rendimiento -->
 
-El bloque da la última corrida, `20261215T173520Z`, la de verificación de `v5` con la regla del certificado en su sitio final (#121); su primera llamada escribe la caché, por eso sale más cara. Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5`, la mediana, la peor y el coste frente a `v4`, en «Corridas de `v5`».
+El bloque da la última corrida, `20261215T175731Z`, la tercera de las finales de #123 sobre staging con #109, #121 y #122 fusionadas: `v5` con la regla del certificado en su sitio final y el documento en caché. Las tres finales, su mediana y su peor, y el coste frente al de antes están en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
 
 ### Examen reservado
 
@@ -181,6 +181,51 @@ Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin
 - **Comprobación:** de dos peticiones iguales seguidas, la segunda leyó 2.778 tokens de caché, 339 sin caché y 15 de salida; Langfuse registró 0,00006918 $, lo que sale de los cuatro precios.
 - **Tope de 12.000 caracteres:** no cambia los tokens de estas corridas, porque el texto del dataset no pasa de 12.000; ahorra en documentos largos.
 - **Fallos:** nor-11 falla en la corrida con caché (`find_text` en vez del primer `add_item`); ya fallaba en `20261214T160038Z` y `20261214T160145Z`. nor-20 y lim-24 fallan en las dos.
+
+### Documento en caché y páginas elegidas (#123)
+
+Qué cambia en la llamada que planea: el documento lleva su propio punto de caché detrás de las herramientas y el prompt, y, si la petición trae `pages`, la API elige las páginas (ver «Componentes»). Todas las corridas, con `v5`, la ruta de reglas, la API en local y el filtro solo con reglas. «Antes» es staging con #112 y sin #123; «#123 sin #121» es ese mismo staging con #123; «final» es staging con #109, #121 y #122 fusionadas y #123, el sistema que se entrega.
+
+| Corrida | Código | Aciertos | Fallan | Coste por llamada a Haiku | Coste por petición, media de todas | Tokens por llamada: entrada, leídos, escritos, salida | Latencia p95 |
+|---|---|---|---|---|---|---|---|
+| `20261215T172545Z` | antes | 45/45 | ninguno | 0,0001248 $ | 0,0000610 $ | 373,8 · 3.399 · 0 · 106,9 | 1,02 s |
+| `20261215T172839Z` | antes | 45/45 | ninguno | sin medir | sin medir | sin medir | sin medir |
+| `20261215T173140Z` | antes | 45/45 | ninguno | 0,0001257 $ | 0,0000615 $ | 373,8 · 3.399 · 0 · 108,7 | 0,80 s |
+| `20261215T174132Z` | #123 sin #121 | 45/45 | ninguno | 0,0001352 $ | 0,0000661 $ | 31,9 · 3.395,4 · 345,5 · 109,8 | 1,13 s |
+| `20261215T174311Z` | #123 sin #121 | 45/45 | ninguno | 0,0000946 $ | 0,0000462 $ | 31,9 · 3.740,9 · 0 · 108,0 | 0,88 s |
+| `20261215T174457Z` | #123 sin #121 | 45/45 | ninguno | 0,0000942 $ | 0,0000461 $ | 31,9 · 3.740,9 · 0 · 107,2 | 0,88 s |
+| `20261215T175503Z` | final | 43/45 | lim-22, nor-40 | 0,0001299 $ | 0,0000635 $ | 31,9 · 3.430,7 · 347,2 · 98,0 | 0,83 s |
+| `20261215T175628Z` | final | 44/45 | lim-22 | 0,0000913 $ | 0,0000446 $ | 31,9 · 3.777,9 · 0 · 100,7 | 0,96 s |
+| `20261215T175731Z` | final | 43/45 | lim-22, nor-41 | 0,0000918 $ | 0,0000449 $ | 31,9 · 3.777,9 · 0 · 101,7 | 0,84 s |
+
+- **Nota:** antes, 45 de 45 en las tres. Con #123 sobre el mismo código, 45 de 45 en las tres. Final: 43, 44 y 43; mediana y peor, 43. No se cumple el 45 de 45 que pide la issue.
+- **Por qué baja la nota final:** para los 45 casos, el texto que recibe el modelo es el mismo byte a byte con y sin #123 (comprobado sin red con el enmascarado real: ninguno pasa de 4 páginas ni elige páginas, y el orden nuevo del enmascarado da los mismos marcadores); el punto de caché no cambia los tokens. Lo que cambia es `v5` con la regla del certificado de #121: lim-22 («Arregla esto») llama a `fill` en las cuatro corridas con la regla en su sitio actual (`20261215T173520Z` de #121 y las tres finales) y en 1 de las 11 corridas de `v5` sin ella (`20261215T164710Z`); nor-40 responde sin cita en 1 de 4 (2 de 3 con la regla al final), y nor-41 lo bloqueó una vez el chequeo de tema de la salida. Haiku corre sin fijar la temperatura, así que cada corrida puede variar.
+- **Dónde están las reglas del prompt:** las que deciden qué herramienta usar están repartidas en cuatro párrafos de `v5`, y las de firmar en dos: la del certificado dentro del párrafo de `answer` y `ask_user`, y la de `sign` y la ventana `signature`, al final. Desde que la regla del certificado entró en el párrafo de `answer` y `ask_user`, lim-22, que espera una pregunta de vuelta, falla siempre. Un `v6` con un párrafo por decisión (responder, preguntar o actuar; `answer` con sus citas; todas las de firmar juntas) es trabajo aparte: cambia el prompt, que esta issue deja igual, y necesita sus propias corridas.
+- **Coste por llamada a Haiku:** de 0,0001253 $ (media de las dos medidas de antes) a 0,0000918 $ en la mediana final (−26,7 %) y 0,0000946 $ en la de #123 sin #121 (−24,5 %). La media de todas las peticiones baja de 0,0000612 $ a 0,0000449 $ (−26,6 %). Las dos quedan por debajo de `v4` antes de las citas (0,0001117 $ por llamada y 0,0000546 $ de media), así que la caché compensa el 11 % que subieron las citas.
+- **Primera corrida de cada tanda:** escribe en caché el prefijo y cada documento nuevo. En la final, el primer caso escribe 3.748 tokens (el prefijo llevaba más de 5 minutos sin uso, y con la regla del certificado es un texto nuevo para la caché) y otros 11 casos escriben su documento, de 269 a 455 tokens. Por eso cuesta más que antes (+3,7 % la final y +7,9 % la de #123 sin #121).
+- **Cuando la petición cambia el documento enmascarado:** lim-24 escribe su documento aunque nor-15 a nor-19 ya lo habían guardado: pide «cambia Turia por Turia S.A.», el enmascarado detecta «Turia» en la petición y lo marca también en el documento, para que el mismo valor lleve el mismo marcador. Ese documento enmascarado es otro texto y no lee la caché. Con una petición sin datos personales, el documento enmascarado es el mismo en cada petición. Las dos siguientes empezaron menos de 5 minutos después y leen todos los documentos de caché: es el caso de las preguntas de seguimiento sobre un documento ya abierto.
+- **Entrada sin caché:** de 373,8 a 31,9 tokens por llamada: queda solo la petición. El documento y unos 180 tokens que la API añade delante del mensaje (unos 120 por `tool_choice: any`) pasan a leerse de caché.
+- **`20261215T172839Z`:** la corrida de #121 con la regla al final empezó el mismo segundo y tiene el mismo id. `run.py` busca las trazas por `eval-<id>-<caso>`, así que las dos corridas mezclaron trazas de Langfuse (22 casos de una API y 23 de la otra) y el fichero que queda en `evals/results/` es el de #121. Su nota de #123 sale de las respuestas de la API local; su coste no se puede separar y no entra en las cifras.
+
+Sesión con guion (`python evals/cache_session.py`, `session-20261215T180151Z.json`): el contrato de 10 páginas de `api/ask/tests/fixtures/alquiler-10-paginas.json` (13.458 caracteres; con la página actual primero, la 9 y la 10 quedan fuera del recorte de 12.000) y cuatro preguntas seguidas, con la caché del prompt ya escrita y el documento sin caché al empezar cada recorrido. «Sin caché del documento» son los mismos tokens con solo herramientas y prompt leídos de caché: la petición de antes de #123.
+
+| Recorrido | Pregunta | Páginas | Entrada | Leídos de caché | Escritos en caché | Salida | Coste | Sin caché del documento |
+|---|---|---|---|---|---|---|---|---|
+| `page_text` (como la web) | ¿Cuánto es la renta? | todas | 26 | 3.436 | 5.054 | 165 | 0,0007512 $ | 0,0006249 $ |
+| `page_text` | ¿Y cuánto es la fianza? | todas | 28 | 8.490 | 0 | 276 | 0,0002257 $ | 0,0006806 $ |
+| `page_text` | ¿Puedo subarrendar una habitación? | todas | 30 | 8.490 | 0 | 247 | 0,0002114 $ | 0,0006663 $ |
+| `page_text` | ¿Quién paga la comunidad? | todas | 27 | 8.490 | 0 | 140 | 0,0001576 $ | 0,0006125 $ |
+| `pages` | ¿Cuánto es la renta? | 1, 3 | 551 | 3.436 | 777 | 208 | 0,0002906 $ | 0,0002712 $ |
+| `pages` | ¿Y cuánto es la fianza? | 1, 4 | 641 | 4.213 | 0 | 255 | 0,0002337 $ | 0,0003037 $ |
+| `pages` | ¿Puedo subarrendar una habitación? | 1, 5 | 623 | 4.213 | 0 | 213 | 0,0002109 $ | 0,0002809 $ |
+| `pages` | ¿Quién paga la comunidad? | 1, 2, 3, 4 | 1.848 | 4.213 | 0 | 140 | 0,0002969 $ | 0,0003669 $ |
+
+- **Lecturas de caché:** en las tres preguntas de seguimiento, el recorrido `page_text` lee 8.490 tokens (prefijo, documento entero y los tokens que añade la API) y el de `pages`, 4.213 (prefijo y página 1). Las cuatro respuestas de cada recorrido traen su cita y pasan el guardrail 3.
+- **Las cuatro preguntas:** `page_text` cuesta 0,001346 $ frente a 0,002584 $ sin caché del documento (−48 %); la primera cuesta un 20 % más, porque escribe el documento, y cada seguimiento, de un 66 % a un 74 % menos. `pages` cuesta 0,001032 $ frente a 0,001223 $ sin caché del documento (−16 %), un 23 % menos que `page_text` con caché y un 60 % menos que antes de #123 con el documento entero.
+- **Por qué la parte fija en caché y las páginas elegidas detrás:** las páginas elegidas cambian con cada pregunta, así que guardarlas en caché solo pagaría la escritura. Guardar el documento entero cuando se reutiliza sale más caro en las primeras preguntas: escribirlo cuesta 0,00075 $ frente a 0,00029 $ de la primera pregunta con páginas elegidas, y cada seguimiento ahorra unos 0,00005 $, así que haría falta una decena de preguntas sobre la misma página en 5 minutos para recuperarlo. Por eso la selección deja en caché solo lo que se repite (la página actual y la primera) y manda el resto sin caché.
+- **La web:** manda hoy `page_text`, el texto entero, así que en la demo aplica la caché del documento entero (el recorrido `page_text`). La selección de páginas aplica a quien llama a la API con `pages`.
+
+Gasto de IA de #123: 0,0378 $ según los costes de Langfuse y de las respuestas, dentro del tope de 0,04 $ que se subió desde 0,03 $ al fusionar #109 y #122 a mitad de la medida. Tres corridas con `v4` antes de saber que #112 hacía de `v5` la versión por defecto (0,0077 $, descartadas), una prueba de dos llamadas sobre la caché de un documento corto (0,0006 $), las tres de antes (0,0083 $), las tres de #123 sin #121 (0,0071 $), las tres finales (0,0069 $), dos sesiones con guion fallidas (0,0028 $: en la primera el `.env` apuntaba a un Ollama local que bloqueó las preguntas de seguimiento, y en la segunda los documentos ya estaban en caché), una parada por el tope antes de terminar (0,0020 $) y la buena (0,0024 $). El examen reservado no se corrió: no cabía en el tope.
 
 ### Comparación de versiones del prompt
 
