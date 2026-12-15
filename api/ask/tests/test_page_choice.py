@@ -182,10 +182,10 @@ STATUS = "Estado del envío a firmar de este documento:\nEnviado a Laura.\nLaura
 
 
 def test_note_goes_after_the_pages():
-    # #129: la web manda el estado del envío en `page_text` junto a `pages`.
+    # #129: la web manda el estado del envío en `note` junto a `pages`.
     def lease_command(request: str) -> AskCommand:
         return AskCommand.create(
-            request, STATUS, 10, "c", "ip", pages=_lease(), current_page=1
+            request, "", 10, "c", "ip", pages=_lease(), current_page=1, note=STATUS
         )
 
     chosen = lease_command("¿Cuánto es la renta?")
@@ -202,6 +202,6 @@ def test_note_goes_after_the_pages():
 
 def test_long_note_is_cut_and_pages_use_what_is_left():
     command = AskCommand.create(
-        "Resúmelo", "x" * 20_000, 10, "c", "ip", pages=_lease(), current_page=1
+        "Resúmelo", "", 10, "c", "ip", pages=_lease(), current_page=1, note="x" * 20_000
     )
     assert command.page_text == "x" * MAX_DOCUMENT_CHARS

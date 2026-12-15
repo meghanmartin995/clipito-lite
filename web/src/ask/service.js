@@ -116,6 +116,8 @@ export function documentText(pages, current, max = MAX_PAGE_TEXT) {
 /* Most characters of page text the box sends as pages: room for the API to choose pages beyond the nearest ones (it sends the model at most
    MAX_PAGE_TEXT), with the request body far below the API's limit of 256 KB. */
 export const MAX_ASK_PAGES_CHARS = 48000;
+// The API takes a note (what is not a page: the state of the send) of up to 2,000 characters.
+export const MAX_NOTE = 2000;
 // The API takes at most 500 pages in one request.
 export const MAX_ASK_PAGES = 500;
 
@@ -220,14 +222,15 @@ export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
-  // With deps.pages ({ pages, current, status }), the API gets the pages and chooses the ones the model reads; page_text carries only
-  // the state of the send. Without it, page_text is the whole text, as before.
+  // With deps.pages ({ pages, current, status }), the API gets the pages and chooses the ones the model reads, and the state of the
+  // send goes as a note after them. Without it, page_text is the whole text, as before.
   const doc = deps.pages ? await deps.pages() : null;
+  const note = doc ? String(doc.status ?? '').trim().slice(0, MAX_NOTE) : '';
   const text = doc
     ? {
         pages: doc.pages.map(p => ({ n: p.n, text: maskDetails(p.text, saved) })),
         currentPage: doc.current,
-        pageText: maskDetails(String(doc.status ?? '').trim().slice(0, MAX_PAGE_TEXT), saved),
+        ...(note ? { note: maskDetails(note, saved) } : {}),
       }
     : { pageText: maskDetails(await pageText(), saved) };
   const result = await client.ask({

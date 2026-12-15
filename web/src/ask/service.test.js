@@ -121,9 +121,13 @@ describe('runAsk', () => {
       request: 'x',
       pages: [{ n: 1, text: 'Titular: {{name}}' }, { n: 2, text: 'Firma' }],
       currentPage: 2,
-      pageText: 'Enviado a Laura.',
+      note: 'Enviado a Laura.',
       pageCount: 2,
     });
+    // without a send there is no note
+    deps.pages = async () => ({ pages: [{ n: 1, text: 'Uno' }], current: 1, status: '' });
+    await runAsk('y', deps);
+    expect(deps.client.ask).toHaveBeenLastCalledWith({ request: 'y', pages: [{ n: 1, text: 'Uno' }], currentPage: 1, pageCount: 2 });
   });
 
   test('masks the saved details in the request too', async () => {

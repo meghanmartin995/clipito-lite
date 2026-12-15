@@ -529,7 +529,8 @@ describe('real pdf in the app', () => {
       expect(body.pages.map(p => p.page)).toEqual([1, 2, 3]);
       expect(body.current_page).toBe(1);
       expect(body.page_count).toBe(3);
-      expect(body.page_text).toBe('');
+      expect(body.page_text).toBeUndefined();
+      expect(body.note).toBeUndefined();
       expect(body.pages[1].text).toContain('1.800 €');
       const text = body.pages.map(p => p.text).join('\n');
       expect(text).toContain('{{dni}}');

@@ -120,8 +120,8 @@ test('the ask box gets who signed and when, so «¿ha firmado Laura?» can be an
   await page.getByRole('button', { name: 'Enviar petición' }).click();
   await expect(page.locator('#askOut').getByText('Sí, Laura firmó el documento.')).toBeVisible();
   const [call] = api.callsTo('POST', '/api/ask');
-  const text = call.body.page_text;
-  // with the pages, the state of this document's send in page_text: to whom, when, and when she signed (the API puts it after the pages)
+  const text = call.body.note;
+  // with the pages, the state of this document's send as a note: to whom, when, and when she signed (the API puts it after the pages)
   expect(call.body.pages.length).toBeGreaterThan(0);
   expect(text).toMatch(/^Estado del envío a firmar de este documento/);
   expect(text).toMatch(/Enviado a Laura el \d{1,2} de \p{L}+ de \d{4}, a las \d{2}:\d{2}\./u);

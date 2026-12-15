@@ -45,7 +45,7 @@ test('the box sends the text of the PDF as pages, with the current page', async 
   expect(call.body.pages.map(p => p.page)).toEqual(Array.from({ length: call.body.page_count }, (_, i) => i + 1));
   expect(call.body.pages[0].text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
   expect(call.body.current_page).toBe(1);
-  expect(call.body.page_text).toBe('');
+  expect(call.body.page_text).toBeUndefined();
 });
 
 test('a request with several steps shows each step, changes the document and can be undone', async ({ page, api }) => {

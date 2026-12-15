@@ -372,13 +372,12 @@ describe('ask box in the app', () => {
     expect(init.method).toBe('POST');
     expect(init.headers['Content-Type']).toBe('application/json');
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
-    expect(typeof sentBody(fetchFake).page_text).toBe('string');
+    expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'page_count', 'page_text', 'pages', 'request', 'translate_on_server']);
-    // every page with its number, and the current one; page_text carries only the state of the send, empty here
+    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // every page with its number, and the current one; no note, since the document was not sent
     expect(sentBody(fetchFake).pages.map(p => p.page)).toEqual(Array.from({ length: sentBody(fetchFake).page_count }, (_, i) => i + 1));
     expect(sentBody(fetchFake).current_page).toBeGreaterThanOrEqual(1);
-    expect(sentBody(fetchFake).page_text).toBe('');
     expect(typeof sentBody(fetchFake).has_signature).toBe('boolean');
     expect(fetchFake.mock.calls[1][1].headers['X-Client-Id']).toBe(init.headers['X-Client-Id']);
     expect(init.headers['X-Client-Id']).toBe(localStorage.getItem('clipito.client-id'));

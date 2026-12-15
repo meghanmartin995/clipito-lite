@@ -439,7 +439,14 @@ class AskCommand:
         current_page: int | None = None,
         translate_on_server: bool = False,
         has_signature: bool | None = None,
+        note: str = "",
     ) -> AskCommand:
+        """Valida la petición y arma el texto del documento que ve el modelo.
+
+        Con `pages`, `page_text` no se usa: el documento sale de las páginas. `note` es lo
+        que no es una página (el estado del envío a firmar) y va detrás del documento, en
+        la parte fija, dentro de `MAX_DOCUMENT_CHARS`.
+        """
         if not request or not request.strip():
             raise invalid_request("La petición está vacía")
         if len(request) > MAX_REQUEST_CHARS:
@@ -450,13 +457,11 @@ class AskCommand:
         command = cls(
             request, "", page_count, client_id, ip, translate_on_server, has_signature
         )
-        if not pages:
-            text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
-            return replace(command, page_text=text)
-        # Con `pages`, `page_text` es lo que no es una página (el estado del envío a
-        # firmar): va detrás de las páginas de la parte fija, dentro del tope.
-        note = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
+        note = compact_document(note or "")[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
+        if not pages:
+            text = compact_document(page_text or "")[: max(limit, 0)]
+            return replace(command, page_text=_with_note(text, note))
         choice = choose_pages(pages, current_page, request)
         if choice.whole:
             whole = compose_document(pages, current_page, max(limit, 0))

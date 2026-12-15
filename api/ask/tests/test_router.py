@@ -716,12 +716,26 @@ def test_all_pages_reach_the_model(setup):
     assert text.lower().count("actual") == 1
 
 
-def test_page_text_goes_after_the_pages_when_pages_come(setup):
+def test_page_text_ignored_when_pages_come(setup):
     s = setup([tool_use("fill", {})])
     s.post(page_text="TEXTO SUELTO", page_count=3, pages=THREE_PAGES, current_page=2)
+    assert "TEXTO SUELTO" not in sent_document(s)
+
+
+def test_note_goes_after_the_pages(setup):
+    # #129: lo que no es una página, como el estado del envío, va en `note`.
+    s = setup([tool_use("fill", {})])
+    s.post(
+        page_text="TEXTO SUELTO",
+        page_count=3,
+        pages=THREE_PAGES,
+        current_page=2,
+        note="Envío pendiente de firma.",
+    )
     document = sent_document(s)
-    assert document.index("tercera") < document.index("TEXTO SUELTO")
-    assert document.endswith("TEXTO SUELTO\n</document>")
+    assert "TEXTO SUELTO" not in document
+    assert document.index("tercera") < document.index("Envío pendiente de firma.")
+    assert document.endswith("Envío pendiente de firma.\n</document>")
 
 
 def test_page_text_only_is_sent_unchanged(setup):
