@@ -86,17 +86,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T155529Z |
+| Corrida | 20261215T171517Z |
 | prompt_version | v4 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
 | Casos resueltos de la ruta llm | 22 de 22 |
 | Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,72 s |
+| Latencia p95 (Langfuse) | 0,83 s |
 | Coste por petición que llama a Haiku (Langfuse) | 0,00011 $ |
 | Coste por petición, media de todas (Langfuse) | 0,00005 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,5, leídos de caché 2953,0, escritos en caché 0,0, salida 89,6 |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,8, leídos de caché 2991,0, escritos en caché 0,0, salida 87,4 |
 <!-- /evals:rendimiento -->
 
 El bloque da la última corrida, `20261215T155529Z`, la tercera de las tres finales sobre el código con enviar a firmar. Las tres, la mediana, la peor y el coste frente a `v3` están en «Corridas de `v4`».
