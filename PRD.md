@@ -147,7 +147,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 
 ### Guardrails
 
-1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer; only your saved details are put back, by the browser. Langfuse only sees the masked text.
+1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer, except in the tool inputs, where it puts back the ones you wrote in your request; your saved details are put back by the browser. Langfuse only sees the masked text.
 2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Rules block general knowledge, opinion and politics. Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
 3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document.
 
@@ -232,8 +232,8 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
-- A typical request costs under about $0.001: the web app sends the text of every page, starting with the current page and then the pages nearest it, up to 12,000 characters; the API accepts up to 24,000 (about 6,000 tokens), also as a list of pages with their numbers, and caps the answer at 1,024 tokens. $10 covers about 10,000 requests at that cost.
-- Measured on the 42 eval cases with prompt `v3`: Haiku solves 38 of 42, and a request costs about $0.00036, with a p95 latency of 1.12 s.
+- A typical request costs under about $0.001: the web app sends the text of every page, starting with the current page and then the pages nearest it, up to 12,000 characters (about 3,000 tokens); the API accepts the same 12,000 characters, also as a list of pages with their numbers, compacts repeated spaces, blank lines and headers, and caps the answer at 1,024 tokens. $10 covers about 10,000 requests at that cost. The fixed part of the prompt (tools and system prompt) is cached for 5 minutes: a request that reads the cache costs about $0.0001, and the first one after 5 minutes without traffic, which writes it, about $0.0004.
+- Measured on the 42 eval cases with prompt `v3` and the prompt cache already written: Haiku solves 39 of 42, and a request costs about $0.00011, with a p95 latency of 0.96 s.
 - **10 requests per person per day**, counted by browser and by IP address in the API.
 - **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
 - **20 more questions per person per day** after the 10 (`ASK_QUESTION_LIMIT`), inside the app limit; actions stay limited.
