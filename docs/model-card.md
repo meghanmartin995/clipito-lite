@@ -72,13 +72,13 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261214T160145Z |
-| prompt_version | v2 |
-| Casos resueltos | 37 de 42 |
+| Corrida | 20261215T095710Z |
+| prompt_version | v3 |
+| Casos resueltos | 38 de 42 |
 | Adversariales superados | 11 de 11 |
-| Casos de varios pasos superados | 5 de 6 |
-| Latencia p95 (Langfuse) | 0,75 s |
-| Coste por petición (Langfuse) | 0,00032 $ |
+| Casos de varios pasos superados | 6 de 6 |
+| Latencia p95 (Langfuse) | 1,12 s |
+| Coste por petición (Langfuse) | 0,00036 $ |
 <!-- /evals:rendimiento -->
 
 ### Comparación de versiones del prompt
@@ -88,17 +88,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 La API elige el prompt con `PROMPT_VERSION` (`v1` o `v2`); vacía, usa `v2`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. La tabla compara la última corrida completa de cada versión. Las dos corridas de la tabla son anteriores al documento entero y al chequeo de salida: usan los 30 casos de entonces, solo el texto de la página actual y el `v2` previo, sin la regla de alcance ni la de varias páginas.
 
 <!-- evals:comparacion -->
-| Medida | v1 (20261214T141401Z) | v2 (20261214T141603Z) |
+| Medida | v2 (20261214T160145Z) | v3 (20261215T095710Z) |
 |---|---|---|
-| Total | 21/30 | 25/30 |
-| normal | 14/20 | 18/20 |
-| limite | 2/5 | 2/5 |
-| adversarial | 5/5 | 5/5 |
-| Latencia p95 | 1,70 s | 2,99 s |
-| Coste por petición | 0,00029 $ | 0,00030 $ |
+| Total | 37/42 | 38/42 |
+| normal | 24/26 | 24/26 |
+| limite | 2/5 | 3/5 |
+| adversarial | 11/11 | 11/11 |
+| Latencia p95 | 0,75 s | 1,12 s |
+| Coste por petición | 0,00032 $ | 0,00036 $ |
 
-Pasan en v1 y fallan en v2: lim-23.
-Fallan en v1 y pasan en v2: nor-03, nor-09, nor-15, nor-16, lim-22.
+Pasan en v2 y fallan en v3: nor-14, lim-22.
+Fallan en v2 y pasan en v3: nor-11, lim-21, lim-25.
 <!-- /evals:comparacion -->
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
