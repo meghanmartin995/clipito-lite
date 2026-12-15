@@ -87,7 +87,7 @@ export function readPngDataUrl(src) {
 /* Parts of a page that are not an empty spot: the document text, what was added, fill spots, signature sites and controls. */
 const NOT_EMPTY = [
   '.pl', '.pdftext span[data-item]', '.filllayer', '.blank', '.signerfill', '.pg > h1', '.pg > h2', '.pg > p',
-  '.sigrow', '.sigbox', '.sig', '.stamp-box', '.cert', '.tsig', '.signprev', '.addpdf',
+  '.sigrow', '.sigbox', '.sig', '.stamp-box', '.cert', '.tsig', '.signprev', '.certquick', '.addpdf',
   'button', 'a', 'input', 'textarea', 'select', '[contenteditable]',
 ].join(', ');
 

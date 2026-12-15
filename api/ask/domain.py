@@ -277,6 +277,25 @@ _SIGN_STEP = re.compile(
     r"( (el|la|este|esta) (documento|contrato|formulario|autorizacion|solicitud))?"
     r"|sign( it)?( (the|this) (document|contract|form|authorization))?)"
 )
+# Firmar con certificado: la ventana del certificado, nunca la firma guardada. La persona
+# elige el certificado o escribe su contraseña y pulsa; la ruta no firma.
+_DOC = r"(?: (?:el|la|este|esta) (?:documento|contrato|formulario|autorizacion|solicitud))?"
+_DOC_EN = r"(?: it| (?:the|this) (?:document|contract|form|authorization))?"
+_CERTIFICATE = (
+    r"(?:(?:mi|el|tu|un) )?(?:certificado(?: digital| electronico)?"
+    r"(?: (?:de la|del|de) fnmt)?|fnmt|firma digital|firma electronica)"
+)
+_CERT_STEP = re.compile(
+    rf"firma(?:r|lo|la)?{_DOC} (?:con|usando|mediante) {_CERTIFICATE}"
+    rf"|firma(?:r|lo|la)?{_DOC} digitalmente|firma(?:r|lo|la)? digitalmente{_DOC}"
+    r"|(?:pon|poner|usa|usar|anade|anadir) (?:la |mi )?firma digital"
+    r"|firma digital|firma con certificado( digital)?"
+    rf"|sign{_DOC_EN} (?:with|using) (?:my |the |a )?(?:digital |fnmt |electronic )?"
+    r"certificate(?: from (?:the )?fnmt)?"
+    rf"|sign{_DOC_EN} with (?:my |the )?fnmt"
+    rf"|digitally sign{_DOC_EN}|sign{_DOC_EN} digitally"
+    r"|(?:add|use|apply|put) (?:my |a |the )?digital signature|digital signature"
+)
 _DATE_STEP = re.compile(
     r"(pon(er)?|anade|anadir|agrega) (la )?fecha( de hoy)?"
     r"|(add|put|insert) (the )?(today's |todays )?date( of today)?"
@@ -331,6 +350,8 @@ def _rule_for_step(
     item_page = {"page": 1} if page_count == 1 else {}
     if _FILL_STEP.fullmatch(step):
         return {"name": "fill", "input": {}}
+    if _CERT_STEP.fullmatch(step):
+        return {"name": "ask_user", "input": {"window": "certificate"}}
     if _SIGN_STEP.fullmatch(step):
         if has_signature is False:
             return {"name": "ask_user", "input": {"window": "signature"}}
@@ -361,8 +382,9 @@ def plan_by_rules(
     """Plan de una petición de órdenes comunes y sin ambigüedad, sin llamar al modelo.
 
     Parte la petición en pasos (comas, «y», «and», «then») y exige que cada uno encaje
-    entero en una orden cerrada: rellenar, firmar, poner la fecha, marcar una casilla,
-    descargar en PDF, borrar o girar una página. Ante cualquier duda devuelve `None` y
+    entero en una orden cerrada: rellenar, firmar, firmar con certificado (la ventana del
+    certificado), poner la fecha, marcar una casilla, descargar en PDF, borrar o girar una
+    página. Ante cualquier duda devuelve `None` y
     la petición va al modelo: negación, condición, pregunta, marcador de dato personal,
     página fuera del documento, más de `RULES_MAX_STEPS` pasos o un paso sin orden.
     """
