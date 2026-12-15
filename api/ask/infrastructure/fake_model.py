@@ -25,7 +25,13 @@ class FakeModel:
     def prompt_version(self) -> str:
         return self._prompt_version
 
-    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int,
+        has_signature: bool | None = None,
+    ) -> ModelReply:
         # Una copia nueva en cada llamada: nadie muta la constante.
         return ModelReply(
             tool_calls=[

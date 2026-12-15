@@ -43,7 +43,7 @@ def build(content, environ=None):
     return TestClient(app), tracer
 
 
-def post(client, request="rellénalo, fírmalo y gira todas las páginas"):
+def post(client, request="resalta renta, fírmalo y gira todas las páginas"):
     body = {"request": request, "page_text": "", "page_count": 3}
     return client.post("/api/ask", json=body, headers=HEADERS)
 
