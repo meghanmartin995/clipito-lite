@@ -7,9 +7,6 @@
 <meta name="description" content="Clipito Lite, tu asistente para el papeleo: rellena y firma por ti.">
 <meta name="theme-color" content="#08080b">
 <link rel="icon" href="/landing/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@400&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/landing/landing.css">
 </head>
 <body class="lp">
@@ -30,7 +27,6 @@
 <div class="desk">
   <header class="folder-top">
     <a class="folder-tab" href="#overview" aria-label="Clipito Lite"><img src="/landing/logo.png" alt="" width="22" height="17"><span>Clipito Lite</span></a>
-    <div class="folder-actions"><a class="lang" data-lang-switch href="/?lang=en">English</a></div>
   </header>
 
   <div class="folder" id="folder">
@@ -38,7 +34,7 @@
       <a class="itab" href="#overview" data-sheet="overview"><span data-l="tabHome">Inicio</span></a>
       <a class="itab" href="#features" data-sheet="features"><span data-l="tabFeatures">Funciones</span></a>
       <a class="itab" href="#free" data-sheet="free"><span data-l="tabFree">Gratis</span></a>
-      <a class="itab" href="#faq" data-sheet="faq"><span data-l="tabFaq">Preguntas</span></a>
+      <a class="itab" href="#faq" data-sheet="faq"><span data-l="tabFaq">Preguntas frecuentes</span></a>
     </div></nav>
 
     <main>
@@ -49,7 +45,7 @@
             <h1 class="rv" style="--d:40ms" data-l="lead">Tu asistente para el papeleo.</h1>
           </div>
           <div class="hero-side">
-            <p class="lede rv" style="--d:120ms"><span class="lede-l" data-l="ledeA">Suelta tu papeleo y di lo que necesitas.</span><span class="lede-l" data-l="ledeB">Clipito lo rellena y lo firma por ti; tú revisas.</span></p>
+            <p class="lede rv" style="--d:120ms"><span class="lede-l" data-l="lede">Rellena y firma tus documentos por ti.</span></p>
             <div class="cta rv" style="--d:180ms">
               <a class="btn" data-open href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
             </div>
@@ -58,7 +54,7 @@
         </div>
         <!-- The app, playing what it does. Drawn in HTML so it stays sharp. -->
         <div class="wrap demo-wrap rv" style="--d:260ms">
-          <div class="demo" id="demo" role="img" aria-label="La app rellena un contrato con tus datos, hace lo que le pides, lo firma y lo descarga." data-l-label="demoLabel">
+          <div class="demo" id="demo" role="img" aria-label="La app rellena un contrato con tus datos, hace lo que le pides, lo firma y lo envía a firmar." data-l-label="demoLabel">
             <span class="beam" aria-hidden="true"></span>
             <div class="stage" id="stage">
               <div class="app">
@@ -67,6 +63,7 @@
                   <span class="tb-title"><svg viewBox="0 0 16 16"><path d="M4.5 1.8h4.8l2.9 2.9v9.5H4.5z"/><path d="M9.3 1.8v2.9h2.9"/></svg><span>alquiler-trastero-gnomos.pdf</span></span>
                   <span class="tb-tools">
                     <span class="tool" id="tb-data"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.4" r="2.6"/><path d="M2.8 13.6c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4"/></svg><span data-l="dBtnData">Tus datos</span></span>
+                    <span class="tool" id="tb-send"><svg viewBox="0 0 16 16"><path d="M14 2L7 9M14 2l-4.5 12L7 9 2 6.5z"/></svg><span id="tb-send-l" data-l="dBtnSend">Enviar</span></span>
                     <span class="tool" id="tb-down"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.6 7.4L8 10.8l3.4-3.4M3 13.4h10"/></svg><span data-l="dBtnDown">Descargar</span></span>
                     <span class="tool tool-accent" id="tb-main"><svg viewBox="0 0 16 16"><path d="M8 2.2l1.3 3.4 3.5 1.2-3.5 1.3L8 11.5 6.7 8.1 3.2 6.8l3.5-1.2z" fill="currentColor" stroke="none"/></svg><span id="tb-main-l" data-l="dFillMain">Rellenar por mí</span></span>
                   </span>
@@ -96,7 +93,13 @@
                       <p class="cl" id="cl4"><b data-l="pAskH">CUARTA. DURACIÓN</b><br><span class="hl" id="hl"><span data-l="pAskHl">Un año desde la firma, prorrogable por meses</span> <span data-l="pAskRest">salvo aviso con 15 días de antelación.</span></span></p>
                       <p class="doc-d doc-place" data-l="pSignPlace">En Valladolid, a 15 de diciembre de 2026.</p>
                       <div class="sigs">
-                        <div class="sig"><div class="sig-area"></div><p data-l="dpLL">Fdo. La arrendadora</p></div>
+                        <div class="sig" id="sigbox2">
+                          <div class="sig-area">
+                            <span class="sig-ask" data-l="pSignFlag">Firma aquí</span>
+                            <svg class="sig-ink sig-ink2" id="sigsvg2" viewBox="0 0 160 46" aria-hidden="true"><path d="M8 30c5-9 9-19 13-19 3 0-3 21 2 21 4 0 6-12 10-12 3 0 1 10 5 10 4 0 7-14 12-14 3 0-1 16 4 16 5 0 6-11 10-11 3 0 2 8 6 8 4 0 7-6 11-9"/><path d="M40 36c20-2 48-3 76-2"/></svg>
+                          </div>
+                          <p data-l="dpLL">Fdo. La arrendadora</p>
+                        </div>
                         <div class="sig" id="sigbox">
                           <div class="sig-area">
                             <span class="sig-ask" data-l="pSignFlag">Firma aquí</span>
@@ -137,13 +140,28 @@
                       <div class="kv ln"><span data-l="dWhen">Fecha</span><b>15.12.2026, 10:42</b></div>
                       <p class="note ln" data-l="dKeep">El certificado y la contraseña no salen de tu navegador.</p>
                     </div>
-                    <div class="ins-v" id="ins-down">
-                      <p class="ins-h" data-l="dDownH">Descargar</p>
-                      <div class="kv ln"><span data-l="dFormat">Formato</span><b>PDF</b></div>
-                      <div class="kv ln"><span data-l="dPages">Páginas</span><b data-l="dAll">Todas</b></div>
+                    <div class="ins-v" id="ins-status">
+                      <p class="ins-h" data-l="dReqH">Envío a firmar</p>
+                      <div class="person ln"><span class="av">L</span><span class="who"><b data-l="dSendName">Laura</b></span><span class="st"><span class="st-t" id="st-t" data-k="wait" data-l="dWaitChip">Esperando</span></span></div>
+                      <ol class="tl">
+                        <li id="tl1"><i></i><span data-l="dTlWait">Esperando a Laura</span><em>10:43</em></li>
+                        <li id="tl2"><i></i><span data-l="dTlSigned">Firmado por Laura</span><em>10:52</em></li>
+                      </ol>
+                      <div class="rec" id="rec">
+                        <p class="ins-h" data-l="dRecH">Registro de firma</p>
+                        <div class="kv"><span data-l="dRecWho">Firmó</span><b data-l="dSendName">Laura</b></div>
+                        <div class="kv"><span data-l="dRecWhen">Cuándo</span><b>15.12.2026, 10:52</b></div>
+                        <div class="kv"><span data-l="dRecHash">Huella SHA-256</span><b class="mono">9f3a 71c0 e5b2</b></div>
+                      </div>
                     </div>
                   </aside>
                 </div>
+              </div>
+              <div class="sheet" id="sheet">
+                <p class="sheet-h" data-l="dSendH">Enviar a firmar</p>
+                <div class="field"><span class="lab" data-l="dSendWho">Quién firma</span><span class="typed" id="sheet-name"></span><i class="caret" id="sheet-caret"></i></div>
+                <p class="sheet-n" data-l="dSendHint">Se copia un enlace para pegarlo donde quieras.</p>
+                <div class="sheet-b"><span class="b2" data-l="dSendCancel">Cancelar</span><span class="b1" id="sheet-copy" data-l="dSendCopy">Copiar enlace</span></div>
               </div>
               <div class="cursor" id="cursor" aria-hidden="true">
                 <svg class="t t-arrow" viewBox="0 0 20 20"><path d="M4 2.5v13.2l3.6-3.4 2.4 5.3 2.2-1-2.4-5.1h5z"/></svg>
@@ -183,7 +201,7 @@
           <button class="step on" type="button" role="tab" aria-selected="true" data-i="0"><span class="bar"><i></i></span><b data-l="stepFillT">Rellena</b><span data-l="stepFillS">Tus datos en cada campo.</span></button>
           <button class="step" type="button" role="tab" aria-selected="false" data-i="1"><span class="bar"><i></i></span><b data-l="stepAskT">Pide</b><span data-l="stepAskS">Dilo con tus palabras y lo hace.</span></button>
           <button class="step" type="button" role="tab" aria-selected="false" data-i="2"><span class="bar"><i></i></span><b data-l="stepSignT">Firma</b><span data-l="stepSignS">Donde toca, o con tu certificado.</span></button>
-          <button class="step" type="button" role="tab" aria-selected="false" data-i="3"><span class="bar"><i></i></span><b data-l="stepDownT">Descarga</b><span data-l="stepDownS">Y ábrelo al momento.</span></button>
+          <button class="step" type="button" role="tab" aria-selected="false" data-i="3"><span class="bar"><i></i></span><b data-l="stepSendT">Envía</b><span data-l="stepSendS">Copia un enlace y recibe la copia firmada.</span></button>
           </div>
         </div>
       </div>
@@ -219,13 +237,13 @@
             <div class="mini pic-sign"><div class="ms">
               <div class="pp pp-send a">
                 <div class="pp-two">
-                  <div><p data-l="pSignPlace">En Valladolid, a 15 de diciembre de 2026.</p></div>
-                  <div><div class="pp-sigline later"><svg class="ink ink-later" viewBox="0 0 160 46"><path d="M6 32c6-8 10-22 14-22 3 0-4 24 1 24 4 0 7-15 11-15 3 0 1 11 5 11 3 0 5-7 8-7 2 0 1 6 4 6 5 0 7-12 12-12 3 0 0 13 4 13 5 0 6-16 11-16 2 0 1 7 1 11 0 3 2 4 5 1 4-4 6-10 9-10 2 0 1 9 4 9 3 0 6-5 9-8"/><path d="M44 37c22-3 54-4 84-3"/></svg></div><p class="pp-cap" data-l="pCertCap">Fdo. El arrendatario</p></div>
+                  <div><div class="pp-sigline"><svg class="ink" viewBox="0 0 160 46"><path d="M6 32c6-8 10-22 14-22 3 0-4 24 1 24 4 0 7-15 11-15 3 0 1 11 5 11 3 0 5-7 8-7 2 0 1 6 4 6 5 0 7-12 12-12 3 0 0 13 4 13 5 0 6-16 11-16 2 0 1 7 1 11 0 3 2 4 5 1 4-4 6-10 9-10 2 0 1 9 4 9 3 0 6-5 9-8"/><path d="M44 37c22-3 54-4 84-3"/></svg></div><p class="pp-cap" data-l="pCertCap">Fdo. El arrendatario</p></div>
+                  <div><div class="pp-sigline later"><svg class="ink ink-later" viewBox="0 0 160 46"><path d="M8 30c5-9 9-19 13-19 3 0-3 21 2 21 4 0 6-12 10-12 3 0 1 10 5 10 4 0 7-14 12-14 3 0-1 16 4 16 5 0 6-11 10-11 3 0 2 8 6 8 4 0 7-6 11-9"/><path d="M40 36c20-2 48-3 76-2"/></svg></div><p class="pp-cap" data-l="dpLL">Fdo. La arrendadora</p></div>
                 </div>
                 <span class="flag a" style="--md:900ms"><span data-l="pSignFlag">Firma aquí</span></span>
               </div>
             </div></div>
-            <figcaption><b><span data-l="tSignT">Firma donde toca</span></b><span data-l="tSignS">Encuentra la línea y pone tu firma.</span></figcaption>
+            <figcaption><b><span data-l="tSendT">Envíalo a firmar</span></b><span data-l="tSendS">Copias un enlace y firman desde el móvil.</span></figcaption>
           </figure>
           <figure class="tile rv" style="--d:0ms">
             <div class="mini pic-ask"><div class="ms">
@@ -261,12 +279,6 @@
             <figcaption><b><span data-l="tOpenT">Abre y ordena</span></b><span data-l="tOpenS">Word y fotos pasan a PDF.</span></figcaption>
           </figure>
         </div>
-        <div class="priv priv3 rv" style="--d:60ms">
-            <div class="pv"><span class="pv-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 9.5h17"/></svg></span><b data-l="privA">Se quedan en tu navegador</b><span data-l="privAS">Tus archivos se editan y se guardan en tu navegador.</span></div>
-            <div class="pv"><span class="pv-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/></svg></span><b data-l="privB">Subir solo para convertir</b><span data-l="privBS">Un Word o una foto se sube una vez, sin guardarse, para pasarlo a PDF.</span></div>
-            <div class="pv"><span class="pv-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12h8.4L17 7M10.5 11v5M13.5 11v5"/></svg></span><b data-l="privC">Olvidar lo borra todo</b><span data-l="privCS">Un botón borra tus datos de este navegador.</span></div>
-        </div>
-        <div class="more-row rv"><a class="more-link" data-keep-lang href="/privacidad"><span data-l="dataMore">Cómo se tratan tus datos</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a></div>
       </div>
     </section>
 
@@ -280,27 +292,28 @@
             <div class="plan-top">
               <p class="plan-name" data-l="freeName">Gratis</p>
               <p class="price"><span class="amt" data-l="freeAmt">0 €</span></p>
-              <p class="alt" data-l="freeAlt">Sin cuenta</p>
+              <p class="alt" data-l="freeAlt">Todo gratis, también la caja de IA</p>
             </div>
             <ul>
               <li data-l="freeL1">Abre y ordena, también Word y fotos</li>
               <li data-l="freeL2">Rellena tus datos y firma</li>
               <li data-l="freeL3">Firma digital con certificado FNMT</li>
-              <li data-l="freeL4">10 peticiones al día a la caja</li>
+              <li data-l="freeL4">10 peticiones al día a la caja de IA</li>
             </ul>
             <a class="btn btn-wide btn-ghost" data-open href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
           </div>
           <div class="plan plan-pro"><span class="beam beam-slow" aria-hidden="true"></span><svg class="clip c-plan" aria-hidden="true" focusable="false" viewBox="0 0 22 67"><use href="#clip"/></svg>
             <div class="plan-top">
-              <p class="plan-name" data-l="keyName">Con tu clave</p>
+              <p class="plan-name" data-l="keyName">Con tu clave de IA</p>
               <p class="price"><span class="amt" data-l="keyAmt">Tu clave</span></p>
-              <p class="alt" data-l="keyAlt">De Anthropic, solo en tu navegador</p>
+              <p class="alt" data-l="keyAlt">Si tienes cuenta en Anthropic, pega su clave</p>
             </div>
             <ul>
-              <li data-l="keyL1">Usas tu propia clave de Anthropic</li>
-              <li data-l="keyL2">Se guarda solo en tu navegador</li>
-              <li data-l="keyL3">Límite propio: 100 al día</li>
-              <li data-l="keyL4">Todo lo de Gratis</li>
+              <li data-l="keyL1">Pagas a Anthropic directamente</li>
+              <li data-l="keyL2">Menos de 0,001 $ por petición</li>
+              <li data-l="keyL3">La clave se guarda solo en tu navegador</li>
+              <li data-l="keyL4">Hasta 100 peticiones al día</li>
+              <li data-l="keyL5">Todo lo de Gratis</li>
             </ul>
             <a class="btn btn-wide" data-open href="/app/"><span data-l="open">Abrir la app</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8.5 4l4 4-4 4"/></svg></a>
           </div>
@@ -311,16 +324,17 @@
     <section class="leaf" id="faq">
       <div class="wrap faq-wrap">
         <div class="sec-head">
-          <h2 class="rv" style="--d:60ms" data-l="faqT">Conviene saber.</h2>
+          <h2 class="rv" style="--d:60ms" data-l="faqT">Preguntas frecuentes</h2>
         </div>
         <div class="faq rv" style="--d:100ms">
           <details><summary data-l="q1">¿Qué es gratis y cuál es el límite?</summary><div class="ans"><p data-l="a1">Todo es gratis y sin cuenta. La caja de peticiones admite 10 peticiones al día por persona y 500 al día entre todas las personas. Con tu propia clave tiene su propio límite diario.</p></div></details>
-          <details><summary data-l="q2">¿Se suben mis archivos?</summary><div class="ans"><p data-l="a2">No. Los archivos se editan en tu navegador y se quedan en él. Solo se suben, una vez y sin guardarse, los que no son PDF (un Word o una foto) para pasarlos a PDF. Y cuando usas la caja, el texto del documento, con tus datos enmascarados.</p></div></details>
-          <details><summary data-l="q3">¿Cómo firma sin subir mi PDF?</summary><div class="ans"><p data-l="a3">La app funciona dentro de la pestaña de tu navegador. Lee el PDF, dibuja las páginas y escribe tu firma en una copia nueva en su propia memoria, y Descargar la guarda. El PDF no pasa por ningún servidor.</p></div></details>
+          <details><summary data-l="q2">¿Se suben mis archivos?</summary><div class="ans"><p data-l="a2">No. Los archivos se editan en tu navegador y se quedan en él. Solo se suben, una vez y sin guardarse, los que no son PDF (un Word o una foto) para pasarlos a PDF. Y cuando usas la caja, el texto del documento, con tus datos enmascarados. Un documento solo sale del navegador si lo envías a firmar: se guarda cifrado y se borra 7 días después de la respuesta, o a los 30 días sin respuesta.</p></div></details>
+          <details><summary data-l="q3">¿Cómo firma sin subir mi PDF?</summary><div class="ans"><p data-l="a3">La app funciona dentro de la pestaña de tu navegador. Lee el PDF, dibuja las páginas y escribe tu firma en una copia nueva en su propia memoria, y Descargar la guarda. El PDF no pasa por ningún servidor, salvo que lo envíes a firmar.</p></div></details>
+          <details><summary data-l="q9">¿Quien firma necesita Clipito o una cuenta?</summary><div class="ans"><p data-l="a9">No. Pulsas Enviar, dices quién firma y copias un enlace para pegarlo en WhatsApp, en un correo o donde quieras; Clipito no lo envía por ti. Quien firma abre el enlace en el móvil, sin cuenta, rellena los huecos de su parte y firma con el dedo, o lo rechaza con un motivo. La copia firmada vuelve al navegador desde el que enviaste, con un registro de firma: quién firmó, cuándo y la huella del documento.</p></div></details>
           <details><summary data-l="q4">¿Las firmas tienen validez legal?</summary><div class="ans"><p data-l="a4">La firma electrónica es válida en la UE y en España. La que dibujas es una firma electrónica simple, válida para la mayoría de acuerdos privados. Con tu certificado de la FNMT (.p12 o .pfx) haces una firma digital, que tiene más peso.</p></div></details>
           <details><summary data-l="q5">¿Qué hace la IA y tiene límite?</summary><div class="ans"><p data-l="a5">Lee lo que pides y el texto de tu documento, y propone los pasos: rellenar, firmar u ordenar. Cada respuesta lleva la etiqueta IA y puedes deshacer cada paso. Tiene un tope de 10 peticiones por persona y 500 por app al día.</p></div></details>
           <details><summary data-l="q6">¿Puedo usar mi propia clave de IA?</summary><div class="ans"><p data-l="a6">Sí. Guardas tu clave de Anthropic en tu navegador desde la propia caja y la quitas desde el mismo panel. Esas peticiones no gastan el límite de la app y tienen su propio límite diario.</p></div></details>
-          <details><summary data-l="q7">¿Dónde se guardan mis datos y cómo se borran?</summary><div class="ans"><p data-l="a7">En tu navegador: tus archivos y Tus datos. El botón Olvidar borra tus datos. La política de privacidad lo explica con detalle.</p></div></details>
+          <details><summary data-l="q7">¿Dónde se guardan mis datos y cómo se borran?</summary><div class="ans"><p data-l="a7">En tu navegador: tus archivos y Tus datos. El botón Olvidar borra tus datos. Lo único que se guarda fuera es un documento enviado a firmar, cifrado, hasta 7 días después de la respuesta o 30 días sin respuesta. La política de privacidad lo explica con detalle.</p></div></details>
           <details><summary data-l="q8">¿Dónde puedo usarlo?</summary><div class="ans"><p data-l="a8">En cualquier navegador actualizado, en ordenador o en móvil.</p></div></details>
         </div>
       </div>
@@ -342,7 +356,7 @@
       <div class="foot-col"><p data-l="colLegal">Legal</p><a data-keep-lang data-l="linkLegal" href="/legal">Aviso legal</a><a data-keep-lang data-l="linkPrivacy" href="/privacidad">Privacidad</a><a data-keep-lang data-l="linkCookies" href="/cookies">Cookies</a><a data-keep-lang data-l="linkTerms" href="/condiciones">Condiciones</a></div>
       <div class="foot-col"><p data-l="colCode">Código</p><a data-l="linkCode" href="https://github.com/meghanmartin995/clipito-lite">Código (MIT)</a><a data-l="linkAi" href="https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md">Política de IA</a><a data-l="linkNotices" href="https://github.com/meghanmartin995/clipito-lite/blob/main/THIRD_PARTY_NOTICES.md">Licencia y avisos</a></div>
     </div>
-    <div class="wrap foot-base"><span>© 2026 Clipito Lite</span></div>
+    <div class="wrap foot-base"><span>© 2026 Clipito Lite</span><a class="lang" data-lang-switch href="/?lang=en">English</a></div>
   </footer>
 </div>
 <script type="module" src="/landing/landing.js"></script>

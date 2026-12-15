@@ -1,5 +1,5 @@
 /* The demo in the hero: a window that recreates this app (the bar, the list of files, the paper of the document and
-   the side panel) and plays four scenes with a pointer: fill in, ask, sign, download. The four tabs under it jump to a
+   the side panel) and plays four scenes with a pointer: fill in, ask, sign, send. The four tabs under it jump to a
    scene. It stops when it leaves the screen and picks up when it comes back. With reduced motion, or without
    IntersectionObserver, there is no pointer and no autoplay: each tab shows the end of its scene. */
 import { STRINGS } from './strings.js';
@@ -100,6 +100,16 @@ export function startDemo(doc, win) {
     $('tb-main-l').textContent = T()[key];
     $('tb-down').hidden = key === 'dDownMain';
   };
+  /* The Send button of the bar: Send, then Waiting for Laura, then Signed by Laura. */
+  const setSend = (key) => {
+    $('tb-send-l').textContent = T()[key || 'dBtnSend'];
+    $('tb-send').classList.toggle('wait', !!key);
+  };
+  const setChip = (signed) => {
+    const chip = $('st-t');
+    chip.textContent = T()[signed ? 'dSignedChip' : 'dWaitChip'];
+    chip.dataset.k = signed ? 'signed' : 'wait';
+  };
   const setFields = (full) => { for (const [id, value] of FIELDS) $(id).textContent = full ? value : ''; };
   const lit = (id) => $(id).classList.add('lit');
 
@@ -123,6 +133,15 @@ export function startDemo(doc, win) {
     $('sigbadge').classList.remove('show');
     $('toast').classList.remove('show');
     $('toast-open').classList.remove('press');
+    $('sigbox2').classList.remove('ask', 'signed');
+    $('sheet').classList.remove('on');
+    $('sheet-name').textContent = '';
+    $('sheet-caret').classList.remove('on');
+    $('sheet-copy').classList.remove('press');
+    for (const id of ['tl1', 'tl2']) $(id).classList.remove('on');
+    $('rec').classList.remove('show');
+    setChip(false);
+    setSend(null);
     $('askt').textContent = '';
     $('askph').classList.remove('gone');
     $('askcaret').classList.remove('on');
@@ -240,22 +259,59 @@ export function startDemo(doc, win) {
       },
       end() { setInk(1, 1); $('sigbox').classList.remove('ask'); $('sigbadge').classList.add('show'); setMain('dDownMain'); showIns('ins-sign', true); },
     },
-    { /* Download: the notice with Open, as in the app. */
-      dur: 5200,
+    { /* Send: the window asks who signs, the link is copied, the other person signs and the signed copy comes back. */
+      dur: 9600,
       async run(sig) {
+        await moveTo($('tb-send'), sig);
+        await click(sig, $('tb-send'));
+        $('sheet').classList.add('on');
+        await sleep(450, sig);
+        await moveTo($('sheet-name'), sig, 0.1, 0.5);
+        await click(sig);
+        $('sheet-caret').classList.add('on');
+        tool('ibeam');
+        for (const ch of T().dSendName) { $('sheet-name').textContent += ch; await sleep(60 + Math.random() * 40, sig); }
+        await sleep(350, sig);
+        tool('');
+        $('sheet-caret').classList.remove('on');
+        await moveTo($('sheet-copy'), sig);
+        await click(sig, $('sheet-copy'));
+        $('sheet').classList.remove('on');
+        showIns('ins-status');
+        await sleep(140, sig);
+        lit('ins-status');
+        $('tl1').classList.add('on');
+        setSend('dSendWait');
+        $('sigbox2').classList.add('ask');
+        await glide(cx - 120, cy + 70, sig);
+        await sleep(1500, sig);
+        $('sigbox2').classList.remove('ask');
+        $('sigbox2').classList.add('signed');
+        await sleep(1900, sig);
+        setChip(true);
+        $('tl2').classList.add('on');
+        $('rec').classList.add('show');
+        setSend('dSendDone');
+        await sleep(1300, sig);
         await moveTo($('tb-main'), sig);
         await click(sig, $('tb-main'));
-        showIns('ins-down');
-        await sleep(140, sig);
-        lit('ins-down');
-        await sleep(700, sig);
+        await sleep(300, sig);
         $('toast').classList.add('show');
         await sleep(900, sig);
         await moveTo($('toast-open'), sig);
         await click(sig, $('toast-open'));
-        await sleep(1600, sig);
+        await sleep(1400, sig);
       },
-      end() { showIns('ins-down', true); $('toast').classList.add('show'); },
+      end() {
+        $('sigbox2').classList.add('signed');
+        showIns('ins-status', true);
+        $('tl1').classList.add('on');
+        $('tl2').classList.add('on');
+        $('rec').classList.add('show');
+        setChip(true);
+        setSend('dSendDone');
+        $('toast').classList.add('show');
+      },
     },
   ];
 

@@ -161,7 +161,7 @@ export function startFit(doc, win) {
    marks the edge where it will go; let go and it snaps on with a small knock. Anywhere else it glides home.
    A click makes it shake. Never on the demo. */
 const CLIP = { w: 15, h: 46, hit: 8 };
-const HOSTS = ['.tile .mini', '.plan', '.priv', 'section.leaf'];
+const HOSTS = ['.tile .mini', '.plan', 'section.leaf'];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const at = (cx, cy, rot, k = 1) => `translate(${cx - CLIP.w / 2 - CLIP.hit}px, ${cy - CLIP.h / 2 - CLIP.hit}px) rotate(${rot}deg) scale(${k})`;
 
