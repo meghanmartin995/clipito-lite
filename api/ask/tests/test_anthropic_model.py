@@ -310,3 +310,11 @@ def test_v3_prompt_covers_pages_steps_and_translate():
     assert "pages=" in prompt
     assert "8 pasos" in prompt
     assert "`translate`" in prompt
+
+
+def test_demo_tools_include_translate():
+    from api.ask.infrastructure.anthropic_model import load_demo_tools
+
+    tools = {tool["name"]: tool for tool in load_demo_tools(DEFAULT_TOOLS_PATH)}
+    assert "translate" in tools
+    assert tools["translate"]["input_schema"]["required"] == ["language"]

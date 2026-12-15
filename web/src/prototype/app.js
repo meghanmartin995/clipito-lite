@@ -1,6 +1,6 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { startAsk, pageLines, documentText } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -608,13 +608,16 @@ register('send',({signer}={})=>{ openSend(signer); return done(); });
 register('remind',()=>{ S.theirs==='waiting'?toast(`Recordatorio enviado a ${WHO}`):answer(`Aún no se lo has enviado a ${WHO}.`); return done(); });
 }
 $('[data-add="cert"]').hidden=!LATER.cert;
-register('translate',({language})=>{ if(/^en/i.test(language||'')) openTranslation(); else answer('En el prototipo solo está el inglés.'); return done(); });
+register('translate',async input=>{ await openTranslation(input); return done(); });
 
 function hasPlacedCert(){ return S.pages.some(p=>p.adds?.some(a=>a.t==='cert')); }
 function hasCert(){ return S.mine==='cert'||S.pages.some(p=>p.adds?.some(a=>a.t==='cert')); }
 /* translation: a reading copy made on the device (Chrome's Translator API); the document doesn't change */
-function openTranslation(){ if(curDoc==='nda') return answer('Un acuerdo de confidencialidad de dos años. Ya lo habéis firmado los dos.');
-  const s=modal(`<h2>Traducción al inglés</h2><p class="muted" style="margin:-8px 0 0;font-size:12px">Copia para leer. El documento no cambia.</p><div class="trans a-noi18n"><h3>SERVICES AGREEMENT</h3><p><b>Parties.</b> The client, Estudio Pérez, S.L. (CIF B87654321), represented by Juan Pérez Gómez, and the professional named on page 1. Both agree to the following terms.</p><p><b>1. Scope.</b> The professional will design and deliver the client's website: up to six pages and two rounds of changes.</p><p><b>2. Price.</b> €1,800 plus VAT, paid in two parts: 50% on signing and 50% on delivery.</p><p><b>3. Term.</b> Three months from the date of signing.</p><p><b>4. Ownership.</b> Once paid, the rights to use the design pass to the client.</p><p><b>5. Confidentiality.</b> Both parties keep private what they learn through this agreement.</p><p><b>6. Law.</b> Spanish law applies; disputes go to the courts of Madrid.</p></div><div class="actions"><button class="btn primary" type="button" id="tx">Cerrar</button></div>`);
+async function openTranslation(input={}){ const r=await translateDocument(input.language,input); if(!r.ok) return answer(r.message);
+  const s=modal(`<h2></h2><p class="muted" style="margin:-8px 0 0;font-size:12px"></p><div class="trans a-noi18n"></div><div class="actions"><button class="btn primary" type="button" id="tx">Cerrar</button></div>`);
+  const tag=document.createElement('abbr'); tag.className='ai'; tag.tabIndex=0; tag.title=r.aiTitle; tag.textContent='IA'; s.querySelector('h2').textContent=r.heading+' '; s.querySelector('h2').append(tag); aiTip(s);
+  s.querySelector('.muted').textContent=r.note;
+  s.querySelector('.trans').append(...r.pages.map(p=>{ const d=document.createElement('section'), h=document.createElement('h3'), t=document.createElement('p'); h.textContent=`${r.pageLabel} ${p.n}`; t.textContent=p.text; t.style.whiteSpace='pre-line'; d.append(h,t); return d; }));
   s.querySelector('#tx').onclick=close; }
 function pageOf(id){ return S.pages.findIndex(p=>p.id===id)+1; }
 function replaceText(a,b){ const re=new RegExp(esc(a).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); const sheets=[...document.querySelectorAll('#pages .sheet')]; let n=0; const ch=[];
