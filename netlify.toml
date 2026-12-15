@@ -19,6 +19,12 @@
   to = "/app/index.html"
   status = 200
 
+# La pantalla de quien firma: el token va después de la # y no llega a Netlify.
+[[redirects]]
+  from = "/firmar"
+  to = "/firmar/"
+  status = 301
+
 # Cabeceras de seguridad. La CSP admite lo que carga la web: el propio origen, la API de
 # Render, la ingesta de Sentry (UE), Google Fonts, el worker de pdf.js y las URL blob: y data:.
 # 'wasm-unsafe-eval' en script-src deja compilar el WebAssembly del OCR, sin permitir eval de JavaScript.
@@ -31,3 +37,9 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-write=(self)"
+
+# La pantalla de quien firma no se indexa. Su <meta name="referrer"> evita que el token salga en un Referer.
+[[headers]]
+  for = "/firmar/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

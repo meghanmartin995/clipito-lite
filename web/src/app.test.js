@@ -16,7 +16,11 @@ vi.mock('./pdf/view.js', () => ({
   mountMini: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; },
 }));
 vi.mock('./pdf/images.js', async importActual => ({ ...(await importActual()), pagePng: async () => new Blob(['png'], { type: 'image/png' }) }));
-vi.mock('./sign/render.js', async importActual => ({ ...(await importActual()), handPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }), textPng: async () => ({ png: new Uint8Array([1]), w: 4, h: 1 }) }));
+vi.mock('./sign/render.js', async importActual => {
+  const { PNG } = await import('pngjs');
+  const png = new Uint8Array(PNG.sync.write(new PNG({ width: 4, height: 1 })));
+  return { ...(await importActual()), handPng: async () => ({ png, w: 4, h: 1 }), textPng: async () => ({ png, w: 4, h: 1 }) };
+});
 
 const root = resolve(__dirname, '../..');
 const idsOf = html => {
@@ -27,6 +31,8 @@ const indexHtml = readFileSync(resolve(root, 'web/app/index.html'), 'utf8');
 const protoHtml = readFileSync(resolve(root, 'prototype.html'), 'utf8');
 // ids that live in the static markup, ignoring the <script> content
 const staticIds = html => idsOf(html.replace(/<script[\s\S]*?<\/script>/g, ''));
+// the simulated phone of the signer was retired: whoever signs uses /firmar/
+const RETIRED = ['juanDone', 'juanNo', 'juanPad', 'signer', 'signerFoot', 'signerHead', 'signerScroll'];
 
 let actions;
 const $ = sel => document.querySelector(sel);
@@ -47,7 +53,8 @@ beforeAll(async () => {
 
 describe('web app', () => {
   test('index has the same ids as the prototype', () => {
-    expect(staticIds(indexHtml)).toEqual(staticIds(protoHtml));
+    expect(staticIds(indexHtml)).toEqual(staticIds(protoHtml).filter(id => !RETIRED.includes(id)));
+    expect(staticIds(indexHtml)).not.toContain('signer');
   });
 
   test('título Clipito Lite y Archivos sin ejemplos', () => {
@@ -104,21 +111,22 @@ describe('web app', () => {
   describe('con un PDF real firmado', () => {
     const contract = new Uint8Array(readFileSync(resolve(root, 'docs/samples/contrato-servicios.pdf')));
 
-    test('enviar y móvil no se ven; el certificado sí', async () => {
+    test('con un PDF real, Enviar se ve; el móvil no; el certificado sí', async () => {
       const input = $('#fileIn');
       Object.defineProperty(input, 'files', { value: [asFile(contract, 'contrato-servicios.pdf')], configurable: true });
       input.dispatchEvent(new Event('change'));
       await vi.waitFor(() => expect($$('#rail .thumb')).toHaveLength(3), { timeout: 4000 });
+      expect($('#sendBtn').hidden).toBe(false);
+      expect($('#sendBtn').textContent).toContain('Enviar');
       expect(await actions.run('sign', {})).toEqual({ ok: true });
       await vi.waitFor(() => expect($$('#pages .pl').length).toBeGreaterThan(0), { timeout: 4000 });
-      expect($('#main').textContent).toContain('Descargar');
+      // I signed and the contract has another site: Enviar is the main button; Descargar stays beside it
+      await vi.waitFor(() => expect($('#main').textContent).toContain('Enviar'), { timeout: 4000 });
       expect($('#sendBtn').hidden).toBe(true);
+      expect($('#dlSplit').hidden).toBe(false);
       expect($$('[data-act="send"], [data-act="remind"]')).toHaveLength(0);
       expect($('[data-add="cert"]').hidden).toBe(false);
-      expect(await actions.run('send', {})).toMatchObject({ ok: false, reason: 'not_available' });
-      expect(await actions.run('remind', {})).toMatchObject({ ok: false, reason: 'not_available' });
-      expect(actions.registered()).not.toContain('send');
-      expect(actions.registered()).not.toContain('remind');
+      expect(actions.registered()).toEqual(expect.arrayContaining(['send', 'remind']));
       await actions.run('ask_user', { window: 'signature' });
       await vi.waitFor(() => expect($('#sigBody')).not.toBeNull());
       expect($('#layer .seg3').textContent).toContain('Escribir');
@@ -128,12 +136,120 @@ describe('web app', () => {
       $('#px').click();
     });
 
+    test('la caja abre Enviar con el nombre y no envía nada hasta pulsar Copiar enlace', async () => {
+      const fetchSpy = vi.fn(async () => ({ ok: false, status: 404, json: async () => ({ error: 'not_found' }) }));
+      vi.stubGlobal('fetch', fetchSpy);
+      expect(await actions.run('send', { signer: 'Laura' })).toEqual({ ok: true });
+      await vi.waitFor(() => expect($('#sendWho')).not.toBeNull());
+      expect($('#sendWho').value).toBe('Laura');
+      expect(await actions.run('ask_user', { window: 'signer' })).toEqual({ ok: true });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      $('#sendCancel').click();
+      expect($('#layer').children).toHaveLength(0);
+      vi.unstubAllGlobals();
+    });
+
+    test('sin nombre, Copiar enlace no sube nada y lleva al campo', async () => {
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      await actions.run('send', {});
+      await vi.waitFor(() => expect($('#sendWho')).not.toBeNull());
+      $('#sendWho').value = '   ';
+      $('#sendGo').click();
+      expect(document.activeElement).toBe($('#sendWho'));
+      expect($('#sendError').hidden).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      $('#sendCancel').click();
+      vi.unstubAllGlobals();
+    });
+
     test('las tarjetas de Archivos llevan solo el nombre', () => {
       const cards = $$('[data-open]').filter(c => !c.hidden);
       expect(cards).toHaveLength(1);
       expect(cards[0].querySelector('b').textContent).toBe('contrato-servicios');
       expect(cards[0].querySelector('.fst')).toBeNull();
       expect(cards[0].textContent).not.toMatch(/irmado|Esperando|falta tu firma/);
+    });
+
+    describe('enviar a firmar', () => {
+      const answers = {};
+      const apiStub = () => vi.fn(async (url, init = {}) => {
+        const path = new URL(url).pathname;
+        const key = `${init.method ?? 'GET'} ${path}`;
+        const reply = answers[key];
+        if (!reply) return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+        return { ok: true, status: 200, json: async () => reply, arrayBuffer: async () => reply.bytes.buffer.slice(reply.bytes.byteOffset, reply.bytes.byteOffset + reply.bytes.byteLength) };
+      });
+      const sendAs = async name => {
+        await actions.run('send', { signer: name });
+        await vi.waitFor(() => expect($('#sendWho')).not.toBeNull());
+        $('#sendGo').click();
+        await vi.waitFor(() => expect($('#sendLink')?.value).toMatch(/\/firmar\/#SIGNER-TOKEN$/), { timeout: 8000 });
+      };
+
+      test('Copiar enlace sube el documento y deja Esperando a Laura', async () => {
+        const writeText = vi.fn(async () => {});
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        answers['POST /api/sign-requests'] = { signer_token: 'SIGNER-TOKEN', sender_token: 'SENDER-TOKEN', expires_at: '2027-01-14T00:00:00Z' };
+        const fetchSpy = apiStub();
+        vi.stubGlobal('fetch', fetchSpy);
+        await sendAs('Laura');
+        const [url, init] = fetchSpy.mock.calls.find(([u]) => new URL(u).pathname === '/api/sign-requests');
+        expect(init.method).toBe('POST');
+        expect(init.headers['X-Client-Id']).toBeTruthy();
+        const body = JSON.parse(init.body);
+        expect(body).toMatchObject({ document_name: 'contrato-servicios', signer_name: 'Laura' });
+        expect(body.spot).toMatchObject({ page: expect.any(Number) });
+        expect(atob(body.document).startsWith('%PDF-')).toBe(true);
+        expect(url).not.toContain('SIGNER-TOKEN');
+        expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/firmar\/#SIGNER-TOKEN$/));
+        $('#sendGo').click();
+        expect($('#sendBtn').hidden).toBe(false);
+        expect($('#sendBtn').textContent).toBe('Esperando a Laura');
+        expect($('#main').textContent).not.toContain('Enviar');
+        expect(JSON.parse(localStorage.getItem('clipito.sends'))).toBeTruthy();
+        vi.unstubAllGlobals();
+      });
+
+      test('la tarjeta del archivo dice que espera', async () => {
+        $('[data-go="start"]').click();
+        await vi.waitFor(() => expect($('#start').classList.contains('on')).toBe(true));
+        expect($('[data-open] .fst').textContent).toBe('Esperando a Laura');
+      });
+
+      test('cuando Laura firma, tu copia es el PDF firmado con el registro y Deshacer no lo quita', async () => {
+        const record = { signer_name: 'Laura', signed_at: '2026-12-15T10:00:00Z', document_sha256: 'a'.repeat(64), signed_sha256: 'b'.repeat(64) };
+        answers['GET /api/sign-requests/sender'] = { kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'x', answered_at: 'y', reason: null, record, expires_at: 'z' };
+        answers['GET /api/sign-requests/sender/document'] = { bytes: contract };
+        vi.stubGlobal('fetch', apiStub());
+        const before = 3;
+        // opening the file asks for the state of its send
+        $('[data-open]').click();
+        await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before + 1), { timeout: 8000 });
+        expect($('#sendBtn').textContent).toBe('Firmado por Laura');
+        expect($('#sendBtn').hidden).toBe(false);
+        await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Laura ha firmado. Ya están las dos firmas.'));
+        await actions.run('undo', {});
+        await actions.run('redo', {});
+        expect($('#sendBtn').textContent).toBe('Firmado por Laura');
+        expect($$('#pages .sheet')).toHaveLength(before + 1);
+        $('#sendBtn').click();
+        expect($('#layer h2').textContent).toBe('Registro de firma');
+        expect($('#layer').textContent).toContain('b'.repeat(64));
+        $('#recordClose').click();
+        $('[data-go="start"]').click();
+        await vi.waitFor(() => expect($('[data-open] .fst').textContent).toBe('Firmado'));
+        vi.unstubAllGlobals();
+      });
+
+      test('quitar el archivo borra su envío y Deshacer lo trae de vuelta', () => {
+        const sends = () => Object.keys(JSON.parse(localStorage.getItem('clipito.sends') ?? '{}'));
+        expect(sends()).toHaveLength(1);
+        $('[data-open] .frm').click();
+        expect(sends()).toHaveLength(0);
+        $('.toast button').click();
+        expect(sends()).toHaveLength(1);
+      });
     });
   });
 });

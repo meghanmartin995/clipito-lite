@@ -1,0 +1,105 @@
+/* Root of /firmar/: the page of the person who signs. Reads the token after the #, loads the document, and signs or declines. */
+import '../styles.css';
+import '../pdf/pdf.css';
+import './send.css';
+import logo from '../../landing/logo.png';
+import { initSentry, captureError } from '../sentry.js';
+import { openPdf, buildPdfBytes, downloadPdfBytes, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
+import { createSignRequestsClient } from './sign-requests-client.js';
+import { createSignerView } from './signer-view.js';
+import { marksOfBlanks, signatureItem, tokenOf } from './service.js';
+import { translate } from './strings.js';
+
+const DEFAULT_API_URL = 'http://localhost:8000';
+
+export const detectLang = (language = globalThis.navigator?.language) => (/^en\b/i.test(language ?? '') ? 'en' : 'es');
+
+const stemOf = name => String(name || 'document').replace(/\.pdf$/i, '');
+
+/* The marks pdf/ writes for what she filled and drew: blanks as text or form values, the signature as an image on its page. */
+export function marksOfSigning({ pages, srcId, blanks, values, png, at, measure }) {
+  const written = marksOfBlanks(blanks, values, measure);
+  const marks = { fields: {}, pages: {}, items: pages.map(() => []) };
+  if (Object.keys(written.fields).length) marks.fields[srcId] = written.fields;
+  for (const m of written.texts) {
+    const page = pages[m.page - 1];
+    if (page) (marks.pages[page.id] ||= []).push({ kind: 'text', x: m.x, y: m.y, size: m.size, text: m.text });
+  }
+  const item = signatureItem(at, png);
+  if (item && marks.items[at.page - 1]) marks.items[at.page - 1].push(item);
+  return marks;
+}
+
+/* options: { root, hash, lang, client }; the defaults are those of the page. */
+export async function startSignerPage({ root, hash = globalThis.location?.hash, lang = detectLang(), client } = {}) {
+  const api = client ?? createSignRequestsClient({
+    baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
+    fetch: (...args) => globalThis.fetch(...args),
+    clientId: () => '',
+  });
+  const t = translate(lang);
+  document.documentElement.lang = lang;
+  document.title = t('Te piden que firmes');
+  const view = createSignerView({ root, t, lang, logo });
+  const token = tokenOf(hash);
+  if (!token) return view.showProblem('not_found');
+
+  const problem = reason => view.showProblem(reason, reason === 'network' || reason === 'unavailable' ? load : undefined);
+
+  async function load() {
+    view.showLoading();
+    const info = await api.findForSigner(token);
+    if (!info.ok) return problem(info.reason);
+    if (info.status !== 'waiting') return view.showProblem('already_answered');
+    if (info.kind !== 'document') return view.showProblem('not_found');
+    const original = await api.findDocument(token);
+    if (!original.ok) return problem(original.reason);
+
+    let opened;
+    try {
+      opened = await openPdf(new File([original.bytes], `${stemOf(info.documentName)}.pdf`, { type: 'application/pdf' }), { askPassword: async () => null });
+    } catch (error) {
+      captureError(error);
+      return view.showProblem('bad_document');
+    }
+    const pages = opened.pages;
+    let signedBytes = null;
+
+    view.showDocument({
+      info,
+      pages: pages.map(page => ({ page, size: pageSize(page), geo: pageGeometry(page) })),
+      blanks: info.blanks,
+      spot: info.spot,
+      async onSign({ values, png, at }) {
+        const marks = marksOfSigning({ pages, srcId: opened.srcId, blanks: info.blanks, values, png, at, measure: textWidth });
+        let built;
+        try {
+          built = await buildPdfBytes(pages, marks);
+        } catch (error) {
+          captureError(error);
+          return { ok: false, reason: 'bad_document' };
+        }
+        const result = await api.signDocument(token, built.bytes);
+        if (result.ok) signedBytes = built.bytes;
+        return result;
+      },
+      onDecline: reason => api.declineToSign(token, reason),
+      afterSigned: () => view.showSigned({
+        senderName: info.senderName,
+        onDownload: () => downloadPdfBytes(signedBytes, `${stemOf(info.documentName)} (firmado)`),
+      }),
+      afterDeclined: () => view.showDeclined({ senderName: info.senderName }),
+    });
+  }
+
+  return load();
+}
+
+const mount = typeof document === 'undefined' ? null : document.querySelector('#sgRoot');
+if (mount) {
+  initSentry(import.meta.env.VITE_SENTRY_DSN).catch(error => console.warn('Sentry did not start', error));
+  startSignerPage({ root: mount }).catch(error => {
+    captureError(error);
+    createSignerView({ root: mount, t: translate(detectLang()), lang: detectLang(), logo }).showProblem('unavailable');
+  });
+}

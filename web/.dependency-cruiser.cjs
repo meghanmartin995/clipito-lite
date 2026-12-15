@@ -2,7 +2,7 @@
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate|ocr)/' }, to: { path: '^src/prototype/' } },
+    { name: 'no-prototype-from-modules', severity: 'error', from: { path: '^src/(pdf|files|ask|fill|sign|download|certificate|ocr|send|motion)/' }, to: { path: '^src/prototype/' } },
     { name: 'no-main-import', severity: 'error', from: {}, to: { path: '^src/main\\.js$' } },
     {
       name: 'only-public-api-of-pdf',
@@ -200,6 +200,62 @@ module.exports = {
       severity: 'error',
       from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store)\\.js$' },
       to: { path: ['^src/certificate/(view|service|index|strings)\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|ask|fill|sign|prototype)/'] },
+    },
+    {
+      name: 'only-public-api-of-send',
+      comment: 'Outside src/send/ only index.js and send.css are public.',
+      severity: 'error',
+      from: { pathNot: '^src/send/' },
+      to: { path: '^src/send/', pathNot: '^src/send/index\\.js$|^src/send/send\\.css$' },
+    },
+    {
+      name: 'only-app-imports-send',
+      comment: 'Only prototype/app.js imports the send module.',
+      severity: 'error',
+      from: { pathNot: ['^src/prototype/app\\.js$', '^src/send/'] },
+      to: { path: '^src/send/' },
+    },
+    {
+      name: 'nobody-imports-signer-page',
+      comment: 'signer-page.js is the root of /firmar/: only its HTML loads it.',
+      severity: 'error',
+      from: {},
+      to: { path: '^src/send/signer-page\\.js$' },
+    },
+    {
+      name: 'send-service-imports-nothing',
+      comment: 'The send service has no DOM and no network: it imports nothing.',
+      severity: 'error',
+      from: { path: '^src/send/service\\.js$' },
+      to: { path: '^src/' },
+    },
+    {
+      name: 'send-view-imports-no-infrastructure',
+      comment: 'The send views get what they need from the service or the root, not from infrastructure, pdf/ internals or the common pieces.',
+      severity: 'error',
+      from: { path: '^src/send/[^/]*-view\\.js$' },
+      to: { path: ['^src/send/(sign-requests-client|send-store|record-page|qr)\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(files|fill|sign|ask|certificate|ocr|download)/'] },
+    },
+    {
+      name: 'send-infrastructure-imports-no-upper-layers',
+      comment: 'Send infrastructure imports no view, service, root, strings, common piece or other module (pdf-lib only).',
+      severity: 'error',
+      from: { path: '^src/send/(sign-requests-client|send-store|record-page|qr)\\.js$' },
+      to: { path: ['^src/send/(service|index|signer-page|strings)\\.js$', '^src/send/[^/]*-view\\.js$', '^src/(client-id|sentry|actions)\\.js$', '^src/(pdf|files|fill|sign|ask|certificate|ocr|motion|download|prototype)/'] },
+    },
+    {
+      name: 'send-uses-only-pdf-and-motion',
+      comment: 'send/ uses pdf/ (index.js and view.js) and motion/ (index.js); no other module.',
+      severity: 'error',
+      from: { path: '^src/send/' },
+      to: { path: '^src/(files|fill|sign|ask|certificate|ocr|download)/' },
+    },
+    {
+      name: 'no-send-from-other-modules',
+      comment: 'pdf, files, sign, fill, ocr, motion and download do not know send/.',
+      severity: 'error',
+      from: { path: '^src/(pdf|files|sign|fill|ocr|motion|download|certificate)/' },
+      to: { path: '^src/send/' },
     },
   ],
   options: {

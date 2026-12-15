@@ -1,0 +1,364 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { makePdf } from '../test-support/fixtures.js';
+import { createSendStore } from './send-store.js';
+import { forgetSends, startSend } from './index.js';
+
+const memoryStorage = () => {
+  const data = new Map();
+  return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) };
+};
+
+let layer;
+const modal = html => { layer.innerHTML = `<div class="modal">${html}</div>`; return layer.firstChild; };
+const $ = sel => layer.querySelector(sel);
+const record = { signerName: 'Laura', signedAt: '2026-12-15T10:00:00Z', documentSha256: 'a'.repeat(64), signedSha256: 'b'.repeat(64) };
+const sent = { signerToken: 'SIGNER', senderToken: 'SENDER', signer: 'Laura', sentAt: 1, status: 'waiting', reason: '', record: null };
+
+function setup({ client: clientOverrides = {}, host: hostOverrides = {}, copied = true } = {}) {
+  const store = createSendStore({ storage: memoryStorage() });
+  const client = {
+    sendForSignature: vi.fn(async () => ({ ok: true, signerToken: 'SIGNER', senderToken: 'SENDER', expiresAt: 'e' })),
+    findForSender: vi.fn(async () => ({ ok: true, status: 'waiting' })),
+    findSignedDocument: vi.fn(),
+    ...clientOverrides,
+  };
+  const host = {
+    fileId: () => 'file-1', isReal: () => true, hasCert: () => false, signed: () => true, docName: () => 'Contrato', senderName: () => ' Ana  Pérez ', lang: () => 'es',
+    sentPdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70])),
+    signSites: vi.fn(async () => ({ spots: [{ page: 0, x: 20, y: 80 }, { page: 1, x: 70, y: 82 }], mine: { page: 0, x: 20, y: 80 } })),
+    blanks: () => ({ pages: [{ id: 'a:0' }], fills: { 'a:0': [{ kind: 'gap', key: 'name', x: 10, base: 20, w: 50, size: 10, value: '' }] } }),
+    pagesKey: () => 'k', contentKey: vi.fn(() => 'content-1'),
+    applySigned: vi.fn(async () => true), setTheirs: vi.fn(), toast: vi.fn(), modal, close: () => { layer.innerHTML = ''; }, onError: vi.fn(),
+    ...hostOverrides,
+  };
+  const copy = vi.fn(async () => copied);
+  const send = startSend(host, { client, store, origin: () => 'https://lite.clipito.app', copy, pollMs: 20_000 });
+  return { send, host, client, store, copy };
+}
+
+beforeEach(() => {
+  layer = document.createElement('div');
+  document.body.appendChild(layer);
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  layer.remove();
+});
+
+describe('sending', () => {
+  test('nothing is uploaded until Copiar enlace is pressed', () => {
+    const { send, client, host } = setup();
+    send.open('Laura');
+    expect($('#sendWho').value).toBe('Laura');
+    expect(host.sentPdf).not.toHaveBeenCalled();
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+  });
+
+  test('uploads the document, the name, the other site and the blanks, then copies and shows the link', async () => {
+    const { send, client, store, copy, host } = setup();
+    send.open();
+    $('#sendWho').value = 'Laura';
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).toHaveBeenCalledWith({
+      document: new Uint8Array([37, 80, 68, 70]), documentName: 'Contrato', signerName: 'Laura', senderName: 'Ana Pérez',
+      spot: { page: 2, x: 70, y: 82 }, blanks: [{ page: 1, kind: 'gap', key: 'name', x: 10, y: 20, w: 50, size: 10 }],
+    });
+    expect(copy).toHaveBeenCalledWith('https://lite.clipito.app/firmar/#SIGNER');
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    expect($('#sendNote').textContent).toContain('Enlace copiado');
+    expect(store.find('file-1')).toMatchObject({ signerToken: 'SIGNER', senderToken: 'SENDER', signer: 'Laura', status: 'waiting' });
+    expect(host.setTheirs).toHaveBeenCalledWith({ status: 'waiting', name: 'Laura', sentAt: expect.any(Number), reason: '', record: null });
+    $('#sendGo').click();
+    expect(layer.children).toHaveLength(0);
+    send.watch(null);
+  });
+
+  test('a blank name sends nothing and goes to the field', async () => {
+    const { send, client } = setup();
+    send.open();
+    $('#sendWho').value = '  ';
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect($('#sendError').hidden).toBe(false);
+    expect(document.activeElement).toBe($('#sendWho'));
+  });
+
+  test('without the network it says so, stays unsent and lets her try again', async () => {
+    const { send, store, client, host } = setup({ client: { sendForSignature: vi.fn(async () => ({ ok: false, reason: 'network' })) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendError').textContent).toContain('No se ha podido enviar');
+    expect($('#sendGo').disabled).toBe(false);
+    expect(store.find('file-1')).toBeNull();
+    expect(host.setTheirs).not.toHaveBeenCalled();
+    client.sendForSignature.mockResolvedValueOnce({ ok: true, signerToken: 'S2', senderToken: 'R2', expiresAt: 'e' });
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.find('file-1').signerToken).toBe('S2');
+    send.watch(null);
+  });
+
+  test.each([['too_large', '10 MB'], ['rate_limited', 'límite'], ['unavailable', 'no está disponible'], ['bad_document', 'no se puede enviar']])('says why when it is %s', async (reason, text) => {
+    const { send } = setup({ client: { sendForSignature: vi.fn(async () => ({ ok: false, reason })) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendError').textContent).toContain(text);
+  });
+
+  test('a document over 10 MB is not even uploaded', async () => {
+    const { send, client } = setup({ host: { sentPdf: async () => new Uint8Array(10 * 1024 * 1024 + 1) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect($('#sendError').textContent).toContain('10 MB');
+  });
+
+  test('if the clipboard fails the link stays selected and the send counts as done', async () => {
+    const { send, store } = setup({ copied: false });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendNote').textContent).toContain('Cópialo a mano');
+    expect($('#sendLink').value).toContain('/firmar/#SIGNER');
+    expect(store.find('file-1').status).toBe('waiting');
+    send.watch(null);
+  });
+
+  test('a failure while building the PDF is reported and nothing is uploaded', async () => {
+    const boom = new Error('boom');
+    const { send, client, host } = setup({ host: { sentPdf: async () => { throw boom; } } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.onError).toHaveBeenCalledWith(boom);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+  });
+});
+
+describe('after sending', () => {
+  test('while it waits, Enviar and remind copy the link again', async () => {
+    const { send, store, copy, host } = setup();
+    store.save('file-1', sent);
+    send.open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(copy).toHaveBeenCalledWith('https://lite.clipito.app/firmar/#SIGNER');
+    expect(host.toast).toHaveBeenCalledWith('Enlace copiado');
+    send.remind();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(copy).toHaveBeenCalledTimes(2);
+    expect(layer.children).toHaveLength(0);
+  });
+
+  test('with the clipboard broken it shows the link to copy by hand', async () => {
+    const { send, store } = setup({ copied: false });
+    store.save('file-1', sent);
+    send.open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+  });
+
+  test('the card and the button say how the send is', () => {
+    const { send, store } = setup();
+    expect(send.statusOf('file-1')).toBe('');
+    store.save('file-1', sent);
+    expect(send.statusOf('file-1')).toBe('Esperando a Laura');
+    const button = document.createElement('button');
+    send.paintButton(button);
+    expect(button.textContent).toBe('Esperando a Laura');
+    expect(button.dataset.send).toBe('waiting');
+    expect(send.status()).toBe('waiting');
+  });
+
+  test('drop forgets the send and restore brings it back', () => {
+    const { send, store } = setup();
+    store.save('file-1', sent);
+    const entry = send.drop('file-1');
+    expect(entry.signer).toBe('Laura');
+    expect(send.statusOf('file-1')).toBe('');
+    send.restore('file-1', entry);
+    expect(send.statusOf('file-1')).toBe('Esperando a Laura');
+    expect(send.drop('nothing')).toBeNull();
+  });
+
+  test('sync puts the stored state in the document', () => {
+    const { send, store, host } = setup();
+    send.sync();
+    expect(host.setTheirs).toHaveBeenLastCalledWith(null);
+    store.save('file-1', { ...sent, status: 'declined', reason: 'no' });
+    send.sync();
+    expect(host.setTheirs).toHaveBeenLastCalledWith({ status: 'declined', name: 'Laura', sentAt: 1, reason: 'no', record: null });
+  });
+});
+
+describe('the answer', () => {
+  test('asks every 20 s while it waits and stops with watch(null)', async () => {
+    const { send, store, client } = setup();
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+    expect(client.findForSender).toHaveBeenCalledWith('SENDER');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    send.watch(null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+  });
+
+  test('does not ask for a file that was not sent or already answered', async () => {
+    const { send, store, client } = setup();
+    send.watch('file-1');
+    store.save('file-2', { ...sent, status: 'signed' });
+    send.watch('file-2');
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(client.findForSender).not.toHaveBeenCalled();
+  });
+
+  test('asks again when the tab comes back', async () => {
+    const { send, store, client } = setup();
+    store.save('file-1', sent);
+    send.watch('file-1', { now: false });
+    expect(client.findForSender).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+    send.watch(null);
+  });
+
+  test('a signature turns her copy into the signed PDF with the record page', async () => {
+    const signed = await makePdf({ pages: 2 });
+    const { send, store, client, host } = setup({
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+    });
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findSignedDocument).toHaveBeenCalledWith('SENDER');
+    expect(host.applySigned).toHaveBeenCalledTimes(1);
+    const arg = host.applySigned.mock.calls[0][0];
+    expect(arg).toMatchObject({ name: 'Laura', record, changed: false });
+    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(3);
+    expect(store.find('file-1')).toMatchObject({ status: 'signed', record });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+  });
+
+  test('says the changes made after sending are not in the signed copy', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const { send, client, host, store } = setup({ client: { findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) } });
+    send.open();
+    $('#sendWho').value = 'Laura';
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    host.contentKey.mockReturnValue('content-2');
+    client.findForSender.mockResolvedValue({ ok: true, status: 'signed', record });
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.applySigned.mock.calls[0][0].changed).toBe(true);
+    expect(store.find('file-1').status).toBe('signed');
+  });
+
+  test('if the file is not applied it stays waiting', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const { send, store, host } = setup({
+      host: { applySigned: vi.fn(async () => false) },
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+    });
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.applySigned).toHaveBeenCalled();
+    expect(store.find('file-1').status).toBe('waiting');
+    send.watch(null);
+  });
+
+  test('a refusal shows the reason and offers to send again', async () => {
+    const { send, store, host } = setup({ client: { findForSender: vi.fn(async () => ({ ok: true, status: 'declined', reason: 'No me cuadra el precio' })) } });
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.find('file-1')).toMatchObject({ status: 'declined', reason: 'No me cuadra el precio' });
+    expect(host.toast).toHaveBeenCalledWith('Laura no va a firmar: «No me cuadra el precio»', false, { label: 'Enviar de nuevo', fn: expect.any(Function) });
+    host.toast.mock.calls[0][2].fn();
+    expect($('#sendWho').value).toBe('Laura');
+    expect(host.setTheirs).toHaveBeenLastCalledWith({ status: 'declined', name: 'Laura', sentAt: 1, reason: 'No me cuadra el precio', record: null });
+  });
+
+  test('a send that no longer exists is forgotten', async () => {
+    const { send, store, host } = setup({ client: { findForSender: vi.fn(async () => ({ ok: false, reason: 'not_found' })) } });
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.find('file-1')).toBeNull();
+    expect(host.setTheirs).toHaveBeenLastCalledWith(null);
+  });
+
+  test('a failure to ask keeps the send waiting', async () => {
+    const { send, store } = setup({ client: { findForSender: vi.fn(async () => ({ ok: false, reason: 'network' })) } });
+    store.save('file-1', sent);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.find('file-1').status).toBe('waiting');
+    send.watch(null);
+  });
+
+  test('a signed file shows the record in a window', () => {
+    const { send, store } = setup();
+    store.save('file-1', { ...sent, status: 'signed', record });
+    send.open();
+    expect($('h2').textContent).toBe('Registro de firma');
+    expect(layer.textContent).toContain('Laura');
+    expect(layer.textContent).toContain('a'.repeat(64));
+    expect(layer.textContent).toContain('b'.repeat(64));
+    expect(layer.textContent).toContain('Firma electrónica simple');
+  });
+});
+
+describe('the main button', () => {
+  test('is Enviar once I signed and the document has another site', async () => {
+    const { send, store } = setup();
+    expect(send.offersSend()).toBe(false);
+    expect(await send.refresh()).toBe(true);
+    expect(send.offersSend()).toBe(true);
+    expect(send.mainText()).toBe('Enviar');
+    expect(await send.refresh()).toBe(false);
+    store.save('file-1', { signer: 'Laura', status: 'waiting' });
+    expect(send.offersSend()).toBe(false);
+    store.save('file-1', { signer: 'Laura', status: 'declined' });
+    expect(send.offersSend()).toBe(true);
+    expect(send.mainText()).toBe('Enviar a Laura');
+  });
+
+  test('is not when I have not signed, and the answer is forgotten', async () => {
+    let signed = true;
+    const { send } = setup({ host: { signed: () => signed } });
+    await send.refresh();
+    expect(send.offersSend()).toBe(true);
+    signed = false;
+    expect(await send.refresh()).toBe(true);
+    expect(send.offersSend()).toBe(false);
+  });
+
+  test('a failure reading the sites is reported and there is no site', async () => {
+    const boom = new Error('x');
+    const { send, host } = setup({ host: { signSites: async () => { throw boom; } } });
+    expect(await send.refresh()).toBe(false);
+    expect(host.onError).toHaveBeenCalledWith(boom);
+    expect(send.offersSend()).toBe(false);
+  });
+});
+
+describe('Olvidar', () => {
+  test('forgetSends empties what this browser kept of its sends', () => {
+    localStorage.setItem('clipito.sends', JSON.stringify({ f: { status: 'waiting' } }));
+    forgetSends();
+    expect(localStorage.getItem('clipito.sends')).toBeNull();
+  });
+});

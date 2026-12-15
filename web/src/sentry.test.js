@@ -33,3 +33,14 @@ describe('sentry', () => {
     expect(captureException).toHaveBeenCalledWith(err);
   });
 });
+
+describe('sentry and the address', () => {
+  test('what follows the # of an address never goes to Sentry', async () => {
+    await mod.initSentry('https://key@example.invalid/1');
+    const opts = sentryInit.mock.calls.at(-1)[0];
+    expect(opts.beforeSend({ request: { url: 'https://x.test/firmar/#secret-token' } }).request.url).toBe('https://x.test/firmar/');
+    expect(opts.beforeSend({ message: 'sin dirección' })).toEqual({ message: 'sin dirección' });
+    const crumb = opts.beforeBreadcrumb({ category: 'navigation', data: { from: '/a#t1', to: '/firmar/#t2', other: 1 } });
+    expect(crumb.data).toEqual({ from: '/a', to: '/firmar/', other: 1 });
+  });
+});
