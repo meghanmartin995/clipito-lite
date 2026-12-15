@@ -8,7 +8,7 @@ import { createSendView } from './send-view.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
 import {
-  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, phoneSignatureUrl, pickSignerSpot, sendAction, signLink,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink,
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
@@ -18,6 +18,9 @@ const POLL_MS = 20_000;
 
 /* Forgets what this browser kept about its sends (Olvidar). */
 export const forgetSends = () => createSendStore().clear();
+
+/* True when this browser keeps a send (Olvidar deletes it). */
+export const hasSends = () => createSendStore().count() > 0;
 
 /* host: what the prototype gives (all about the open file):
    fileId() the id of the file in Archivos, isReal(), hasCert(), signed() true when I signed, docName(), senderName(), lang(),
@@ -228,6 +231,8 @@ export function startSend(host, deps = {}) {
     sync,
     refresh,
     statusOf: fileId => cardText(entryOf(fileId)),
+    /* The state of the open file's send for the ask box: who it went to, and whether and when they signed. '' when it was not sent. */
+    context: () => sendContext(current()),
     /* The file is gone from Archivos: its send goes with it. Returns the entry, so Deshacer can bring it back. */
     drop(fileId) {
       const entry = entryOf(fileId);

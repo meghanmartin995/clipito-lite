@@ -121,6 +121,7 @@ export function chooseSpot({ spots, lines }, details = {}) {
 
 const MARGIN = 0.4; // % of the page height kept free around the signature
 const MIN_FIT = 0.3; // smallest scale the signature is shrunk to so it does not touch text
+const MAX_FIT = 2.5; // largest scale a signature grows to on a wide line or field: the largest one Cambiar tamaño gives
 const ALONE = /^_{3,}$/;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hits = (box, l) => l.x < box.x1 && (l.x1 ?? l.x) > box.x0 && l.y0 < box.y1 && l.y1 > box.y0;
@@ -225,18 +226,27 @@ export function findRule(spot, lines) {
 
 /* Where the signature goes at a site and how big: { page, x, y, s }, x and y the centre of its box in % of the page.
    natural: { w, h } of the signature at scale 1 in % of the page width and height.
-   With a line: no wider than the line, centred on it, its lower edge on the line (centred on the line when it does not fit above). Without: after the label or above it, no wider than the room left. */
+   A signature field: as large as fits inside the field, up or down (between MIN_FIT and MAX_FIT), centred in it.
+   With a line: as wide as the line, up or down (up to MAX_FIT), centred on it, its lower edge on the line, smaller while it touches other text
+   (centred on the line when it does not fit above). Without: after the label or above it, no wider than the room left. */
 export function fitToLine(spot, lines, natural) {
   const pg = lines.filter(l => l.page === spot.page);
   const free = (box, others) => !others.some(l => hits(box, l));
   const w1 = Math.max(natural.w, 1);
-  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(Math.floor(s * 100 + 1e-9) / 100); return out.length ? out : [Math.floor(floor * 100 + 1e-9) / 100]; };
+  const h1 = Math.max(natural.h, 1);
+  const floor2 = v => Math.floor(v * 100 + 1e-9) / 100;
+  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(floor2(s)); return out.length ? out : [floor2(floor)]; };
+  if (spot.kind === 'field' && spot.box) {
+    const b = spot.box;
+    const s = floor2(clamp(Math.min((b.x1 - b.x0) / w1, (b.y1 - b.y0) / h1), MIN_FIT, MAX_FIT));
+    return { page: spot.page, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s };
+  }
   if (spot.kind !== 'label' || !spot.box) return { page: spot.page, x: spot.x, y: spot.y, s: 1 };
   const rule = findRule(spot, lines);
 
   if (rule) {
     const others = pg.filter(l => l !== rule.line);
-    const top = Math.min(1, (rule.x1 - rule.x) / w1);
+    const top = floor2(clamp((rule.x1 - rule.x) / w1, 0, MAX_FIT));
     const cx = (rule.x + rule.x1) / 2;
     const base = rule.y1 - 0.1;
     const at = (s, centred) => {
@@ -245,11 +255,13 @@ export function fitToLine(spot, lines, natural) {
       const y = centred ? rule.y : base - h / 2;
       return { page: spot.page, x: clamp(cx, w / 2 + 1, 99 - w / 2), y, s, box: { x0: cx - w / 2, x1: cx + w / 2, y0: y - h / 2 - MARGIN / 2, y1: y + h / 2 } };
     };
+    // from the width of the line down to half of it; a signature that grows goes down to half its own size
+    const lowest = Math.min(top / 2, 0.5);
     for (const centred of [false, true]) {
-      const s = steps(top, top / 2).find(k => free(at(k, centred).box, others));
+      const s = steps(top, lowest).find(k => free(at(k, centred).box, others));
       if (s) { const { box, ...out } = at(s, centred); return out; }
     }
-    const { box, ...out } = at(top, true);
+    const { box, ...out } = at(Math.min(top, 1), true);
     return out;
   }
 

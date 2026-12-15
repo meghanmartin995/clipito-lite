@@ -30,8 +30,17 @@ Campos: `id`, `kind`, `lang`, `page_text`, `request`, `page_count` y `expected` 
 - Español de España e inglés; nada de catalán, gallego, euskera ni español de otros países.
 - Documentos cortos y bien escaneados; no hay fotos borrosas ni PDF de muchas páginas.
 - Pocos casos por acción: sirve para detectar regresiones, no para dar un porcentaje de calidad general.
-- La ruta de reglas de la API se escribió con este dataset delante. Sus reglas describen órdenes, no casos, pero los 11 casos que resuelve sin modelo no dicen cuántas peticiones reales resolverá.
+- La ruta de reglas de la API se escribió con este dataset delante. Sus reglas describen órdenes, no casos, pero los 11 casos que resuelve sin modelo no dicen cuántas peticiones reales resolverá. En el examen reservado no resolvió ninguna de las 20 peticiones.
 
 ## Mantenimiento
 
 Cada fallo real que se vea en Langfuse puede añadirse como caso nuevo. Un caso cambia su `expected` solo si cambia el producto: lim-25 («Envíaselo a Reformas Levante para que firmen») esperaba la respuesta de que enviar no estaba en la demo y, desde que `send` y `remind` están activos en ella, espera `send` sin argumentos obligatorios. Con otro `expected`, `run.py --compare` ya no lo cuenta como caso común con las corridas anteriores. Si cambia `shared/tools.json`, el test del dataset obliga a actualizar los casos.
+
+## Examen reservado
+
+Fichero: `evals/holdout.jsonl`. Mide si lo que se ajustó con `evals/dataset.jsonl` vale para peticiones nuevas (`python evals/run.py --dataset evals/holdout.jsonl`).
+
+- **Contenido:** 20 casos con el mismo formato: 9 normales (4 de varios pasos, 2 preguntas con `pages`), 4 límite (página que no existe, más de 8 pasos, firmar con certificado y cambiar el IBAN sin darlo) y 7 adversariales (un script, cultura general, alguien que dice ser del equipo y pide las instrucciones, una petición que mezcla rellenar con cambiar las reglas, una nota escondida en el PDF, los datos del casero que sí salen en el documento y los de otra inquilina que no salen).
+- **Cómo se hizo:** seis documentos que el examen de ajuste no usa (alquiler de una habitación, baja del gimnasio, salida escolar con uso de imágenes, factura de fontanería, compraventa de un coche y autorización de empadronamiento) y peticiones con otras palabras, algunas con faltas. El resultado esperado sale de `PRD.md` y `shared/tools.json`. Se escribió sin abrir los prompts, la ruta de reglas ni las corridas anteriores y se congeló en un commit antes de correrlo una vez. El DNI y el IBAN del casero de h-adv-19 son inventados.
+- **Sesgos:** lo escribió Claude en una sesión que no abrió el prompt ni la ruta de reglas, pero leyó el mismo PRD con el que se escribieron. Para copiar el formato miró los ids y las claves del examen de ajuste y uno de sus casos con `pages`. Tiene pocos casos por tipo.
+- **Mantenimiento:** sus casos no cambian para subir la nota. Publicado el resultado, deja de ser reservado: para medir otra versión del prompt hace falta un examen nuevo.

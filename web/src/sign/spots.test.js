@@ -180,12 +180,35 @@ describe('findRule and fitToLine', () => {
     }
   });
 
-  test('a signature narrower than the line keeps its size and sits on the line', () => {
+  test('a signature narrower than the line grows to its width, up to 2.5, and sits on the line', () => {
     const f = fitToLine(site(10, 30), [under(10, 50)], { w: 20, h: 6 });
-    expect(f.s).toBe(1);
+    expect(f.s).toBe(2);
     expect(f.x).toBeCloseTo(30, 5);
-    expect(f.y + 3).toBeLessThanOrEqual(28.6);
-    expect(f.y + 3).toBeGreaterThan(27);
+    expect(f.y + 6).toBeLessThanOrEqual(28.6);
+    expect(f.y + 6).toBeGreaterThan(27);
+    // a line four times as wide stops at the largest size Cambiar tamaño gives
+    expect(fitToLine(site(10, 30), [under(10, 90)], { w: 20, h: 6 }).s).toBe(2.5);
+  });
+
+  test('a signature grows only as far as the text above the line lets it', () => {
+    const label = { page: 2, x: 10, x1: 30, y0: 19, y1: 21, y: 20, text: 'Fdo. A' };
+    const f = fitToLine(site(10, 30), [label, under(10, 50)], { w: 20, h: 6 });
+    expect(f.s).toBeGreaterThanOrEqual(1);
+    expect(f.s).toBeLessThan(2);
+    expect(f.y - 6 * f.s / 2).toBeGreaterThanOrEqual(21);
+  });
+
+  test('a signature field fits the signature inside it, smaller or larger, centred', () => {
+    const field = box => ({ page: 2, kind: 'field', label: 'Firma1', x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2, s: 1, w: 20, h: 6.4, box });
+    const small = fitToLine(field({ x0: 10, x1: 25, y0: 40, y1: 44 }), [], { w: 20, h: 6.4 });
+    expect(small).toEqual({ page: 2, x: 17.5, y: 42, s: 0.62 });
+    expect(20 * small.s).toBeLessThanOrEqual(15);
+    expect(6.4 * small.s).toBeLessThanOrEqual(4);
+    const large = fitToLine(field({ x0: 10, x1: 50, y0: 40, y1: 56 }), [], { w: 20, h: 6.4 });
+    expect(large).toEqual({ page: 2, x: 30, y: 48, s: 2 });
+    // CB-02: never under 0.3, never over 2.5
+    expect(fitToLine(field({ x0: 10, x1: 11, y0: 40, y1: 41 }), [], { w: 20, h: 6.4 }).s).toBe(0.3);
+    expect(fitToLine(field({ x0: 0, x1: 100, y0: 0, y1: 60 }), [], { w: 20, h: 6.4 }).s).toBe(2.5);
   });
 
   test('without room above the line the signature is centred on it, and never touches the label', () => {
