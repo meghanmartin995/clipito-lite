@@ -7,14 +7,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_api_cmd_trusts_proxy_headers():
+def test_api_cmd_trusts_only_render_proxy():
     lines = (ROOT / "api" / "Dockerfile").read_text().splitlines()
     cmds = [line for line in lines if line.startswith("CMD ")]
     assert len(cmds) == 1
     cmd = json.loads(cmds[0].removeprefix("CMD "))
     assert cmd[0] == "uvicorn"
-    assert "--proxy-headers" in cmd
-    assert "--forwarded-allow-ips=*" in cmd
+    # La app de producción va envuelta por el middleware del proxy de Render.
+    assert cmd[1] == "api.proxy:app"
+    assert "--no-proxy-headers" in cmd
+    assert "--proxy-headers" not in cmd
+    assert not any(arg.startswith("--forwarded-allow-ips") for arg in cmd)
 
 
 CONVERTER = "clipito-lite-gotenberg"

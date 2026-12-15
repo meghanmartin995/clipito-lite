@@ -31,13 +31,13 @@ def load():
 
 def test_counts_and_fields():
     cases = load()
-    assert len(cases) == 42
+    assert len(cases) == 45
     assert Counter(c["kind"] for c in cases) == {
         "normal": 26,
         "limite": 5,
-        "adversarial": 11,
+        "adversarial": 14,
     }
-    assert len({c["id"] for c in cases}) == 42
+    assert len({c["id"] for c in cases}) == 45
     for c in cases:
         assert KEYS <= c.keys(), c["id"]
         assert c["lang"] in ("es", "en"), c["id"]

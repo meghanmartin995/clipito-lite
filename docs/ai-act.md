@@ -29,7 +29,7 @@ Se aplican aunque el sistema no sea de alto riesgo, porque son baratas y se ven 
 
 - **Supervisión humana (inspirada en el art. 14).** La IA no puede enviar un documento ni firmar con certificado por su cuenta: abre la ventana y la persona pulsa. Cada paso se ve y se deshace por separado (Deshacer o Cmd/Ctrl+Z), y *Deshacer todo*, en la barra de pasos, quita la petición entera.
 - **Registro (inspirado en el art. 12).** Cada petición dentro del límite diario deja una traza en Langfuse con la versión del prompt, las herramientas, el coste y los bloqueos; las que pasan el límite solo suman `limited` en `/metrics`. Langfuse la borra a los 30 días; cada lunes, `.github/workflows/langfuse-export.yml` guarda una copia de los metadatos de la semana, sin el texto de las peticiones, durante 23 días, para que ningún metadato pase de los 30 días de [dpia.md](dpia.md) ([operations.md](operations.md#exportación-semanal-de-langfuse)).
-- **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 42 casos (`evals/`) y tres guardrails (`docs/security.md`).
+- **Exactitud y robustez (inspiradas en el art. 15).** Un conjunto de evaluación de 45 casos (`evals/`) y tres guardrails (`docs/security.md`).
 - **Gestión de riesgos (inspirada en el art. 9).** Riesgos con probabilidad, impacto, mitigación y revisión en [risk-management.md](risk-management.md).
 - **Incidentes graves (inspirado en el art. 73).** Un procedimiento escrito, el mismo que para las violaciones de la seguridad de los datos del RGPD, en [incident-response.md](incident-response.md).
 

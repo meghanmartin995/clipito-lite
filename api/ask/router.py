@@ -30,6 +30,11 @@ _MODEL_ERROR_DETAIL = "No se pudo atender la petición"
 _KEY_REJECTED_DETAIL = "La clave de Anthropic no es válida"
 _KEY_SHAPE_DETAIL = "La clave de Anthropic no tiene un formato válido"
 _KEY_MAX_LENGTH = 256
+# Topes de entrada: lo que pasa de aquí no lo manda la web. El dominio recorta después
+# al presupuesto del modelo; el tope del cuerpo frena la petición antes de leerla entera.
+MAX_BODY_BYTES = 256 * 1024
+MAX_TEXT_CHARS = 50_000
+MAX_PAGES = 500
 
 
 def _own_key(raw: str | None) -> str:
@@ -42,14 +47,14 @@ def _own_key(raw: str | None) -> str:
 
 class PageIn(BaseModel):
     page: int = Field(ge=1)
-    text: str = ""
+    text: str = Field(default="", max_length=MAX_TEXT_CHARS)
 
 
 class AskBody(BaseModel):
     request: str = Field(min_length=1, max_length=1000)
-    page_text: str = ""
+    page_text: str = Field(default="", max_length=MAX_TEXT_CHARS)
     page_count: int = Field(ge=1)
-    pages: list[PageIn] | None = None
+    pages: list[PageIn] | None = Field(default=None, max_length=MAX_PAGES)
     current_page: int | None = Field(default=None, ge=1)
     translate_on_server: bool = False
     has_signature: StrictBool | None = None
@@ -75,7 +80,7 @@ class AskResponse(BaseModel):
     translation: TranslationOut | None = None
 
 
-@router.post("/api/ask", response_model=AskResponse)
+@router.post("/api/ask", response_model=AskResponse, max_body_size=MAX_BODY_BYTES)
 def ask(
     body: AskBody,
     http_request: Request,

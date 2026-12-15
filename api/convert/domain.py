@@ -119,4 +119,12 @@ def allows(usage: DailyUsage, limits: DailyLimits) -> bool:
 class UsageRepository(Protocol):
     def find(self, day: date, client_id: str, ip: str) -> DailyUsage: ...
 
-    def record(self, day: date, client_id: str, ip: str) -> None: ...
+    def try_acquire(
+        self, day: date, client_id: str, ip: str, limits: DailyLimits
+    ) -> bool:
+        """Cuenta una conversión si cabe, en una sola operación; dice si la contó."""
+        ...
+
+    def release(self, day: date, client_id: str, ip: str) -> None:
+        """Devuelve una conversión contada ese día por `try_acquire`."""
+        ...

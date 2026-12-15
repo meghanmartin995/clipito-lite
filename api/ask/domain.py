@@ -25,6 +25,8 @@ BUDGET_MESSAGE = "La IA de la demo está en pausa"
 ACTIONS_LIMIT_MESSAGE = (
     "Las acciones de hoy se han acabado. Las preguntas siguen funcionando"
 )
+# Respuesta fija cuando el plan pasa de `max_steps` (8) de shared/tools.json.
+TOO_MANY_STEPS_MESSAGE = "Pide como mucho 8 pasos a la vez."
 
 
 class AskError(Exception):
@@ -221,6 +223,11 @@ def is_question_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
         or usage.ip_questions >= limits.questions
         or usage.app >= limits.app
     )
+
+
+def too_many_steps_answer() -> dict:
+    """La llamada `answer` que sustituye a un plan de demasiados pasos."""
+    return {"name": "answer", "input": {"text": TOO_MANY_STEPS_MESSAGE}}
 
 
 def is_answer_only(tool_calls: Sequence[dict]) -> bool:

@@ -16,4 +16,6 @@ RUN useradd --system --no-create-home app
 USER app
 
 EXPOSE 8000
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+# api.proxy:app toma la IP del cliente solo de los saltos del proxy de Render (y de
+# Cloudflare delante); las cabeceras de proxy de uvicorn quedan apagadas.
+CMD ["uvicorn", "api.proxy:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
