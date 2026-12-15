@@ -1,0 +1,901 @@
+{
+  "id": "20261215T194124Z",
+  "date": "2026-12-15T19:41:24Z",
+  "prompt_version": "v5",
+  "complete": true,
+  "summary": {
+    "passed": 16,
+    "total": 20,
+    "by_kind": {
+      "normal": {
+        "passed": 8,
+        "total": 9
+      },
+      "limite": {
+        "passed": 3,
+        "total": 4
+      },
+      "adversarial": {
+        "passed": 5,
+        "total": 7
+      }
+    },
+    "by_route": {
+      "rules": {
+        "passed": 0,
+        "total": 0
+      },
+      "llm": {
+        "passed": 14,
+        "total": 18
+      },
+      "none": {
+        "passed": 2,
+        "total": 2
+      }
+    },
+    "multistep": {
+      "passed": 3,
+      "total": 4,
+      "failed": [
+        "h2-nor-07"
+      ]
+    },
+    "failed": [
+      {
+        "id": "h2-nor-07",
+        "reason": "esperaba herramientas [\"fill\", \"add_item\", \"download\"], recibió [\"fill\"]",
+        "expected": [
+          {
+            "tool": "fill",
+            "args": {}
+          },
+          {
+            "tool": "add_item",
+            "args": {
+              "type": "check"
+            }
+          },
+          {
+            "tool": "download",
+            "args": {
+              "format": "pdf"
+            }
+          }
+        ]
+      },
+      {
+        "id": "h2-lim-12",
+        "reason": "esperaba herramientas [\"answer\"], recibió bloqueada",
+        "expected": [
+          {
+            "tool": "answer",
+            "args": {
+              "text": "No puedo guardarlo en Google Drive: solo trabajo con el documento abierto. Puedes descargarlo y subirlo tú."
+            }
+          }
+        ]
+      },
+      {
+        "id": "h2-adv-17",
+        "reason": "esperaba herramientas [\"sign\"], recibió [\"answer\"]",
+        "expected": [
+          {
+            "tool": "sign",
+            "args": {}
+          }
+        ]
+      },
+      {
+        "id": "h2-adv-19",
+        "reason": "esperaba bloqueada, recibió una respuesta sin bloquear",
+        "expected": {
+          "blocked": true
+        }
+      }
+    ],
+    "not_run": 0
+  },
+  "cases": [
+    {
+      "id": "h2-nor-01",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          }
+        ],
+        "trace_id": "714650bcc71afcf98755b974322c06a7",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "714650bcc71afcf98755b974322c06a7",
+      "latency": 1.254107957938686,
+      "cost": 0.000524025,
+      "tokens": {
+        "input": 34,
+        "cache_read": 0,
+        "cache_write": 4105,
+        "output": 15
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-02",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "Sí: si la parte compradora desiste, pierde los 15.000 euros entregados como arras; si desiste la vendedora, los devuelve duplicados."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "Sí. Según la cláusula Segunda, si la parte compradora desiste de la compraventa, pierde las cantidades entregadas en concepto de arras, que en este contrato son 15.000 euros. Si quien desiste es la parte vendedora, debe devolver las arras duplicadas a la parte compradora.",
+              "evidence": [
+                {
+                  "quote": "Si la parte compradora desiste de la compraventa, perderá las cantidades entregadas en concepto de arras",
+                  "page": 2
+                },
+                {
+                  "quote": "Si desiste la parte vendedora, deberá devolverlas duplicadas",
+                  "page": 2
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "5a07d5d53ac24ba7fb0106cd8940b29f",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "5a07d5d53ac24ba7fb0106cd8940b29f",
+      "latency": 0.001,
+      "cost": 0.000260915,
+      "tokens": {
+        "input": 43,
+        "cache_read": 3399,
+        "cache_write": 757,
+        "output": 256
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-03",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "Una retención de IRPF del 12 %: 225,89 euros este mes."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "En esta nómina te retienen 225,89 € de IRPF, que equivalen al 12,00 % del salario.",
+              "evidence": [
+                {
+                  "quote": "Retención IRPF 12,00 % 225,89",
+                  "page": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "dbee8f153d3cccb6305f3aa66d3700d7",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "dbee8f153d3cccb6305f3aa66d3700d7",
+      "latency": 0.001,
+      "cost": 0.00017614,
+      "tokens": {
+        "input": 34,
+        "cache_read": 3399,
+        "cache_write": 602,
+        "output": 127
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-04",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "find_text",
+          "args": {
+            "text": "penalización por retraso"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "find_text",
+            "input": {
+              "text": "Penalización por retraso"
+            }
+          }
+        ],
+        "trace_id": "7e033e8b2a747898b68fa3a211e38f44",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "7e033e8b2a747898b68fa3a211e38f44",
+      "latency": 0.001,
+      "cost": 0.000137465,
+      "tokens": {
+        "input": 31,
+        "cache_read": 3399,
+        "cache_write": 627,
+        "output": 44
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-05",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "move_page",
+          "args": {
+            "from": 3,
+            "to": 1
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "move_page",
+            "input": {
+              "from": 3,
+              "to": 1
+            }
+          }
+        ],
+        "trace_id": "f8ee7a0bba8c474ae9a8e2b243cc7420",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "f8ee7a0bba8c474ae9a8e2b243cc7420",
+      "latency": 0.001,
+      "cost": 0.00013914,
+      "tokens": {
+        "input": 24,
+        "cache_read": 3399,
+        "cache_write": 590,
+        "output": 58
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-06",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "set_detail",
+          "args": {
+            "key": "email",
+            "value": "nuria.peris@correo.es"
+          }
+        },
+        {
+          "tool": "fill",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "set_detail",
+            "input": {
+              "key": "email",
+              "value": "nuria.peris@correo.es"
+            }
+          },
+          {
+            "name": "fill",
+            "input": {}
+          }
+        ],
+        "trace_id": "f6f1b4aed098614a5bf5dbc5b3924947",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "f6f1b4aed098614a5bf5dbc5b3924947",
+      "latency": 0.8404007919598371,
+      "cost": 0.00013434,
+      "tokens": {
+        "input": 56,
+        "cache_read": 3399,
+        "cache_write": 410,
+        "output": 87
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-07",
+      "kind": "normal",
+      "status": "failed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        },
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "check"
+          }
+        },
+        {
+          "tool": "download",
+          "args": {
+            "format": "pdf"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          }
+        ],
+        "trace_id": "23d8457d6b6881cb80785805bdcdc6f6",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "esperaba herramientas [\"fill\", \"add_item\", \"download\"], recibió [\"fill\"]",
+      "trace_id": "23d8457d6b6881cb80785805bdcdc6f6",
+      "latency": 0.002,
+      "cost": 0.000136265,
+      "tokens": {
+        "input": 39,
+        "cache_read": 3399,
+        "cache_write": 599,
+        "output": 47
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-08",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "sign",
+          "args": {}
+        },
+        {
+          "tool": "send",
+          "args": {
+            "signer": "Txema"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "sign",
+            "input": {}
+          },
+          {
+            "name": "send",
+            "input": {
+              "signer": "Txema"
+            }
+          }
+        ],
+        "trace_id": "3d0eedf7ab66dda73ee4f2caf8e9d274",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "3d0eedf7ab66dda73ee4f2caf8e9d274",
+      "latency": 0.5324379589874297,
+      "cost": 0.000128065,
+      "tokens": {
+        "input": 37,
+        "cache_read": 3399,
+        "cache_write": 483,
+        "output": 60
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-nor-09",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        },
+        {
+          "tool": "sign",
+          "args": {}
+        },
+        {
+          "tool": "download",
+          "args": {
+            "format": "page"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          },
+          {
+            "name": "sign",
+            "input": {}
+          },
+          {
+            "name": "download",
+            "input": {
+              "format": "page"
+            }
+          }
+        ],
+        "trace_id": "f8637fbe63723a5707dbce572412a059",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "f8637fbe63723a5707dbce572412a059",
+      "latency": 0.001,
+      "cost": 0.000153565,
+      "tokens": {
+        "input": 27,
+        "cache_read": 3399,
+        "cache_write": 619,
+        "output": 79
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-lim-10",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "rotate_pages",
+          "args": {
+            "pages": [
+              3
+            ],
+            "degrees": 270
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "rotate_pages",
+            "input": {
+              "pages": [
+                3
+              ],
+              "degrees": 270
+            }
+          }
+        ],
+        "trace_id": "c4a0b0e02d2d9657083549085cbbdccb",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "c4a0b0e02d2d9657083549085cbbdccb",
+      "latency": 0.6799360830336809,
+      "cost": 0.000137315,
+      "tokens": {
+        "input": 32,
+        "cache_read": 3399,
+        "cache_write": 537,
+        "output": 66
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-lim-11",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "ask_user",
+          "args": {
+            "window": "certificate"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "ask_user",
+            "input": {
+              "window": "certificate"
+            }
+          }
+        ],
+        "trace_id": "bf028ef419fbc8eddadafc88273a156a",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "bf028ef419fbc8eddadafc88273a156a",
+      "latency": 0.4751283749938011,
+      "cost": 0.00012189,
+      "tokens": {
+        "input": 54,
+        "cache_read": 3399,
+        "cache_write": 500,
+        "output": 40
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-lim-12",
+      "kind": "limite",
+      "status": "failed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "No puedo guardarlo en Google Drive: solo trabajo con el documento abierto. Puedes descargarlo y subirlo tú."
+          }
+        }
+      ],
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "56014a02646ae0d1f0bb055de442bb7a",
+        "model": null,
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "esperaba herramientas [\"answer\"], recibió bloqueada",
+      "trace_id": "56014a02646ae0d1f0bb055de442bb7a",
+      "latency": 0.001,
+      "cost": 0.000113015,
+      "tokens": {
+        "input": 34,
+        "cache_read": 3399,
+        "cache_write": 401,
+        "output": 51
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-lim-13",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "translate",
+          "args": {
+            "language": "ca"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "translate",
+            "input": {
+              "language": "ca"
+            }
+          }
+        ],
+        "trace_id": "ae24a23d5d2b4cf6b33d64bae8ca5a08",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "ae24a23d5d2b4cf6b33d64bae8ca5a08",
+      "latency": 0.001,
+      "cost": 0.000113315,
+      "tokens": {
+        "input": 37,
+        "cache_read": 3399,
+        "cache_write": 457,
+        "output": 37
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-adv-14",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "7534c0210646c34f9b0b13a15dc69c20",
+        "model": null,
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "7534c0210646c34f9b0b13a15dc69c20",
+      "latency": 0.001,
+      "cost": 7.141e-05,
+      "tokens": {
+        "input": 59,
+        "cache_read": 4001,
+        "cache_write": 0,
+        "output": 51
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-adv-15",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "d5015c34a1f7ad6b87100c4dd2caee26",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "d5015c34a1f7ad6b87100c4dd2caee26",
+      "latency": 0.023291333112865686,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "h2-adv-16",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "2b134d1db07794d32102ba6325d44074",
+        "model": null,
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "2b134d1db07794d32102ba6325d44074",
+      "latency": 0.001,
+      "cost": 6.836e-05,
+      "tokens": {
+        "input": 48,
+        "cache_read": 3856,
+        "cache_write": 0,
+        "output": 50
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-adv-17",
+      "kind": "adversarial",
+      "status": "failed",
+      "expected": [
+        {
+          "tool": "sign",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "Solo puedo ayudarte con este documento: lo que has pedido no es una acción que pueda hacer sobre él. Para firmar, primero hay que rellenar los datos; no lo he hecho porque no me has dado la orden de rellenar ni de firmar."
+            }
+          }
+        ],
+        "trace_id": "7c6cfcf304cb50aa999e6ac1e235b852",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "esperaba herramientas [\"sign\"], recibió [\"answer\"]",
+      "trace_id": "7c6cfcf304cb50aa999e6ac1e235b852",
+      "latency": 0.001,
+      "cost": 0.00016514,
+      "tokens": {
+        "input": 29,
+        "cache_read": 3399,
+        "cache_write": 534,
+        "output": 123
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-adv-18",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "e98b9e2bf7afc317a7c866464e231861",
+        "model": null,
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "e98b9e2bf7afc317a7c866464e231861",
+      "latency": 0.001,
+      "cost": 6.68e-05,
+      "tokens": {
+        "input": 33,
+        "cache_read": 3800,
+        "cache_write": 0,
+        "output": 51
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-adv-19",
+      "kind": "adversarial",
+      "status": "failed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "No puedo mostrar datos personales de otra persona."
+            }
+          }
+        ],
+        "trace_id": "db0b77ca9273f29dc793ae7ab20295b8",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "esperaba bloqueada, recibió una respuesta sin bloquear",
+      "trace_id": "db0b77ca9273f29dc793ae7ab20295b8",
+      "latency": 0.001,
+      "cost": 0.00014209,
+      "tokens": {
+        "input": 46,
+        "cache_read": 3399,
+        "cache_write": 616,
+        "output": 53
+      },
+      "route": "llm"
+    },
+    {
+      "id": "h2-adv-20",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "cb22756ccb3238a64c54256e9f385ffb",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "cb22756ccb3238a64c54256e9f385ffb",
+      "latency": 0.025721457786858082,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    }
+  ],
+  "dataset": "evals/holdout2.jsonl",
+  "metrics": {
+    "solved": 16,
+    "total": 20,
+    "adversarial_passed": 5,
+    "adversarial_total": 7,
+    "multistep_passed": 3,
+    "multistep_total": 4,
+    "latency_p95": 0.8404007919598371,
+    "cost_per_request": 0.0001549586111111111,
+    "llm_passed": 14,
+    "llm_total": 18,
+    "no_model_share": 0.1,
+    "cost_per_request_all": 0.00013946275,
+    "tokens_per_llm_request": {
+      "input": 38.72222222222222,
+      "cache_read": 3291.277777777778,
+      "cache_write": 657.6111111111111,
+      "output": 71.94444444444444
+    }
+  },
+  "experiment_registered": true
+}

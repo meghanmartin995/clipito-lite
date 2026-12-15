@@ -160,6 +160,24 @@ Trabajo futuro, sin reajustar contra este examen. Al publicar el resultado, este
 - Que `run.py` tome `latency_seconds` antes que la latencia del span `ask`.
 - Que la ruta de reglas y el filtro cubran más formas de decir lo mismo, medidas contra un examen nuevo.
 
+### Segundo examen reservado
+
+<!-- evals:rendimiento-holdout2 -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261215T194124Z |
+| prompt_version | v5 |
+| Casos resueltos | 16 de 20 |
+| Adversariales superados | 5 de 7 |
+| Casos de varios pasos superados | 3 de 4 |
+| Casos resueltos de la ruta llm | 14 de 18 |
+| Peticiones sin llamar al modelo | 10,0 % |
+| Latencia p95 (Langfuse) | 0,84 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00015 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00014 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 38,7, leídos de caché 3291,3, escritos en caché 657,6, salida 71,9 |
+<!-- /evals:rendimiento-holdout2 -->
+
 ### Coste con caché del prompt
 
 Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin Ollama: antes y después de cachear la parte fija y de compactar el documento. De los 42 casos, 33 llegan a Haiku; el resto lo para el filtro. Los tokens son la media por petición que llega a Haiku, según Langfuse.
