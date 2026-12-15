@@ -136,8 +136,21 @@ export function startSend(host, deps = {}) {
       if (!signed.ok) return;
       const bytes = await addRecordPage(signed.bytes, answer.record, { lang: host.lang() });
       const changed = sentKeys.has(fileId) && sentKeys.get(fileId) !== host.contentKey();
-      if (await host.applySigned({ bytes, name: entry.signer, record: answer.record, changed }) === false) return;
+      // saved as signed first, so the page that applySigned paints already says «Firmado por …»; back to waiting if it is not applied
+      // (unless the file and its send were dropped meanwhile)
       store.save(fileId, { ...entry, status: 'signed', reason: '', record: answer.record });
+      const backToWaiting = () => { if (entryOf(fileId)?.status === 'signed') store.save(fileId, entry); };
+      let applied;
+      try {
+        applied = await host.applySigned({ bytes, name: entry.signer, record: answer.record, changed });
+      } catch (error) {
+        backToWaiting();
+        throw error;
+      }
+      if (applied === false) {
+        backToWaiting();
+        return;
+      }
       stop();
     } catch (error) {
       host.onError(error);
@@ -185,7 +198,8 @@ export function startSend(host, deps = {}) {
   }
 
   /* The tab Móvil, inside el: asks the API for a signature request that sends no document, shows the QR of its link and looks every 2 s
-     for the signature the phone draws. onSignature(url) gets it as an image address; the request is deleted when it is collected.
+     at the state of the request, collecting the signature the phone draws once it is signed, so waiting never answers with an error.
+     onSignature(url) gets it as an image address; the request is deleted when it is collected.
      The tokens live only in this function: nothing is stored, logged or put in the page apart from the modules of the QR.
      Returns { stop }: the look stops by itself when el leaves the page, and the request expires after 15 minutes. */
   function phoneTab(el, onSignature) {
@@ -203,18 +217,24 @@ export function startSend(host, deps = {}) {
       if (!live(mine)) return;
       if (!created.ok) return phoneView.showError(el, created.reason in PHONE_ERRORS ? created.reason : 'unavailable', start);
       phoneView.showQr(el, { qr: qrSvg(signLink(origin(), created.signerToken), { label: 'Código QR' }) });
+      // the state first, which answers without an error while the phone has not signed; the signature only once it is there
       const look = async () => {
         if (!live(mine)) return;
-        const got = await client.collectPhoneSignature(created.senderToken);
+        const state = await client.findForSender(created.senderToken);
         if (!live(mine)) return;
-        if (got.ok) {
-          const url = phoneSignatureUrl(got.png);
-          if (!url) return phoneView.showError(el, 'bad_signature', start);
-          stop();
-          return onSignature(url);
+        if (!state.ok && state.reason === 'not_found') return phoneView.showError(el, 'expired', start); // CB-09: it expired before the signature came
+        if (state.ok && state.status === 'signed') {
+          const got = await client.collectPhoneSignature(created.senderToken);
+          if (!live(mine)) return;
+          if (got.ok) {
+            const url = phoneSignatureUrl(got.png);
+            if (!url) return phoneView.showError(el, 'bad_signature', start);
+            stop();
+            return onSignature(url);
+          }
+          if (got.reason === 'not_found') return phoneView.showError(el, 'expired', start);
         }
-        if (got.reason === 'not_found') return phoneView.showError(el, 'expired', start); // CB-09: it expired before the signature came
-        timer = setTimeout(look, phonePollMs); // not_signed yet, or the network failed: ask again
+        timer = setTimeout(look, phonePollMs); // not signed yet, or the network failed: ask again
       };
       timer = setTimeout(look, phonePollMs);
     }
