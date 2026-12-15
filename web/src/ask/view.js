@@ -42,6 +42,14 @@ const TEXTS = {
       ask_user: { details: 'pedirte tus datos', signature: 'pedirte la firma', signer: 'preguntar quién firma', certificate: 'pedirte el certificado', other: 'pedirte un dato' },
       send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
     },
+    doing: {
+      open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página',
+      fill: 'Rellenando los huecos', set_detail: 'Cambiando un dato', sign: 'Firmando',
+      add_item: { date: 'Poniendo la fecha', signature: 'Añadiendo una firma', initials: 'Poniendo las iniciales', stamp: 'Poniendo el sello', text: 'Añadiendo un texto', check: 'Poniendo una marca', other: 'Añadiendo un elemento' },
+      replace_text: 'Cambiando un texto', find_text: 'Buscando un texto', download: 'Descargando el documento', undo: 'Deshaciendo', redo: 'Rehaciendo',
+      ask_user: { details: 'Pidiéndote tus datos', signature: 'Pidiéndote la firma', signer: 'Preguntando quién firma', certificate: 'Pidiéndote el certificado', other: 'Pidiéndote un dato' },
+      send: 'Preparando el envío', remind: 'Copiando el recordatorio', translate: 'Traduciendo',
+    },
   },
   en: {
     aiAnswers: name => (name ? `An AI (${name}) answers. It can be wrong.` : 'An AI answers. It can be wrong.'),
@@ -72,6 +80,14 @@ const TEXTS = {
       replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
       ask_user: { details: 'asked for your details', signature: 'asked for your signature', signer: 'asked who signs', certificate: 'asked for your certificate', other: 'asked you for a detail' },
       send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+    },
+    doing: {
+      open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page',
+      fill: 'Filling the blanks', set_detail: 'Changing a detail', sign: 'Signing',
+      add_item: { date: 'Adding the date', signature: 'Adding a signature', initials: 'Adding initials', stamp: 'Adding the stamp', text: 'Adding a text', check: 'Adding a mark', other: 'Adding an item' },
+      replace_text: 'Replacing a text', find_text: 'Finding a text', download: 'Downloading the document', undo: 'Undoing', redo: 'Redoing',
+      ask_user: { details: 'Asking for your details', signature: 'Asking for your signature', signer: 'Asking who signs', certificate: 'Asking for your certificate', other: 'Asking you for a detail' },
+      send: 'Preparing the sending', remind: 'Copying the reminder', translate: 'Translating',
     },
   },
 };
@@ -256,7 +272,15 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     });
   }
 
-  function showSteps(k, n) {
+  /* The words of a step in a list of names (texts.actions or texts.doing): by tool, and by type or window for add_item and ask_user. */
+  function nameIn(list, step) {
+    const { name, input } = typeof step === 'string' ? { name: step } : step ?? {};
+    const words = list[name];
+    return words && typeof words === 'object' ? words[input?.type ?? input?.window] ?? words.other : words;
+  }
+
+  /* The bar while a step runs: «Paso k de n» and what that step is doing («Rellenando los huecos»). step: { name, input }. */
+  function showSteps(k, n, step) {
     clearTimeout(removeTimer);
     if (!bar?.isConnected) {
       bar = root.createElement('div');
@@ -267,16 +291,15 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     const tag = aiTag();
     const label = root.createElement('b');
     label.textContent = `Paso ${k} de ${n}`;
-    bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label);
+    const doing = step ? nameIn(texts.doing, step) : '';
+    const now = doing ? [root.createElement('span')] : [];
+    if (doing) now[0].textContent = doing;
+    bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label, ...now);
   }
 
   /* The name of each step done, once each and in order: «Rellenar los huecos», «Firmar», «Poner la fecha». steps: [{ name, input }] or names. */
   function stepNames(steps = []) {
-    const names = steps.map(step => (typeof step === 'string' ? { name: step } : step)).map(({ name, input }) => {
-      const words = texts.actions[name];
-      return words && typeof words === 'object' ? words[input?.type ?? input?.window] ?? words.other : words;
-    });
-    return [...new Set(names.filter(Boolean))];
+    return [...new Set(steps.map(step => nameIn(texts.actions, step)).filter(Boolean))];
   }
 
   /* The list of what was done, each with its ✓. */

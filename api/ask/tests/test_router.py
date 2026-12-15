@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.ask.application import AnswerAsk
+from api.ask.domain import HIDDEN_VALUE
 from api.ask.infrastructure.anthropic_model import HaikuModel
 from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.memory_spend import MemorySpend
@@ -126,21 +127,62 @@ def test_injection_is_blocked_without_calling_haiku(setup):
     assert s.usage.find(s.use_case._clock.today(), "client-1", "testclient").client == 0
 
 
-def test_dni_is_masked_for_haiku_and_trace_and_not_restored_in_answer(setup):
+def test_dni_is_masked_for_haiku_and_trace_and_hidden_in_answer(setup):
     evidence = [{"quote": "Titular DNI {{dni_1}}", "page": 1}]
     s = setup(
         [tool_use("answer", {"text": "Tu DNI es {{dni_1}}", "evidence": evidence})]
     )
     response = s.post("dime el dni del documento", page_text=f"Titular DNI {DNI}")
     assert response.status_code == 200
-    assert response.json()["tool_calls"][0]["input"]["text"] == "Tu DNI es {{dni_1}}"
-    # La cita se comprueba contra el texto enmascarado y vuelve con el marcador.
-    assert response.json()["tool_calls"][0]["input"]["evidence"] == evidence
+    answer = response.json()["tool_calls"][0]["input"]
+    assert answer["text"] == f"Tu DNI es {HIDDEN_VALUE}"
+    # La cita se comprueba contra el texto enmascarado y se ve como la respuesta.
+    assert answer["evidence"] == [{"quote": f"Titular DNI {HIDDEN_VALUE}", "page": 1}]
     assert DNI not in response.text
     sent = repr(s.anthropic.kwargs["messages"])
     assert DNI not in sent
     assert "{{dni_1}}" in sent
     assert DNI not in repr(s.tracer.traces[0])
+
+
+def test_names_and_addresses_go_out_masked_and_come_back_in_the_answer(setup):
+    page = (
+        "CONTRATO DE ARRENDAMIENTO. Arrendador: Pedro Gómez Ruiz, con domicilio en "
+        "Calle Mayor 5, 3º B, 28013 Madrid. Renta: 850 € al mes."
+    )
+    evidence = [{"quote": "Arrendador: {{person_1}}", "page": 1}]
+    s = setup(
+        [
+            tool_use(
+                "answer",
+                {
+                    "text": "El arrendador es {{person_1}} y vive en {{address_1}}.",
+                    "evidence": evidence,
+                },
+            )
+        ]
+    )
+    response = s.post("¿Quién es el arrendador?", page_text=page)
+    assert response.status_code == 200
+    assert response.json()["tool_calls"][0]["input"]["text"] == (
+        "El arrendador es Pedro Gómez Ruiz y vive en Calle Mayor 5, 3º B, 28013 Madrid."
+    )
+    # La cita vuelve con el nombre, igual que el texto.
+    assert response.json()["tool_calls"][0]["input"]["evidence"] == [
+        {"quote": "Arrendador: Pedro Gómez Ruiz", "page": 1}
+    ]
+    sent = repr(s.anthropic.kwargs)
+    for value in ("Pedro Gómez Ruiz", "Calle Mayor", "28013"):
+        assert value not in sent
+    assert "{{person_1}}" in sent and "{{address_1}}" in sent
+    # La renta sigue a la vista: la caja la necesita para responder.
+    assert "850 €" in sent
+    trace = s.tracer.traces[0]
+    for value in ("Pedro Gómez Ruiz", "Calle Mayor", "28013"):
+        assert value not in repr(trace)
+    assert trace.valid_tool_calls[0]["input"]["text"] == (
+        "El arrendador es {{person_1}} y vive en {{address_1}}."
+    )
 
 
 def test_eleventh_request_of_a_client_is_limited(setup):
@@ -788,7 +830,8 @@ def test_quote_on_another_page_comes_back_with_its_page(setup):
 def test_quote_not_in_document_is_not_found_end_to_end(setup):
     guard = sample("ask_guard_events_total", guard="output", reason="quote_not_found")
     evidence = [{"quote": "Renta mensual: 900 EUR", "page": 1}]
-    s = setup([tool_use("answer", {"text": "Pagas 900 EUR", "evidence": evidence})])
+    text = "Pagas 900 EUR de renta mensual"
+    s = setup([tool_use("answer", {"text": text, "evidence": evidence})])
     response = s.post("¿cuánto pago al mes?", page_text="Renta mensual: 850 EUR")
     body = response.json()
     assert body["blocked"] is False

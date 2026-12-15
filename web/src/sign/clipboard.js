@@ -32,7 +32,7 @@ function paste(e) {
     host.putItem(at, copyOf(kept.item, { samePage: at === kept.page }));
     return;
   }
-  if (host.selected?.()) return;
+  // text from another app is always a new text, also with an element selected
   const item = textItem(text);
   if (!item) return; // no text, or only an image: nothing changes
   e.preventDefault();

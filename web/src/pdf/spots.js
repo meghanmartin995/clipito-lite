@@ -175,7 +175,8 @@ export async function findSpots(pages) {
       const box = { x0: px(Math.min(ax, bx)), x1: px(Math.max(ax, bx)), y0: py(Math.min(ay, by)), y1: py(Math.max(ay, by)) };
       if (a.fieldType === 'Sig') {
         if (signed.some(r => sameRect(r, a.rect))) continue;
-        spots.push({ page: k, x: r2((box.x0 + box.x1) / 2), y: r2((box.y0 + box.y1) / 2), kind: 'field', label: String(a.fieldName || ''), box });
+        // s, w and h: the signature at scale 1, as on a label, so sign/ can fit it inside the field
+        spots.push({ page: k, x: r2((box.x0 + box.x1) / 2), y: r2((box.y0 + box.y1) / 2), kind: 'field', s: 1, w: SIG_W, h: r2(2 * halfH), label: String(a.fieldName || ''), box });
       } else if (a.fieldType === 'Tx' && typeof a.fieldValue === 'string' && a.fieldValue.trim()) {
         lines.push({ page: k, x: box.x0, x1: box.x1, y: r2((box.y0 + box.y1) / 2), y0: box.y0, y1: box.y1, text: a.fieldValue.trim() });
       }

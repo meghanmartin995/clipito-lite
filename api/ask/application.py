@@ -32,8 +32,9 @@ from api.ask.domain import (
     month_of,
     not_found_answer,
     plan_by_rules,
+    restore_markers,
+    restore_text,
     too_many_steps_answer,
-    unmask_tool_inputs,
 )
 
 # Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
@@ -349,10 +350,16 @@ class AnswerAsk:
                 self._translator, masked, language, trace, month
             )
 
+        # La traza ya tiene el texto enmascarado; al navegador vuelve sin marcadores.
+        if translation is not None:
+            translation = {
+                **translation,
+                "text": restore_text(str(translation["text"]), mapping),
+            }
         return AskAnswer(
             blocked=False,
             message=None,
-            tool_calls=unmask_tool_inputs(valid, mapping, command.request),
+            tool_calls=restore_markers(valid, mapping, command.request),
             model=reply.model or None,
             translation=translation,
             route=trace.route,

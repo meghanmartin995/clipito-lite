@@ -92,7 +92,10 @@ def test_quote_with_an_api_marker_is_checked_masked(harness):
         "¿Qué DNI tengo en el contrato?",
         ("answer", {"text": "Tu DNI es {{dni_1}}.", "evidence": evidence}),
     )
-    assert answer.tool_calls[0]["input"]["evidence"] == evidence
+    # La respuesta enseña la cita como enseña el texto: el DNI del documento, oculto.
+    assert answer.tool_calls[0]["input"]["evidence"] == [
+        {"quote": "Arrendatario con DNI •••", "page": 1}
+    ]
     _, _, document = h.guards.quote_checks[0]
     assert DNI not in document
     assert "{{dni_1}}" in document

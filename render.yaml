@@ -31,6 +31,10 @@ services:
       # ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10.
       - key: ASK_LIMIT_PER_IP
         value: "10"
+      # Conversiones diarias de /api/convert por IP (vacía o no válida: 20). Como ASK_LIMIT_PER_IP,
+      # súbelo el día de una clase en la misma wifi. El límite por persona sigue en 20.
+      - key: CONVERT_LIMIT_PER_IP
+        value: "20"
       - key: LANGFUSE_PUBLIC_KEY
         sync: false
       - key: LANGFUSE_SECRET_KEY
@@ -49,7 +53,7 @@ services:
           name: clipito-lite-db
           property: connectionString
       # Clave que cifra lo enviado en la base: la genera Render la primera vez y no se escribe en ninguna parte.
-      # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan a los 30 días).
+      # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan en unos 37 días como mucho).
       - key: SIGN_STORE_KEY
         generateValue: true
       # Token de /metrics (Authorization: Bearer): lo genera Render. Nadie llama a /metrics en producción; el monitor usa /healthz.

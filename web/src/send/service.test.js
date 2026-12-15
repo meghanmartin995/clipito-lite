@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
-  phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, signLink, signatureItem, tokenOf,
+  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, signLink, signatureItem, tokenOf,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
 
@@ -149,6 +149,39 @@ describe('texts of the state', () => {
     expect(sendAction(entry('declined'))).toBe('window');
     expect(sendAction(entry('waiting'))).toBe('copy');
     expect(sendAction(entry('signed'))).toBe('record');
+  });
+});
+
+describe('sendContext: the state of the send for the ask box', () => {
+  const sentAt = new Date(2026, 11, 15, 10, 30).getTime();
+  const signedAt = new Date(2026, 11, 15, 10, 42).toISOString();
+
+  test('a moment in local time, in words', () => {
+    expect(momentText(sentAt)).toBe('15 de diciembre de 2026, a las 10:30');
+    expect(momentText(signedAt)).toBe('15 de diciembre de 2026, a las 10:42');
+    expect(momentText(undefined)).toBe('');
+    expect(momentText('no es una fecha')).toBe('');
+  });
+
+  test('signed: to whom it went, when, and when she signed', () => {
+    expect(sendContext({ signer: 'Laura', status: 'signed', sentAt, record: { signerName: 'Laura', signedAt } })).toBe([
+      'Estado del envío a firmar de este documento:',
+      'Enviado a Laura el 15 de diciembre de 2026, a las 10:30.',
+      'Laura firmó el 15 de diciembre de 2026, a las 10:42.',
+    ].join('\n'));
+  });
+
+  test('waiting and declined say so, with the reason', () => {
+    expect(sendContext({ signer: 'Laura', status: 'waiting', sentAt })).toContain('Laura aún no ha firmado.');
+    expect(sendContext({ signer: 'Laura', status: 'declined', sentAt, reason: 'El importe no es el acordado' }))
+      .toContain('Laura no va a firmar. Motivo: «El importe no es el acordado».');
+    expect(sendContext({ signer: 'Laura', status: 'declined', sentAt, reason: '' })).toMatch(/Laura no va a firmar\.$/);
+    expect(sendContext({ signer: 'Laura', status: 'signed', sentAt, record: null })).toMatch(/Laura ya ha firmado\.$/);
+  });
+
+  test('CB-03: nothing when the document was not sent', () => {
+    expect(sendContext(null)).toBe('');
+    expect(sendContext({ signer: 'Laura', status: 'other' })).toBe('');
   });
 });
 

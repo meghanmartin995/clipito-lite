@@ -1,6 +1,6 @@
 /* The screen of the person who signs, /firmar/: the pages, her blanks, her signature, and the answers. Presentation. */
 import { mountPage } from '../pdf/view.js';
-import { prefersReducedMotion } from '../motion/index.js';
+import { prefersReducedMotion, scrollBehavior } from '../motion/index.js';
 import { placeBlank, firstEmptyBlank, cleanReason, MAX_REASON } from './service.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -255,7 +255,7 @@ export function createSignerView(host) {
       root.querySelector('#sgEditLabel').textContent = t(LABELS[blanks[i].key] ?? 'Rellena este hueco');
       editIn.value = values[i];
       editIn.focus();
-      blankEls[i]?.scrollIntoView?.({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      blankEls[i]?.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
     }
     function stopEditing() {
       editing = -1;
@@ -284,7 +284,7 @@ export function createSignerView(host) {
       if (busy) return;
       const missing = firstEmptyBlank(blanks, values);
       if (missing >= 0) { // she does not move on while a blank is empty
-        blankEls[missing]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        blankEls[missing]?.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
         shake(blankEls[missing]);
         return edit(missing);
       }
