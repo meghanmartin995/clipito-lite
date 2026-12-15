@@ -31,7 +31,7 @@ class SequenceModel:
         self.outcomes = list(outcomes)
         self.calls = 0
 
-    def plan(self, request, page_text, page_count=1, has_signature=None):
+    def plan(self, request, page_text, page_count=1, has_signature=None, extra_text=""):
         self.calls += 1
         outcome = self.outcomes[min(self.calls, len(self.outcomes)) - 1]
         if isinstance(outcome, Exception):

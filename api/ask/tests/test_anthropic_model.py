@@ -35,8 +35,10 @@ def test_request_shape(tools_out_of_demo):
             "cache_control": {"type": "ephemeral"},
         }
     ]
-    content = kwargs["messages"][0]["content"]
-    assert all("cache_control" not in block for block in content)
+    # El documento lleva el segundo punto de caché; la petición va fuera.
+    document, request = kwargs["messages"][0]["content"]
+    assert document["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in request
 
     tools = json.loads(tools_out_of_demo.read_text(encoding="utf-8"))["tools"]
     demo = [t for t in tools if t.get("demo") is True]

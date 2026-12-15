@@ -1,4 +1,4 @@
-"""Reglas de la caja de peticiones: límites diarios, comando y errores."""
+"""Reglas de la caja de peticiones: límites diarios, comando, páginas que ve el modelo y errores."""
 
 from __future__ import annotations
 
@@ -142,6 +142,237 @@ def _number(page: PageText) -> int:
     return page.number
 
 
+def _word_set(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+# Páginas que ve el modelo cuando la petición trae `pages`: la actual, la primera y las
+# que coinciden con la petición, hasta este tope (y `MAX_DOCUMENT_CHARS`).
+MAX_PAGES_SENT = 4
+# Un documento que cabe en esto va entero: quitar páginas ahorraría menos de 0,0001 $.
+SMALL_DOCUMENT_CHARS = 3_000
+# Apariciones que cuenta una pista en una página, como mucho.
+_MAX_HITS = 3
+
+# Peticiones que necesitan el documento entero: traducir, resumir, de qué trata, revisarlo.
+_WHOLE_DOCUMENT = re.compile(
+    r"\b(tradu\w*|translat\w*|idiomas?|languages?|ingles|frances|aleman|italiano|"
+    r"portugues|catalan|euskera|gallego|english|spanish|espanol|castellano|french|"
+    r"german|italian|portuguese|resum\w*|summar\w*|sintetiza\w*|de que (trata|va)|"
+    r"que es (esto|este documento|el documento)|"
+    r"what(s| is)? (this|it|the document) (is )?about|revis\w*|review\w*|"
+    r"(todo|entero|completo) el documento|el documento (entero|completo)|"
+    r"(whole|entire|full) document)\b"
+)
+_QUESTION_START = re.compile(
+    r"^[¿¡\s]*(que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|cuando|donde|quien|"
+    r"quienes|por que|hay|puedo|tengo|debo|explica\w*|dime|what|which|how|when|where|"
+    r"who|why|is|are|do|does|can|should|explain|tell)\b"
+)
+_PAGE_REFERENCE = re.compile(r"\b(?:paginas?|pags?|pages?|hojas?)\.? ?(\d{1,4})\b")
+_QUOTED = re.compile(r"«([^»]{2,})»|\"([^\"]{2,})\"|“([^”]{2,})”|'([^']{2,})'")
+_NUMBER_TEXT = re.compile(r"\d[\d.,]*\d|\d")
+_WORD = re.compile(r"[a-z0-9]+")
+# Palabras que no dicen de qué trata la petición.
+_NOT_CUES = _word_set(
+    """
+    about ademas ahi algo all alli and any aqui are can como con cosa cual cuales
+    cuando cuanta cuantas cuanto cuantos debo del dice dices dime document documento
+    does donde era esa ese eso esta estan estar estas este esto estos explica explicame
+    favor for from fue has have hay hoja hojas how into it's its las les los many mas
+    mia mio mis much muy nada nos out pag page pages pagina paginas para pero please
+    pone ponen por porfa puede puedes puedo que quien quienes quiero say says ser sin
+    sobre some son sus tambien tell tengo that the there this tiene tienes toda todas
+    todo todos tus una unas uno unos what when where which who with you your
+    """
+)
+# Acciones y las etiquetas que buscan en las páginas, sobre texto sin tildes: una etiqueta
+# es un campo para rellenar («Fecha:», «Firma ____», «Fdo.», «Nombre y apellidos: ___»).
+_FIELD = r"[ \t]*(:|_{2,}|\.{3,})"
+_ACTION_LABELS = (
+    (
+        re.compile(r"\b(firm\w*|sign\w*|rubric\w*)"),
+        re.compile(rf"\b(firma|firmado|signature|signed){_FIELD}|\bfdo\b"),
+    ),
+    (
+        re.compile(r"\b(fecha\w*|dates?|dated)\b"),
+        re.compile(rf"\b(fecha|date){_FIELD}|\ba _{{2,}} de _{{2,}}"),
+    ),
+    (
+        re.compile(r"\b(rellen\w*|complet\w*|datos|details|fill\w*)"),
+        re.compile(
+            r"\b(nombre|apellidos?|dni|nie|nif|iban|domicilio|direccion|telefono|"
+            rf"correo|e ?mail|name|surname|address|phone)\b[^.:]{{0,40}}?{_FIELD}|_{{4,}}"
+        ),
+    ),
+    (
+        re.compile(r"\b(marc\w*|casillas?|tick\w*|check\w*)\b"),
+        re.compile(r"[☐☑☒□■✓✔]|\[ ?[x ]? ?\]|\bcasillas?\b"),
+    ),
+    (
+        re.compile(r"\b(cuenta|iban|banco|bank|account)\b"),
+        re.compile(r"\b(iban|cuenta|entidad|swift|bic)\b"),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class PageChoice:
+    """Páginas que ve el modelo.
+
+    `fixed` se repite en cada petición sobre la misma página actual: la actual y la
+    primera o, si `whole`, todas, en el orden de `compose_document`. `chosen` son las
+    que añade esta petición, por número.
+    """
+
+    fixed: tuple[int, ...]
+    chosen: tuple[int, ...] = ()
+    whole: bool = False
+
+
+def needs_whole_document(request: str) -> bool:
+    """Dice si la petición necesita todas las páginas: traducir, resumir, de qué trata o revisar."""
+    return _WHOLE_DOCUMENT.search(_plain(request)) is not None
+
+
+def choose_pages(
+    pages: Sequence[PageText],
+    current_page: int | None,
+    request: str,
+    limit: int = MAX_PAGES_SENT,
+) -> PageChoice:
+    """Elige las páginas que ve el modelo; el mismo resultado para las mismas entradas.
+
+    Siempre la actual y la primera enviada. El resto entra por pistas de la petición:
+    «página N», frases entre comillas, números de dos o más cifras, palabras de contenido
+    que no están en más de la mitad de las páginas y, en acciones, las etiquetas que buscan
+    («Firma», «Fecha», «Nombre»…). Cada pista elige las páginas donde puntúa al menos la
+    mitad que en la mejor; con más de `limit` páginas en total, quedan las que eligen más
+    pistas, luego las de más puntos y luego las de número menor. Van todas si la petición
+    necesita el documento entero, si hay `limit` páginas o menos, si caben en
+    `SMALL_DOCUMENT_CHARS` o si una pregunta no coincide con ninguna página.
+    """
+    ordered = sorted(pages, key=_number)
+    numbers = [page.number for page in ordered]
+    everything = tuple(
+        ([current_page] if current_page in numbers else [])
+        + [n for n in numbers if n != current_page]
+    )
+    whole = PageChoice(fixed=everything, whole=True)
+    if (
+        len(ordered) <= limit
+        or sum(len(page.text) for page in ordered) <= SMALL_DOCUMENT_CHARS
+        or needs_whole_document(request)
+    ):
+        return whole
+    fixed = tuple(dict.fromkeys(n for n in (current_page, numbers[0]) if n in numbers))
+    plain = _plain(request)
+    texts = {page.number: _plain(page.text) for page in ordered}
+    referenced = [
+        n
+        for n in dict.fromkeys(int(m) for m in _PAGE_REFERENCE.findall(plain))
+        if n in texts
+    ]
+    cues = _cue_scores(request, plain, texts)
+    if (
+        not referenced
+        and not any(any(c.values()) for c in cues)
+        and _is_question(plain)
+    ):
+        return whole
+    votes: dict[int, int] = {}
+    points: dict[int, int] = {}
+    for cue in cues:
+        best = max(cue.values(), default=0)
+        for n, score in cue.items():
+            if score > 0 and 2 * score >= best:
+                votes[n] = votes.get(n, 0) + 1
+                points[n] = points.get(n, 0) + score
+    ranked = sorted(votes, key=lambda n: (-votes[n], -points[n], n))
+    room = max(limit - len(fixed), 0)
+    picked = [n for n in dict.fromkeys(referenced + ranked) if n not in fixed][:room]
+    return PageChoice(fixed=fixed, chosen=tuple(sorted(picked)))
+
+
+def _is_question(plain: str) -> bool:
+    return "?" in plain or "¿" in plain or _QUESTION_START.match(plain) is not None
+
+
+def _cue_scores(
+    request: str, plain: str, texts: dict[int, str]
+) -> list[dict[int, int]]:
+    """Por cada pista de la petición, sus puntos en cada página (0 si no está)."""
+    phrases = {
+        _plain(next(group for group in found if group))
+        for found in _QUOTED.findall(request)
+    }
+    referenced = set(_PAGE_REFERENCE.findall(plain))
+    numbers = {
+        n
+        for n in (
+            _digits(m) for m in _NUMBER_TEXT.findall(_PAGE_REFERENCE.sub(" ", plain))
+        )
+        if len(n) >= 2 and n not in referenced
+    }
+    words = sorted(
+        {
+            word
+            for word in _WORD.findall(plain)
+            if len(word) >= 3 and not word.isdigit() and word not in _NOT_CUES
+        }
+    )
+    counts = {n: _word_counts(text) for n, text in texts.items()}
+    page_numbers = {
+        n: {_digits(m) for m in _NUMBER_TEXT.findall(text)} for n, text in texts.items()
+    }
+    cues: list[dict[int, int]] = []
+    for phrase in sorted(phrase for phrase in phrases if phrase):
+        cues.append({n: int(phrase in text) for n, text in texts.items()})
+    for number in sorted(numbers):
+        cues.append({n: int(number in page_numbers[n]) for n in texts})
+    for word in words:
+        found = {n: min(_matches(word, counts[n]), _MAX_HITS) for n in texts}
+        # Una palabra que está en más de la mitad de las páginas no distingue ninguna.
+        if 2 * sum(1 for hits in found.values() if hits) <= len(texts):
+            cues.append(found)
+    for action, label in _ACTION_LABELS:
+        if action.search(plain):
+            cues.append(
+                {
+                    n: min(len(label.findall(text)), _MAX_HITS)
+                    for n, text in texts.items()
+                }
+            )
+    return cues
+
+
+def _pages_in(text: str, numbers: Sequence[int]) -> tuple[int, ...]:
+    """Las páginas de `numbers` cuya marca entró en `text` tras el recorte."""
+    return tuple(n for n in numbers if f"[Página {n}]" in text)
+
+
+def _digits(number: str) -> str:
+    """Cifras de un número, sin separadores ni decimales a cero («1.200,00» → «1200»)."""
+    return re.sub(r"[.,]", "", re.sub(r"[.,]0{1,2}$", "", number))
+
+
+def _word_counts(text: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for word in _WORD.findall(text):
+        counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
+def _matches(word: str, counts: dict[str, int]) -> int:
+    """Apariciones de `word` en la página: la palabra o su plural si es corta; si no, su raíz."""
+    if len(word) <= 3:
+        return sum(counts.get(form, 0) for form in (word, word + "s", word + "es"))
+    root = word.removesuffix("s")
+    if len(root) > 4 and root[-1] in "aeo":
+        root = root[:-1]
+    return sum(count for form, count in counts.items() if form.startswith(root))
+
+
 def is_blocked_message(text: str) -> bool:
     """Dice si `text` es el mensaje fijo, sin mayúsculas, espacios ni puntuación final."""
     return _normalized(text) == _normalized(BLOCKED_MESSAGE)
@@ -172,6 +403,14 @@ def _check_pages(
 
 @dataclass(frozen=True)
 class AskCommand:
+    """Petición lista para el caso de uso.
+
+    `page_text` es la parte del documento que se repite entre peticiones sobre la misma
+    página (el documento entero, o la página actual y la primera) y `extra_text`, las
+    páginas elegidas solo para esta petición. Con páginas elegidas, `whole_text` guarda el
+    documento entero para traducir y `pages_sent`, las páginas que ve el modelo.
+    """
+
     request: str
     page_text: str
     page_count: int
@@ -179,6 +418,21 @@ class AskCommand:
     ip: str
     translate_on_server: bool = False
     has_signature: bool | None = None
+    extra_text: str = ""
+    whole_text: str = ""
+    pages_sent: tuple[int, ...] = ()
+
+    @property
+    def document_text(self) -> str:
+        """El texto del documento que ve el modelo: la parte fija y las páginas elegidas."""
+        if not self.extra_text:
+            return self.page_text
+        return f"{self.page_text}\n\n{self.extra_text}"
+
+    @property
+    def translation_text(self) -> str:
+        """El documento entero, aunque el modelo vea solo algunas páginas."""
+        return self.whole_text or self.document_text
 
     @classmethod
     def create(
@@ -200,16 +454,43 @@ class AskCommand:
         if page_count < 1:
             raise invalid_request("El documento necesita al menos una página")
         _check_pages(pages or (), current_page, page_count)
-        if pages:
-            text = compose_document(pages, current_page)
-        else:
+        command = cls(
+            request, "", page_count, client_id, ip, translate_on_server, has_signature
+        )
+        if not pages:
             text = compact_document(page_text or "")[:MAX_DOCUMENT_CHARS]
-        return cls(
-            request, text, page_count, client_id, ip, translate_on_server, has_signature
+            return replace(command, page_text=text)
+        choice = choose_pages(pages, current_page, request)
+        if choice.whole:
+            return replace(command, page_text=compose_document(pages, current_page))
+        by_number = {page.number: page for page in pages}
+        fixed = compose_document([by_number[n] for n in choice.fixed], current_page)
+        room = MAX_DOCUMENT_CHARS - len(fixed) - 2
+        extra = ""
+        if choice.chosen and room > 0:
+            extra = compose_document([by_number[n] for n in choice.chosen], None, room)
+        return replace(
+            command,
+            page_text=fixed,
+            extra_text=extra,
+            whole_text=compose_document(pages, current_page),
+            pages_sent=tuple(sorted(choice.fixed + _pages_in(extra, choice.chosen))),
         )
 
-    def with_texts(self, request: str, page_text: str) -> AskCommand:
-        return replace(self, request=request, page_text=page_text)
+    def with_texts(
+        self,
+        request: str,
+        page_text: str,
+        extra_text: str = "",
+        whole_text: str = "",
+    ) -> AskCommand:
+        return replace(
+            self,
+            request=request,
+            page_text=page_text,
+            extra_text=extra_text,
+            whole_text=whole_text,
+        )
 
 
 @dataclass(frozen=True)

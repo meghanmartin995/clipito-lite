@@ -31,6 +31,7 @@ class FakeModel:
         page_text: str,
         page_count: int,
         has_signature: bool | None = None,
+        extra_text: str = "",
     ) -> ModelReply:
         # Una copia nueva en cada llamada: nadie muta la constante.
         return ModelReply(

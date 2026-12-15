@@ -31,7 +31,7 @@ pip install -r evals/requirements.txt
 python -m pytest evals
 ```
 
-`evals/test_dataset.py` valida el dataset, `evals/test_run.py` prueba `run.py` sin red y `evals/test_holdout.py` valida el examen reservado y prueba `--dataset`.
+`evals/test_dataset.py` valida el dataset, `evals/test_run.py` prueba `run.py` sin red, `evals/test_holdout.py` valida el examen reservado y prueba `--dataset`, y `evals/test_cache_session.py` prueba `cache_session.py` sin red.
 
 ## `run.py`
 
@@ -72,6 +72,7 @@ Se cargan de `.env` con `set -a; . ./.env; set +a`.
 - `compare-<A>-<B>.md`: la tabla de `--compare`.
 - `guard-ollama.json`, `guard-haiku.json` y `guard.md`: el veredicto de cada filtro por caso y la tabla de los dos.
 - `holdout/`: las corridas del examen reservado, con el mismo formato.
+- `session-<id>.json`: una sesión con guion de `cache_session.py` (ver «Sesión con guion»).
 
 ### Códigos de salida
 
@@ -109,6 +110,15 @@ Con los límites por defecto (`docker compose up`), `run.py` para con el 429 (sa
 Con `v4`, que no pide citas, los 7 casos con `needs_quote` fallan: la API cambia su respuesta por «No lo encuentro en el documento». La comparación de `docs/model-card.md` usa la última corrida de `v4`, anterior a las citas.
 
 La ruta de reglas no depende de `PROMPT_VERSION`: con cualquier versión, la API resuelve sin modelo las órdenes comunes. Los casos que toma cambian el coste medio de las peticiones que llaman a Haiku, así que la fila de los mismos casos es la que compara el coste por llamada entre versiones.
+
+## Sesión con guion
+
+`cache_session.py` mide la caché del documento en una conversación: el contrato de 10 páginas de `api/ask/tests/fixtures/alquiler-10-paginas.json` y cuatro preguntas seguidas, la primera y tres de seguimiento. Lanza la caja de peticiones en el mismo proceso, con Claude Haiku, el enmascarado y el filtro de la API (solo reglas) y sin Langfuse, en dos recorridos: con `page_text`, el texto entero como lo manda la web, y con `pages`, donde la API elige las páginas. Por cada llamada escribe las páginas enviadas, los tokens de entrada sin caché, leídos y escritos en caché y de salida, el coste y el coste sin caché del documento (los mismos tokens con solo herramientas y prompt leídos de caché, como antes de #123). Guarda `results/session-<id>.json`. Cada recorrido empieza la página 1 con una línea «Copia <id>-<recorrido>», así que su primera pregunta encuentra el documento sin caché. Necesita `ANTHROPIC_API_KEY` en el entorno; sin ella sale con 2. Con `--max-spend-usd` (0,005 por defecto, 0,01 como mucho), antes de cada llamada comprueba que lo gastado más la llamada más cara posible no pasa del tope; si pasaría, para, guarda lo hecho con `stopped` en verdadero y sale con 1. El filtro de tema decide solo con reglas, aunque el `.env` apunte a un Ollama.
+
+```sh
+set -a; . ./.env; set +a
+python evals/cache_session.py
+```
 
 ## Examen reservado
 

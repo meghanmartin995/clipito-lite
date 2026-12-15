@@ -22,6 +22,7 @@ from api.ask.infrastructure.prompts import (
     PROMPT_VERSION,
     PROMPTS,
     document_block,
+    document_parts,
 )
 
 MODEL = "claude-haiku-5-5"
@@ -33,6 +34,13 @@ PRICES_PER_MTOK: dict[str, tuple[float, float, float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
 }
 PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK = PRICES_PER_MTOK[MODEL][:2]
+# Mínimo de tokens que la caché guarda, contado desde el principio del prompt hasta el
+# punto de caché (herramientas, sistema y mensajes). Un modelo sin valor usa 4096, el más alto.
+MIN_CACHE_TOKENS: dict[str, int] = {"claude-haiku-5-5": 512}
+DEFAULT_MIN_CACHE_TOKENS = 4096
+# Caracteres por token por lo alto, para estimar los tokens por lo bajo: el texto en
+# español de los documentos y el prompt mide de 2 a 2,5 caracteres por token en Haiku 5.5.
+CHARS_PER_TOKEN_MAX = 4
 MAX_OUTPUT_TOKENS = 1024
 TIMEOUT_SECONDS = 15.0
 # Traducir tarda más que planear, pero la web espera como mucho 40 s.
@@ -112,6 +120,7 @@ class HaikuModel:
         self._client = client
         self._model = model
         self._tools = load_demo_tools(tools_path)
+        self._tools_chars = len(json.dumps(self._tools, ensure_ascii=False))
         self._prompt_version = prompt_version
 
     @property
@@ -124,7 +133,18 @@ class HaikuModel:
         page_text: str,
         page_count: int,
         has_signature: bool | None = None,
+        extra_text: str = "",
     ) -> ModelReply:
+        head, tail = document_parts(page_text, extra_text, page_count, has_signature)
+        document: dict[str, Any] = {"type": "text", "text": head}
+        if self._caches_document(head):
+            # Segundo punto de caché: herramientas, prompt y la parte del documento que
+            # se repite. Las páginas elegidas para esta petición y la petición van detrás.
+            document["cache_control"] = {"type": "ephemeral"}
+        content = [document]
+        if tail:
+            content.append({"type": "text", "text": tail})
+        content.append({"type": "text", "text": request})
         response = self._create(
             max_tokens=MAX_OUTPUT_TOKENS,
             system=[
@@ -137,20 +157,7 @@ class HaikuModel:
             tools=self._tools,
             tool_choice={"type": "any"},
             thinking={"type": "disabled"},
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": document_block(
-                                page_text, page_count, has_signature
-                            ),
-                        },
-                        {"type": "text", "text": request},
-                    ],
-                }
-            ],
+            messages=[{"role": "user", "content": content}],
         )
         tool_calls: list[dict[str, Any]] = []
         texts: list[str] = []
@@ -192,6 +199,12 @@ class HaikuModel:
             **self._usage(response),
             model=self._model,
         )
+
+    def _caches_document(self, head: str) -> bool:
+        """Dice si herramientas, prompt y `head` llegan, estimados por lo bajo, al mínimo de la caché."""
+        chars = self._tools_chars + len(PROMPTS[self._prompt_version]) + len(head)
+        minimum = MIN_CACHE_TOKENS.get(self._model, DEFAULT_MIN_CACHE_TOKENS)
+        return chars / CHARS_PER_TOKEN_MAX >= minimum
 
     def _usage(self, response: Any) -> dict[str, Any]:
         """Tokens y coste de la respuesta; un campo ausente o `None` cuenta como 0."""

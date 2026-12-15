@@ -64,7 +64,8 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-_SEPARATOR = "\n␞\n"
+_SEPARATOR_MARK = "␞"
+_SEPARATOR = f"\n{_SEPARATOR_MARK}\n"
 
 
 class ModelUnavailable(Exception):
@@ -180,6 +181,7 @@ class AskTrace:
     prompt_version: str = ""
     route: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
+    pages_sent: list[int] = field(default_factory=list)
 
 
 class Guards(Protocol):
@@ -208,6 +210,7 @@ class ActionModel(Protocol):
         page_text: str,
         page_count: int,
         has_signature: bool | None = None,
+        extra_text: str = "",
     ) -> ModelReply: ...
 
 
@@ -227,7 +230,12 @@ class AskMetrics(Protocol):
     def latency(self, seconds: float) -> None: ...
 
     def tokens_and_cost(
-        self, input_tokens: int, output_tokens: int, cost: float
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        cost: float,
+        cache_read_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> None: ...
 
 
@@ -281,10 +289,11 @@ class AnswerAsk:
         trace = AskTrace(
             client_id=command.client_id,
             request=masked.request,
-            page_text=masked.page_text,
+            page_text=masked.document_text,
             outcome="ok",
             latency_seconds=0.0,
             prompt_version=self._model.prompt_version,
+            pages_sent=list(command.pages_sent),
         )
         try:
             answer = self._run(command, masked, mapping, trace)
@@ -303,11 +312,19 @@ class AnswerAsk:
 
     def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
+        # El documento va delante: sus marcadores no dependen de la petición, y el mismo
+        # documento da el mismo texto en cada petición, que es lo que lee la caché.
+        texts = [command.page_text, command.extra_text, command.request]
+        if command.translate_on_server and command.whole_text:
+            texts.append(command.whole_text)
         joined, mapping = self._guards.mask(
-            command.request + _SEPARATOR + command.page_text
+            _SEPARATOR.join(text.replace(_SEPARATOR_MARK, "") for text in texts)
         )
-        request, _, page_text = joined.partition(_SEPARATOR)
-        return command.with_texts(request, page_text), mapping
+        page_text, extra_text, request, *whole = joined.split(_SEPARATOR)
+        return (
+            command.with_texts(request, page_text, extra_text, "".join(whole)),
+            mapping,
+        )
 
     def _run(
         self,
@@ -438,6 +455,7 @@ class AnswerAsk:
                 masked.page_text,
                 command.page_count,
                 command.has_signature,
+                extra_text=masked.extra_text,
             ),
         )
 
@@ -475,7 +493,11 @@ class AnswerAsk:
         trace.cache_creation_input_tokens += reply.cache_creation_input_tokens
         trace.cost += reply.cost
         self._metrics.tokens_and_cost(
-            reply.input_tokens, reply.output_tokens, reply.cost
+            reply.input_tokens,
+            reply.output_tokens,
+            reply.cost,
+            cache_read_tokens=reply.cache_read_input_tokens,
+            cache_write_tokens=reply.cache_creation_input_tokens,
         )
         return reply
 
@@ -494,15 +516,17 @@ class AnswerAsk:
         trace: AskTrace,
         month: date,
     ) -> dict[str, Any]:
-        source = translation_source(masked.page_text)
-        text = source[:MAX_TRANSLATION_CHARS]
+        # Se traduce el documento entero, aunque el modelo haya visto solo algunas páginas,
+        # con cada encabezado como «[Página N]», sin «(actual)» (#127).
+        whole = translation_source(masked.translation_text)
+        text = whole[:MAX_TRANSLATION_CHARS]
         reply = self._call_model(
             trace, month, lambda: translator.translate(text, language)
         )
         return {
             "language": language,
             "text": reply.text,
-            "partial": len(source) > MAX_TRANSLATION_CHARS,
+            "partial": len(whole) > MAX_TRANSLATION_CHARS,
         }
 
     def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
@@ -510,7 +534,7 @@ class AnswerAsk:
         if is_blocked_message(text):
             return True
         return (
-            self._guards.check_answer(masked.request, text, masked.page_text)
+            self._guards.check_answer(masked.request, text, masked.document_text)
             is not None
         )
 
@@ -531,7 +555,7 @@ class AnswerAsk:
                 checked.append({**call, "input": others})
                 continue
             reason, evidence = self._guards.check_quotes(
-                masked.request, inputs.get("evidence"), masked.page_text
+                masked.request, inputs.get("evidence"), masked.document_text
             )
             if reason is None:
                 kept = {**others, **({"evidence": evidence} if evidence else {})}
