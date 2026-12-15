@@ -246,6 +246,28 @@ def test_default_limits_answer_429_on_the_eleventh(setup):
     }
 
 
+def test_rules_order_works_after_the_daily_limit(setup):
+    s = setup([tool_use("fill", {})], environ={"ASK_QUESTION_LIMIT": "1"})
+    assert [s.post().status_code for _ in range(10)] == [200] * 10
+    # La once gasta la única pregunta: el modelo planea una acción.
+    assert s.post().json()["error"] == "actions_limit_reached"
+    today = s.use_case._clock.today()
+    spent = s.usage.find(today, "client-1", "testclient")
+    assert (spent.client, spent.client_questions, spent.app) == (10, 1, 11)
+    s.anthropic.kwargs = None
+    response = s.post("Fírmalo")
+    assert response.status_code == 200
+    assert response.json()["route"] == "rules"
+    assert [c["name"] for c in response.json()["tool_calls"]] == ["sign"]
+    assert s.anthropic.kwargs is None
+    assert s.usage.find(today, "client-1", "testclient") == spent
+    assert s.tracer.traces[-1].route == "rules"
+    response = s.post()
+    assert response.status_code == 429
+    assert response.json()["error"] == "limit_reached"
+    assert s.anthropic.kwargs is None
+
+
 def test_raised_limits_let_thirty_requests_pass(setup):
     environ = {
         "ASK_LIMIT_PER_CLIENT": "30",
@@ -916,6 +938,33 @@ def test_budget_exhausted_returns_typed_429_without_calling_model(setup):
     assert isinstance(body["detail"], str) and "$" not in body["detail"]
     assert s.anthropic.kwargs is None
     assert s.usage.find(s.use_case._clock.today(), "client-1", "testclient").client == 1
+
+
+def test_budget_exhausted_lets_rules_orders_through(setup):
+    s = setup([tool_use("fill", {})], budget=0.0000001)
+    assert s.post().status_code == 200
+    s.anthropic.kwargs = None
+    response = s.post("Rellénalo y pon la fecha")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["route"] == "rules"
+    assert [c["name"] for c in body["tool_calls"]] == ["fill", "add_item"]
+    question = s.post("¿cuánto es la renta?", page_text="Renta 850 EUR")
+    assert question.status_code == 429
+    assert question.json()["error"] == "budget_exhausted"
+    assert s.anthropic.kwargs is None
+    usage = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
+    assert (usage.client, usage.app) == (1, 1)
+
+
+def test_own_key_rules_order_does_not_count_for_its_limit(setup, own, monkeypatch):
+    monkeypatch.setenv("ASK_OWN_KEY_LIMIT", "1")
+    s = setup()
+    assert s.post(headers=OWN_HEADERS).status_code == 200
+    assert s.post(headers=OWN_HEADERS).status_code == 429
+    response = s.post("Fírmalo", headers=OWN_HEADERS)
+    assert response.status_code == 200
+    assert response.json()["route"] == "rules"
 
 
 def test_own_key_request_ignores_spent_budget(setup, own):

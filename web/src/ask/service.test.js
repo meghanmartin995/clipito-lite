@@ -61,11 +61,17 @@ describe('counter', () => {
     expect(countAnswer(usage, 'b', { ok: true, blocked: false })).toEqual({ day: 'b', used: 1 });
   });
 
-  test('a blocked answer counts only when it carries a route', () => {
+  test('a blocked answer counts only when the model planned it', () => {
     const usage = { day: 'a', used: 7 };
     expect(countAnswer(usage, 'a', { ok: true, blocked: true, route: 'llm' })).toEqual({ day: 'a', used: 8 });
-    expect(countAnswer(usage, 'a', { ok: true, blocked: true, route: 'rules' })).toEqual({ day: 'a', used: 8 });
     expect(countAnswer(usage, 'a', { ok: true, blocked: true, route: null })).toEqual({ day: 'a', used: 7 });
+  });
+
+  test('an answer planned by rules does not count, as in the API', () => {
+    const usage = { day: 'a', used: 7 };
+    expect(countAnswer(usage, 'a', { ok: true, blocked: false, route: 'rules' })).toEqual(usage);
+    expect(countAnswer({ day: 'a', used: DAILY_LIMIT }, 'a', { ok: true, blocked: false, route: 'rules' })).toEqual({ day: 'a', used: DAILY_LIMIT });
+    expect(countAnswer(usage, 'a', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'a', used: 8 });
   });
 
   test('limited fills the day', () => {
