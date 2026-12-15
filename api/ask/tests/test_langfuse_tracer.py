@@ -55,13 +55,15 @@ def _client() -> MagicMock:
 def test_browser_id_is_not_sent(propagated: list[dict[str, Any]]) -> None:
     client = _client()
     LangfuseTracer(client).record(_trace("browser-123"))
-    assert propagated == [{"trace_name": "ask"}]
+    assert propagated == [{"trace_name": "ask", "environment": "development"}]
     assert "browser-123" not in repr(client.mock_calls)
 
 
 def test_eval_id_is_sent_as_user_id(propagated: list[dict[str, Any]]) -> None:
     LangfuseTracer(_client()).record(_trace("eval-run1-case2"))
-    assert propagated == [{"trace_name": "ask", "user_id": "eval-run1-case2"}]
+    assert propagated == [
+        {"trace_name": "ask", "environment": "eval", "user_id": "eval-run1-case2"}
+    ]
 
 
 def test_generation_carries_cache_tokens_and_total_cost() -> None:

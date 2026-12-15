@@ -9,6 +9,19 @@ from langfuse import Langfuse, propagate_attributes
 from api.ask.application import AskTrace
 
 EVAL_CLIENT_PREFIX = "eval-"
+LOADTEST_CLIENT_PREFIX = "loadtest-"
+# Entorno de Langfuse de las trazas de la evaluación y de la prueba de carga; el resto
+# lleva el entorno del proceso (`production`, `development` o el de la variable).
+ORIGIN_ENVIRONMENTS = {EVAL_CLIENT_PREFIX: "eval", LOADTEST_CLIENT_PREFIX: "loadtest"}
+DEFAULT_ENVIRONMENT = "development"
+
+
+def trace_environment(client_id: str, default: str = DEFAULT_ENVIRONMENT) -> str:
+    """`eval` o `loadtest` según el prefijo del id; si no, el entorno del proceso."""
+    for prefix, environment in ORIGIN_ENVIRONMENTS.items():
+        if client_id.startswith(prefix):
+            return environment
+    return default
 
 
 class NullTracer:
@@ -17,13 +30,18 @@ class NullTracer:
 
 
 class LangfuseTracer:
-    def __init__(self, client: Langfuse) -> None:
+    def __init__(
+        self, client: Langfuse, environment: str = DEFAULT_ENVIRONMENT
+    ) -> None:
         self._client = client
+        self._environment = environment
 
     def record(self, trace: AskTrace) -> str | None:
-        # Solo los ids de la evaluación llevan user_id; el de un navegador no sale.
-        attributes: dict[str, str] = {"trace_name": "ask"}
-        if trace.client_id.startswith(EVAL_CLIENT_PREFIX):
+        environment = trace_environment(trace.client_id, self._environment)
+        attributes: dict[str, str] = {"trace_name": "ask", "environment": environment}
+        # Solo los ids de la evaluación y de la prueba de carga llevan user_id;
+        # el de un navegador no sale.
+        if environment in ORIGIN_ENVIRONMENTS.values():
             attributes["user_id"] = trace.client_id
         with (
             propagate_attributes(**attributes),
@@ -70,11 +88,15 @@ class LangfuseTracer:
 
 
 def build_tracer(
-    public_key: str | None, secret_key: str | None, host: str | None
+    public_key: str | None,
+    secret_key: str | None,
+    host: str | None,
+    environment: str = DEFAULT_ENVIRONMENT,
 ) -> Any:
     """`LangfuseTracer` si hay las dos claves; si no, `NullTracer`."""
     if not public_key or not secret_key:
         return NullTracer()
     return LangfuseTracer(
-        Langfuse(public_key=public_key, secret_key=secret_key, host=host or None)
+        Langfuse(public_key=public_key, secret_key=secret_key, host=host or None),
+        environment=environment,
     )
