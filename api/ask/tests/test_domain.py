@@ -11,6 +11,7 @@ from api.ask.domain import (
     DailyLimits,
     DailyUsage,
     PageText,
+    compact_document,
     compose_document,
     estimate_cost,
     is_blocked_message,
@@ -119,20 +120,20 @@ def test_current_page_not_in_pages_marks_none():
 
 
 def test_document_is_cut_keeping_current_page():
-    long_pages = [PageText(n, str(n) * 10_000) for n in (1, 2, 3)]
+    long_pages = [PageText(n, str(n) * 5_000) for n in (1, 2, 3)]
     text = compose_document(long_pages, 3)
     assert len(text) <= MAX_DOCUMENT_CHARS
     assert text.startswith("[")
     first_block = text.split("\n\n")[0]
-    assert first_block.endswith("3" * 10_000)
-    assert "1" * 10_000 in text
-    assert "2" * 10_000 not in text
+    assert first_block.endswith("3" * 5_000)
+    assert "1" * 5_000 in text
+    assert "2" * 5_000 not in text
 
 
 def test_document_cut_loses_the_end_of_the_last_pages_first():
-    text = compose_document([PageText(1, "a" * 20_000), PageText(2, "b" * 20_000)], 1)
+    text = compose_document([PageText(1, "a" * 8_000), PageText(2, "b" * 8_000)], 1)
     assert len(text) == MAX_DOCUMENT_CHARS
-    assert "a" * 20_000 in text and "b" * 20_000 not in text
+    assert "a" * 8_000 in text and "b" * 8_000 not in text
 
 
 def test_current_page_over_the_limit_is_cut_alone():
@@ -248,3 +249,50 @@ def test_command_carries_translate_on_server():
     command = AskCommand.create("a", "b", 1, "c", "d", translate_on_server=True)
     assert command.translate_on_server is True
     assert command.with_texts("x", "y").translate_on_server is True
+
+
+def test_max_document_chars_is_12000():
+    assert MAX_DOCUMENT_CHARS == 12_000
+
+
+def test_estimate_cost_with_cache_prices():
+    cost = estimate_cost(
+        100,
+        50,
+        0.10,
+        0.50,
+        cache_read_tokens=1000,
+        cache_write_tokens=200,
+        price_cache_read=0.01,
+        price_cache_write=0.125,
+    )
+    assert cost == pytest.approx((10 + 25 + 10 + 25) / 1e6)
+
+
+def test_compact_document_joins_spaces_and_blank_lines():
+    assert compact_document("  a \t  b  \n\n\n\n c\t") == "a b\n\nc"
+
+
+def test_compact_document_keeps_first_of_repeated_long_lines():
+    header = "Contrato de arrendamiento S.L."
+    text = f"[Página 1]\n{header}\nuno\n[Página 2]\n{header}\ndos\n[Página 3]\n{header}\ntres"
+    out = compact_document(text)
+    assert out.count(header) == 1
+    assert all(
+        m in out
+        for m in ("[Página 1]", "[Página 2]", "[Página 3]", "uno", "dos", "tres")
+    )
+
+
+def test_compact_document_keeps_short_lines_and_twice_repeated_lines():
+    text = "Nombre:\nNombre:\nNombre:\nlínea larga repetida\nlínea larga repetida"
+    assert compact_document(text) == text
+
+
+def test_compact_document_empty():
+    assert compact_document("") == ""
+
+
+def test_command_compacts_page_text_before_cutting():
+    command = AskCommand.create("hola", "a   b\n\n\n\nc", 1, "c", "ip")
+    assert command.page_text == "a b\n\nc"

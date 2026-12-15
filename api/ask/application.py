@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -15,6 +16,7 @@ from api.ask.domain import (
     AskCommand,
     AskError,
     DailyLimits,
+    DailyUsage,
     PageText,
     SpendRepository,
     UsageRepository,
@@ -27,6 +29,7 @@ from api.ask.domain import (
     is_question_limit_reached,
     limit_reached,
     month_of,
+    unmask_tool_inputs,
 )
 
 __all__ = [
@@ -72,6 +75,8 @@ class ModelReply:
     text: str = ""
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
     cost: float = 0.0
     model: str = ""
     prompt_version: str = ""
@@ -82,6 +87,8 @@ class TranslationReply:
     text: str
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
     cost: float = 0.0
     model: str = ""
 
@@ -110,6 +117,8 @@ class AskTrace:
     valid_tool_calls: list[dict[str, Any]] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
     cost: float = 0.0
     model: str = ""
     prompt_version: str = ""
@@ -176,6 +185,7 @@ class AnswerAsk:
         translator: DocumentTranslator | None = None,
     ) -> None:
         self._translator = translator
+        self._usage_lock = threading.Lock()
         self._guards = guards
         self._model = model
         self._usage = usage
@@ -188,7 +198,14 @@ class AnswerAsk:
 
     def answer(self, command: AskCommand) -> AskAnswer:
         started = self._clock.elapsed()
-        masked = self._mask(command)
+        day = self._clock.today()
+        usage = self._usage.find(day, command.client_id, command.ip)
+        if self._is_over_limit(usage):
+            # Sin Presidio ni traza: la petición solo cuenta en las métricas.
+            self._metrics.count("limited")
+            self._metrics.latency(self._clock.elapsed() - started)
+            raise limit_reached()
+        masked, mapping = self._mask(command)
         trace = AskTrace(
             client_id=command.client_id,
             request=masked.request,
@@ -198,7 +215,7 @@ class AnswerAsk:
             prompt_version=self._model.prompt_version,
         )
         try:
-            answer = self._run(command, masked, trace)
+            answer = self._run(command, masked, mapping, trace)
         finally:
             trace.latency_seconds = self._clock.elapsed() - started
             self._metrics.count(trace.outcome)
@@ -206,27 +223,28 @@ class AnswerAsk:
             trace_id = self._record_trace(trace)
         return replace(answer, trace_id=trace_id)
 
-    def _mask(self, command: AskCommand) -> AskCommand:
+    def _is_over_limit(self, usage: DailyUsage) -> bool:
+        actions_left = not is_limit_reached(usage, self._limits)
+        return usage.app >= self._limits.app or (
+            not actions_left and is_question_limit_reached(usage, self._limits)
+        )
+
+    def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
-        joined, _ = self._guards.mask(command.request + _SEPARATOR + command.page_text)
+        joined, mapping = self._guards.mask(
+            command.request + _SEPARATOR + command.page_text
+        )
         request, _, page_text = joined.partition(_SEPARATOR)
-        return command.with_texts(request, page_text)
+        return command.with_texts(request, page_text), mapping
 
     def _run(
         self,
         command: AskCommand,
         masked: AskCommand,
+        mapping: dict[str, str],
         trace: AskTrace,
     ) -> AskAnswer:
         day = self._clock.today()
-        usage = self._usage.find(day, command.client_id, command.ip)
-        actions_left = not is_limit_reached(usage, self._limits)
-        if usage.app >= self._limits.app or (
-            not actions_left and is_question_limit_reached(usage, self._limits)
-        ):
-            trace.outcome = "limited"
-            raise limit_reached()
-
         month = month_of(day)
         if self._spend is not None and is_budget_exhausted(
             self._spend.find(month), self._budget
@@ -244,10 +262,17 @@ class AnswerAsk:
             self._metrics.guard_event("topic", reason)
             return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
 
-        if actions_left:
-            self._usage.record(day, command.client_id, command.ip)
-        else:
-            self._usage.record_question(day, command.client_id, command.ip)
+        # Comprobar y registrar es atómico: otra petición pudo llenar el hueco.
+        with self._usage_lock:
+            usage = self._usage.find(day, command.client_id, command.ip)
+            actions_left = not is_limit_reached(usage, self._limits)
+            if self._is_over_limit(usage):
+                trace.outcome = "limited"
+                raise limit_reached()
+            if actions_left:
+                self._usage.record(day, command.client_id, command.ip)
+            else:
+                self._usage.record_question(day, command.client_id, command.ip)
         reply = self._call_model(
             trace,
             month,
@@ -294,7 +319,7 @@ class AnswerAsk:
         return AskAnswer(
             blocked=False,
             message=None,
-            tool_calls=valid,
+            tool_calls=unmask_tool_inputs(valid, mapping, command.request),
             model=reply.model or None,
             translation=translation,
         )
@@ -322,6 +347,8 @@ class AnswerAsk:
             self._spend.record(month, reply.cost)
         trace.input_tokens += reply.input_tokens
         trace.output_tokens += reply.output_tokens
+        trace.cache_read_input_tokens += reply.cache_read_input_tokens
+        trace.cache_creation_input_tokens += reply.cache_creation_input_tokens
         trace.cost += reply.cost
         self._metrics.tokens_and_cost(
             reply.input_tokens, reply.output_tokens, reply.cost
