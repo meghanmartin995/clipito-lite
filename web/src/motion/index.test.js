@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { animate, drawSignature, fillIn, glow, prefersReducedMotion, sweepPage } from './index.js';
+import { animate, drawSignature, fillIn, glow, prefersReducedMotion, scrollBehavior, sweepPage } from './index.js';
 
 const reduce = on => vi.stubGlobal('matchMedia', query => ({ matches: on && query.includes('prefers-reduced-motion'), media: query }));
 const el = (tag = 'div') => document.body.appendChild(document.createElement(tag));
@@ -170,6 +170,24 @@ describe('reducir movimiento', () => {
     expect(prefersReducedMotion()).toBe(false);
     reduce(true);
     expect(prefersReducedMotion()).toBe(true);
+  });
+
+  test('scrollBehavior: instantáneo con reducir movimiento, suave sin él, preguntado en cada llamada', () => {
+    reduce(true);
+    expect(scrollBehavior()).toBe('auto');
+    reduce(false);
+    expect(scrollBehavior()).toBe('smooth');
+    vi.stubGlobal('matchMedia', undefined);
+    expect(scrollBehavior()).toBe('smooth');
+  });
+
+  test('ningún módulo fija un desplazamiento suave: todos pasan por scrollBehavior', () => {
+    const files = ['prototype/app.js', 'fill/index.js', 'fill/view.js', 'sign/index.js', 'send/signer-view.js'];
+    for (const file of files) {
+      const src = readFileSync(resolve(__dirname, '..', file), 'utf8');
+      expect(src, file).not.toMatch(/behavior:\s*['"]smooth['"]/);
+      expect(src, file).toMatch(/scrollBehavior\(\)/);
+    }
   });
 
   test('sin matchMedia se trata como sin reducir movimiento', () => {

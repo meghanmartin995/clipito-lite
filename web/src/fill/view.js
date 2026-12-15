@@ -1,7 +1,7 @@
 /* What the person sees: the details window, the filled spots over a page, the text editor and the search marks.
    The prototype gives the window and the toast; the page texts come from the service and from index.js. */
 import { LINE_GAP, itemBox, placeOnSheet, validId } from './service.js';
-import { fillIn, glow } from '../motion/index.js';
+import { fillIn, glow, scrollBehavior } from '../motion/index.js';
 import './fill.css';
 
 export const DETAIL_LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
@@ -134,7 +134,7 @@ export function createFillView(host, root = document) {
     root.querySelectorAll('#pages .fillspot').forEach(b => {
       if (!keys.includes(b.dataset.k)) return;
       b.classList.add('hl');
-      b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      b.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       setTimeout(() => b.classList.remove('hl'), 1500);
     });
   }

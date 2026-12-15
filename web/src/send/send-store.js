@@ -34,6 +34,7 @@ export function createSendStore({ storage = defaultStorage() } = {}) {
 
   return {
     find: fileId => read()[fileId] ?? null,
+    count: () => Object.keys(read()).length,
     save(fileId, entry) {
       write({ ...read(), [fileId]: entry });
     },

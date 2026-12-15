@@ -215,6 +215,183 @@ describe('real pdf in the app', () => {
     await vi.waitFor(async () => expect(await savedNames()).toContain('Contrato nuevo'));
   });
 
+  const fname = () => document.querySelector('#fname').textContent;
+  const newestCard = () => document.querySelector('.fgrid [data-open]').dataset.open;
+  const reopen = async (card, name) => {
+    document.querySelector('[data-go="start"]').click();
+    document.querySelector(`[data-open="${card}"]`).click();
+    await vi.waitFor(() => {
+      expect(fname()).toBe(name);
+      expect(document.querySelector('#doc').classList.contains('on')).toBe(true);
+    }, { timeout: 4000 });
+  };
+
+  test('undo survives switching to another document and back', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'primero.pdf', 3);
+    const first = newestCard();
+    const start = ids();
+    await actions.run('move_page', { from: 1, to: 3 });
+    const moved = ids();
+    await openPdfFile(await makePdf({ pages: 2 }), 'segundo.pdf', 2);
+    const second = newestCard();
+    await actions.run('delete_pages', { pages: [2] });
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(1));
+
+    await reopen(first, 'primero');
+    expect(ids()).toEqual(moved);
+    key('z');
+    expect(ids()).toEqual(start);
+    key('z', { shiftKey: true });
+    expect(ids()).toEqual(moved);
+
+    await reopen(second, 'segundo');
+    expect(thumbs()).toHaveLength(1);
+    key('z');
+    expect(thumbs()).toHaveLength(2);
+    key('z');
+    expect(toastText()).toContain('Nada que deshacer');
+  });
+
+  test('renaming is one undo step, and redo brings the new name back', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'antes.pdf', 1);
+    const card = newestCard();
+    await vi.waitFor(async () => expect(await savedNames()).toContain('antes'));
+    rename('Después');
+    expect(toastText()).toContain('Nombre cambiado');
+    await vi.waitFor(async () => expect(await savedNames()).toContain('Después'));
+    key('z');
+    expect(fname()).toBe('antes');
+    await vi.waitFor(async () => {
+      const names = await savedNames();
+      expect(names).toContain('antes');
+      expect(names).not.toContain('Después');
+    });
+    key('z', { shiftKey: true });
+    expect(fname()).toBe('Después');
+    await vi.waitFor(async () => expect(await savedNames()).toContain('Después'));
+    document.querySelector('[data-go="start"]').click();
+    expect(document.querySelector(`[data-open="${card}"] > b`).textContent).toBe('Después');
+    await reopen(card, 'Después');
+    // CB-04: the same name or an empty one is no step
+    rename('Después');
+    rename('   ');
+    expect(fname()).toBe('Después');
+    key('z');
+    expect(fname()).toBe('antes');
+    key('z');
+    expect(toastText()).toContain('Nada que deshacer');
+  });
+
+  test('more than 40 changes undo back to the start', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'muchos.pdf', 2);
+    const start = ids();
+    for (let i = 0; i < 45; i++) await actions.run('move_page', { from: 1, to: 2 });
+    expect(ids()).toEqual([start[1], start[0]]);
+    for (let i = 0; i < 45; i++) key('z');
+    expect(ids()).toEqual(start);
+    key('z');
+    expect(toastText()).toContain('Nada que deshacer');
+  });
+
+  test('Subir, Bajar and Alt+arrows move a page one place, and undo puts it back', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'mover.pdf', 3);
+    const [a, b, c] = ids();
+    const button = name => document.querySelector(`#rail [aria-label="${name}"]`);
+    const alt = (i, k) => thumbs()[i].dispatchEvent(new KeyboardEvent('keydown', { key: k, altKey: true, bubbles: true, cancelable: true }));
+    // CB-01: the first page cannot go up and the last cannot go down
+    expect(button('Subir página 1')).toBeNull();
+    expect(button('Bajar página 3')).toBeNull();
+    expect(button('Bajar página 1').title).toBe('Bajar');
+    expect(button('Subir página 2').title).toBe('Subir');
+    expect(button('Bajar página 1').textContent.trim()).toBe('');
+
+    button('Bajar página 1').click();
+    expect(ids()).toEqual([b, a, c]);
+    expect(toastText()).toContain('Página 1 movida a 2');
+    expect(document.activeElement).toBe(thumbs()[1]);
+    button('Subir página 3').click();
+    expect(ids()).toEqual([b, c, a]);
+    alt(2, 'ArrowUp');
+    expect(ids()).toEqual([b, a, c]);
+    expect(document.activeElement).toBe(thumbs()[1]);
+    alt(1, 'ArrowRight');
+    expect(ids()).toEqual([b, c, a]);
+    alt(2, 'ArrowLeft');
+    alt(1, 'ArrowDown');
+    expect(ids()).toEqual([b, c, a]);
+    alt(0, 'ArrowUp'); // nothing before the first page: no change and no undo step
+    alt(2, 'ArrowDown');
+    expect(ids()).toEqual([b, c, a]);
+
+    // six moves, six undo steps
+    key('z');
+    expect(ids()).toEqual([b, a, c]);
+    key('z');
+    key('z');
+    key('z');
+    expect(ids()).toEqual([b, c, a]);
+    key('z');
+    expect(ids()).toEqual([b, a, c]);
+    key('z');
+    expect(ids()).toEqual([a, b, c]);
+    key('z');
+    expect(toastText()).toContain('Nada que deshacer');
+  });
+
+  test('CB-05: Deshacer todo of a request made in another document undoes nothing in the open one', async () => {
+    const reply = { status: 200, json: async () => ({ blocked: false, message: '', tool_calls: [{ name: 'rotate_pages', input: { pages: [1], degrees: 90 } }, { name: 'move_page', input: { from: 1, to: 2 } }] }) };
+    vi.stubGlobal('fetch', vi.fn(async () => reply));
+    try {
+      await openPdfFile(await makePdf({ pages: 2 }), 'peticion.pdf', 2);
+      const asked = newestCard();
+      const start = ids();
+      const input = document.querySelector('#askIn');
+      input.value = 'gira la primera y muévela';
+      input.dispatchEvent(new Event('input'));
+      document.querySelector('#askForm').dispatchEvent(new Event('submit', { cancelable: true }));
+      await vi.waitFor(() => expect(document.querySelector('.agent button.undoall')).not.toBeNull(), { timeout: 3000 });
+      expect(ids()).toEqual([start[1], start[0]]);
+
+      await openPdfFile(await makePdf({ pages: 3 }), 'otra.pdf', 3);
+      const other = ids();
+      await actions.run('move_page', { from: 1, to: 3 });
+      const moved = ids();
+      document.querySelector('.agent button.undoall')?.click();
+      expect(ids()).toEqual(moved);
+      key('z'); // its own change still undoes
+      expect(ids()).toEqual(other);
+
+      await reopen(asked, 'peticion');
+      expect(ids()).toEqual([start[1], start[0]]);
+      key('z');
+      expect(ids()).toEqual(start);
+    } finally {
+      vi.unstubAllGlobals();
+      document.querySelector('.agent')?.remove();
+    }
+  });
+
+  test('a digitally signed pdf warns again when reopened from Files and when added as pages', async () => {
+    const signed = await makePdf({ pages: 1, signature: true });
+    await openPdfFile(signed, 'con-firma.pdf', 1);
+    const card = newestCard();
+    expect(toastText()).toContain('Este PDF tiene firma digital');
+    document.querySelectorAll('.toast').forEach(e => e.remove());
+    await openPdfFile(await makePdf({ pages: 2 }), 'base-firma.pdf', 2);
+    expect(toastText()).not.toContain('firma digital'); // CB-07
+
+    await chooseIn('#pdfIn', asFile(signed, 'firma-de-hacienda.pdf'));
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(3), { timeout: 4000 });
+    expect(toastText()).toContain('Este PDF tiene firma digital');
+    expect(document.querySelector('.toast button')?.textContent).toBe('Deshacer');
+    await chooseIn('#pdfIn', asFile(await makePdf({ pages: 1 }), 'sin-firma.pdf'));
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(4), { timeout: 4000 });
+    expect(toastText()).toContain('sin-firma.pdf añadido');
+
+    await reopen(card, 'con-firma');
+    await vi.waitFor(() => expect(toastText()).toContain('Este PDF tiene firma digital'));
+  });
+
   test('Tus archivos aparece con el primer archivo y se oculta al quitarlo', async () => {
     await files.forgetFiles();
     await openPdfFile(await makePdf({ pages: 1 }), 'seccion.pdf', 1);
