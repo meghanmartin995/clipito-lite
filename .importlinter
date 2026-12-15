@@ -106,3 +106,46 @@ source_modules =
     api.convert
 forbidden_modules =
     api.ask
+
+[importlinter:contract:timestamp-layers]
+name = api.timestamp: presentación > aplicación > dominio
+type = layers
+layers =
+    (router)
+    application
+    domain
+containers =
+    api.timestamp
+
+[importlinter:contract:timestamp-domain-pure]
+name = api.timestamp.domain no importa frameworks, librerías ni infraestructura
+type = forbidden
+source_modules =
+    api.timestamp.domain
+forbidden_modules =
+    fastapi
+    pydantic
+    httpx
+    asn1crypto
+    api.timestamp.infrastructure
+
+[importlinter:contract:timestamp-application-ports]
+name = api.timestamp.application no importa infraestructura ni librerías (el router lo cubre el contrato de capas)
+type = forbidden
+source_modules =
+    api.timestamp.application
+forbidden_modules =
+    api.timestamp.infrastructure
+    api.timestamp.router
+    fastapi
+    httpx
+    asn1crypto
+
+[importlinter:contract:timestamp-independent]
+name = api.timestamp no importa api.ask ni api.convert
+type = forbidden
+source_modules =
+    api.timestamp
+forbidden_modules =
+    api.ask
+    api.convert

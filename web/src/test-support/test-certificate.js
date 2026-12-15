@@ -27,12 +27,12 @@ function makeCert({ cn, issuer, issuerKey, publicKey, notBefore, notAfter, seria
 
 const DAY = 24 * 3600 * 1000;
 
-/* opts: { cn, password, expired, withKey, chain (1 for a lone self-signed certificate, 3 for leaf + intermediate + root), keySlot }.
+/* opts: { cn, password, expired, validityDays (365 by default), withKey, chain (1 for a lone self-signed certificate, 3 for leaf + intermediate + root), keySlot }.
    Returns { bytes: Uint8Array of the .p12, password, certificate: leaf, chain: [leaf, ...], key, cn }. */
-export function makeTestCertificate({ cn = 'Ada Prueba', password = 'secreto-de-prueba', expired = false, withKey = true, chain = 1, keySlot = 0 } = {}) {
+export function makeTestCertificate({ cn = 'Ada Prueba', password = 'secreto-de-prueba', expired = false, validityDays = 365, withKey = true, chain = 1, keySlot = 0 } = {}) {
   const now = Date.now();
   const notBefore = new Date(now - 400 * DAY);
-  const notAfter = new Date(expired ? now - 10 * DAY : now + 365 * DAY);
+  const notAfter = new Date(expired ? now - 10 * DAY : now + validityDays * DAY);
   const certs = [];
   let key;
   if (chain === 1) {
@@ -41,9 +41,9 @@ export function makeTestCertificate({ cn = 'Ada Prueba', password = 'secreto-de-
     certs.push(makeCert({ cn, issuerKey: pair.privateKey, publicKey: pair.publicKey, notBefore, notAfter, serial: '01' }));
   } else {
     const rootPair = keyPair(keySlot + 1);
-    const root = makeCert({ cn: 'Raiz de prueba', issuerKey: rootPair.privateKey, publicKey: rootPair.publicKey, notBefore, notAfter: new Date(now + 3650 * DAY), serial: '03', ca: true });
+    const root = makeCert({ cn: 'Raiz de prueba', issuerKey: rootPair.privateKey, publicKey: rootPair.publicKey, notBefore, notAfter: new Date(now + Math.max(3650, validityDays + 30) * DAY), serial: '03', ca: true });
     const midPair = keyPair(keySlot + 2);
-    const mid = makeCert({ cn: 'Intermedia de prueba', issuer: root, issuerKey: rootPair.privateKey, publicKey: midPair.publicKey, notBefore, notAfter: new Date(now + 3000 * DAY), serial: '02', ca: true });
+    const mid = makeCert({ cn: 'Intermedia de prueba', issuer: root, issuerKey: rootPair.privateKey, publicKey: midPair.publicKey, notBefore, notAfter: new Date(now + Math.max(3000, validityDays + 20) * DAY), serial: '02', ca: true });
     const leafPair = keyPair(keySlot);
     key = leafPair.privateKey;
     const leaf = makeCert({ cn, issuer: mid, issuerKey: midPair.privateKey, publicKey: leafPair.publicKey, notBefore, notAfter, serial: '01' });
