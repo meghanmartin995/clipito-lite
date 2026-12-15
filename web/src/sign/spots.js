@@ -144,7 +144,7 @@ export function fitToLine(spot, lines, natural) {
   const pg = lines.filter(l => l.page === spot.page);
   const free = (box, others) => !others.some(l => hits(box, l));
   const w1 = Math.max(natural.w, 1);
-  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(Math.round(s * 100) / 100); return out.length ? out : [floor]; };
+  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(Math.floor(s * 100 + 1e-9) / 100); return out.length ? out : [Math.floor(floor * 100 + 1e-9) / 100]; };
   if (spot.kind !== 'label' || !spot.box) return { page: spot.page, x: spot.x, y: spot.y, s: 1 };
   const rule = findRule(spot, lines);
 
