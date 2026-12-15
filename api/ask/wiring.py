@@ -23,14 +23,14 @@ from api.ask.domain import (
 )
 from api.ask.infrastructure import anthropic_model
 from api.ask.infrastructure.anthropic_model import HaikuModel, build_client
+from api.ask.infrastructure.counter_usage import CounterSpend, CounterUsage
 from api.ask.infrastructure.fake_model import FakeModel
 from api.ask.infrastructure.guards import GuardsAdapter
 from api.ask.infrastructure.langfuse_tracer import build_tracer
-from api.ask.infrastructure.memory_spend import MemorySpend
-from api.ask.infrastructure.memory_usage import MemoryUsage
 from api.ask.infrastructure.metrics import PrometheusAskMetrics
 from api.ask.infrastructure.ollama_model import OllamaModel
 from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
+from api.counters import counters_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -156,13 +156,13 @@ def _shared_parts() -> dict[str, object]:
 
 
 @lru_cache(maxsize=1)
-def _own_key_usage() -> MemoryUsage:
-    return MemoryUsage()
+def _own_key_usage() -> CounterUsage:
+    return CounterUsage(counters_from_env(os.environ), prefix="ask_own")
 
 
 @lru_cache(maxsize=1)
-def _spend() -> MemorySpend:
-    return MemorySpend()
+def _spend() -> CounterSpend:
+    return CounterSpend(counters_from_env(os.environ))
 
 
 @lru_cache(maxsize=1)
@@ -171,7 +171,7 @@ def get_answer_ask() -> AnswerAsk:
     return AnswerAsk(
         model=model,
         translator=model,
-        usage=MemoryUsage(),
+        usage=CounterUsage(counters_from_env(os.environ)),
         limits=daily_limits_from_env(os.environ),
         spend=_spend(),
         budget=monthly_budget_from_env(os.environ),

@@ -285,14 +285,14 @@ def test_own_key_close_failure_is_logged_without_the_key(own_wiring, caplog):
 
 
 def test_own_key_answer_ask_shares_parts_but_not_the_app_counter(own_wiring):
-    from api.ask.infrastructure.memory_usage import MemoryUsage
+    from api.ask.infrastructure.counter_usage import CounterUsage
 
     with wiring.own_key_answer_ask("a") as first:
         pass
     with wiring.own_key_answer_ask("b") as second:
         pass
     assert first._usage is second._usage
-    assert isinstance(first._usage, MemoryUsage)
+    assert isinstance(first._usage, CounterUsage)
     assert first._usage is wiring._own_key_usage()
     assert first._tracer is second._tracer
     assert first._metrics is second._metrics

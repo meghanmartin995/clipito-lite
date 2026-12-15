@@ -7,8 +7,9 @@ from datetime import UTC, date, datetime
 from functools import lru_cache
 
 from api.convert.application import ConvertDocument
+from api.convert.infrastructure.counter_usage import CounterUsage
 from api.convert.infrastructure.gotenberg_converter import GotenbergConverter
-from api.convert.infrastructure.memory_usage import MemoryUsage
+from api.counters import counters_from_env
 
 DEFAULT_GOTENBERG_URL = "http://localhost:3000"
 
@@ -25,4 +26,6 @@ def get_convert_document() -> ConvertDocument:
         (os.environ.get("GOTENBERG_USERNAME") or "").strip() or None,
         os.environ.get("GOTENBERG_PASSWORD") or None,
     )
-    return ConvertDocument(converter, MemoryUsage(), SystemClock())
+    return ConvertDocument(
+        converter, CounterUsage(counters_from_env(os.environ)), SystemClock()
+    )
