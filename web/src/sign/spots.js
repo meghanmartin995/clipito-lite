@@ -182,3 +182,67 @@ export function fitToLine(spot, lines, natural) {
   const { box, ...out } = at(s);
   return out;
 }
+
+/* Date blanks. A site is { page, kind: 'parts' | 'whole', sep: 'de' | 'of' | 'num' | null, blanks: [{ x0, x1, y }], after, y }:
+   'parts' has one blank per part of the date, 'whole' takes the full date over its one blank or after its label (after, in % of the page width). */
+const MONTHS = {
+  de: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  of: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+const DATE_SEP = '(?:\\/|-|day of|dia de|de|of)';
+const DATE_INTRO = /(^|[^a-z])(a|el|en|este|esta|this|fecha|date|day|dia)\s*:?\s*$/;
+const DATE_LABEL = /(^|[^a-z])(fecha|date)\s*:?\s*$/;
+const DATE_GROUP = new RegExp(`(?:_{3,}|\\.{6,})(?:\\s*${DATE_SEP}\\s*(?:_{3,}|\\.{6,}|\\d{2,4}))+`, 'g');
+const BLANK_G = /_{3,}|\.{6,}/g;
+
+/* The blanks of a date in the document's own text, in reading order. Added texts do not count; a date already written is no blank. */
+export function findDateSites(lines) {
+  const sites = [];
+  for (const l of [...lines].filter(x => !x.added).sort((p, q) => p.page - q.page || p.y - q.y || p.x - q.x)) {
+    const n = norm(l.text);
+    if (!n) continue;
+    const at = i => l.x + (l.x1 - l.x) * i / n.length;
+    const blank = (i, len) => ({ x0: at(i), x1: at(i + len), y: l.y });
+    const lastBlank = [...n.matchAll(BLANK_G)].at(-1);
+    const group = [...n.matchAll(DATE_GROUP)].find(m => DATE_INTRO.test(n.slice(0, m.index)));
+    if (group) {
+      const blanks = [...group[0].matchAll(BLANK_G)].map(m => blank(group.index + m.index, m[0].length));
+      const sep = /\/|-/.test(group[0].replace(BLANK_G, ' ')) ? 'num' : /\bof\b/.test(group[0]) ? 'of' : 'de';
+      if (blanks.length >= 2) sites.push({ page: l.page, kind: 'parts', sep, blanks, after: blanks[0].x0, y: l.y });
+    } else if (lastBlank && DATE_INTRO.test(n.slice(0, lastBlank.index)) && /fecha|date/.test(n.slice(0, lastBlank.index)) && !n.slice(lastBlank.index + lastBlank[0].length).trim()) {
+      const b = blank(lastBlank.index, lastBlank[0].length);
+      sites.push({ page: l.page, kind: 'whole', sep: null, blanks: [b], after: b.x0, y: l.y });
+    } else if (DATE_LABEL.test(n) && !BLANKS.test(n)) {
+      sites.push({ page: l.page, kind: 'whole', sep: null, blanks: [], after: l.x1, y: l.y });
+    }
+  }
+  return sites;
+}
+
+/* The blank for the date: the page asked for (0-based, or undefined), else the one nearest the person's signature site, else the first of the document. */
+export function chooseDateSite(sites, { page, spot } = {}) {
+  const first = list => list[0] ?? null;
+  const onPage = p => sites.filter(s => s.page === p);
+  const asked = page === undefined ? [] : onPage(page);
+  if (asked.length) return first(asked);
+  const near = spot ? onPage(spot.page).sort((p, q) => Math.abs(p.y - spot.y) - Math.abs(q.y - spot.y)) : [];
+  return first(near) ?? first(sites);
+}
+
+const DATE_EM = 8; // width of a date element in em at least, as items.js draws it
+const TEXT_W = 2.15; // % of the page width of one em of added text
+const DATE_PAD = 1.5; // % of the page width between a label and the date after it
+const UP = 0.5; // % of the page height the text rises over the line of its blank
+
+/* The elements for host.putItem that write today's date at a site. text: today as the page writes it, to size a date that goes after a label. */
+export function dateItems(site, today, text = '') {
+  const y = site.y - UP;
+  if (site.kind === 'parts') {
+    const month = site.sep === 'num' ? String(today.getMonth() + 1) : MONTHS[site.sep][today.getMonth()];
+    const values = [String(today.getDate()), month, ...(site.blanks.length > 2 ? [String(today.getFullYear())] : [])];
+    return values.map((v, i) => ({ t: 'text', text: v, x: (site.blanks[i].x0 + site.blanks[i].x1) / 2, y, align: 'center' }));
+  }
+  if (site.blanks.length) return [{ t: 'date', x: (site.blanks[0].x0 + site.blanks[0].x1) / 2, y }];
+  const w = Math.max(DATE_EM, (text.length || 10) * 0.55) * TEXT_W;
+  return [{ t: 'date', x: clamp(site.after + DATE_PAD + w / 2, w / 2 + 1, 99 - w / 2), y: site.y }];
+}

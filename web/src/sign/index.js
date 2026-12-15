@@ -4,7 +4,7 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { chooseSpot, fitToLine } from './spots.js';
+import { chooseSpot, fitToLine, findDateSites, chooseDateSite, dateItems } from './spots.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
@@ -177,9 +177,24 @@ export async function showSignPreview() {
 
 const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };
 
-/* add_item: text and date stay on the page, selected; the rest ask for a click where they go.
+/* Today's date in its blank of the document ("a ___ de ___", "Fecha:"): true when it was put there, false when there is no blank, the document is no real PDF or the detection fails. page is 1-based, or undefined. */
+async function putDate(page) {
+  if (!host.isReal?.()) return false;
+  try {
+    const choice = await choose();
+    const site = chooseDateSite(findDateSites(cache?.lines ?? []), { page: page === undefined ? undefined : page - 1, spot: choice.spot });
+    if (!site) return false;
+    dateItems(site, new Date(), host.signing?.().today ?? '').forEach(item => host.putItem(site.page, item));
+    return true;
+  } catch (e) {
+    captureError(e);
+    return false;
+  }
+}
+
+/* add_item: text and date stay on the page, selected (the date in its blank when the document has one); the rest ask for a click where they go.
    A page that does not exist, or all_pages on anything but initials, changes nothing. */
-export function addItem({ type, page, text, all_pages: allPages } = {}) {
+export async function addItem({ type, page, text, all_pages: allPages } = {}) {
   const pages = host.state().pages;
   const bad = { ok: false, reason: 'invalid_input' };
   if (page !== undefined && !(Number.isInteger(page) && page >= 1 && page <= pages.length)) return bad;
@@ -187,7 +202,7 @@ export function addItem({ type, page, text, all_pages: allPages } = {}) {
   const at = page === undefined ? host.currentPage() : page - 1;
   if (type === 'initials' && allPages) host.initialsEverywhere();
   else if (type === 'text') host.putItem(at, { t: 'text', text: text || '', x: 50, y: 62 });
-  else if (type === 'date') host.putItem(at, { t: 'date', x: 50, y: 62 });
+  else if (type === 'date') { if (!await putDate(page)) host.putItem(at, { t: 'date', x: 50, y: 62 }); }
   else if (KIND[type]) {
     if (page !== undefined) host.showPage(at);
     host.addKind(KIND[type]);
