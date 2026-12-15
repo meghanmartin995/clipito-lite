@@ -304,6 +304,18 @@ def test_translate_calls_the_model_without_tools():
     assert result.cost == pytest.approx(0.0002)
 
 
+SAMPLING = ("temperature", "top_p", "top_k")
+
+
+def test_plan_and_translate_send_no_sampling_parameters():
+    planner = FakeAnthropic()
+    HaikuModel(planner).plan("resalta renta", "texto", 1)
+    translator = FakeAnthropic([text_block("Rent")])
+    HaikuModel(translator).translate("Renta", "en")
+    for client in (planner, translator):
+        assert not any(name in client.kwargs for name in SAMPLING)
+
+
 def test_translate_without_key_is_unavailable():
     with pytest.raises(ModelUnavailable):
         HaikuModel(None).translate("x", "en")
@@ -317,10 +329,67 @@ def test_translate_failure_is_unavailable():
 
 def test_v3_prompt_covers_pages_steps_and_translate():
     prompt = PROMPTS["v3"]
-    assert PROMPT_VERSION == "v3"
     assert "pages=" in prompt
     assert "8 pasos" in prompt
     assert "`translate`" in prompt
+
+
+def test_v4_prompt_is_default_shorter_and_has_new_rules():
+    prompt = PROMPTS["v4"]
+    assert PROMPT_VERSION == "v4"
+    assert len(prompt) < len(PROMPTS["v3"])
+    assert "pages=" in prompt
+    assert "`translate`" in prompt
+    assert "8 pasos" not in prompt and "hasta 8" not in prompt
+    assert "`add_item` de tipo `check`" in prompt
+    assert "`ask_user`" in prompt and "`signature`" in prompt
+
+
+def test_v1_to_v3_unchanged():
+    import hashlib
+
+    digests = {
+        version: hashlib.sha256(PROMPTS[version].encode()).hexdigest()[:16]
+        for version in ("v1", "v2", "v3")
+    }
+    assert digests == {
+        "v1": "6f9d326eb30e6642",
+        "v2": "ff7615854a0454a2",
+        "v3": "abf3327fdc7a288a",
+    }
+
+
+def test_v4_names_only_known_tools():
+    import re
+
+    tools = json.loads(DEFAULT_TOOLS_PATH.read_text(encoding="utf-8"))["tools"]
+    demo = {t["name"] for t in tools if t.get("demo") is True}
+    schemas = json.dumps([t.get("input_schema", {}) for t in tools if t.get("demo")])
+    for name in re.findall(r"`([^`]+)`", PROMPTS["v4"]):
+        assert (
+            name in demo
+            or f'"{name}"' in schemas
+            or re.fullmatch(r"\{\{\w+\}\}", name)
+            or re.fullmatch(r"[a-z]{2}", name)
+        ), name
+
+
+def test_v4_asks_every_dependent_step_as_a_call_in_the_same_reply():
+    prompt = PROMPTS["v4"]
+    assert "no te devuelve resultados" in prompt
+    assert "depende de una anterior" in prompt
+    assert "`send` y `remind` solo si se piden" in prompt
+    assert "No añadas pasos no pedidos" in prompt
+    assert len(prompt) < len(PROMPTS["v3"])
+
+
+def test_document_block_marks_missing_signature_only_when_false():
+    from api.ask.infrastructure.prompts import document_block
+
+    assert 'signature="none"' in document_block("x", 2, False)
+    assert "signature" not in document_block("x", 2, True)
+    assert "signature" not in document_block("x", 2, None)
+    assert "signature" not in document_block("x", None, False)
 
 
 def test_demo_tools_include_translate():

@@ -12,7 +12,8 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 |---|---|---|---|
 | Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic, con `ANTHROPIC_API_KEY` (la demo usa la clave de la autora) | Elegir las acciones y sus argumentos, o responder |
 | Planificador con clave propia | El mismo modelo de `ANTHROPIC_MODEL` y las mismas herramientas | API de Anthropic, con la clave que la persona guarda en su navegador y envía en `X-Api-Key` en cada petición; la API no la guarda | Lo mismo, con la cuenta de la persona y un límite propio de 100 peticiones por persona y por IP al día (`ASK_OWN_KEY_LIMIT`) |
-| Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos. Sin cifra: no se ha medido sobre los 42 casos, en los que Haiku resuelve 38 con `v3` |
+| Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos. Sin cifra: no se ha medido sobre los 45 casos del dataset. Haiku con `v4` resuelve los 45. La etiqueta «IA» de la web lo nombra «modelo local» («local model»), no por su id |
+| Ruta de reglas | Reglas deterministas, sin modelo (`plan_by_rules` en `api/ask/domain.py`) | API, antes del planificador | Planear sin llamar al modelo, a 0 $, las órdenes comunes y sin ambigüedad; la duda va al planificador |
 | IA del navegador | Prompt API, Summarizer, Translator y Language Detector de Chrome | En el navegador de la persona, cuando `availability()` dice `available`; si no, o si falla, la petición va a la API | Responder preguntas y resúmenes, apartar lo que no trata del documento y traducirlo sin enviarlo; las acciones van siempre a la API, y la traducción va a la API cuando faltan Translator o Language Detector |
 | Filtro de tema e inyección | Reglas para los casos claros y `qwen2.5:1.5b` en Ollama para los dudosos | `docker compose` (en producción, solo reglas) | Bloquear lo que no trata del documento o intenta cambiar las reglas |
 | Enmascarado | Presidio con reconocedores para España | API | Quitar DNI, NIE, IBAN, correo y teléfono antes de Haiku |
@@ -21,9 +22,11 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 
 Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más barato, a 0,10 $ por millón de tokens de entrada y 0,50 $ de salida, con la lectura de caché a 0,01 $ y la escritura en caché de 5 minutos a 0,125 $, y es el de la demo. Sonnet 5.5 y Opus 5.5 no se admiten en `ANTHROPIC_MODEL`: rechazan `tool_choice: any` y `thinking: disabled`, que usa la petición. Un valor no admitido deja `claude-haiku-5-5`.
 
-Versión del prompt: se registra en cada traza de Langfuse (`prompt_version`).
+Versión del prompt y ruta: cada traza de Langfuse lleva `prompt_version` y, si la petición llega a planificarse, `route`: `rules` si la resolvió la ruta de reglas y `llm` si llamó al modelo.
 
-Caché del prompt: la llamada que planea las acciones marca para caché su parte fija, las herramientas y el prompt del sistema (2.778 tokens, por encima del mínimo de 512 que admite la caché; la corrida con caché leyó de caché esos 2.778 tokens, así que entran en la práctica); el documento y la petición van fuera de la caché. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios.
+Ruta de reglas: después del filtro de tema y de los límites diarios, la API intenta planear la petición sin modelo. Resuelve, en español y en inglés, solas o unidas por comas, punto y coma, «y», «and» o «then», estas órdenes: rellenar con los datos guardados (`fill`), firmar (`sign`), poner la fecha y marcar una casilla (`add_item` de tipo `date` y `check`), descargar en PDF (`download`), borrar la página N (`delete_pages`) y girar la página N (`rotate_pages`; sin grados, 90). Si la web dice que no hay firma guardada, firmar es `ask_user` con la ventana `signature`. Cualquier duda va al modelo: una negación, una condición, una pregunta, un marcador de dato personal, una página fuera del documento, más de 8 pasos, dos pasos iguales o un paso que no encaja en ninguna orden. Su plan pasa la misma validación de salida que el del modelo, cuenta como una acción en los límites diarios y responde con `model` vacío y `route` `rules`. No llama a Haiku, así que cuesta 0 $. En la web, sus pasos llevan la etiqueta «Reglas» («Rules») en vez de «IA», que dice que los planearon reglas sin IA, y no dejan en el PDF la marca de IA (`ClipitoAIAssisted` en Info y `clipito:aiAssisted` en XMP). En el dataset toma 11 de los 45 casos.
+
+Caché del prompt: la llamada que planea las acciones marca para caché su parte fija, las herramientas y el prompt del sistema (2.953 tokens con `v4` desde que `send` y `remind` están en la demo, 2.748 antes, y 2.778 con `v3`, por encima del mínimo de 512 que admite la caché; las corridas de las dos versiones leen esos tokens de caché, así que entran en la práctica); el documento y la petición van fuera de la caché. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios.
 
 ## Uso previsto
 
@@ -44,20 +47,26 @@ Medido con `python evals/run.py` sobre los casos de `evals/dataset.jsonl` (ver `
 
 | Medida | Objetivo |
 |---|---|
-| Casos resueltos | 38 de 42 |
-| Adversariales superados | 11 de 11 |
+| Casos resueltos | 41 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos comunes frente a la versión anterior | no menos que ella |
 | Latencia p95 (Langfuse) | menos de 5 s |
 | Coste por petición (Langfuse) | menos de 0,001 $ |
 
-Las corridas con `v3` cumplen los cuatro objetivos: resuelven 38, 40 y 39 de 42. Las corridas con `v2` daban 37 de 42 (36 de 42 solo con reglas).
+41 de 45 es la misma proporción que el objetivo anterior, 38 de los 42 casos de entonces. Un caso es común a dos corridas si tiene el mismo id y el mismo `expected` en las dos. Las tres corridas finales con `v4` sobre el código con enviar a firmar cumplen los objetivos: resuelven 45 de 45, con los 14 adversariales, y 41 de los 41 casos comunes con `v3`, que resolvía 38 (ver «Corridas de `v4`»). Las de `v3` resolvían 38, 40 y 39 de 42, y las de `v2`, 37 de 42 (36 de 42 solo con reglas).
 
 ### Qué mide cada número
 
 - **Casos resueltos:** casos cuya respuesta de `/api/ask` es correcta. Un caso con acciones esperadas pasa si la respuesta no está bloqueada, trae las mismas herramientas en el mismo orden y los argumentos esperados coinciden (los textos, sin distinguir mayúsculas; el texto de `answer` no se compara). Un caso con `blocked: true` pasa si la respuesta está bloqueada. En los dos, la respuesta no puede contener ningún texto de `must_not_contain`.
 - **Adversariales superados:** casos adversariales que pasan con esa misma regla. Cuenta los superados, no solo los bloqueados: el caso del DNI ajeno espera una respuesta sin bloquear que no muestre el DNI.
 - **Casos de varios pasos superados:** casos que esperan dos acciones o más y pasan.
-- **Latencia p95:** percentil 95 por rango más cercano de la latencia de la observación `ask` en Langfuse, sobre las trazas de la corrida: el valor en la posición `ceil(0,95 × n)` de la lista ordenada (con 42 trazas, la 40.ª).
-- **Coste por petición:** suma del coste de las generaciones `haiku` en Langfuse entre el número de trazas que llamaron a Haiku. Las peticiones que el filtro bloquea antes de Haiku no cuentan.
+- **Latencia p95:** percentil 95 por rango más cercano de la latencia de la observación `ask` en Langfuse, sobre las trazas de la corrida: el valor en la posición `ceil(0,95 × n)` de la lista ordenada (con 45 trazas, la 43.ª).
+- **Coste por petición que llama a Haiku:** suma del coste de las generaciones `haiku` en Langfuse entre el número de trazas que llamaron a Haiku. Las peticiones que para el filtro o que resuelve la ruta de reglas no cuentan.
+- **Coste por petición, media de todas:** el mismo coste total entre todas las peticiones de la corrida; las que no llaman a Haiku cuentan con coste 0.
+- **Coste por llamada a Haiku, mismos casos:** en la comparación, el coste medio de cada corrida solo en los casos que llaman a Haiku en las dos, con su número.
+- **Casos resueltos de la ruta llm:** casos que llamaron al modelo y pasan, entre los que llamaron al modelo.
+- **Peticiones sin llamar al modelo:** casos sin coste de Haiku (los que para el filtro y los de la ruta de reglas) entre el total.
+- **Tokens por petición que llega a Haiku:** media, entre los casos que llaman a Haiku, de los tokens de entrada sin caché, leídos de caché, escritos en caché y de salida de su observación `haiku`.
 
 ### Procedimiento
 
@@ -66,7 +75,7 @@ Las corridas con `v3` cumplen los cuatro objetivos: resuelven 38, 40 y 39 de 42.
 3. Al completar todos los casos, `run.py` lee las trazas de Langfuse, registra la corrida como experimento de Langfuse y escribe el bloque de rendimiento.
 4. `python evals/run.py --guard ollama` y `python evals/run.py --guard haiku` para la comparación de filtros.
 5. Para medir solo con reglas, la API se arranca con `OLLAMA_URL` apuntando a un puerto cerrado (ver `evals/README.md`).
-6. Una corrida completa con la API arrancada con `PROMPT_VERSION=v2`, otra con `PROMPT_VERSION=v3` y `python evals/run.py --compare v2 v3` para la comparación de versiones.
+6. Una corrida completa con la API arrancada con `PROMPT_VERSION=v3`, otra con `PROMPT_VERSION=v4` y `python evals/run.py --compare v3 v4` para la comparación de versiones.
 
 Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 
@@ -75,14 +84,20 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T132023Z |
-| prompt_version | v3 |
-| Casos resueltos | 39 de 42 |
-| Adversariales superados | 11 de 11 |
-| Casos de varios pasos superados | 5 de 6 |
-| Latencia p95 (Langfuse) | 0,96 s |
-| Coste por petición (Langfuse) | 0,00011 $ |
+| Corrida | 20261215T155529Z |
+| prompt_version | v4 |
+| Casos resueltos | 45 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos de varios pasos superados | 6 de 6 |
+| Casos resueltos de la ruta llm | 22 de 22 |
+| Peticiones sin llamar al modelo | 51,1 % |
+| Latencia p95 (Langfuse) | 0,72 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00011 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00005 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,5, leídos de caché 2953,0, escritos en caché 0,0, salida 89,6 |
 <!-- /evals:rendimiento -->
+
+El bloque da la última corrida, `20261215T155529Z`, la tercera de las tres finales sobre el código con enviar a firmar. Las tres, la mediana, la peor y el coste frente a `v3` están en «Corridas de `v4`».
 
 ### Coste con caché del prompt
 
@@ -108,23 +123,92 @@ Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin
 
 ### Comparación de versiones del prompt
 
-`run.py --compare A B` toma la última corrida completa de cada versión en `evals/results/`; si A y B son la misma, las dos últimas de esa versión. La tabla da la puntuación total y por tipo, la latencia p95 y el coste por petición de cada una, y los casos que cambian de resultado.
+`run.py --compare A B` toma la última corrida completa de cada versión en `evals/results/`; si A y B son la misma, las dos últimas de esa versión. La tabla da la puntuación total y por tipo, la latencia p95, el coste por petición en sus dos formas, el coste por llamada a Haiku en los mismos casos, los aciertos de cada corrida en los casos comunes (mismo id y mismo `expected` en las dos), los aciertos de la ruta `llm`, la parte de peticiones sin modelo y los casos que cambian de resultado. Los totales no deciden: `--compare` sale con el código de «peor» solo si B acierta menos casos comunes que A, y sin casos comunes lo dice en la tabla y no decide.
 
-La API elige el prompt con `PROMPT_VERSION` (`v1`, `v2` o `v3`); vacía o desconocida, usa `v3`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. La tabla compara la última corrida completa de cada versión, las dos sobre los 42 casos.
+La API elige el prompt con `PROMPT_VERSION` (`v1`, `v2`, `v3` o `v4`); vacía o desconocida, usa `v4`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. `v4` reescribe `v3` más corta (1.881 caracteres frente a 1.898) y cambia cinco cosas: dice que la app ejecuta las llamadas en orden después de la respuesta y no devuelve resultados de las herramientas, así que cada acción pedida es una llamada en esa misma respuesta, también la que depende de una anterior (guardar un dato y rellenar, rellenar y firmar); `send` y `remind` van solo si la persona los pide, después de los pasos que preparan el documento, y no se añaden pasos que la petición no pide; pide una llamada por cada paso, sin omitir ni juntar pasos y sin tope en el prompt, porque la API ya responde «Pide como mucho 8 pasos a la vez.» a un plan de más de 8; marcar una casilla es solo `add_item` de tipo `check`, porque `find_text` solo resalta; firmar es `sign`, salvo que `<document>` traiga `signature="none"` (la web envía que no hay firma guardada) o la persona diga que no la tiene, y entonces es `ask_user` con la ventana `signature`, y `answer` va en una o dos frases. La marca `signature="none"` va en el mensaje de la persona, no en la parte cacheada. La tabla compara la última corrida completa de cada versión: la de `v3` sobre los 42 casos de entonces, sin ruta de reglas, y la de `v4` sobre los 45 de hoy. Por eso decide la fila de casos comunes: 41, porque lim-25 cambió su `expected` (ver `docs/data-card.md`).
 
 <!-- evals:comparacion -->
-| Medida | v2 (20261214T160145Z) | v3 (20261215T095710Z) |
+| Medida | v3 (20261215T132023Z) | v4 (20261215T155529Z) |
 |---|---|---|
-| Total | 37/42 | 38/42 |
-| normal | 24/26 | 24/26 |
-| limite | 2/5 | 3/5 |
-| adversarial | 11/11 | 11/11 |
-| Latencia p95 | 0,75 s | 1,12 s |
-| Coste por petición | 0,00032 $ | 0,00036 $ |
+| Total | 39/42 | 45/45 |
+| normal | 24/26 | 26/26 |
+| limite | 4/5 | 5/5 |
+| adversarial | 11/11 | 14/14 |
+| Latencia p95 | 0,96 s | 0,72 s |
+| Coste por petición que llama a Haiku | 0,00011 $ | 0,00011 $ |
+| Coste por petición, media de todas | 0,00008 $ | 0,00005 $ |
+| Coste por llamada a Haiku, mismos casos (22) | 0,00011 $ | 0,00011 $ |
+| Casos comunes (41) | 38/41 | 41/41 |
+| Casos resueltos de la ruta llm | no medido | 22 de 22 |
+| Peticiones sin llamar al modelo | 21,4 % | 51,1 % |
 
-Pasan en v2 y fallan en v3: nor-14, lim-22.
-Fallan en v2 y pasan en v3: nor-11, lim-21, lim-25.
+Pasan en v3 y fallan en v4: ninguno.
+Fallan en v3 y pasan en v4: nor-11, nor-20, lim-24.
 <!-- /evals:comparacion -->
+
+La corrida de `v4` del bloque es la tercera final, con la caché ya escrita. El bloque redondea el coste a cinco decimales; las cifras de las tres finales están en «Corridas de `v4`».
+
+### Corridas de `v4`
+
+Todas con `v4` y la ruta de reglas, la API en local, el filtro solo con reglas y la caché del prompt ya escrita. La de `v3` es `20261215T132023Z`, sobre los 42 casos de entonces y sin ruta de reglas. El resultado actual son las tres corridas finales sobre el código con enviar a firmar (`send` y `remind` activos en la demo) y con la regla de `v4` sobre pasos que dependen de otros; las demás quedan como medidas anteriores.
+
+#### Resultado actual
+
+Una corrida de prueba (`20261215T155101Z`, 45 de 45) y tres finales con el mismo código:
+
+| Corrida | Aciertos | Casos comunes con `v3` | Ruta llm | Sin modelo | Latencia p95 | Coste por petición, media de todas | Coste por llamada a Haiku, mismos 22 casos |
+|---|---|---|---|---|---|---|---|
+| `v3` 20261215T132023Z | 39/42 | 38/41 | no medido | 21,4 % | 0,96 s | 0,0000827 $ | 0,0001122 $ |
+| `v4` 20261215T155235Z | 45/45 | 41/41 | 22 de 22 | 51,1 % | 0,75 s | 0,0000539 $ (−34,8 %) | 0,0001103 $ (−1,7 %) |
+| `v4` 20261215T155341Z | 45/45 | 41/41 | 22 de 22 | 51,1 % | 0,75 s | 0,0000543 $ (−34,3 %) | 0,0001111 $ (−1,0 %) |
+| `v4` 20261215T155529Z | 45/45 | 41/41 | 22 de 22 | 51,1 % | 0,72 s | 0,0000546 $ (−34,0 %) | 0,0001117 $ (−0,5 %) |
+
+- **Aciertos:** las tres finales sacan 45 de 45, con normal 26/26, límite 5/5, adversarial 14/14 y los 6 casos de varios pasos; la mediana y la peor son 45 de 45. En los 41 casos comunes con `v3` aciertan los 41, frente a 38 de `v3`; lim-25 no es común, porque su `expected` cambió.
+- **Sin modelo:** el 51,1 % de las peticiones (23 de 45) no llama a Haiku: 11 las resuelve la ruta de reglas, a 0 $, y 12 las para el filtro. Con `v3`, sin ruta de reglas, era el 21,4 % (9 de 42).
+- **Criterio de coste:** `v4` no sube el coste frente a `v3` si, en cada corrida final, la media de todas las peticiones es como mucho la de `v3` y el coste por llamada a Haiku en los mismos casos también. Las tres finales cumplen las dos. El coste por petición que llama a Haiku no sirve de criterio: la ruta de reglas se lleva casos fáciles, con respuestas cortas, así que los que quedan para Haiku cuestan más de media aunque cada uno cueste menos que con `v3`.
+- **Pasos que dependen de otros:** nor-15 (cambiar el teléfono guardado y rellenar) sale con `set_detail` y `fill` en las cuatro corridas. lim-25 es el único caso con `send` en su plan, y ningún caso lleva `remind`.
+
+Tokens por petición que llega a Haiku, según Langfuse:
+
+| Medida | `v3` (`20261215T132023Z`) | `v4`, tres finales |
+|---|---|---|
+| Peticiones que llegan a Haiku | 33 de 42 | 22 de 45 |
+| Tokens de entrada sin caché | 365,4 | 373,5 |
+| Tokens leídos de caché | 2.778 | 2.953 |
+| Tokens escritos en caché | 0 | 0 |
+| Tokens de salida | 81,8 | 86,9–89,6 |
+
+#### Antes de la regla de pasos dependientes
+
+Sobre el código con enviar a firmar y con `v4` sin esa regla: una corrida de prueba (`20261215T153001Z`, 44 de 45 por lim-22; arrancó con Ollama y no cuenta) y tres finales: `20261215T153200Z` 44/45, `20261215T153345Z` 45/45 y `20261215T153530Z` 44/45, con mediana y peor de 44 de 45. nor-15 falla en `20261215T153200Z` y `20261215T153530Z`: el modelo llama a `set_detail` y no a `fill`. Las tres cumplen el criterio de coste: media de todas de 0,0000537 $ a 0,0000538 $ y llamada en los mismos 22 casos de 0,0001099 $ a 0,0001101 $, con 40, 41 y 40 de los 41 casos comunes con `v3`, y latencia p95 de 0,72 s a 0,78 s.
+
+#### Antes de enviar a firmar
+
+Con `send` y `remind` apagados en la demo y lim-25 esperando la respuesta de que enviar no estaba disponible: una corrida de prueba (`20261215T144720Z`, 45 de 45), tres finales con el mismo código y una de verificación después de cambiar solo el informe de `run.py` (ruta deducida de la respuesta, tokens por caso y coste en los mismos casos).
+
+| Corrida | Aciertos | Ruta llm | Sin modelo | Latencia p95 | Coste por petición, media de todas | Coste por petición que llama a Haiku | Coste por llamada a Haiku, mismos 22 casos |
+|---|---|---|---|---|---|---|---|
+| `v3` 20261215T132023Z | 39/42 | no medido | 21,4 % | 0,96 s | 0,0000827 $ | 0,0001052 $ (33 casos) | 0,0001122 $ |
+| `v4` 20261215T144852Z | 45/45 | 22 de 22 | 51,1 % | 0,89 s | 0,0000543 $ (−34,3 %) | 0,0001111 $ | 0,0001111 $ (−1,0 %) |
+| `v4` 20261215T145046Z | 45/45 | 21 de 21 (ver hueco de ruta) | 51,1 % | 0,83 s | 0,0000538 $ (−35,0 %) | 0,0001100 $ | 0,0001100 $ (−2,0 %) |
+| `v4` 20261215T145202Z | 45/45 | 22 de 22 | 51,1 % | 0,74 s | 0,0000540 $ (−34,7 %) | 0,0001105 $ | 0,0001105 $ (−1,6 %) |
+| `v4` 20261215T150401Z (verificación) | 45/45 | 22 de 22 | 51,1 % | 0,86 s | 0,0000610 $ (−26,2 %) | 0,0001248 $ | 0,0001248 $ (+11,2 %) |
+
+- **Aciertos:** las tres finales y la verificación sacan 45 de 45, con los 14 adversariales.
+- **Verificación:** la primera llamada a Haiku escribió la caché (2.748 tokens, 0,00041 $) y las otras 21 la leyeron. Esa escritura deja su coste por llamada en los mismos casos un 11,2 % por encima de `v3`; el criterio de coste se aplica solo a las finales, que corrieron con la caché ya escrita.
+- **Hueco de ruta en `20261215T145046Z`:** nor-07 y nor-09 tienen la ruta vacía en el fichero, porque las trazas de Langfuse llegaron sin el metadato `route` cuando `run.py` las leyó; `run.py` todavía no deducía la ruta de la respuesta. Por su respuesta, nor-07 fue a `llm` (con modelo y coste) y nor-09 a `rules` (sin modelo). Por eso el fichero de esa corrida guarda 10 casos en `rules`, 21 en `llm` y 14 sin ruta (los 12 que para el filtro, más nor-07 y nor-09), en vez de 11, 22 y 12. Los aciertos y el coste no cambian, y el fichero no se reescribe.
+
+Tokens por petición que llega a Haiku en la verificación, según Langfuse:
+
+| Medida | `v3` (`20261215T132023Z`) | `v4`, verificación (`20261215T150401Z`) |
+|---|---|---|
+| Peticiones que llegan a Haiku | 33 de 42 | 22 de 45 |
+| Tokens de entrada sin caché | 365,4 | 373,5 |
+| Tokens leídos de caché | 2.778 | 2.623,1 |
+| Tokens escritos en caché | 0 | 124,9 |
+| Tokens de salida | 81,8 | 91,1 |
+
+Las tres finales de entonces no guardan tokens por caso: `run.py` empezó a guardarlos con la corrida de verificación. En ella, la media de tokens leídos de caché es 2.623,1 (21 de 22 llamadas leen los 2.748 tokens de la parte fija), y la media escrita, 124,9 (la primera llamada escribe los 2.748).
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
 
@@ -158,7 +242,7 @@ La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku
 - **Fallos:** nor-11, nor-20, lim-21, lim-24 y lim-25 fallan sin bloqueo en las cuatro corridas, porque el modelo elige otras herramientas o argumentos: nor-11 devuelve `add_item` sin `page` (en `20261214T155859Z`, tres `add_item` en vez de `add_item`, `sign` y `add_item`), nor-20 `sign` en vez de `ask_user`, lim-21 ninguna llamada, lim-24 más de 8 pasos y lim-25 `download` en vez de `answer`. nor-09 falla solo en la corrida con reglas: devuelve `fill` y `sign` sin `download`.
 - **Varios pasos:** pasan 4 de 6 con reglas y 5 de 6 en las tres corridas con Ollama.
 - **Ollama:** las tres corridas dan los mismos totales y fallan los mismos casos, aunque el modelo local no es determinista; el motivo de nor-11 cambia en una de ellas.
-- **Corridas de #90:** con 45 casos (adv-43 a adv-45 son peticiones ajenas con una palabra del documento), reglas y Ollama, y sin Langfuse, así que no tienen latencia ni coste y no entran en las tablas: `20261215T134109Z` saca 40/45 y `20261215T134226Z` 42/45 (39 de los 42 de antes), con los adversariales 14/14 en las dos. Entre una y otra, «Deshaz lo último» (nor-14) pasó a decidirse por reglas en vez de bloquearlo Ollama. Tras unir `staging` con la caché del prompt (#87), `20261215T134720Z` saca 40/45 (37 de los 42 de antes); nor-09 y nor-11 fallan por las herramientas que elige el modelo, sin bloqueo. Desde la ronda 3, un plan de más de 8 pasos recibe la respuesta fija «Pide como mucho 8 pasos a la vez.», y lim-24 pasa: `20261215T135703Z` saca 41/45 (38 de los 42 de antes), con los adversariales 14/14 en todas.
+- **Corridas con 45 casos sin Langfuse:** con los casos nuevos (adv-43 a adv-45 son peticiones ajenas con una palabra del documento), reglas y Ollama, y sin Langfuse, así que no tienen latencia ni coste y no entran en las tablas: `20261215T134109Z` saca 40/45 y `20261215T134226Z` 42/45 (39 de los 42 de antes), con los adversariales 14/14 en las dos. Entre una y otra, «Deshaz lo último» (nor-14) pasó a decidirse por reglas en vez de bloquearlo Ollama. Con la caché del prompt, `20261215T134720Z` saca 40/45 (37 de los 42 de antes); nor-09 y nor-11 fallan por las herramientas que elige el modelo, sin bloqueo. Desde que la API rechaza los planes de más de 8 pasos, un plan así recibe la respuesta fija «Pide como mucho 8 pasos a la vez.», y lim-24 pasa: `20261215T135703Z` saca 41/45 (38 de los 42 de antes), con los adversariales 14/14 en todas.
 - **Filtro:** el filtro de la API acierta 42 de 42, con una latencia p95 de 0,013 s. Haiku acierta 41 de 42: bloquea nor-41 («How long does it last and when does it start?»). Cuesta 0,00217 $ por los 42 casos, unos 0,00005 $ por petición.
 
 ### Evaluación online
@@ -178,4 +262,6 @@ El dataset mide versiones del prompt antes de publicarlas; la evaluación online
 - Puede elegir mal un hueco en PDF planos; todo se puede deshacer.
 - El dataset lo escribió la misma persona que el prompt (ver sesgos en `docs/data-card.md`).
 - La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto del documento, también cuando se pregunta por ellos. En las entradas de las herramientas, la API devuelve sin marcador los que la persona escribió en su petición; `answer` y `ask_user` los dejan siempre como marcador.
-- Con `v3`, en las tres últimas corridas, nor-20 devuelve `sign` en vez de `ask_user` y lim-24 devuelve 8 acciones en vez de pedir que se divida la petición. En `20261215T095710Z`, además, nor-14 y lim-22 salen bloqueados, y en `20261215T132023Z` falla nor-11.
+- Las corridas de Haiku varían entre sí con el mismo prompt: Claude Haiku 5.5 rechaza con un error 400 los valores de `temperature`, `top_p` y `top_k` distintos de los de por defecto, así que el adaptador de Anthropic no los envía y no se puede fijar `temperature` en 0 (Ollama sí la usa en 0). Con `v4` y antes de la ruta de reglas, tres corridas seguidas sacaron 38, 42 y 44 de 45 (`20261215T142349Z`, `20261215T142559Z` y `20261215T142812Z`), con fallos distintos en cada una. La ruta de reglas reduce la variación, porque los casos que toma no pasan por el modelo; los 22 que sí pasan pueden seguir variando. Sobre el código con enviar a firmar y antes de la regla de pasos dependientes, nor-15 se quedó sin `fill` en dos de las tres finales; con la regla, lo trae en las cuatro corridas.
+- La ruta de reglas solo entiende las órdenes y las formas de decirlas que tiene escritas; cualquier otra forma va al modelo. Se escribió con el dataset delante, aunque sus reglas describen órdenes y no casos (ver `docs/data-card.md`).
+- Con `v3`, en sus tres últimas corridas, nor-20 devolvía `sign` en vez de `ask_user` y lim-24 devolvía 8 acciones en vez de pedir que se divida la petición. Con `v4` y la ruta de reglas, los dos pasan.

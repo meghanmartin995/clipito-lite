@@ -14,7 +14,16 @@ describe('ask client', () => {
     expect(init.method).toBe('POST');
     expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-Client-Id': 'id-1' });
     expect(JSON.parse(init.body)).toEqual({ request: 'fill it', page_text: 'Hola {{name}}', page_count: 2 });
-    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }], model: null, translation: null });
+    expect(result).toEqual({ ok: true, blocked: false, message: undefined, traceId: null, toolCalls: [{ name: 'fill', input: {} }], route: null, model: null, translation: null });
+  });
+
+  test('reads the route, null when absent or unknown', async () => {
+    const route = value => make(reply(200, { blocked: false, tool_calls: [], route: value })).ask(input).then(result => result.route);
+    expect(await route('rules')).toBe('rules');
+    expect(await route('llm')).toBe('llm');
+    expect(await route(null)).toBeNull();
+    expect(await route('other')).toBeNull();
+    expect((await make(reply(200, { blocked: false, tool_calls: [] })).ask(input)).route).toBeNull();
   });
 
   test('maps trace_id to traceId, null when absent or not a string', async () => {
@@ -140,6 +149,18 @@ describe('ask client with the new fields', () => {
   test('maps actions_limit_reached', async () => {
     expect(await make(reply(429, { detail: 'Hoy ya no quedan acciones', error: 'actions_limit_reached' })).ask(input))
       .toEqual({ ok: false, reason: 'actions_limited', message: 'Hoy ya no quedan acciones' });
+  });
+
+  test('sends has_signature only when it is a boolean', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    const client = make(fetch);
+    await client.ask({ ...input, hasSignature: false });
+    await client.ask({ ...input, hasSignature: true });
+    await client.ask({ ...input, hasSignature: undefined });
+    const bodies = fetch.mock.calls.map(call => JSON.parse(call[1].body));
+    expect(bodies[0].has_signature).toBe(false);
+    expect(bodies[1].has_signature).toBe(true);
+    expect('has_signature' in bodies[2]).toBe(false);
   });
 
   test('sends translate_on_server only when asked', async () => {

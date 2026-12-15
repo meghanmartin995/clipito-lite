@@ -63,7 +63,13 @@ class OllamaModel:
     def prompt_version(self) -> str:
         return self._prompt_version
 
-    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int,
+        has_signature: bool | None = None,
+    ) -> ModelReply:
         data = self._chat(
             {
                 "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
@@ -72,7 +78,7 @@ class OllamaModel:
                     {"role": "system", "content": PROMPTS[self._prompt_version]},
                     {
                         "role": "user",
-                        "content": f"{document_block(page_text, page_count)}\n\n{request}",
+                        "content": f"{document_block(page_text, page_count, has_signature)}\n\n{request}",
                     },
                 ],
             },
