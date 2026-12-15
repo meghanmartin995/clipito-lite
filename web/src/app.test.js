@@ -277,7 +277,8 @@ describe('web app', () => {
         // opening the file asks for the state of its send
         $('[data-open]').click();
         await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before + 1), { timeout: 8000 });
-        expect($('#sendBtn').textContent).toBe('Firmado por Laura');
+        // the pages paint first; the button follows once the send is saved as signed
+        await vi.waitFor(() => expect($('#sendBtn').textContent).toBe('Firmado por Laura'));
         expect($('#sendBtn').hidden).toBe(false);
         await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Laura ha firmado. Ya están las dos firmas.'));
         // the file is saved with the signed original and the one it replaced is gone from IndexedDB
