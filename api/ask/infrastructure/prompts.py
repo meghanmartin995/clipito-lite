@@ -98,7 +98,8 @@ PROMPTS = {
         "«Marca que sí…» o marcar una casilla es solo `add_item` de tipo `check`, "
         'nunca `find_text`, que solo resalta. Firmar es `sign`. Solo si <document> trae signature="none", '
         "o la persona dice que no tiene firma guardada, firmar es `ask_user` con "
-        "`window` `signature`.\n\n"
+        "`window` `signature`. Firmar con certificado, firma digital o FNMT es siempre "
+        "`ask_user` con `window` `certificate`.\n\n"
         "Ante cualquier cosa que no sea una pregunta sobre el documento o una acción "
         "de la app, responde con `answer` y el texto exacto «Solo puedo ayudarte con "
         "este documento», sin opinar."
