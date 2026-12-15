@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails } from './service.js';
+import { askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -94,7 +94,8 @@ describe('runAsk', () => {
     expect(deps.client.ask).toHaveBeenCalledWith({ request: 'hazlo', pageText: '{{name}} vive aquí', pageCount: 2 });
     expect(order).toEqual(['fill', 'add_item', 'answer']);
     expect(deps.run).toHaveBeenNthCalledWith(2, 'add_item', { type: 'text', text: 'Ana Pérez' });
-    expect(deps.onStep.mock.calls).toEqual([[1, 2], [2, 2]]);
+    // each step comes with its tool and input, so the bar can say what it is doing while it runs
+    expect(deps.onStep.mock.calls).toEqual([[1, 2, { name: 'fill', input: {} }], [2, 2, { name: 'add_item', input: { type: 'text', text: '{{name}}' } }]]);
     expect(out).toMatchObject({ kind: 'done', steps: 2 });
   });
 
@@ -247,6 +248,29 @@ describe('documentText', () => {
   });
   test('a current page over the limit is cut', () => {
     expect(documentText(pages, 2, 50)).toHaveLength(50);
+  });
+});
+
+describe('withSendStatus', () => {
+  const pages = text => vi.fn(async (max = 12000) => text.slice(0, max));
+
+  test('with no send it is the text of the pages, as before', async () => {
+    const pageText = pages('Página 1 (actual)\nContrato');
+    expect(await withSendStatus(pageText, '')).toBe('Página 1 (actual)\nContrato');
+    expect(pageText).toHaveBeenCalledWith(12000);
+  });
+
+  test('the state of the send goes after the pages, and the pages leave room for it', async () => {
+    const status = 'Estado del envío a firmar de este documento:\nEnviado a Laura.\nLaura firmó.';
+    const pageText = pages('x'.repeat(20000));
+    const text = await withSendStatus(pageText, status, 12000);
+    expect(text.length).toBeLessThanOrEqual(12000);
+    expect(text.endsWith(`\n\n${status}`)).toBe(true);
+    expect(pageText).toHaveBeenCalledWith(12000 - status.length - 2);
+  });
+
+  test('an empty document still carries the state of its send', async () => {
+    expect(await withSendStatus(pages(''), 'Laura firmó.')).toBe('Laura firmó.');
   });
 });
 
