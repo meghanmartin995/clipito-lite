@@ -15,4 +15,5 @@ export const PDF_EN = {
   'Esta foto no se puede añadir': 'This photo cannot be added',
   'La foto está demasiado borrosa para leerla. Escribe a mano en los huecos.': 'The photo is too blurry to read. Type in the blanks by hand.',
   'No se ha podido leer el texto. Escribe a mano en los huecos.': 'The text could not be read. Type in the blanks by hand.',
+  'No se ha podido mostrar esta página': 'This page could not be displayed',
 };

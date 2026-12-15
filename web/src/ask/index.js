@@ -7,8 +7,9 @@ import { createHealthClient } from './health-client.js';
 import { createOwnKeyStore } from './own-key-store.js';
 import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
+import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
-import { WAKING_AFTER_MS, askUntilAwake, countAnswer, rate, remaining, runAsk } from './service.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 import { createAskView } from './view.js';
@@ -17,10 +18,19 @@ const DEFAULT_API_URL = 'http://localhost:8000';
 const GENERIC_WARNING = 'Algo ha fallado. Inténtalo de nuevo.';
 const POLL_MS = 300;
 
+let active = null; // what startAsk set up, for the translate action: the app asks for a translation after the box ran
+
+/* The reading copy of the document, for the translate action. input is what the action got: { language, translation? }.
+   Returns { ok: true, language, pages, partial, model, heading, note, aiTitle } or { ok: false, reason, message }. */
+export async function translateDocument(language, input = {}) {
+  if (!active) return { ok: false, reason: 'unavailable', message: GENERIC_WARNING };
+  return active.translateDocument(language, input);
+}
+
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-export function startAsk({ details, pageText, pageCount, isIdle, toast, remember }) {
+export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -80,13 +90,54 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
       if (result.reason !== 'asleep') awake = true;
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
+      view.showModel(result.ok ? result.model : null);
       showRemaining();
       view.stopWaiting();
       return result;
     },
   };
+  const device = createOnDeviceClient(globalThis);
   const deps = { client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
   let sending = false;
+
+  // Undoes what is left of the request, unless something else was done on top of it.
+  function undoAll(start, end) {
+    const now = undoDepth();
+    const count = stepsToUndo({ start, end, now });
+    if (count > 0) undoSteps(count);
+    else if (now <= start) toast(view.texts.nothingToUndo);
+  }
+
+  // The browser translates if it can; otherwise the document goes to the API in a new request, which counts.
+  async function translateDocument(language, input) {
+    const code = typeof language === 'string' ? language.trim() : '';
+    const rawText = () => pageText();
+    let made = code ? await makeTranslation({ language: code, translation: input.translation }, { device, pageText: rawText }) : { ok: false, reason: 'unavailable' };
+    if (!made.ok && made.reason === 'unavailable' && code) {
+      const result = await countingClient.ask({
+        request: `Traduce el documento al idioma con código ${code}`,
+        pageText: maskDetails(await pageText(), details()),
+        pageCount: pageCount(),
+        translateOnServer: true,
+      });
+      if (result.ok && result.translation) {
+        made = await makeTranslation({ language: code, translation: unmaskDetails({ ...result.translation, model: result.model }, details()) }, { device, pageText: rawText });
+      } else if (!result.ok && (result.reason === 'limited' || result.reason === 'actions_limited')) {
+        return { ok: false, reason: 'limited', message: result.message };
+      }
+    }
+    if (!made.ok) return { ...made, message: view.translationFailure(made.reason) };
+    return { ...made, ...view.translationLabels(made.language, { partial: made.partial }), aiTitle: view.aiTitle(made.model) };
+  }
+  active = { translateDocument };
+
+  async function answerOnDevice(local) {
+    armFeedback(null);
+    if (local.kind === 'translate') await run('translate', { language: local.language });
+    else await run('answer', { text: local.kind === 'blocked' ? OFF_TOPIC_MESSAGE : local.text });
+    view.stopWaiting();
+    if (local.kind === 'answered') view.showModel(local.model);
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -96,14 +147,27 @@ export function startAsk({ details, pageText, pageCount, isIdle, toast, remember
     remember(request);
     view.clearInput();
     view.startWaiting();
+    const start = undoDepth();
     try {
-      const outcome = await runAsk(request, deps);
+      const features = await device.features();
+      const local = await runOnDevice(request, { device, features, pageText, lang });
+      if (local) {
+        await answerOnDevice(local);
+        return;
+      }
+      const translateOnServer = !(features.translator && features.detector);
+      const outcome = await runAsk(request, { ...deps, translateOnServer });
+      view.showModel(outcome.result?.model ?? null);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
       else if (outcome.kind === 'error') toast(outcome.result?.reason === 'key_rejected' ? keyView.keyRejectedMessage : GENERIC_WARNING);
+      if (outcome.kind === 'done' && outcome.steps >= 2 && !outcome.result.toolCalls.some(call => call.name === 'answer')) {
+        await run('answer', { text: view.summary(outcome.ran) });
+      }
       view.showAnswerFeedback();
-      if (outcome.kind === 'done') view.finishSteps();
+      const end = undoDepth();
+      if (outcome.kind === 'done') view.finishSteps(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {});
       else view.hideSteps();
     } catch (error) {
       captureError(error);

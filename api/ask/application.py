@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from api.ask.domain import (
     BLOCKED_MESSAGE,
+    MAX_TRANSLATION_CHARS,
     MONTHLY_BUDGET_USD,
     AskCommand,
     AskError,
@@ -16,10 +18,13 @@ from api.ask.domain import (
     PageText,
     SpendRepository,
     UsageRepository,
+    actions_limit_reached,
     budget_exhausted,
+    is_answer_only,
     is_blocked_message,
     is_budget_exhausted,
     is_limit_reached,
+    is_question_limit_reached,
     limit_reached,
     month_of,
 )
@@ -33,6 +38,7 @@ __all__ = [
     "AskMetrics",
     "AskTrace",
     "Clock",
+    "DocumentTranslator",
     "Guards",
     "ModelBudgetExhausted",
     "ModelKeyRejected",
@@ -40,6 +46,7 @@ __all__ = [
     "ModelUnavailable",
     "PageText",
     "Tracer",
+    "TranslationReply",
 ]
 
 logger = logging.getLogger(__name__)
@@ -71,11 +78,25 @@ class ModelReply:
 
 
 @dataclass(frozen=True)
+class TranslationReply:
+    text: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost: float = 0.0
+    model: str = ""
+
+
+_Reply = TypeVar("_Reply", ModelReply, TranslationReply)
+
+
+@dataclass(frozen=True)
 class AskAnswer:
     blocked: bool
     message: str | None
     tool_calls: list[dict[str, Any]]
     trace_id: str | None = None
+    model: str | None = None
+    translation: dict[str, Any] | None = None
 
 
 @dataclass
@@ -111,7 +132,11 @@ class ActionModel(Protocol):
     @property
     def prompt_version(self) -> str: ...
 
-    def plan(self, request: str, page_text: str) -> ModelReply: ...
+    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply: ...
+
+
+class DocumentTranslator(Protocol):
+    def translate(self, text: str, language: str) -> TranslationReply: ...
 
 
 class Tracer(Protocol):
@@ -148,7 +173,9 @@ class AnswerAsk:
         limits: DailyLimits | None = None,
         spend: SpendRepository | None = None,
         budget: float | None = None,
+        translator: DocumentTranslator | None = None,
     ) -> None:
+        self._translator = translator
         self._guards = guards
         self._model = model
         self._usage = usage
@@ -193,7 +220,10 @@ class AnswerAsk:
     ) -> AskAnswer:
         day = self._clock.today()
         usage = self._usage.find(day, command.client_id, command.ip)
-        if is_limit_reached(usage, self._limits):
+        actions_left = not is_limit_reached(usage, self._limits)
+        if usage.app >= self._limits.app or (
+            not actions_left and is_question_limit_reached(usage, self._limits)
+        ):
             trace.outcome = "limited"
             raise limit_reached()
 
@@ -214,28 +244,18 @@ class AnswerAsk:
             self._metrics.guard_event("topic", reason)
             return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
 
-        self._usage.record(day, command.client_id, command.ip)
-        try:
-            reply = self._model.plan(masked.request, masked.page_text)
-        except ModelBudgetExhausted as error:
-            if self._spend is None:
-                trace.outcome = "error"
-                raise
-            self._spend.mark_exhausted(month)
-            trace.outcome = "budget"
-            raise budget_exhausted() from error
-        except ModelUnavailable:
-            trace.outcome = "error"
-            raise
-        if self._spend is not None:
-            self._spend.record(month, reply.cost)
-        trace.model_tool_calls = reply.tool_calls
-        trace.input_tokens = reply.input_tokens
-        trace.output_tokens = reply.output_tokens
-        trace.cost = reply.cost
-        self._metrics.tokens_and_cost(
-            reply.input_tokens, reply.output_tokens, reply.cost
+        if actions_left:
+            self._usage.record(day, command.client_id, command.ip)
+        else:
+            self._usage.record_question(day, command.client_id, command.ip)
+        reply = self._call_model(
+            trace,
+            month,
+            lambda: self._model.plan(
+                masked.request, masked.page_text, command.page_count
+            ),
         )
+        trace.model_tool_calls = reply.tool_calls
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
 
@@ -245,6 +265,10 @@ class AnswerAsk:
             trace.events.append({"guard": "output", **item})
             self._metrics.guard_event("output", reason)
         trace.valid_tool_calls = valid
+
+        if not actions_left and not is_answer_only(valid):
+            trace.outcome = "limited"
+            raise actions_limit_reached()
 
         for index, call in enumerate(valid):
             if call.get("name") == "answer" and self._is_off_topic(masked, call):
@@ -260,7 +284,74 @@ class AnswerAsk:
                 self._metrics.guard_event("output", "off_topic")
                 return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
 
-        return AskAnswer(blocked=False, message=None, tool_calls=valid)
+        translation = None
+        language = self._translate_language(valid)
+        if command.translate_on_server and self._translator and language:
+            translation = self._translate(
+                self._translator, masked, language, trace, month
+            )
+
+        return AskAnswer(
+            blocked=False,
+            message=None,
+            tool_calls=valid,
+            model=reply.model or None,
+            translation=translation,
+        )
+
+    def _call_model(
+        self,
+        trace: AskTrace,
+        month: date,
+        call: Callable[[], _Reply],
+    ) -> _Reply:
+        """Llama al modelo y suma su coste al gasto del mes, a las métricas y a la traza."""
+        try:
+            reply = call()
+        except ModelBudgetExhausted as error:
+            if self._spend is None:
+                trace.outcome = "error"
+                raise
+            self._spend.mark_exhausted(month)
+            trace.outcome = "budget"
+            raise budget_exhausted() from error
+        except ModelUnavailable:
+            trace.outcome = "error"
+            raise
+        if self._spend is not None:
+            self._spend.record(month, reply.cost)
+        trace.input_tokens += reply.input_tokens
+        trace.output_tokens += reply.output_tokens
+        trace.cost += reply.cost
+        self._metrics.tokens_and_cost(
+            reply.input_tokens, reply.output_tokens, reply.cost
+        )
+        return reply
+
+    @staticmethod
+    def _translate_language(calls: list[dict[str, Any]]) -> str | None:
+        for call in calls:
+            if call.get("name") == "translate":
+                return str(call.get("input", {}).get("language", "")) or None
+        return None
+
+    def _translate(
+        self,
+        translator: DocumentTranslator,
+        masked: AskCommand,
+        language: str,
+        trace: AskTrace,
+        month: date,
+    ) -> dict[str, Any]:
+        text = masked.page_text[:MAX_TRANSLATION_CHARS]
+        reply = self._call_model(
+            trace, month, lambda: translator.translate(text, language)
+        )
+        return {
+            "language": language,
+            "text": reply.text,
+            "partial": len(masked.page_text) > MAX_TRANSLATION_CHARS,
+        }
 
     def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
         text = str(call.get("input", {}).get("text", ""))

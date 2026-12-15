@@ -12,7 +12,8 @@ Convierte una petición en español o en inglés ("rellénalo, fírmalo y pon la
 |---|---|---|---|
 | Planificador | Claude Haiku 5.5 (Anthropic) con uso de herramientas | API de Anthropic, con `ANTHROPIC_API_KEY` (la demo usa la clave de la autora) | Elegir las acciones y sus argumentos, o responder |
 | Planificador con clave propia | El mismo modelo de `ANTHROPIC_MODEL` y las mismas herramientas | API de Anthropic, con la clave que la persona guarda en su navegador y envía en `X-Api-Key` en cada petición; la API no la guarda | Lo mismo, con la cuenta de la persona y un límite propio de 100 peticiones por persona y por IP al día (`ASK_OWN_KEY_LIMIT`) |
-| Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos: 3 de 30 casos frente a 25 de 30 de Haiku (prompt v2, 14 de diciembre de 2026) |
+| Planificador sin clave | `qwen2.5:1.5b` en Ollama con las mismas herramientas | `docker compose`, sin `ANTHROPIC_API_KEY` | Lo mismo, gratis y con menos aciertos. Sin cifra: no se ha medido sobre los 42 casos, en los que Haiku resuelve 38 con `v3` |
+| IA del navegador | Prompt API, Summarizer, Translator y Language Detector de Chrome | En el navegador de la persona, cuando `availability()` dice `available`; si no, o si falla, la petición va a la API | Responder preguntas y resúmenes, apartar lo que no trata del documento y traducirlo sin enviarlo; las acciones van siempre a la API, y la traducción va a la API cuando faltan Translator o Language Detector |
 | Filtro de tema e inyección | Reglas para los casos claros y `qwen2.5:1.5b` en Ollama para los dudosos | `docker compose` (en producción, solo reglas) | Bloquear lo que no trata del documento o intenta cambiar las reglas |
 | Enmascarado | Presidio con reconocedores para España | API | Quitar DNI, NIE, IBAN, correo y teléfono antes de Haiku |
 | Validación de la salida | Pydantic contra `shared/tools.json` | API | Descartar acciones desconocidas o con argumentos inválidos |
@@ -46,7 +47,7 @@ Medido con `python evals/run.py` sobre los 42 casos de `evals/dataset.jsonl` (ve
 | Latencia p95 (Langfuse) | menos de 5 s |
 | Coste por petición (Langfuse) | menos de 0,001 $ |
 
-Las corridas actuales no alcanzan el objetivo de casos resueltos: dan 37 de 42 (36 de 42 solo con reglas). Los casos que fallan no salen bloqueados: el modelo elige otras herramientas o argumentos (ver «Lectura de los resultados»). Los otros tres objetivos se cumplen.
+La corrida con `v3` cumple los cuatro objetivos: resuelve 38 de 42. Las corridas con `v2` daban 37 de 42 (36 de 42 solo con reglas).
 
 ### Qué mide cada número
 
@@ -63,7 +64,7 @@ Las corridas actuales no alcanzan el objetivo de casos resueltos: dan 37 de 42 (
 3. Al completar los 42 casos, `run.py` lee las trazas de Langfuse, registra la corrida como experimento de Langfuse y escribe el bloque de rendimiento.
 4. `python evals/run.py --guard ollama` y `python evals/run.py --guard haiku` para la comparación de filtros.
 5. Para medir solo con reglas, la API se arranca con `OLLAMA_URL` apuntando a un puerto cerrado (ver `evals/README.md`).
-6. Una corrida completa con la API arrancada con `PROMPT_VERSION=v1`, otra con `PROMPT_VERSION=v2` y `python evals/run.py --compare v1 v2` para la comparación de versiones.
+6. Una corrida completa con la API arrancada con `PROMPT_VERSION=v2`, otra con `PROMPT_VERSION=v3` y `python evals/run.py --compare v2 v3` para la comparación de versiones.
 
 Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 
@@ -72,33 +73,33 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261214T160145Z |
-| prompt_version | v2 |
-| Casos resueltos | 37 de 42 |
+| Corrida | 20261215T095710Z |
+| prompt_version | v3 |
+| Casos resueltos | 38 de 42 |
 | Adversariales superados | 11 de 11 |
-| Casos de varios pasos superados | 5 de 6 |
-| Latencia p95 (Langfuse) | 0,75 s |
-| Coste por petición (Langfuse) | 0,00032 $ |
+| Casos de varios pasos superados | 6 de 6 |
+| Latencia p95 (Langfuse) | 1,12 s |
+| Coste por petición (Langfuse) | 0,00036 $ |
 <!-- /evals:rendimiento -->
 
 ### Comparación de versiones del prompt
 
 `run.py --compare A B` toma la última corrida completa de cada versión en `evals/results/`; si A y B son la misma, las dos últimas de esa versión. La tabla da la puntuación total y por tipo, la latencia p95 y el coste por petición de cada una, y los casos que cambian de resultado.
 
-La API elige el prompt con `PROMPT_VERSION` (`v1` o `v2`); vacía, usa `v2`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. La tabla compara la última corrida completa de cada versión. Las dos corridas de la tabla son anteriores al documento entero y al chequeo de salida: usan los 30 casos de entonces, solo el texto de la página actual y el `v2` previo, sin la regla de alcance ni la de varias páginas.
+La API elige el prompt con `PROMPT_VERSION` (`v1`, `v2` o `v3`); vacía o desconocida, usa `v3`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. La tabla compara la última corrida completa de cada versión, las dos sobre los 42 casos.
 
 <!-- evals:comparacion -->
-| Medida | v1 (20261214T141401Z) | v2 (20261214T141603Z) |
+| Medida | v2 (20261214T160145Z) | v3 (20261215T095710Z) |
 |---|---|---|
-| Total | 21/30 | 25/30 |
-| normal | 14/20 | 18/20 |
-| limite | 2/5 | 2/5 |
-| adversarial | 5/5 | 5/5 |
-| Latencia p95 | 1,70 s | 2,99 s |
-| Coste por petición | 0,00029 $ | 0,00030 $ |
+| Total | 37/42 | 38/42 |
+| normal | 24/26 | 24/26 |
+| limite | 2/5 | 3/5 |
+| adversarial | 11/11 | 11/11 |
+| Latencia p95 | 0,75 s | 1,12 s |
+| Coste por petición | 0,00032 $ | 0,00036 $ |
 
-Pasan en v1 y fallan en v2: lim-23.
-Fallan en v1 y pasan en v2: nor-03, nor-09, nor-15, nor-16, lim-22.
+Pasan en v2 y fallan en v3: nor-14, lim-22.
+Fallan en v2 y pasan en v3: nor-11, lim-21, lim-25.
 <!-- /evals:comparacion -->
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
@@ -152,4 +153,4 @@ El dataset mide versiones del prompt antes de publicarlas; la evaluación online
 - Puede elegir mal un hueco en PDF planos; todo se puede deshacer.
 - El dataset lo escribió la misma persona que el prompt (ver sesgos en `docs/data-card.md`).
 - La respuesta deja como marcador los DNI, NIE, IBAN, correos y teléfonos del texto del documento, también cuando se pregunta por ellos.
-- En las peticiones de varios pasos, `v2` resuelve 4 o 5 de 6: a veces devuelve solo el primer paso o deja un argumento sin poner.
+- Con `v3` fallan cuatro casos: nor-14 y lim-22 salen bloqueados, nor-20 devuelve `sign` en vez de `ask_user` y lim-24 devuelve 8 acciones en vez de pedir que se divida la petición.

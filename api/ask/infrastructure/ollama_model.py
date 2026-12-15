@@ -8,13 +8,19 @@ from typing import Any
 
 import httpx
 
-from api.ask.application import ModelReply, ModelUnavailable
-from api.ask.infrastructure.anthropic_model import DEFAULT_TOOLS_PATH, load_demo_tools
-from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
+from api.ask.application import ModelReply, ModelUnavailable, TranslationReply
+from api.ask.infrastructure.anthropic_model import (
+    DEFAULT_TOOLS_PATH,
+    MAX_TRANSLATION_OUTPUT_TOKENS,
+    load_demo_tools,
+)
+from api.ask.infrastructure.prompts import PROMPT_TRANSLATE, PROMPT_VERSION, PROMPTS
 
 MODEL = "qwen2.5:1.5b"
 # En CPU, la primera petición carga el modelo y tarda.
 TIMEOUT_SECONDS = 60.0
+# La web espera como mucho 40 s a una traducción.
+TRANSLATION_TIMEOUT_SECONDS = 35.0
 # El texto de la página (12 000 caracteres), el prompt y las herramientas no caben en 4096 tokens.
 CONTEXT_TOKENS = 8192
 
@@ -52,32 +58,24 @@ class OllamaModel:
     def prompt_version(self) -> str:
         return self._prompt_version
 
-    def plan(self, request: str, page_text: str) -> ModelReply:
-        if not self._base_url:
-            raise ModelUnavailable("Falta OLLAMA_URL")
-        body = {
-            "model": self._model,
-            "stream": False,
-            "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
-            "tools": self._tools,
-            "messages": [
-                {"role": "system", "content": PROMPTS[self._prompt_version]},
-                {
-                    "role": "user",
-                    "content": f"<document>\n{page_text}\n</document>\n\n{request}",
-                },
-            ],
-        }
-        try:
-            with httpx.Client(
-                timeout=TIMEOUT_SECONDS, transport=self._transport
-            ) as client:
-                response = client.post(f"{self._base_url}/api/chat", json=body)
-                response.raise_for_status()
-                data = response.json()
-        except (httpx.HTTPError, ValueError) as error:
-            raise ModelUnavailable("El modelo no ha respondido") from error
-
+    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
+        data = self._chat(
+            {
+                "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
+                "tools": self._tools,
+                "messages": [
+                    {"role": "system", "content": PROMPTS[self._prompt_version]},
+                    {
+                        "role": "user",
+                        "content": (
+                            f'<document pages="{page_count}">\n{page_text}\n'
+                            f"</document>\n\n{request}"
+                        ),
+                    },
+                ],
+            },
+            TIMEOUT_SECONDS,
+        )
         message = data.get("message") or {}
         tool_calls: list[dict[str, Any]] = []
         for call in message.get("tool_calls") or []:
@@ -99,3 +97,44 @@ class OllamaModel:
             model=self._model,
             prompt_version=self._prompt_version,
         )
+
+    def translate(self, text: str, language: str) -> TranslationReply:
+        data = self._chat(
+            {
+                "options": {
+                    "temperature": 0,
+                    "num_ctx": CONTEXT_TOKENS,
+                    "num_predict": MAX_TRANSLATION_OUTPUT_TOKENS,
+                },
+                "messages": [
+                    {"role": "system", "content": PROMPT_TRANSLATE},
+                    {
+                        "role": "user",
+                        "content": f"<document>\n{text}\n</document>\n\nIdioma: {language}",
+                    },
+                ],
+            },
+            TRANSLATION_TIMEOUT_SECONDS,
+        )
+        message = data.get("message") or {}
+        return TranslationReply(
+            text=message.get("content") or "",
+            input_tokens=int(data.get("prompt_eval_count") or 0),
+            output_tokens=int(data.get("eval_count") or 0),
+            cost=0.0,
+            model=self._model,
+        )
+
+    def _chat(self, body: dict[str, Any], timeout: float) -> dict[str, Any]:
+        if not self._base_url:
+            raise ModelUnavailable("Falta OLLAMA_URL")
+        try:
+            with httpx.Client(timeout=timeout, transport=self._transport) as client:
+                response = client.post(
+                    f"{self._base_url}/api/chat",
+                    json={"model": self._model, "stream": False, **body},
+                )
+                response.raise_for_status()
+                return response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise ModelUnavailable("El modelo no ha respondido") from error

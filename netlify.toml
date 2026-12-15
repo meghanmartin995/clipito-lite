@@ -27,7 +27,8 @@
 
 # Cabeceras de seguridad. La CSP admite lo que carga la web: el propio origen, la API de
 # Render, la ingesta de Sentry (UE), Google Fonts, el worker de pdf.js y las URL blob: y data:.
-# 'wasm-unsafe-eval' en script-src deja compilar el WebAssembly del OCR, sin permitir eval de JavaScript.
+# 'wasm-unsafe-eval' en script-src deja compilar el WebAssembly del OCR y el del decodificador de .heic (heic-to),
+# sin permitir eval de JavaScript.
 # 'unsafe-inline' solo en style-src, porque la interfaz pinta atributos style.
 [[headers]]
   for = "/*"

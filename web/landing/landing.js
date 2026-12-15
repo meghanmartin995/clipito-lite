@@ -25,6 +25,11 @@ export function applyLang(doc, lang) {
   for (const el of doc.querySelectorAll('[data-lang]')) el.hidden = el.dataset.lang !== lang;
   const h1 = doc.querySelector(`[data-lang="${lang}"] h1`);
   if (h1) doc.title = `${h1.textContent} · Clipito Lite`;
+  else {
+    if (STRINGS[lang].title) doc.title = STRINGS[lang].title;
+    const meta = doc.querySelector('meta[name="description"]');
+    if (meta && STRINGS[lang].meta) meta.setAttribute('content', STRINGS[lang].meta);
+  }
   for (const link of doc.querySelectorAll('[data-keep-lang]')) {
     const base = link.dataset.keepLang || link.getAttribute('href').split('?')[0];
     link.dataset.keepLang = base;

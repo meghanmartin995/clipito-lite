@@ -9,6 +9,7 @@ Guía para trabajar en este repositorio: documentos, flujo de trabajo e idioma.
 - [prototype.html](prototype.html): prototipo de referencia para la interfaz y el movimiento.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): mapa de capas de la API y de la web, y cómo se comprueban sus fronteras.
 - [docs/operations.md](docs/operations.md): monitor, cabeceras de la web, alertas, despliegue, vuelta atrás y qué hacer ante una caída.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): licencias de lo que se distribuye. Se genera con `python scripts/third_party_notices.py` (entorno de la API con `pip-licenses`); regéneralo al cambiar dependencias.
 
 ## Comandos
 

@@ -12,6 +12,12 @@ vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
 });
 // jsdom has no canvas: the page drawing and the OCR itself are doubles; the rest is real
 vi.mock('./pdf/reader.js', async importActual => ({ ...(await importActual()), drawPage: vi.fn(async () => ({ width: 100, height: 100 })) }));
+const heicLib = vi.hoisted(() => ({ loads: true }));
+// jsdom has no Worker: heic-to is a double that either does not load or does not decode
+vi.mock('heic-to/csp', () => {
+  if (!heicLib.loads) throw new Error('no se puede cargar');
+  return { heicTo: async () => { throw new Error('ERR_LIBHEIF format not supported'); } };
+});
 vi.mock('./ocr/index.js', async importActual => ({ ...(await importActual()), findImageText: vi.fn() }));
 
 const fixture = name => readFileSync(new URL(name, import.meta.url));
@@ -58,10 +64,25 @@ describe('fotos', () => {
 });
 
 describe('heic', () => {
-  test('una .heic que el navegador no decodifica falla con heic_unsupported y no se guarda nada', async () => {
-    const heic = () => new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], 'iphone.heic', { type: 'image/heic' });
+  const heic = () => new File([new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])], 'iphone.heic', { type: 'image/heic' });
+
+  test('una .heic sin decodificador falla con heic_unsupported y no se guarda nada', async () => {
+    heicLib.loads = false;
+    const files = await import('./files/index.js');
+    const before = (await files.listFiles()).length;
     await expect(api.openPdf(heic())).rejects.toMatchObject({ code: api.HEIC_UNSUPPORTED });
     await expect(api.addPdf(heic())).rejects.toMatchObject({ code: api.HEIC_UNSUPPORTED });
+    expect((await files.listFiles()).length).toBe(before);
+    heicLib.loads = true;
+  });
+
+  test('una .heic dañada falla con bad_image y no se guarda nada', async () => {
+    heicLib.loads = true;
+    const files = await import('./files/index.js');
+    const before = (await files.listFiles()).length;
+    await expect(api.openPdf(heic())).rejects.toMatchObject({ code: api.BAD_IMAGE });
+    await expect(api.addPdf(heic())).rejects.toMatchObject({ code: api.BAD_IMAGE });
+    expect((await files.listFiles()).length).toBe(before);
   });
 });
 

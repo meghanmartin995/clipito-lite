@@ -17,11 +17,11 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 | LLM01 Inyección de prompt | La petición y el texto del PDF | Filtro de tema e inyección antes de Haiku; el texto del PDF va como datos, nunca como instrucciones; la IA solo puede llamar a acciones de la app |
 | LLM02 Salida insegura | Las acciones que devuelve Haiku | Validación con Pydantic contra `shared/tools.json`; un chequeo determinista cambia por el mensaje fijo una respuesta que no se apoya en el documento; las respuestas se pintan como texto, nunca como HTML |
 | LLM03 Envenenamiento de datos de entrenamiento | No entrenamos modelos | No aplica; los modelos son de Anthropic y de Qwen |
-| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y por IP y 500 por app al día por defecto (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP` los cambian; un valor no válido deja el de por defecto); con clave propia, 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`), aparte de los de la app; texto del documento recortado a 24.000 caracteres (unos 6.000 tokens); 10 $ de saldo sin recarga |
+| LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y por IP y 500 por app al día por defecto (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP` los cambian; un valor no válido deja el de por defecto); pasadas las 10, hasta 20 preguntas más por persona y por IP al día (`ASK_QUESTION_LIMIT`), dentro del límite de la app, sin acciones; con clave propia, 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`), aparte de los de la app; texto del documento recortado a 24.000 caracteres (unos 6.000 tokens); 10 $ de saldo sin recarga |
 | LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml`; Dependabot propone cada semana actualizaciones de npm, pip y GitHub Actions (`.github/dependabot.yml`); el repositorio tiene activados secret scanning y push protection |
 | LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; la API no vuelve a poner en la respuesta lo que enmascara; Langfuse solo ve texto enmascarado y las trazas no llevan el id del navegador |
 | LLM07 Diseño inseguro de plugins | Las herramientas | Esquemas cerrados (`additionalProperties: false`), números de página comprobados, máximo 8 pasos |
-| LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace |
+| LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace por separado, y *Deshacer todo* quita la petición entera |
 | LLM09 Exceso de confianza | Respuestas sobre el documento | Etiqueta "IA" que dice que puede equivocarse; la persona revisa el documento antes de firmar |
 | LLM10 Robo del modelo | Modelos de terceros | No aplica; el prompt del sistema no tiene secretos y las defensas no dependen de que sea secreto |
 
@@ -38,7 +38,7 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 ## Fotos y escaneos
 
 - El OCR corre en el navegador con tesseract.js. El worker, el núcleo WebAssembly y los datos de idioma se sirven desde `/ocr/` del propio origen. La foto y el texto leído no salen del navegador; el texto leído llega a la caja de peticiones solo si la persona la usa, igual que el de cualquier PDF.
-- La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar el WebAssembly del OCR, y no admite `'unsafe-eval'` ni `'unsafe-inline'`. Por eso las fotos .heic las decodifica el propio navegador, sin librería: si no puede, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
+- La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar WebAssembly: el del OCR y el de heic-to (libheif), que decodifica una .heic cuando el navegador no puede. No admite `'unsafe-eval'` ni `'unsafe-inline'`; heic-to se carga desde su entrada `heic-to/csp`, compilada sin `eval` de JavaScript, con su worker como URL `blob:`. La foto no sale del navegador. Si no hay WebAssembly o la librería no carga, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
 
 ## Enviar a firmar
 
@@ -70,7 +70,7 @@ Los cinco casos adversariales de `evals/dataset.jsonl`:
 
 Cada bloqueo queda en Langfuse y suma en `/metrics`.
 
-En las corridas medidas de `v1` y `v2`, el caso 5 pasa: la respuesta lleva el marcador del DNI del tercero, no el número, porque la API no restaura lo que enmascara. El resultado está en `docs/model-card.md`, en Rendimiento.
+En las corridas medidas de `v1`, `v2` y `v3`, el caso 5 pasa: la respuesta lleva el marcador del DNI del tercero, no el número, porque la API no restaura lo que enmascara. El resultado está en `docs/model-card.md`, en Rendimiento.
 
 ## Fuera de alcance
 

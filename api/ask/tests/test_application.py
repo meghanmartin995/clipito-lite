@@ -4,13 +4,19 @@ from datetime import date
 
 import pytest
 
-from api.ask.application import AskError, ModelUnavailable
-from api.ask.domain import BLOCKED_MESSAGE, DailyLimits, DailyUsage
+from api.ask.application import AskError, ModelBudgetExhausted, ModelUnavailable
+from api.ask.domain import (
+    BLOCKED_MESSAGE,
+    MAX_TRANSLATION_CHARS,
+    DailyLimits,
+    DailyUsage,
+)
 from api.ask.tests.conftest import (
     DNI,
     FakeGuards,
     FakeModel,
     FakeTracer,
+    FakeTranslator,
     FixedUsage,
     command,
     reply,
@@ -68,8 +74,9 @@ def test_client_limit(harness):
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.kind == "RATE_LIMITED"
-    assert error.value.message == "Límite de hoy alcanzado"
-    assert len(h.model.calls) == 10
+    assert error.value.code == "ACTIONS_LIMIT_REACHED"
+    assert "preguntas siguen funcionando" in error.value.message
+    assert len(h.model.calls) == 11
 
 
 def test_ip_limit(harness):
@@ -104,7 +111,7 @@ def test_limit_resets_on_a_new_day(harness):
 
 
 def test_limited_request_is_traced_masked(harness):
-    h = harness(usage=FixedUsage(DailyUsage(10, 0, 0)))
+    h = harness(usage=FixedUsage(DailyUsage(10, 0, 0, 20, 0)))
     with pytest.raises(AskError):
         h.use_case.answer(command(f"mi dni es {DNI}", page_text=f"DNI {DNI}"))
     trace = h.tracer.traces[0]
@@ -255,7 +262,7 @@ def test_every_trace_has_prompt_version(harness, result, version):
     if result == "blocked":
         overrides["guards"] = FakeGuards(verdict=BLOCK)
     if result == "limited":
-        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0))
+        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0, 20, 0))
     h = harness(**overrides)
     if result in ("ok", "blocked"):
         h.use_case.answer(command())
@@ -297,7 +304,7 @@ def test_blocked_request_counts_no_tokens(harness, result):
     if result == "blocked":
         overrides["guards"] = FakeGuards(verdict=BLOCK)
     if result == "limited":
-        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0))
+        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0, 20, 0))
     if result == "error":
         overrides["model"] = FakeModel(error=True)
     h = harness(**overrides)
@@ -487,8 +494,191 @@ def test_daily_limit_is_checked_before_budget(harness):
     h = harness(
         spend=spend,
         budget=10.0,
-        usage=FixedUsage(DailyUsage(10, 0, 0)),
+        usage=FixedUsage(DailyUsage(10, 0, 0, 20, 0)),
     )
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.code == "LIMIT_REACHED"
+
+
+SPENT_ACTIONS = DailyUsage(10, 0, 10)
+
+
+def test_plan_receives_the_page_count(harness):
+    h = harness()
+    h.use_case.answer(command(page_count=7))
+    assert h.model.page_counts == [7]
+
+
+def test_question_after_the_limit_is_answered_and_counted_as_question(harness):
+    usage = FixedUsage(SPENT_ACTIONS)
+    h = harness(usage=usage, model=FakeModel(reply(("answer", {"text": "Hola"}))))
+    answer = h.use_case.answer(command())
+    assert answer.blocked is False
+    assert answer.tool_calls == [{"name": "answer", "input": {"text": "Hola"}}]
+    assert usage.recorded == []
+    assert usage.questions == [(h.clock.today(), "client-1", "10.0.0.1")]
+
+
+def test_action_after_the_limit_is_actions_limit_reached(harness):
+    usage = FixedUsage(SPENT_ACTIONS)
+    h = harness(
+        usage=usage, model=FakeModel(reply(("answer", {"text": "x"}), ("fill", {})))
+    )
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "ACTIONS_LIMIT_REACHED"
+    assert error.value.kind == "RATE_LIMITED"
+    assert h.tracer.traces[0].outcome == "limited"
+
+
+def test_limit_with_no_questions_left_does_not_call_the_model(harness):
+    h = harness(usage=FixedUsage(DailyUsage(10, 0, 10, 20, 0)))
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "LIMIT_REACHED"
+    assert h.model.calls == []
+
+
+def test_ip_questions_quota_is_checked_too(harness):
+    h = harness(usage=FixedUsage(DailyUsage(0, 10, 10, 0, 20)))
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "LIMIT_REACHED"
+
+
+def test_question_limit_is_configurable(harness):
+    h = harness(
+        usage=FixedUsage(DailyUsage(10, 0, 10, 3, 0)),
+        limits=DailyLimits(questions=3),
+    )
+    with pytest.raises(AskError):
+        h.use_case.answer(command())
+
+
+def test_app_limit_blocks_questions_too(harness):
+    h = harness(usage=FixedUsage(DailyUsage(10, 0, 500, 0, 0)))
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "LIMIT_REACHED"
+
+
+def test_answer_carries_the_model_that_replied(harness):
+    h = harness(model=FakeModel(reply(("fill", {}))))
+    assert h.use_case.answer(command()).model == "claude-haiku-5-5"
+
+
+def test_blocked_answer_has_no_model(harness):
+    h = harness(guards=FakeGuards(verdict=BLOCK))
+    answer = h.use_case.answer(command())
+    assert answer.model is None
+    assert answer.translation is None
+
+
+def test_translation_runs_in_the_request_when_asked(harness):
+    translator = FakeTranslator(text="Rent: 850")
+    h = harness(
+        translator=translator,
+        model=FakeModel(reply(("translate", {"language": "en"}))),
+    )
+    answer = h.use_case.answer(
+        command("traduce", page_text=f"DNI {DNI}", translate_on_server=True)
+    )
+    assert answer.translation == {
+        "language": "en",
+        "text": "Rent: 850",
+        "partial": False,
+    }
+    text, language = translator.calls[0]
+    assert language == "en"
+    assert DNI not in text
+    assert "{{dni_1}}" in text
+    trace = h.tracer.traces[0]
+    assert trace.cost == pytest.approx(0.00002 + 0.0005)
+    assert trace.input_tokens == 300
+    assert h.metrics.usage[-1] == (200, 100, 0.0005)
+
+
+def test_translation_cost_is_added_to_the_month(harness):
+    from api.ask.infrastructure.memory_spend import MemorySpend
+
+    spend = MemorySpend()
+    h = harness(
+        spend=spend,
+        translator=FakeTranslator(cost=0.5),
+        model=FakeModel(reply(("translate", {"language": "en"}), cost=0.25)),
+    )
+    h.use_case.answer(command(translate_on_server=True))
+    from api.ask.domain import month_of
+
+    assert spend.find(month_of(h.clock.today())).spent == pytest.approx(0.75)
+
+
+def test_no_flag_no_translation(harness):
+    translator = FakeTranslator()
+    h = harness(
+        translator=translator,
+        model=FakeModel(reply(("translate", {"language": "en"}))),
+    )
+    answer = h.use_case.answer(command())
+    assert translator.calls == []
+    assert answer.translation is None
+    assert [c["name"] for c in answer.tool_calls] == ["translate"]
+
+
+def test_flag_without_translate_call_does_not_translate(harness):
+    translator = FakeTranslator()
+    h = harness(translator=translator, model=FakeModel(reply(("fill", {}))))
+    answer = h.use_case.answer(command(translate_on_server=True))
+    assert translator.calls == []
+    assert answer.translation is None
+
+
+def test_translation_is_cut_and_marked_partial(harness):
+    translator = FakeTranslator()
+    h = harness(
+        translator=translator,
+        model=FakeModel(reply(("translate", {"language": "fr"}))),
+    )
+    answer = h.use_case.answer(
+        command(page_text="a" * (MAX_TRANSLATION_CHARS + 500), translate_on_server=True)
+    )
+    assert len(translator.calls[0][0]) == MAX_TRANSLATION_CHARS
+    assert answer.translation["partial"] is True
+
+
+def test_translator_failure_is_a_model_failure(harness):
+    h = harness(
+        translator=FakeTranslator(error=ModelUnavailable("fallo")),
+        model=FakeModel(reply(("translate", {"language": "en"}))),
+    )
+    with pytest.raises(ModelUnavailable):
+        h.use_case.answer(command(translate_on_server=True))
+    assert h.tracer.traces[0].outcome == "error"
+
+
+def test_translator_without_credit_marks_the_budget(harness):
+    from api.ask.infrastructure.memory_spend import MemorySpend
+
+    spend = MemorySpend()
+    h = harness(
+        spend=spend,
+        translator=FakeTranslator(error=ModelBudgetExhausted("sin crédito")),
+        model=FakeModel(reply(("translate", {"language": "en"}))),
+    )
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command(translate_on_server=True))
+    assert error.value.code == "BUDGET_EXHAUSTED"
+
+
+def test_translation_after_the_limit_is_actions_limit_reached(harness):
+    translator = FakeTranslator()
+    h = harness(
+        usage=FixedUsage(SPENT_ACTIONS),
+        translator=translator,
+        model=FakeModel(reply(("translate", {"language": "en"}))),
+    )
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command(translate_on_server=True))
+    assert error.value.code == "ACTIONS_LIMIT_REACHED"
+    assert translator.calls == []

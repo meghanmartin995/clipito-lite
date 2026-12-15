@@ -13,9 +13,10 @@ from api.ask.application import (
     ModelKeyRejected,
     ModelReply,
     ModelUnavailable,
+    TranslationReply,
 )
 from api.ask.domain import estimate_cost
-from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
+from api.ask.infrastructure.prompts import PROMPT_TRANSLATE, PROMPT_VERSION, PROMPTS
 
 MODEL = "claude-haiku-5-5"
 # Dólares por millón de tokens (entrada, salida). Haiku 5.5 es el Claude más barato y el de la demo.
@@ -27,6 +28,9 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
 PRICE_INPUT_PER_MTOK, PRICE_OUTPUT_PER_MTOK = PRICES_PER_MTOK[MODEL]
 MAX_OUTPUT_TOKENS = 1024
 TIMEOUT_SECONDS = 15.0
+# Traducir tarda más que planear, pero la web espera como mucho 40 s.
+TRANSLATION_TIMEOUT_SECONDS = 30.0
+MAX_TRANSLATION_OUTPUT_TOKENS = 4096
 MAX_RETRIES = 1
 
 _SPEND_MARKERS = ("credit balance", "usage limit", "spend limit", "spending limit")
@@ -96,37 +100,26 @@ class HaikuModel:
     def prompt_version(self) -> str:
         return self._prompt_version
 
-    def plan(self, request: str, page_text: str) -> ModelReply:
-        if self._client is None:
-            raise ModelUnavailable("Falta la clave del modelo")
-        try:
-            response = self._client.messages.create(
-                model=self._model,
-                max_tokens=MAX_OUTPUT_TOKENS,
-                system=PROMPTS[self._prompt_version],
-                tools=self._tools,
-                tool_choice={"type": "any"},
-                thinking={"type": "disabled"},
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": f"<document>\n{page_text}\n</document>",
-                            },
-                            {"type": "text", "text": request},
-                        ],
-                    }
-                ],
-            )
-        except anthropic.AuthenticationError as error:
-            raise ModelKeyRejected("El modelo ha rechazado la clave") from error
-        except anthropic.APIError as error:
-            if _is_budget_error(error):
-                raise ModelBudgetExhausted("El modelo no tiene crédito") from error
-            raise ModelUnavailable("El modelo no ha respondido") from error
-
+    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
+        response = self._create(
+            max_tokens=MAX_OUTPUT_TOKENS,
+            system=PROMPTS[self._prompt_version],
+            tools=self._tools,
+            tool_choice={"type": "any"},
+            thinking={"type": "disabled"},
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f'<document pages="{page_count}">\n{page_text}\n</document>',
+                        },
+                        {"type": "text", "text": request},
+                    ],
+                }
+            ],
+        )
         tool_calls: list[dict[str, Any]] = []
         texts: list[str] = []
         for block in response.content:
@@ -136,18 +129,57 @@ class HaikuModel:
                 texts.append(block.text)
         input_tokens = response.usage.input_tokens
         output_tokens = response.usage.output_tokens
-        price_in, price_out = PRICES_PER_MTOK[self._model]
         return ModelReply(
             tool_calls=tool_calls,
             text="\n".join(texts),
             input_tokens=input_tokens,
             output_tokens=output_tokens,
-            cost=estimate_cost(
-                input_tokens,
-                output_tokens,
-                price_in,
-                price_out,
-            ),
+            cost=self._cost(input_tokens, output_tokens),
             model=self._model,
             prompt_version=self._prompt_version,
         )
+
+    def translate(self, text: str, language: str) -> TranslationReply:
+        response = self._create(
+            max_tokens=MAX_TRANSLATION_OUTPUT_TOKENS,
+            system=PROMPT_TRANSLATE,
+            thinking={"type": "disabled"},
+            timeout=TRANSLATION_TIMEOUT_SECONDS,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": f"<document>\n{text}\n</document>"},
+                        {"type": "text", "text": f"Idioma: {language}"},
+                    ],
+                }
+            ],
+        )
+        translated = "\n".join(
+            block.text for block in response.content if block.type == "text"
+        )
+        input_tokens = response.usage.input_tokens
+        output_tokens = response.usage.output_tokens
+        return TranslationReply(
+            text=translated,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost=self._cost(input_tokens, output_tokens),
+            model=self._model,
+        )
+
+    def _cost(self, input_tokens: int, output_tokens: int) -> float:
+        price_in, price_out = PRICES_PER_MTOK[self._model]
+        return estimate_cost(input_tokens, output_tokens, price_in, price_out)
+
+    def _create(self, **kwargs: Any) -> Any:
+        if self._client is None:
+            raise ModelUnavailable("Falta la clave del modelo")
+        try:
+            return self._client.messages.create(model=self._model, **kwargs)
+        except anthropic.AuthenticationError as error:
+            raise ModelKeyRejected("El modelo ha rechazado la clave") from error
+        except anthropic.APIError as error:
+            if _is_budget_error(error):
+                raise ModelBudgetExhausted("El modelo no tiene crédito") from error
+            raise ModelUnavailable("El modelo no ha respondido") from error

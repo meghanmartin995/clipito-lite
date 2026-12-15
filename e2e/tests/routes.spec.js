@@ -5,7 +5,7 @@ import { openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
 test.describe('landing and app', () => {
   test('the landing at / links to the app', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tus PDF, en el navegador.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tu asistente para el papeleo.');
     await page.getByRole('link', { name: 'Abrir la app' }).first().click();
     await expect(page).toHaveURL(/\/app\/$/);
     await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
@@ -13,8 +13,9 @@ test.describe('landing and app', () => {
 
   test('the app at /app/ starts in Archivos', async ({ page }) => {
     await openApp(page);
-    await expect(page.getByRole('heading', { name: 'Tus archivos' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Tus datos' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tus archivos' })).toBeHidden();
+    await expect(page.getByText('Aquí aparecerán los documentos que abras')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Tus datos' })).toBeHidden();
     await expect(page.locator('#doc')).toBeHidden();
   });
 });

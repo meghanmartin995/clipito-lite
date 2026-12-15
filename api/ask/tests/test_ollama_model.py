@@ -16,7 +16,7 @@ def _transport(reply: dict, seen: list):
     return httpx.MockTransport(handler)
 
 
-def test_request_shape_and_tool_calls():
+def test_request_shape_and_tool_calls(tools_out_of_demo):
     seen: list[httpx.Request] = []
     reply = {
         "message": {
@@ -30,8 +30,12 @@ def test_request_shape_and_tool_calls():
         "prompt_eval_count": 120,
         "eval_count": 15,
     }
-    model = OllamaModel("http://ollama:11434/", transport=_transport(reply, seen))
-    result = model.plan("gira la página 2", "Texto")
+    model = OllamaModel(
+        "http://ollama:11434/",
+        tools_path=tools_out_of_demo,
+        transport=_transport(reply, seen),
+    )
+    result = model.plan("gira la página 2", "Texto", 1)
 
     (request,) = seen
     assert str(request.url) == "http://ollama:11434/api/chat"
@@ -39,7 +43,9 @@ def test_request_shape_and_tool_calls():
     assert body["model"] == MODEL == "qwen2.5:1.5b"
     assert body["stream"] is False
     assert body["messages"][0] == {"role": "system", "content": PROMPTS[PROMPT_VERSION]}
-    assert body["messages"][1]["content"].startswith("<document>\nTexto\n</document>")
+    assert body["messages"][1]["content"].startswith(
+        '<document pages="1">\nTexto\n</document>'
+    )
     assert body["messages"][1]["content"].endswith("gira la página 2")
     names = {t["function"]["name"] for t in body["tools"]}
     assert "rotate_pages" in names and "translate" not in names
@@ -56,10 +62,40 @@ def test_request_shape_and_tool_calls():
 
 def test_without_url_is_unavailable():
     with pytest.raises(ModelUnavailable):
-        OllamaModel(None).plan("x", "y")
+        OllamaModel(None).plan("x", "y", 1)
 
 
 def test_server_error_is_unavailable():
     transport = httpx.MockTransport(lambda request: httpx.Response(500))
     with pytest.raises(ModelUnavailable):
-        OllamaModel("http://ollama", transport=transport).plan("x", "y")
+        OllamaModel("http://ollama", transport=transport).plan("x", "y", 1)
+
+
+def test_translate_posts_a_chat_without_tools():
+    from api.ask.infrastructure.ollama_model import TRANSLATION_TIMEOUT_SECONDS
+    from api.ask.infrastructure.prompts import PROMPT_TRANSLATE
+
+    seen: list[httpx.Request] = []
+    reply = {
+        "message": {"role": "assistant", "content": "Rent: 850"},
+        "prompt_eval_count": 30,
+        "eval_count": 8,
+    }
+    model = OllamaModel("http://ollama:11434", transport=_transport(reply, seen))
+    result = model.translate("Renta: 850", "en")
+    body = json.loads(seen[0].content)
+    assert "tools" not in body
+    assert body["messages"][0] == {"role": "system", "content": PROMPT_TRANSLATE}
+    assert "Renta: 850" in body["messages"][1]["content"]
+    assert (result.text, result.input_tokens, result.output_tokens) == (
+        "Rent: 850",
+        30,
+        8,
+    )
+    assert result.cost == 0.0
+    assert TRANSLATION_TIMEOUT_SECONDS < 40
+
+
+def test_translate_without_url_is_unavailable():
+    with pytest.raises(ModelUnavailable):
+        OllamaModel(None).translate("x", "en")

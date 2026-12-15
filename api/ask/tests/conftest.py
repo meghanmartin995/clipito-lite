@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -13,11 +14,31 @@ from api.ask.application import (
     AskTrace,
     ModelReply,
     ModelUnavailable,
+    TranslationReply,
 )
 from api.ask.domain import AskCommand, DailyUsage
 from api.ask.infrastructure.memory_usage import MemoryUsage
+from api.guards.output import DEFAULT_TOOLS_JSON, _contract
 
 DNI = "12345678Z"
+
+
+@pytest.fixture
+def tools_out_of_demo(tmp_path, monkeypatch):
+    """Copia de shared/tools.json con `translate` fuera de la demo: hoy todas las herramientas están en ella.
+
+    TOOLS_JSON lleva la copia al guardrail de salida; los modelos la reciben con `tools_path`.
+    """
+    data = json.loads(DEFAULT_TOOLS_JSON.read_text(encoding="utf-8"))
+    for tool in data["tools"]:
+        if tool["name"] == "translate":
+            tool["demo"] = False
+    path = tmp_path / "tools.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv("TOOLS_JSON", str(path))
+    _contract.cache_clear()
+    yield path
+    _contract.cache_clear()
 
 
 class FakeGuards:
@@ -62,13 +83,39 @@ class FakeModel:
         self.reply = reply or ModelReply(tool_calls=[])
         self.error = error
         self.calls: list[tuple[str, str]] = []
+        self.page_counts: list[int] = []
 
-    def plan(self, request: str, page_text: str) -> ModelReply:
+    def plan(self, request: str, page_text: str, page_count: int = 1) -> ModelReply:
         self.calls.append((request, page_text))
+        self.page_counts.append(page_count)
         if isinstance(self.error, Exception):
             raise self.error
         if self.error:
             raise ModelUnavailable("fallo")
+        return self.reply
+
+
+class FakeTranslator:
+    def __init__(
+        self,
+        text: str = "Translated",
+        cost: float = 0.0005,
+        error: Exception | None = None,
+    ):
+        self.reply = TranslationReply(
+            text=text,
+            input_tokens=200,
+            output_tokens=100,
+            cost=cost,
+            model="claude-haiku-5-5",
+        )
+        self.error = error
+        self.calls: list[tuple[str, str]] = []
+
+    def translate(self, text: str, language: str) -> TranslationReply:
+        self.calls.append((text, language))
+        if self.error:
+            raise self.error
         return self.reply
 
 
@@ -128,12 +175,16 @@ class FixedUsage:
     def __init__(self, usage: DailyUsage) -> None:
         self.usage = usage
         self.recorded: list[tuple[date, str, str]] = []
+        self.questions: list[tuple[date, str, str]] = []
 
     def find(self, day: date, client_id: str, ip: str) -> DailyUsage:
         return self.usage
 
     def record(self, day: date, client_id: str, ip: str) -> None:
         self.recorded.append((day, client_id, ip))
+
+    def record_question(self, day: date, client_id: str, ip: str) -> None:
+        self.questions.append((day, client_id, ip))
 
 
 class Harness:
@@ -154,6 +205,7 @@ class Harness:
             limits=overrides.get("limits"),
             spend=overrides.get("spend"),
             budget=overrides.get("budget"),
+            translator=overrides.get("translator"),
         )
 
 
@@ -168,8 +220,16 @@ def command(
     page_count: int = 2,
     client_id: str = "client-1",
     ip: str = "10.0.0.1",
+    translate_on_server: bool = False,
 ) -> AskCommand:
-    return AskCommand.create(request, page_text, page_count, client_id, ip)
+    return AskCommand.create(
+        request,
+        page_text,
+        page_count,
+        client_id,
+        ip,
+        translate_on_server=translate_on_server,
+    )
 
 
 def reply(*calls: tuple[str, dict], **kwargs: Any) -> ModelReply:

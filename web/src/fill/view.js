@@ -1,6 +1,6 @@
 /* What the person sees: the details window, the filled spots over a page, the text editor and the search marks.
    The prototype gives the window and the toast; the page texts come from the service and from index.js. */
-import { itemBox, placeOnSheet, validId } from './service.js';
+import { LINE_GAP, itemBox, placeOnSheet, validId } from './service.js';
 import { fillIn, glow } from '../motion/index.js';
 import './fill.css';
 
@@ -56,6 +56,12 @@ export function createFillView(host, root = document) {
     };
   };
 
+  /* The rect of a fill that grows down to hold its lines. */
+  const grown = fill => {
+    const extra = Math.max(0, (fill.lines?.length ?? 1) - 1) * LINE_GAP * fill.size;
+    return extra ? { ...fill, y: fill.y - extra, h: fill.h + extra } : fill;
+  };
+
   const layerOf = sheet => {
     const content = sheet.firstElementChild;
     let layer = content.querySelector(':scope > .filllayer');
@@ -90,13 +96,18 @@ export function createFillView(host, root = document) {
       span.spellcheck = false;
       span.title = fill.value ? '' : 'Falta este dato';
       span.textContent = fill.value;
-      Object.assign(span.style, boxStyle(fill, geo, fill.size));
+      span.classList.toggle('multi', (fill.lines?.length ?? 1) > 1);
+      Object.assign(span.style, boxStyle(grown(fill), geo, fill.size));
       span.addEventListener('input', () => {
         if (!span._pushed) { span._pushed = true; host.push(); }
         const value = span.textContent.trim();
         span.classList.toggle('missing', !value);
         hooks.input(fill, value);
-        if (refit && fill.kind === 'gap') span.style.fontSize = boxStyle(fill, geo, refit({ ...fill, value })).fontSize;
+        if (refit && fill.kind === 'gap') {
+          const fitted = refit({ ...fill, value });
+          span.classList.toggle('multi', (fitted.lines?.length ?? 1) > 1);
+          Object.assign(span.style, boxStyle(grown({ ...fill, ...fitted }), geo, fitted.size));
+        }
       });
       span.addEventListener('blur', () => { span._pushed = false; });
       span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });
