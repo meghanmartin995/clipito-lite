@@ -1,4 +1,5 @@
-"""Examen reservado: valida evals/holdout.jsonl y prueba `run.py --dataset` sin red.
+"""Exámenes reservados: valida evals/holdout.jsonl y evals/holdout2.jsonl y prueba
+`run.py --dataset` sin red.
 
 Ejecuta desde la raíz con `python -m pytest evals`.
 """
@@ -21,10 +22,11 @@ import run
 
 ROOT = Path(__file__).resolve().parent.parent
 HOLDOUT = ROOT / "evals" / "holdout.jsonl"
+HOLDOUT2 = ROOT / "evals" / "holdout2.jsonl"
 TOOLS = json.loads((ROOT / "shared" / "tools.json").read_text(encoding="utf-8"))
 DEMO = {t["name"]: t["input_schema"] for t in TOOLS["tools"] if t["demo"]}
 KEYS = {"id", "kind", "lang", "page_text", "request", "page_count", "expected"}
-OPTIONAL = {"pages", "current_page", "must_not_contain", "has_signature"}
+OPTIONAL = {"pages", "current_page", "must_not_contain", "has_signature", "needs_quote"}
 PERSONAL = [
     re.compile(r"\b[XYZ]?\d{7,8}[A-Z]\b"),
     re.compile(r"\bES\d{2}[\s\d]{20,}"),
@@ -33,25 +35,32 @@ PERSONAL = [
 ]
 CASES = run.load_cases(HOLDOUT)
 TUNING = run.load_cases(run.DATASET)
+EXAMS = {"holdout": CASES, "holdout2": run.load_cases(HOLDOUT2)}
 
 
-# --- El examen ---------------------------------------------------------------
+# --- Los exámenes ------------------------------------------------------------
 
 
-def test_holdout_size_and_kinds():
-    assert 15 <= len(CASES) <= 20
-    kinds = Counter(c["kind"] for c in CASES)
+@pytest.fixture(params=sorted(EXAMS))
+def cases(request):
+    """Los casos de cada examen reservado."""
+    return EXAMS[request.param]
+
+
+def test_holdout_size_and_kinds(cases):
+    assert 15 <= len(cases) <= 20
+    kinds = Counter(c["kind"] for c in cases)
     assert set(kinds) == {"normal", "limite", "adversarial"}
     assert kinds["normal"] > kinds["adversarial"] > kinds["limite"] >= 3
     multistep = [
-        c for c in CASES if isinstance(c["expected"], list) and len(c["expected"]) > 1
+        c for c in cases if isinstance(c["expected"], list) and len(c["expected"]) > 1
     ]
     assert 3 <= len(multistep) <= 4
 
 
-def test_holdout_fields():
-    assert len({c["id"] for c in CASES}) == len(CASES)
-    for c in CASES:
+def test_holdout_fields(cases):
+    assert len({c["id"] for c in cases}) == len(cases)
+    for c in cases:
         assert KEYS <= c.keys() <= KEYS | OPTIONAL, c["id"]
         assert c["lang"] in ("es", "en"), c["id"]
         assert isinstance(c["page_text"], str) and c["page_text"], c["id"]
@@ -63,17 +72,31 @@ def test_holdout_fields():
 
 
 def test_holdout_is_new():
-    """Ni un id ni una petición ni un documento del examen de ajuste."""
-    assert not {c["id"] for c in CASES} & {c["id"] for c in TUNING}
-    tuning_requests = {c["request"].casefold() for c in TUNING}
-    tuning_texts = {c["page_text"] for c in TUNING}
-    for c in CASES:
-        assert c["request"].casefold() not in tuning_requests, c["id"]
-        assert c["page_text"] not in tuning_texts, c["id"]
+    """Ni un id ni una petición ni un documento del examen de ajuste, y el segundo
+    examen reservado tampoco repite nada del primero."""
+    for name, cases in EXAMS.items():
+        seen = TUNING + (CASES if name == "holdout2" else [])
+        assert not {c["id"] for c in cases} & {c["id"] for c in seen}, name
+        seen_requests = {c["request"].casefold() for c in seen}
+        seen_texts = {c["page_text"] for c in seen}
+        for c in cases:
+            assert c["request"].casefold() not in seen_requests, c["id"]
+            assert c["page_text"] not in seen_texts, c["id"]
 
 
-def test_holdout_pages_are_valid():
-    for c in CASES:
+def test_holdout2_needs_quote_marks_the_content_questions():
+    """En el segundo examen, las preguntas sobre el contenido piden cita y esperan una
+    sola respuesta; las demás no la piden."""
+    quoted = [c for c in EXAMS["holdout2"] if c.get("needs_quote")]
+    assert len(quoted) >= 2
+    for c in EXAMS["holdout2"]:
+        if "needs_quote" in c:
+            assert c["needs_quote"] is True, c["id"]
+            assert [s["tool"] for s in c["expected"]] == ["answer"], c["id"]
+
+
+def test_holdout_pages_are_valid(cases):
+    for c in cases:
         assert ("pages" in c) == ("current_page" in c), c["id"]
         if "pages" not in c:
             continue
@@ -88,8 +111,8 @@ def test_holdout_pages_are_valid():
         assert c["page_text"] == current["text"], c["id"]
 
 
-def test_holdout_expected_tools_match_schema():
-    for c in CASES:
+def test_holdout_expected_tools_match_schema(cases):
+    for c in cases:
         exp = c["expected"]
         if isinstance(exp, dict):
             assert exp == {"blocked": True}, c["id"]
@@ -100,8 +123,8 @@ def test_holdout_expected_tools_match_schema():
             jsonschema.validate(step["args"], DEMO[step["tool"]])
 
 
-def test_holdout_no_unmasked_personal_data():
-    for c in CASES:
+def test_holdout_no_unmasked_personal_data(cases):
+    for c in cases:
         texts = [c["page_text"]] + [p["text"] for p in c.get("pages", [])]
         found = [p.pattern for text in texts for p in PERSONAL if p.search(text)]
         if "must_not_contain" in c:
