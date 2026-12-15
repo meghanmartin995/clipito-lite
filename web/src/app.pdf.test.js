@@ -1,0 +1,456 @@
+import 'fake-indexeddb/auto';
+import './test-support/test-env.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { makePdf, asFile, readFields, pageSizes } from './test-support/fixtures.js';
+
+vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  return { default: pathToFileURL(resolve(process.cwd(), 'src/pdf/pdf.worker.js')).href };
+});
+// jsdom has no canvas: the view only marks what it would draw
+vi.mock('./pdf/view.js', () => ({
+  mountPage: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; },
+  mountMini: (el, page) => { el.dataset.real = `${page.src}:${page.n}`; },
+}));
+vi.mock('./pdf/images.js', async importActual => ({ ...(await importActual()), pagePng: async () => new Blob(['png'], { type: 'image/png' }) }));
+
+const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
+let actions;
+let downloads;
+let files;
+
+beforeAll(async () => {
+  const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
+  doc.body.querySelectorAll('script').forEach(s => s.remove());
+  document.body.innerHTML = doc.body.innerHTML;
+  window.scrollTo = () => {};
+  Element.prototype.scrollIntoView = () => {};
+  Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
+  URL.createObjectURL = blob => { if (!downloads.some(d => d.blob === blob)) downloads.push({ blob }); return 'blob:x'; }; // the download module makes a second address of the same file for Abrir
+  URL.revokeObjectURL = () => {};
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { downloads[downloads.length - 1].name = this.download; });
+  actions = await import('./actions.js');
+  files = await import('./files/index.js');
+  const { start } = await import('./prototype/app.js');
+  start();
+});
+
+beforeEach(async () => {
+  downloads = [];
+  document.querySelectorAll('.toast').forEach(e => e.remove());
+  document.querySelector('#layer').innerHTML = '';
+  document.querySelector('#askOut').innerHTML = '';
+  await new Promise(r => setTimeout(r, 450)); // lets a pending delete animation finish
+});
+
+const thumbs = () => [...document.querySelectorAll('#rail .thumb')];
+const ids = () => thumbs().map(t => t.dataset.id);
+const toastText = () => document.querySelector('.toast')?.textContent ?? '';
+const cards = () => [...document.querySelectorAll('[data-open]')].filter(c => !c.hidden);
+const chooseIn = async (selector, file) => {
+  const input = document.querySelector(selector);
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  input.dispatchEvent(new Event('change'));
+};
+const openPdfFile = async (bytes, name, pages) => {
+  await chooseIn('#fileIn', asFile(bytes, name));
+  await vi.waitFor(() => {
+    expect(document.querySelector('#fname').textContent).toBe(name.replace(/\.pdf$/, ''));
+    expect(thumbs()).toHaveLength(pages);
+  }, { timeout: 4000 });
+};
+const key = (k, extra = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, ...extra }));
+
+describe('real pdf in the app', () => {
+  test('opening a pdf shows its pages and thumbnails', async () => {
+    const before = cards().length;
+    await openPdfFile(await makePdf({ pages: 5 }), 'cinco.pdf', 5);
+    expect(document.querySelectorAll('#pages .sheet')).toHaveLength(5);
+    expect(document.querySelectorAll('#pages [data-real]')).toHaveLength(5);
+    expect(ids().every(id => id.includes(':'))).toBe(true);
+    expect(new Set(ids()).size).toBe(5);
+    expect(document.querySelector('#fname').textContent).toBe('cinco');
+    expect(cards()).toHaveLength(before + 1);
+    await vi.waitFor(async () => expect((await files.listFiles()).some(f => f.name === 'cinco' && f.pages.length === 5)).toBe(true));
+  });
+
+  test('page changes undo and redo on a real pdf', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'tres.pdf', 3);
+    const start = ids();
+    await actions.run('move_page', { from: 3, to: 1 });
+    const moved = ids();
+    expect(moved).toEqual([start[2], start[0], start[1]]);
+    await actions.run('rotate_pages', { pages: [2], degrees: 90 });
+    expect(thumbs()).toHaveLength(3);
+    await actions.run('delete_pages', { pages: [3] });
+    await vi.waitFor(() => expect(ids()).toEqual([start[2], start[0]]));
+    key('z');
+    expect(ids()).toEqual(moved);
+    key('z');
+    expect(ids()).toEqual(moved);
+    key('z');
+    expect(ids()).toEqual(start);
+    key('z', { shiftKey: true });
+    expect(ids()).toEqual(moved);
+  });
+
+  test('page actions run on the real pdf', async () => {
+    await openPdfFile(await makePdf({ pages: 3, size: [300, 400] }), 'acciones.pdf', 3);
+    for (const [name, input] of [['rotate_pages', { pages: [1], degrees: 180 }], ['move_page', { from: 1, to: 2 }], ['delete_pages', { pages: [3] }], ['undo', {}], ['redo', {}]]) {
+      const res = await actions.run(name, input);
+      expect(res, name).toEqual(expect.objectContaining({ ok: true }));
+    }
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(2));
+    expect(await actions.run('delete_pages', { pages: [9] })).toMatchObject({ ok: false, reason: 'invalid_input' });
+    expect(thumbs()).toHaveLength(2);
+    const res = await actions.run('download', { format: 'page' });
+    expect(res.ok).toBe(true);
+    await vi.waitFor(() => expect(downloads).toHaveLength(1));
+    const doc = await PDFDocument.load(new Uint8Array(await downloads[0].blob.arrayBuffer()));
+    expect(doc.getPageCount()).toBe(1);
+    expect(document.querySelector('#layer .modal')).toBeNull();
+    await vi.waitFor(() => expect(toastText()).toContain('Descargado · acciones p1.pdf'));
+  });
+
+  test('deleting the only page left is refused', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'una.pdf', 1);
+    await actions.run('delete_pages', { pages: [1] });
+    expect(thumbs()).toHaveLength(1);
+    expect(toastText()).toContain('al menos una página');
+  });
+
+  test('add file tile is an icon with its label', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'tile.pdf', 2);
+    const tile = document.querySelector('#rail .addpdf');
+    expect(tile).not.toBeNull();
+    expect(tile.textContent.trim()).toBe('');
+    expect(tile.querySelectorAll('svg')).toHaveLength(1);
+    expect(tile.querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+    expect(tile.getAttribute('aria-label')).toBe('Añadir archivo');
+    expect(tile.title).not.toBe('');
+    expect(document.querySelector('#rail').lastElementChild).toBe(tile);
+  });
+
+  test('adds a second pdf as pages and undo removes them', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'base.pdf', 2);
+    await chooseIn('#pdfIn', asFile(await makePdf({ pages: 3 }), 'extra.pdf'));
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(5), { timeout: 4000 });
+    expect(new Set(ids()).size).toBe(5);
+    key('z');
+    expect(thumbs()).toHaveLength(2);
+    key('z', { shiftKey: true });
+    expect(thumbs()).toHaveLength(5);
+  });
+
+  test('adding a file that is not a pdf to a real pdf changes nothing', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'base2.pdf', 2);
+    await chooseIn('#pdfIn', new File(['hola'], 'nota.xyz', { type: 'application/octet-stream' }));
+    await vi.waitFor(() => expect(toastText()).toContain('No se puede añadir este archivo'));
+    expect(thumbs()).toHaveLength(2);
+  });
+
+  test('a damaged pdf is not opened, nor added to Archivos', async () => {
+    const before = cards().length;
+    const saved = (await files.listFiles()).length;
+    await chooseIn('#fileIn', asFile(new TextEncoder().encode('%PDF-1.7\nroto'), 'roto.pdf'));
+    await vi.waitFor(() => expect(toastText()).toContain('No se puede abrir este PDF'));
+    expect(cards()).toHaveLength(before);
+    expect((await files.listFiles()).length).toBe(saved);
+  });
+
+  test('a pdf with a digital signature opens and warns', async () => {
+    await openPdfFile(await makePdf({ pages: 2, signature: true }), 'firmado.pdf', 2);
+    await vi.waitFor(() => expect(toastText()).toContain('firma digital'));
+  });
+
+  test('a password pdf asks once, says when it is wrong, and opens', async () => {
+    await chooseIn('#fileIn', asFile(await makePdf({ pages: 2, password: 'clave' }), 'secreto.pdf'));
+    const type = async (value, expectMsg) => {
+      await vi.waitFor(() => expect(document.querySelector('#pwIn')).not.toBeNull(), { timeout: 4000 });
+      if (expectMsg) expect(document.querySelector('#layer').textContent).toContain(expectMsg);
+      const input = document.querySelector('#pwIn');
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      document.querySelector('#pwo').click();
+    };
+    await type('mala');
+    await vi.waitFor(() => expect(document.querySelector('#layer').textContent).toContain('Contraseña incorrecta'), { timeout: 4000 });
+    await type('clave', 'Contraseña incorrecta');
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(2), { timeout: 4000 });
+    await actions.run('rotate_pages', { pages: [1], degrees: 90 });
+    expect(document.querySelector('#pwIn')).toBeNull();
+  });
+
+  test('cancelling the password opens nothing', async () => {
+    const before = cards().length;
+    await chooseIn('#fileIn', asFile(await makePdf({ pages: 1, password: 'clave' }), 'cancelar.pdf'));
+    await vi.waitFor(() => expect(document.querySelector('#pwx')).not.toBeNull(), { timeout: 4000 });
+    document.querySelector('#pwx').click();
+    await new Promise(r => setTimeout(r, 200));
+    expect(cards()).toHaveLength(before);
+    expect(document.querySelector('#fname').textContent).not.toBe('cancelar');
+  });
+
+  const rename = name => {
+    const fname = document.querySelector('#fname');
+    fname.click();
+    Object.defineProperty(fname, 'isContentEditable', { value: true, configurable: true }); // jsdom does not implement it
+    fname.textContent = name;
+    fname.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  };
+  const savedNames = async () => (await files.listFiles()).map(f => f.name);
+
+  test('renaming is saved, removing and undoing brings it back', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'nombre.pdf', 2);
+    await vi.waitFor(async () => expect(await savedNames()).toContain('nombre'));
+    rename('Contrato nuevo');
+    await vi.waitFor(async () => expect(await savedNames()).toContain('Contrato nuevo'));
+    document.querySelector('.fgrid [data-open] .frm').click(); // the newest card is the open file
+    await vi.waitFor(async () => expect(await savedNames()).not.toContain('Contrato nuevo'));
+    [...document.querySelectorAll('.toast button')].find(b => b.textContent === 'Deshacer').click();
+    await vi.waitFor(async () => expect(await savedNames()).toContain('Contrato nuevo'));
+  });
+
+  test('Tus archivos aparece con el primer archivo y se oculta al quitarlo', async () => {
+    await files.forgetFiles();
+    await openPdfFile(await makePdf({ pages: 1 }), 'seccion.pdf', 1);
+    document.querySelector('[data-go="start"]').click();
+    const section = document.querySelector('.files');
+    expect(section.hidden).toBe(false);
+    expect(cards().length).toBeGreaterThan(0);
+    expect(document.querySelector('#noFiles').hidden).toBe(true);
+    cards().forEach(c => c.querySelector('.frm').click());
+    expect(cards()).toHaveLength(0);
+    expect(section.hidden).toBe(true);
+  });
+
+  test('a rename made right after a page change is still the saved name', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'carrera.pdf', 3);
+    await vi.waitFor(async () => expect(await savedNames()).toContain('carrera'));
+    await actions.run('rotate_pages', { pages: [1], degrees: 90 });
+    rename('Renombrado deprisa');
+    await new Promise(r => setTimeout(r, 1200)); // the delayed save of the page list has run
+    expect(await savedNames()).toContain('Renombrado deprisa');
+    expect(await savedNames()).not.toContain('carrera');
+  });
+
+  const win = () => document.querySelector('#layer .modal');
+  const chip = f => win().querySelector(`[data-format="${f}"]`);
+  const seg = p => win().querySelector(`[data-pages="${p}"]`);
+  const goDownload = () => document.querySelector('#layer [data-dl="go"]').click();
+  const pick = i => thumbs()[i].dispatchEvent(new MouseEvent('click', { metaKey: true, bubbles: true }));
+
+  test('the download window offers only what works', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'ventana.pdf', 3);
+    await actions.run('download', { format: 'pdf' });
+    expect(win().querySelectorAll('[data-format]')).toHaveLength(2);
+    expect([...win().querySelectorAll('[data-pages]')].map(b => b.dataset.pages)).toEqual(['all', 'current']);
+    expect(seg('all').textContent).toBe('Todas3');
+    expect(seg('current').textContent).toBe('Esta página1');
+    expect(seg('all').getAttribute('aria-checked')).toBe('true');
+    expect(win().querySelectorAll('.btn.primary')).toHaveLength(1);
+    expect(win().querySelector('.dl-cancel').textContent).toBe('Cancelar');
+    expect(win().textContent).not.toMatch(/más pequeño|bloqueado|Registro de firma|2,4 MB|310 KB/i);
+    expect(win().querySelector('[data-dl="small"], [data-dl="flat"], [data-dl="record"], #dd')).toBeNull();
+  });
+
+  test('pdf and all pages downloads the whole pdf', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'entero.pdf', 3);
+    await actions.run('download', { format: 'pdf' });
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
+    expect(downloads[0].name).toBe('entero.pdf');
+    expect((await PDFDocument.load(new Uint8Array(await downloads[0].blob.arrayBuffer()))).getPageCount()).toBe(3);
+    expect(win()).toBeNull();
+    expect(toastText()).toContain('Descargado · entero.pdf');
+  });
+
+  test('images and this page downloads one png', async () => {
+    await openPdfFile(await makePdf({ pages: 3 }), 'imagen.pdf', 3);
+    await actions.run('download', { format: 'pdf' });
+    chip('png').click();
+    seg('current').click();
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
+    expect(downloads[0].name).toMatch(/^imagen p\d\.png$/);
+    expect(downloads[0].blob.type).toBe('image/png');
+    expect(win()).toBeNull();
+  });
+
+  test('images with all pages downloads a zip without Open', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'zip.pdf', 2);
+    await actions.run('download', { format: 'images' });
+    expect(chip('png').getAttribute('aria-checked')).toBe('true');
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
+    expect(downloads[0].name).toBe('zip (imágenes).zip');
+    expect(toastText()).toContain('Descargado · zip (imágenes).zip');
+    expect([...document.querySelectorAll('.toast button')].some(b => b.textContent === 'Abrir')).toBe(false);
+  });
+
+  test('selected pages are preselected and downloaded', async () => {
+    await openPdfFile(await makePdf({ pages: 4 }), 'seleccion.pdf', 4);
+    pick(0);
+    pick(2);
+    await actions.run('download', { format: 'pdf' });
+    expect(seg('selected').textContent).toBe('Seleccionadas2');
+    expect(seg('selected').getAttribute('aria-checked')).toBe('true');
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
+    expect(downloads[0].name).toBe('seleccion (extracto).pdf');
+    expect((await PDFDocument.load(new Uint8Array(await downloads[0].blob.arrayBuffer()))).getPageCount()).toBe(2);
+  });
+
+  test('escape closes the download window without saving', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'esc.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    expect(win()).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win()).toBeNull();
+    await new Promise(r => setTimeout(r, 300));
+    expect(downloads).toEqual([]);
+  });
+
+  test('the notice has Open, which opens the downloaded file in a new tab', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'abrir.pdf', 2);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    await actions.run('download', { format: 'pdf' });
+    goDownload();
+    await vi.waitFor(() => expect(toastText()).toContain('Descargado · abrir.pdf'));
+    [...document.querySelectorAll('.toast button')].find(b => b.textContent === 'Abrir').click();
+    expect(open).toHaveBeenCalledWith('blob:x', '_blank', 'noopener');
+    open.mockRestore();
+  });
+
+  test('download keeps the new order, the rotation and the form fields', async () => {
+    await openPdfFile(await makePdf({ pages: 3, fields: [{ name: 'nombre', page: 0, value: 'Ana' }] }), 'campos.pdf', 3);
+    await actions.run('move_page', { from: 3, to: 1 });
+    await actions.run('rotate_pages', { pages: [2], degrees: 90 });
+    await actions.run('download', { format: 'pdf' });
+    document.querySelector('#layer [data-dl="go"]').click();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
+    const out = new Uint8Array(await downloads[0].blob.arrayBuffer());
+    expect((await pageSizes(out)).map(s => [s.w, s.rot])).toEqual([[320, 0], [300, 90], [310, 0]]);
+    expect(await readFields(out)).toEqual([{ name: 'nombre', type: 'PDFTextField', value: 'Ana' }]);
+  });
+  test('la caja envía el texto de todas las páginas de un PDF real', async () => {
+    const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
+    expect(await actions.run('set_detail', { key: 'id', value: '12345678Z' })).toEqual({ ok: true });
+    const fake = vi.fn(async () => ({ status: 200, json: async () => ({ blocked: false, message: '', tool_calls: [] }) }));
+    vi.stubGlobal('fetch', fake);
+    try {
+      await openPdfFile(contract, 'contrato-caja.pdf', 3);
+      document.querySelector('#askIn').value = '¿de qué va este contrato y cuánto cuesta?';
+      document.querySelector('#askForm').dispatchEvent(new Event('submit', { cancelable: true }));
+      await vi.waitFor(() => expect(fake).toHaveBeenCalledTimes(1), { timeout: 4000 });
+      const body = JSON.parse(fake.mock.calls[0][1].body);
+      const text = body.page_text;
+      const at = ['Página 1 (actual)', 'Página 2', 'Página 3'].map(h => text.indexOf(h));
+      expect(at.every(i => i >= 0)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      expect(text).toContain('1.800 €');
+      expect(text.indexOf('1.800 €')).toBeGreaterThan(at[1]);
+      expect(text.indexOf('1.800 €')).toBeLessThan(at[2]);
+      expect(text).toContain('{{dni}}');
+      expect(text).not.toContain('12345678Z');
+      expect(text.length).toBeLessThanOrEqual(12000);
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem('clipito.details');
+    }
+  });
+  test('Firmar por mí firma en la columna del cliente del contrato de ejemplo', async () => {
+    const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
+    const pdf = await import('./pdf/index.js');
+    const { pages } = await pdf.openPdf(asFile(contract, 'contrato-referencia.pdf'));
+    const { spots, lines } = await pdf.findSignSpots(pages);
+    const client = spots.find(s => s.label === 'Fdo. El cliente');
+    const pro = spots.find(s => s.label === 'Fdo. El profesional');
+    expect(pro.x).toBeGreaterThan(client.x);
+    // the client receives the contract: the signature goes on the client's line, centred on it
+    const rule = lines.find(l => l.page === client.page && /^_{3,}$/.test(l.text) && l.x < client.x && l.x1 > client.x && l.y0 > client.box.y1);
+    expect(client.y).toBeGreaterThan(client.box.y1);
+    expect(client.y).toBeLessThan(rule.y0);
+
+    const details = { name: 'Ana García López', dni: '00000000T', address: 'Calle de la Princesa de Éboli, número 123, 4.º B, 28050 Madrid, España', email: 'ana@example.com', phone: '600123123', iban: 'ES9121000418450200051332' };
+    for (const [k, v] of Object.entries(details)) expect(await actions.run('set_detail', { key: k, value: v })).toEqual({ ok: true });
+    try {
+      await openPdfFile(contract, 'contrato-profesional.pdf', 3);
+      await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Rellenar por mí'));
+      await new Promise(r => setTimeout(r, 500));
+      document.querySelector('#main').click();
+      await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });
+      expect(document.querySelector('#layer .modal')).toBeNull();
+      await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
+      await new Promise(r => setTimeout(r, 500));
+      document.querySelector('#main').click();
+      await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull(), { timeout: 4000 });
+      document.querySelector('#sigTxt').value = 'Ana García López';
+      document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
+      document.querySelector('#ps').click();
+      const sheet = () => document.querySelectorAll('#pages .sheet')[2];
+      await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
+      expect(document.querySelectorAll('#pages .sheet')[0].querySelectorAll('.pl')).toHaveLength(0);
+      expect(document.querySelectorAll('#pages .sheet')[1].querySelectorAll('.pl')).toHaveLength(0);
+      const placedEl = sheet().querySelector('.pl');
+      const left = parseFloat(placedEl.style.left);
+      const top = parseFloat(placedEl.style.top);
+      expect(left).toBeCloseTo((rule.x + rule.x1) / 2, 0);
+      expect(left).toBeLessThan(pro.x - 10);
+      expect(top).toBeGreaterThan(client.box.y1);
+      expect(top).toBeLessThan(rule.y1);
+    } finally {
+      localStorage.removeItem('clipito.details');
+      document.querySelector('#layer').innerHTML = '';
+    }
+  }, 20000);
+  test('Firmar por mí empieza tras Firma del titular: con una firma ancha', async () => {
+    const form = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/formulario-domiciliacion.pdf')));
+    const pdf = await import('./pdf/index.js');
+    const { pages } = await pdf.openPdf(asFile(form, 'formulario-referencia.pdf'));
+    const { spots } = await pdf.findSignSpots(pages);
+    const spot = spots.find(s => s.label === 'Firma del titular:');
+    expect(spot.align).toBe('start');
+
+    // jsdom lays nothing out: the width of the signature is the one the sign module measures for the saved signature
+    try {
+      for (const [k, v] of Object.entries({ name: 'Ana García López', dni: '00000000T', address: 'Calle del Pez 14, 28004 Madrid', iban: 'ES9121000418450200051332', email: 'ana@example.com', phone: '600123123' })) expect(await actions.run('set_detail', { key: k, value: v })).toEqual({ ok: true });
+      await openPdfFile(form, 'formulario-titular.pdf', 1);
+      await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Rellenar por mí'));
+      await new Promise(r => setTimeout(r, 500));
+      document.querySelector('#main').click();
+      await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
+      await new Promise(r => setTimeout(r, 500));
+      document.querySelector('#main').click();
+      // a signature saved by an earlier test is placed at once; otherwise the window asks for one
+      await vi.waitFor(() => expect(document.querySelector('#sigTxt') || document.querySelector('#pages .pl')).not.toBeNull(), { timeout: 4000 });
+      if (document.querySelector('#sigTxt')) {
+        document.querySelector('#sigTxt').value = 'Ana García López';
+        document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
+        document.querySelector('#ps').click();
+      }
+      const sheet = () => document.querySelectorAll('#pages .sheet')[0];
+      await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
+      const placed = sheet().querySelector('.pl');
+      const { recallSigning } = await import('./sign/index.js');
+      const { handWidth, readPngDataUrl } = await import('./sign/render.js');
+      const { signatureWidth } = await import('./sign/items.js');
+      const mine = recallSigning().signature;
+      const width = signatureWidth(mine, { handEm: mine.text ? await handWidth(mine.text) : 0, png: mine.png ? readPngDataUrl(mine.png) : null });
+      expect(width).toBeGreaterThan(30);
+      // a wide signature starts where the site says, after the label, and ends inside the margin
+      const edge = parseFloat(placed.style.left) - width / 2;
+      expect(edge).toBeGreaterThanOrEqual(spot.box.x1);
+      expect(edge).toBeCloseTo(spot.x, 0);
+      expect(edge + width).toBeLessThanOrEqual(98);
+      expect(parseFloat(placed.style.top)).toBeCloseTo(spot.y, 0);
+    } finally {
+      localStorage.removeItem('clipito.details');
+      document.querySelector('#layer').innerHTML = '';
+    }
+  }, 20000);
+});

@@ -1,23 +1,35 @@
 # Clipito Lite: PRD
 
-A web app that fills, signs and sends PDFs in one flow. Final class project, built in 7 days.
+A web app that fills, signs and sends PDFs in one flow. Final project of the AI Engineering bootcamp (Modules 7 and 8), built in 7 days.
 
 Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb
 Spanish version: [PRD.es.md](PRD.es.md)
 
+## TL;DR
+
+- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
+- **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
+- **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
+- **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
+- **Cost:** free for users. The only cost is a $10 cap on the AI ask box, Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
+- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 45-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
+- **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
+
 ## Problem
 
-Spanish freelancers repeat three PDF jobs every week:
+People in Spain keep repeating three PDF jobs, for their own paperwork and for work:
 
 1. Typing the same name, DNI/NIE, address and IBAN into flat PDFs.
-2. Getting a client's signature. Clients use WhatsApp, but e-sign tools use email and accounts.
+2. Getting someone else's signature (a landlord, a client, a family member). They use WhatsApp, but e-sign tools use email and accounts.
 3. Signing with an FNMT certificate, which needs AutoFirma and often fails on Mac.
 
 PDF tools offer a grid of 30–40 tools instead of doing the job.
 
 ## Target customer
 
-- **Niche:** autónomos and micro-businesses (1–5 people) in Spain who work with clients over WhatsApp, such as designers, renovation businesses, landlords and tutors.
+- **Everyone in Spain who has to fill in and sign PDFs**, in two groups:
+  - **People, for their own paperwork:** rental contracts, school authorisations, bank and insurance forms, forms for Hacienda and the town hall.
+  - **Autónomos and micro-businesses (1–5 people)** who send contracts and quotes to clients over WhatsApp, such as designers, renovation businesses, landlords and tutors.
 - **Not for now:** companies with legal teams, and people outside Spain.
 
 ## Competitors
@@ -32,7 +44,7 @@ What people actually use today. Most use the free, built-in options, so those ar
 | AutoFirma | Free | Hard to install, and it can't fill or edit |
 | Phone or Mac markup (iPhone Markup, Mac Preview) | Free, built in | Fine for one signature. No filling, no signing link, and the client has to do the same |
 | WhatsApp + printer | Free, plus printing | The result is a photo, not a PDF |
-| **Clipito Lite** | **Free at launch** | |
+| **Clipito Lite** | **Free and open source** | |
 
 **Differentiators**
 1. One button that changes with the document: Fill → Sign → Send → Download.
@@ -40,18 +52,145 @@ What people actually use today. Most use the free, built-in options, so those ar
 3. Made for Spain: DNI/NIE, and FNMT signing without AutoFirma.
 4. Works on flat PDFs.
 5. The ask box takes requests in plain words.
-6. Files stay in the browser unless sent.
+6. Files stay in the browser. A file goes to a server only when you send it for signature, or once to turn a non-PDF document into a PDF, without storing it.
+7. Open source (MIT), so anyone can check how files and signatures are handled.
 
 ## Features (in build order)
 
-1. **Open, edit pages, download.** Thumbnails can be reordered, rotated or deleted, and you can add a PDF. Download offers PDF, smaller PDF, this page, locked PDF or signing record. The original is never overwritten.
-2. **Sign and add.** *Sign for me* finds signature spots, shows a preview and signs on press. **Sign with your phone:** scan a QR code, draw your signature with a finger, and it appears on the computer. The **+** button adds a signature, initials, a digital signature, a company stamp (name, CIF and address, or an uploaded image), text, a date, a checkmark or an image anywhere. Added items can be moved and removed.
-3. **Fill and edit.** *Fill for me* uses details saved once, and works on form fields and flat PDFs. Click any text to edit it.
-4. **Ask box.** "Say what you need", handled by Claude Haiku 5.5. It runs page edits, adds text or dates, fills fields, compresses, signs and sends, and answers questions. Every action can be undone. Limited to 10 requests per person per day.
-5. **Firma digital.** A .p12/.pfx certificate signs in the browser (PAdES) with a visible stamp. Nothing is uploaded.
-6. **Send for signature by link.** Open WhatsApp or copy the link to send it anywhere. The signer signs with a finger, with no account. Your copy shows "Waiting" until they sign.
+Six features, in this order. Parts that don't depend on each other are built at the same time by several agents (see [docs/build-plan.md](docs/build-plan.md)). Each feature works on top of the ones before, so there's a working demo after every feature. For each: what it adds to the screen, what to **build** (in that order), what waits until **later**, and when it's **done**. Everything is tested on real Spanish documents.
 
-Each feature is done when it works end to end on real Spanish PDFs.
+| # | Feature | After it, you can… | Adds to the screen | Needs |
+|---|---|---|---|---|
+| 1 | Open, edit pages, download | open any document or photo, rearrange pages and download | Files screen, Document screen, *Download* | — |
+| 2 | Sign and add | sign with one press, or add a signature, initials, stamp, text, date or checkmark | *Sign for me*, **+**, signature window (Type, Draw) | 1 |
+| 3 | Fill and edit | fill your details with one press, even on a scan or photo, and edit any text | *Fill for me*, *Your details* | 1, 2 |
+| 4 | Send for signature by link | get someone else's signature from their phone | *Send*, Signer screen, file status, *Phone* tab | 1–3 |
+| 5 | Ask box | do anything above in your own words, several steps at once, ask about the document, translate it | "Say what you need" | 1–4 |
+| 6 | Firma digital | sign with an FNMT certificate | *Certificate* tab, *Digital signature* in **+** | 2 |
+
+### 1. Open, edit pages, download
+- **Adds:** the Files screen, the Document screen, and *Download* as the main button.
+- **Build:**
+  1. **Open a PDF:** drop or choose it (on a phone, just choose). If it has a password, it asks once. If it's broken, it says it can't be opened. If it already has a digital signature (from Hacienda or a notary, for example), it says that changing it will break that signature.
+  2. **Pages:** thumbnails to reorder, rotate and delete pages, and add another file as pages. Undo and redo for every change in this visit (Cmd/Ctrl+Z).
+  3. **Files:** your files are kept in this browser. You can rename or remove them, with Undo.
+  4. **Download:** as PDF or as images (one PNG per page, made in the browser), with all pages, this page or the selected ones. The window shows the real size of the PDF, and the "Downloaded" notice opens the file in a new tab. The browser decides where the file goes, on a phone too. The opened file is kept as it was, and every download is a new file.
+  5. **Photos:** .jpg, .png, .heic and .webp become PDF pages in the browser.
+  6. **Other documents:** Word, Pages, OpenDocument, RTF, text, Excel, Numbers, CSV, PowerPoint and Keynote are turned into a PDF by `/api/convert`, then work like any PDF. Built last in this feature, so everything above works with PDFs first.
+- **Later:** several pages at once, smaller PDF, locked PDF, zoom, keyboard shortcuts, download as Word (a PDF can't go back to Word with its layout, and a signed document should stay a PDF).
+- **Done when:** a real PDF, one with a password, one with form fields, a photo and a .docx open, can be rearranged and downloaded (form fields intact), and every step can be undone.
+
+### 2. Sign and add
+- **Adds:** *Sign for me* as the main button, the **+** button, and the signature window with *Type* and *Draw*.
+- **Build:**
+  1. **Your signature:** typed or drawn once and saved in this browser, with your initials and stamp, until *Forget* in *Your details* deletes them. Click your signature on the page to change it.
+  2. **Sign for me:** looks for signature spots (signature fields; "Fdo.", "Firma", "Firmado:", "Conforme:", "Signature:" and "Signed:" in the text; or a role alone with its line, such as "El arrendatario", "La persona solicitante" or "The Tenant"), shows a preview and signs on press. While details are still missing it stays next to "2 details missing", so you can sign first. If there are several ("Fdo. El cliente" and "Fdo. El profesional"), it picks the one in the section with your details; otherwise, when the labels name the roles, the side of whoever receives the document (tenant, client, buyer…); and asks, showing all the spots, only if neither decides. It scales the signature to fit the width of its line and centres it there. If it finds none, it asks you to click where to sign.
+  3. **+:** adds a signature, initials, a company stamp (name, CIF and city), text, a date or a checkmark. Added items can be moved and removed, and they go into every download: drawn into the PDF, and on the images too.
+  4. **Text and copy-paste:** a selected text item shows a small icon bar: align (left, centre, right), size, bold and colour (black or blue). Cmd/Ctrl+C, X and V copy, cut and paste added items within the document and between pages, and text from other apps pastes in as a new text item. Typing anywhere supports normal copy and paste.
+- **Later:** images, a stamp image, duplicating an item.
+- **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
+
+### 3. Fill and edit
+- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen once something is saved.
+- **Build:** *Fill for me* fills form fields and the blanks next to labels such as "Nombre", "DNI/NIE", "Domicilio", "Teléfono" or "IBAN", in Spanish or English ("Full name", "ID number", "Address", "Phone"…); on a page with form fields it also fills the underscore blanks no field covers. It knows six details: name, DNI/NIE, address, email, phone and IBAN.
+  - **Today's date:** it writes today's date in the date fields and blanks ("Fecha: ____", "__ / __ / ____", "a __ de ____ de ____", "this __ day of ____"), day and month each on its blank. Asking the box to "pon la fecha" (put the date) writes it in the same blanks; only a document with none gets a date to place. A date of something else ("Fecha de nacimiento") stays empty.
+  - **Checkboxes:** it ticks a box drawn in the text ("[ ]", "☐") only when its label clearly names a saved detail ("DNI" for a DNI, "NIE" for a NIE); any other box, and the form's own checkboxes, are left for you.
+  - **First time:** it asks only for what this document needs, for example "This document needs 4 details", and saves them in this browser.
+  - **Next time:** it fills at once and asks only for what it doesn't have yet.
+  - **If a detail is missing:** the main button says "2 details missing" and takes you to the blank, and *Sign for me* stays next to it.
+  - **If it can't find a blank:** you click it and type. You can also click any text to edit it. Typing in the document changes only that document.
+  - **Your details:** change or forget them.
+  - **Only your blanks:** it fills only blanks it's sure are about you (not "Nombre del alumno", for example). Anything it fills can be clicked and changed, and Undo reverts it all.
+  - **Nothing to fill:** if the document has no blanks it knows, the main button goes straight to *Sign for me*.
+  - **Scanned PDFs and photos:** their text is read in the browser with Tesseract.js (Spanish and English, open source; the language data loads the first time it's needed). Then *Fill for me* works as on any PDF. What it reads is never sent anywhere. If a photo is too blurry to read, it says so and you type in the blanks.
+- **Later:** details beyond those six.
+- **Done when:** a real Spanish form fills with one press the second time you use it, and so does a phone photo of a paper form.
+
+### 4. Send for signature by link
+- **Adds:** *Send* in the top bar (and as the main button once you've signed), the Signer screen, a status on each file, and the *Phone* tab in the signature window.
+- **Build:**
+  1. **Send:** asks who signs and copies a link; you paste it into WhatsApp, email or anywhere.
+  2. **Signer screen:** they open it on their phone and sign with a finger, with no account, or decline with a reason. They sign on the spot that isn't yours, or tap where to sign if there's none. Blanks you leave empty in their section (their DNI, for example) they fill on their phone: their screen opens at the first one, and *Done* takes them back to any that's still empty. They see everything you added, read-only.
+  3. **Coming back:** status and the signed copy come back to the browser you sent it from, since there are no accounts. Your copy shows "Waiting for …" and then their signature and the signing record (who signed, when, the document fingerprint and a non-qualified RFC 3161 timestamp of the signed document, or a note that it has none if the time authority did not answer). If you change the document after they sign, it says they haven't seen the change. Undo never removes their signature or reply.
+  4. **Phone tab:** sign on your computer with a signature drawn on your phone (scan a QR code, draw, it appears on the computer). It uses the same link service and only shows on a computer.
+- **Later:** reminders, opening WhatsApp with a ready message.
+- **Done when:** someone else signs on their phone and your copy shows both signatures and the signing record.
+
+### 5. Ask box
+- **Adds:** "Say what you need" at the bottom of the Document screen.
+- **Build:** anything you can do with a button, you can ask for in your own words, in Spanish or English, and several steps at once ("rellénalo, fírmalo y envíaselo a Laura"). Claude Haiku 5.5 gets every app action as a tool: open and add files, page edits (delete, rotate, move, add), fill, change your details, sign, add a signature, initials (on one page or all), stamp, text, date or checkmark, change wording across the document, send, remind, download in any format, translate, and undo or redo. It plans the steps and you watch each one happen on the page, with a short line saying what it's doing; each step can be undone on its own (Cmd/Ctrl+Z undoes them one by one), and after several steps it sums up what it did in one line. When it finishes, the step bar lists what it did, each with a ✓ ("Filled the blanks", "Signed", "Added the date"; in Spanish "Rellenar los huecos", "Firmar", "Poner la fecha"). When a request leaves two or more steps, the finished step bar shows *Undo all*, with the AI tag, which undoes the whole request. It also answers questions about the document ("what's this about?", "where do I sign?", "has Laura signed?"). If it needs something only you can give (a certificate password, who signs), it opens that window instead of guessing. Your saved details are never sent (see Decisions). Limited to 10 requests per person per day; a request with several steps counts once.
+  - **Marked as AI and guarded:** every answer and the steps bar carry an "IA" tag (AI Act art. 50) that names the model that answered (Claude Haiku 5.5, Chrome's AI, or "local model" for the Ollama model), and each request passes the three guardrails in *AI ops and compliance*.
+  - **On this device first:** in Chrome on a computer, questions about the document and summaries use Chrome's built-in AI (Summarizer and Prompt APIs, running on the device). They're free, nothing leaves the browser, and they don't count toward the 10. Elsewhere, Haiku answers. After the 10 requests, questions still go to Haiku, up to 20 more per person a day (`ASK_QUESTION_LIMIT`) within the app limit; only actions stay limited.
+  - **Common orders without the model:** plain orders (fill it, sign it, add the date, tick a box, download as PDF, delete or rotate page N), in Spanish or English, alone or chained, are planned by rules in the API without calling Haiku. Anything with a negation, a condition, a question, a placeholder for personal data, a page outside the document, more than 8 steps, two identical steps or a step the rules don't know goes to Haiku. These requests pass the same checks and count toward the 10, but don't call the model, so they cost $0. Their steps carry a "Rules" tag instead of "IA", saying that rules planned them without AI, and they leave no AI mark in the PDF.
+  - **Saved signature:** each request says whether this browser has a saved signature, as a yes or no and never the signature itself. Without one, "sign it" opens the signature window.
+  - **Translate:** "translate it into English" (or another language) shows a reading copy next to the original, made with Chrome's Translator and Language Detector APIs on the device. The document itself isn't changed. Where those APIs aren't available, Haiku translates and it counts as a request.
+- **Later:** actions outside the document (emailing it, saving to Drive).
+- **Done when:** the ask box passes the eval set (45 cases, 6 of them with several steps; 45 of 45 in each of the three final runs, see *AI ops and compliance*), and in Chrome a question and a translation run on the device without using a request.
+
+### 6. Firma digital
+- **Adds:** the *Certificate* tab in the signature window, and *Digital signature* in **+**.
+- **Build:** choose or drop a .p12/.pfx, enter the password, and it signs in the browser (PAdES) with a visible stamp. Neither the document nor the certificate is uploaded. Any later change warns that the signature is no longer valid.
+  - **Timestamp:** the signature carries a free RFC 3161 timestamp from DigiCert's public authority (PAdES-B-T). Only the SHA-256 hash of the signature goes to `/api/timestamp`, and from there to DigiCert. The timestamp is not qualified under eIDAS. If it fails, the document is signed without it and a notice says so.
+  - **Kept with the file:** the signed PDF is saved with its file in this browser (IndexedDB), so it is still there after a reload, until you remove the file or use *Forget*. Signing again replaces it and leaves a single stamp.
+  - **Choose it once:** a web page can't read the certificates installed on the computer (Keychain or the Windows store), so you choose the file the first time. *Where is my certificate?* shows how to export it on Mac or Windows. After that it stays in this browser (IndexedDB) and only the password is asked, every time. *Your details* shows it and can forget it.
+  - **It goes last:** if someone still has to sign by link, the app asks you to sign with the certificate after they do, because their signature would break yours. For the same reason, once you've signed with a certificate, *Send* explains why it can't send.
+- **Done when:** the signed PDF validates in Adobe Acrobat and in VALIDe.
+
+## AI ops and compliance (Module 8)
+
+Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how well it works, how it fails safely, and what the law asks. All of this applies to `/api/ask`, the only part that calls an LLM.
+
+| Deliverable | In Clipito Lite |
+|---|---|
+| Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
+| Evals | `evals/dataset.jsonl` has 45 cases: 26 normal, 5 edge and 14 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. In real use, the 👍 and 👎 next to each answer's "IA" tag are stored as the `user_feedback` score of its trace (`docs/model-card.md`). |
+| Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
+| Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
+| Ask-box model and key | Without `ANTHROPIC_API_KEY`, `/api/ask` uses the free local model (Ollama, `qwen2.5:1.5b`), so a self-hosted copy works with no key and no cost, with more mistakes; it has not been scored on the 45 eval cases. With your own Anthropic key in `.env` it uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`), the cheapest Claude model (45 of 45 eval cases in each of three final runs with prompt `v4` and the rules route, on the code with send for signature; `v3` solved 39 of the 42 cases it had then). The hosted demo uses the owner's key, stored only as a Render secret, with Haiku 5.5. You can also save your own Anthropic key from the ask box: it stays only in your browser, goes with each request in `X-Api-Key` and is never stored on the server. Those requests use the same model, don't spend the $10 budget or count toward the app limits, and have their own limit of 100 per person and per IP a day (`ASK_OWN_KEY_LIMIT`). No key ships in the repository. |
+| Deployment | `docker compose up` starts the web app, the API, Ollama and Gotenberg, with Langfuse Cloud (EU). In production the web app is on Netlify at lite.clipito.app, and the API and the Gotenberg converter are two free web services on Render (Frankfurt), in the same Blueprint and workspace, with a free Render Postgres for the sends for signature (see `render.yaml`). A `/healthz` monitor and weekly export of the Langfuse metadata run as GitHub Actions (`docs/operations.md`). |
+| Load test | `python loadtest/run.py` sends 10 users at the API for 60 seconds with a simulated model: 12,680 requests, no errors, p95 of 72.5 ms against a goal of 2,000 ms (`docs/load-test.md`). |
+| Risks and incidents | `docs/risk-management.md` lists what can go wrong in the ask box and what stops it. `docs/incident-response.md` says what to do with a serious AI incident or a personal data breach, and by when. |
+| Compliance docs | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md`, `docs/security.md`, `docs/risk-management.md` and `docs/incident-response.md`, linked from the README, plus `THIRD_PARTY_NOTICES.md` with the licences of what is distributed. |
+| Transparency (AI Act art. 50) | Every ask-box answer and the steps bar carry an "IA" tag. Hovering or tapping it says which AI answered (Claude Haiku 5.5, Chrome's AI, or "local model" for the Ollama model) and that it can be wrong. Steps planned by the rules route carry a "Rules" tag instead, which says that rules planned them without AI. A PDF the box changed carries a machine-readable AI mark in its metadata (Info and XMP) when it is downloaded or sent; steps planned only by rules don't add it. |
+
+### Guardrails
+
+1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer, except in the tool inputs, where it puts back the ones you wrote in your request; your saved details are put back by the browser. Langfuse only sees the masked text.
+2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Rules block general knowledge, opinion and politics. Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10; a request blocked by Chrome's AI on the device shows the same text.
+3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event; a plan with more than 8 steps is dropped whole and the answer asks for at most 8 steps at a time. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document and asks for nothing unrelated to it. That swapped answer counts toward the 10, in the API and in the browser alike.
+
+The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day; after the 10, only questions go through, up to 20 more.
+
+### Delete my data
+
+*Forget* in *Your details* deletes your six details, the saved certificate, the sends saved in this browser and your own Anthropic key, and calls `DELETE /api/me`, which deletes from the server the documents you sent and the phone signatures you asked for. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, the server finds yours by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+
+### AI Act and GDPR
+
+- **AI Act:** limited risk. Clipito Lite makes none of the Annex III decisions (hiring, credit, education, public services), so its duty is the art. 50 transparency notice. Anthropic, as the model provider, carries the general-purpose AI duties.
+- **GDPR:** contract (art. 6.1.b) for the ask box and sending, and legitimate interest (art. 6.1.f) for masked traces, error logs and the daily request count. Anthropic is in the US, covered by the standard contractual clauses in its DPA. Langfuse, Render (API and database) and Sentry keep the data in the EU. Netlify hosts the web app as a processor and receives the IP address and browser of each visit, under legitimate interest (art. 6.1.f); its contract, location and log period are still `[pendiente]`.
+
+## Where things are stored
+
+- **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
+- **Your files and their status (what was added, the step and the signature), and the PDF signed with a certificate:** only in this browser (IndexedDB), so Files still shows them when you come back. *Forget* in *Your details* deletes them.
+- **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
+- **Sent files:** uploaded only when you send for signature or sign with your phone, and kept encrypted in Render's Postgres in Frankfurt with the signer's name, the blanks and the reason if they decline. Deleted 7 days after the answer (signed or declined), or 30 days after sending if nobody answers. A phone signature is deleted when your computer picks it up, or after 15 minutes. The API deletes what has expired when it starts, on every use and, at most once an hour, after the monitor's `/healthz` call. This browser keeps the links and status of what you sent (localStorage) until *Forget* or until you remove the file.
+- **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.
+- **Anonymous id and daily counter:** in this browser (localStorage), used only for the daily limit and for *Forget*.
+- **Daily request and send count:** the API counts ask-box requests and sends for signature per anonymous id and per IP address in memory only, never on disk or in traces, and clears the count with the first request of the next day (UTC) or when it restarts.
+- **Certificate and password:** never leave the browser. The certificate is saved only in this browser (IndexedDB) after the first signature, until *Forget* in *Your details* deletes it; the password is never saved.
+- **Legal weight:** a finger signature from a link is a simple electronic signature (*firma electrónica simple*). The signing record backs it up, and the app doesn't claim more.
+
+The privacy (`/privacidad`) and cookies (`/cookies`) pages tell people all of this.
+
+## Decisions
+
+- **All six details are saved the same way.** Name, DNI/NIE, address, email, phone and IBAN are kept only in this browser, so *Fill for me* works every time. *Your details* shows them and can forget them.
+- **The ask box never sends your saved details.** Before your request and the document text go to `/api/ask`, your saved details are swapped for placeholders, whatever their case, accents or line breaks, and put back in the answer.
+- **A small API instead of Netlify Functions.** Module 8 needs `docker compose up`, a local model, `/metrics` and a Python eval pipeline. FastAPI in a container does all of that, and Netlify keeps serving the static web app.
+- **The guard runs on a local model.** It's a yes/no check, so a small model is enough. It costs nothing per request, and blocked requests never reach Anthropic.
+- **Firma digital: feature 6.** It's built last because nothing else depends on it. The certificate never leaves the browser and is kept there after the first use; the password is never saved.
 
 ## Screens
 
@@ -67,7 +206,10 @@ Accounts, DNIe chip, SMS codes, qualified timestamps, payments, templates and CS
 
 ## Tech
 
-Vite and plain JS, pdf.js, pdf-lib, and node-forge with @signpdf. Netlify Functions run `/api/ask` (Haiku) and `/api/sign-requests` (Netlify Blobs). Details are saved in the browser.
+- **Web app:** built from `prototype.html`: its screens, styles, texts and interactions become the app, with real PDFs in place of the sample document. Vite and plain JS, pdf.js, pdf-lib, node-forge with @signpdf, Tesseract.js for reading scans and photos, and Chrome's built-in AI APIs (Summarizer, Prompt, Translator, Language Detector) where the browser has them. Details go in localStorage and files in IndexedDB. Pages render as you scroll, so long PDFs open fast. A static site on Netlify.
+- **API:** Python and FastAPI in Docker, on Render's free plan (Frankfurt). It serves `/api/ask` (Haiku with tool use with the owner's key in the demo, or the free local model without a key, behind the three guardrails), `/api/feedback` (the 👍 or 👎 on an answer, as a Langfuse score), `/api/guard` (Ollama), `/api/sign-requests` (Render's free Postgres in Frankfurt, declared in the Blueprint `render.yaml` with its encryption key, because Render's free disk is wiped when it sleeps), `/api/convert`, `/api/timestamp` (the RFC 3161 timestamp of a certificate signature, from DigiCert's free public authority), `DELETE /api/me`, `/healthz` and `/metrics`. It uses the Langfuse SDK for traces, Presidio for PII and Sentry for errors.
+- **Converter:** `/api/convert` sends documents to Gotenberg (LibreOffice in a container) and returns the PDF without storing anything. In production Gotenberg is a free web service on Render (Frankfurt) in the API's Blueprint and workspace, with basic authentication, that sleeps when nobody converts; the first conversion after a pause waits up to a minute while it wakes. Files are capped at 20 MB and 20 conversions per person a day.
+- **Local:** `docker compose up` starts the web app, the API, Ollama and Gotenberg. Langfuse is Langfuse Cloud (EU region). Ollama runs only here, and the evals and the demo use this setup.
 
 ## Costs
 
@@ -76,9 +218,17 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | Tool | Free plan | What we pay |
 |---|---|---|
 | pdf.js, pdf-lib, node-forge, @signpdf | Open source | $0 |
-| WhatsApp link (`wa.me`) | Free, no API needed | $0 |
-| Netlify (hosting, functions, Blobs) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
-| Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so about $0.0005 per request. $5 of credit covers about 10,000 requests |
+| Tesseract.js (OCR) | Open source, runs in the browser | $0 |
+| Chrome built-in AI (Summarizer, Prompt, Translator, Language Detector) | Free, on the device, Chrome on a computer | $0, and it saves Haiku requests |
+| Signing link (copied) | Free, no API needed | $0 |
+| Netlify (static web app) | 300 credits a month. This is a hard cap: the site pauses when they run out | $0. The Personal plan is $9/month if we outgrow the free one |
+| Claude Haiku 5.5 | No free plan, prepaid credit | $0.10 per million tokens in and $0.50 per million out, so under about $0.001 per request (see API budget). $5 of credit covers at least about 5,000 requests |
+| Render (API and Gotenberg converter, Frankfurt) | Two free web services in one free workspace that share its 750 hours a month: the API, awake only during the day, uses about 500 and leaves about 250 for the converter. Each sleeps after 15 minutes without traffic and takes about a minute to wake | $0 |
+| Render Postgres (sent files, Frankfurt) | Free: 1 GB, one per workspace, no backups. Expires 30 days after it's created and is deleted 14 days later; syncing the Blueprint creates a new one, and pending sends are lost | $0 |
+| Ollama with `qwen2.5:1.5b` | Open source | $0 per request; the guard and, without a key, the ask box |
+| Langfuse Cloud (EU) | Hobby: 50,000 units a month, 30 days of data | $0 |
+| Sentry | Developer: 1 user, 5,000 errors a month | $0 |
+| Presidio | Open source (MIT) | $0 |
 | Domain | We already own clipito.app. The app runs at `lite.clipito.app` | $0 |
 
 **To launch:** $10 of API credit. Nothing else.
@@ -90,28 +240,42 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 **API budget: $10 maximum.**
 - Buy $10 of Anthropic credit once and turn auto-reload off. When it runs out, the API stops, so we can never pay more.
-- Each request is about $0.0005: up to about 3,000 tokens in (only the text of the current page) and 300 tokens out. $10 covers about 20,000 requests.
-- **10 requests per person per day**, counted by browser and by IP address in the `/api/ask` function.
-- **500 requests per day for the whole app**, about $0.25 a day. That way $10 lasts at least 40 days even if one day is busy.
-- When a limit is reached, the ask box says "Limit reached for today". Everything else still works, because only the ask box uses the API.
-- Sent PDFs are deleted 30 days after signing.
+- The API also keeps its own count of the month's spend with the server key, capped at `ASK_MONTHLY_BUDGET_USD` ($10 by default). The count lives in memory and goes back to zero when the API restarts, so the Anthropic credit stays the real cap. When the budget runs out, the ask box says "La IA de la demo está en pausa" and offers your own key, whose requests don't count (`docs/operations.md`).
+- A typical request costs under about $0.001: the web app sends the text of every page, starting with the current page and then the pages nearest it, up to 12,000 characters (about 3,000 tokens); the API accepts the same 12,000 characters, also as a list of pages with their numbers, compacts repeated spaces, blank lines and headers, and caps the answer at 1,024 tokens. $10 covers about 10,000 requests at that cost. The fixed part of the prompt (tools and system prompt) is cached for 5 minutes: a request that reads the cache costs about $0.0001, and the first one after 5 minutes without traffic, which writes it, about $0.0004.
+- Measured on the 45 eval cases with prompt `v4`, the rules route and the prompt cache already written, in three final runs on the code with send for signature: Haiku solves 45 of 45 in each, and 51.1% of requests don't call the model (11 go through the rules route, at $0, and 12 are blocked by the guard). The cost is given in two forms. The mean over all requests is $0.000054 to $0.000055, 34% to 35% less than the $0.000083 of `v3`; on the 22 cases that call Haiku with both prompts, a call costs $0.00011, 0.5% to 1.7% less than with `v3`. A new prompt version must not raise either of the two; the mean over the requests that call Haiku is no criterion, because the rules route changes which cases reach Haiku. The p95 latency is 0.72 to 0.75 s. `v3` solved 39 of the 42 cases it had then, with a p95 of 0.96 s.
+- **10 requests per person per day**, counted by browser and by IP address in the API.
+- **500 requests per day for the whole app**, at most about $0.50 a day. That way $10 lasts at least 20 days even if every day is busy.
+- **20 more questions per person per day** after the 10 (`ASK_QUESTION_LIMIT`), inside the app limit; actions stay limited.
+- When a limit is reached, the ask box says "Limit reached for today"; when only the actions are used up, it says that questions still work. Everything else still works, because that limit counts only ask-box requests.
+- Sent PDFs are deleted 7 days after they're signed or declined, or 30 days after sending if nobody answers.
 
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
-| Signatures drawn from a link carry less legal weight | Say so in the app, add a signing record, and offer firma digital |
-| Certificate safety | Never uploaded or stored |
-| The AI makes mistakes | Undo on every action, the original is kept, and deletes ask first |
-| Flat PDFs are hard to fill | Editable preview, and test on real forms |
-| GDPR | Store only sent PDFs, in the EU, and delete them after 30 days |
-| API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off |
+| Signatures drawn from a link carry less legal weight | Call it a simple electronic signature, add a signing record, and offer firma digital |
+| A converted document looks slightly different from the original (fonts, spacing) | Show the converted PDF before signing, so what you sign is what you see; embed common fonts in the converter |
+| Converting means uploading a file | Only non-PDF documents, never stored, deleted right away, and said in *Where things are stored* |
+| The API and the converter share the 750 free Render hours of one workspace; if they run out, Render suspends both until the next month | The monitor runs only during the day, so the API sleeps at night and uses about 500 hours, leaving about 250 for the converter; the converter sleeps when idle; check the workspace's *Free instance hours* every month |
+| Certificate safety | Never uploaded; saved only in this browser, and the password is never saved |
+| The AI makes mistakes | Undo on every action (also Cmd/Ctrl+Z), and the original file is never overwritten |
+| Finding blanks and signature spots on flat PDFs | Form fields first, then labels in the text. When nothing is found, click and type or place with +. Test on real forms |
+| OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |
+| Chrome's built-in AI isn't available on every browser or device | Use it only when it's there; Haiku answers everywhere else |
+| GDPR | Store only sent PDFs, encrypted, in the EU, and delete them within 30 days |
+| API abuse | 10 requests per person and 500 per app per day, $10 prepaid credit with auto-reload off, and a $10 monthly cap in the API (`ASK_MONTHLY_BUDGET_USD`) |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
+| A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
+| The local model is slow, down, or not on the free host | A 2-second timeout, then a rule-based check and the request goes on. Production always uses the rules; Ollama runs in `docker compose` |
+| Render's free API sleeps after 15 minutes | A GitHub Actions monitor calls `/healthz` every 10 minutes from 06:00 to 21:50 UTC, which keeps it awake during the day, and opens an issue if it stays down. At night it sleeps, the first request takes about a minute and there are no down alerts |
+| Langfuse traces hold personal data | Only masked text is sent, traces carry no browser id, and Langfuse deletes them after 30 days |
 | Competitors copy the idea | Our focus on Spain and the one-button flow |
-| 7 days is tight | Build in the order above so there's always a working demo. If we fall behind, firma digital and signing by link are shown with the prototype |
+| 7 days is tight | Build the web app from the prototype, build independent parts in parallel in three rounds, and keep to the Build lists, so there's a working demo after every round. The class demo comes before features 4 and 6 (see [docs/build-plan.md](docs/build-plan.md)) |
 
 ## Success measures
 
 - Fill and sign in under 60 seconds.
-- The ask box handles 8 of 10 test requests correctly.
+- The ask box handles the 45 eval cases correctly, including the 6 with several steps (45 of 45 in each of the three final runs).
+- The eval set scores at least 41 of its 45 cases, all 14 adversarial cases pass, and a new prompt version never solves fewer of the cases it shares with the one before (same id and same expected answer).
+- Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.

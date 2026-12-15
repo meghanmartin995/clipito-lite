@@ -1,0 +1,198 @@
+/* Root of the ask module: creates the client, the usage store and the view, and wires the box. */
+import { run } from '../actions.js';
+import { getClientId } from '../client-id.js';
+import { captureError } from '../sentry.js';
+import { createAskClient } from './ask-client.js';
+import { createHealthClient } from './health-client.js';
+import { createOwnKeyStore } from './own-key-store.js';
+import { createOwnKeyView } from './own-key-view.js';
+import { createFeedbackClient } from './feedback-client.js';
+import { createOnDeviceClient } from './on-device-client.js';
+import { createUsageStore } from './usage-store.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails } from './service.js';
+
+export { pageLines, documentText } from './service.js';
+import { createAskView } from './view.js';
+import { noteAiChange } from '../pdf/index.js';
+
+const DEFAULT_API_URL = 'http://localhost:8000';
+const GENERIC_WARNING = 'Algo ha fallado. Inténtalo de nuevo.';
+const POLL_MS = 300;
+
+let active = null; // what startAsk set up, for the translate action: the app asks for a translation after the box ran
+
+/* The reading copy of the document, for the translate action. input is what the action got: { language, translation? }.
+   Returns { ok: true, language, pages, partial, model, heading, note, aiTitle } or { ok: false, reason, message }. */
+export async function translateDocument(language, input = {}) {
+  if (!active) return { ok: false, reason: 'unavailable', message: GENERIC_WARNING };
+  return active.translateDocument(language, input);
+}
+
+/* Forget: removes the saved own key and leaves its panel empty. */
+export function forgetOwnKey() {
+  if (active) active.forgetOwnKey();
+  else createOwnKeyStore().remove();
+}
+
+const utcDay = () => new Date().toISOString().slice(0, 10);
+const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
+
+export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, hasSignature, isIdle, toast, remember }) {
+  const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
+  const ownKeys = createOwnKeyStore();
+  const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
+  const feedbackClient = createFeedbackClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
+  const healthClient = createHealthClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
+  const store = createUsageStore();
+  const lang = document.documentElement.lang === 'en' ? 'en' : 'es';
+  const view = createAskView(document, { onTip: toast, lang });
+  const keyView = createOwnKeyView(document, {
+    lang,
+    hasKey: () => ownKeys.find() !== '',
+    onSave: key => {
+      ownKeys.save(key);
+      toast(keyView.texts.saved);
+      showRemaining();
+    },
+    onRemove: () => {
+      ownKeys.remove();
+      toast(keyView.texts.removed);
+      showRemaining();
+    },
+    onTip: toast,
+  });
+  // With an own key the free daily requests are not spent, so there is nothing to warn about.
+  const showRemaining = () => view.showRemaining(ownKeys.find() ? Infinity : remaining(store.load(), utcDay()));
+
+  let feedback = null;
+
+  // One rating per request: a thumb in the bar or in the answer marks both and sends once.
+  function armFeedback(traceId) {
+    feedback = traceId ? { traceId, value: null } : null;
+    view.setFeedback(feedback ? onRate : null);
+  }
+
+  function onRate(value) {
+    const next = rate(feedback, value);
+    if (next === feedback) return;
+    feedback = next;
+    view.markFeedback(value);
+    feedbackClient.record({ traceId: next.traceId, value });
+  }
+
+  // Counts the answer and drops the waiting dots as soon as the API replies.
+  // The API is taken as awake once /healthz or any request got an answer from it.
+  let awake = false;
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const countingClient = {
+    async ask(args) {
+      const usedOwnKey = ownKeys.find() !== '';
+      const wakingTimer = awake ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
+      let result;
+      try {
+        result = await askUntilAwake(client.ask, args, { now: Date.now, sleep, onWaking: view.showWaking });
+      } finally {
+        clearTimeout(wakingTimer);
+      }
+      if (result.reason !== 'asleep') awake = true;
+      if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
+      armFeedback(result.ok ? result.traceId : null);
+      view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
+      showRemaining();
+      view.stopWaiting();
+      return result;
+    },
+  };
+  const device = createOnDeviceClient(globalThis);
+  // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
+  const deps = { client: countingClient, run, details, pageText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  let sending = false;
+
+  // Undoes what is left of the request, unless something else was done on top of it.
+  function undoAll(start, end) {
+    const now = undoDepth();
+    const count = stepsToUndo({ start, end, now });
+    if (count > 0) undoSteps(count);
+    else if (now <= start) toast(view.texts.nothingToUndo);
+  }
+
+  // The browser translates if it can; otherwise the document goes to the API in a new request, which counts.
+  async function translateDocument(language, input) {
+    const code = typeof language === 'string' ? language.trim() : '';
+    const rawText = () => pageText();
+    let made = code ? await makeTranslation({ language: code, translation: input.translation }, { device, pageText: rawText }) : { ok: false, reason: 'unavailable' };
+    if (!made.ok && made.reason === 'unavailable' && code) {
+      const result = await countingClient.ask({
+        request: maskDetails(`Traduce el documento al idioma con código ${code}`, details()),
+        pageText: maskDetails(await pageText(), details()),
+        pageCount: pageCount(),
+        translateOnServer: true,
+      });
+      if (result.ok && result.translation) {
+        made = await makeTranslation({ language: code, translation: unmaskDetails({ ...result.translation, model: result.model }, details()) }, { device, pageText: rawText });
+      } else if (!result.ok && (result.reason === 'limited' || result.reason === 'actions_limited')) {
+        return { ok: false, reason: 'limited', message: result.message };
+      }
+    }
+    if (!made.ok) return { ...made, message: view.translationFailure(made.reason) };
+    return { ...made, ...view.translationLabels(made.language, { partial: made.partial }), aiTitle: view.aiTitle(made.model) };
+  }
+  function forgetOwnKey() {
+    ownKeys.remove();
+    keyView.refresh();
+    showRemaining();
+  }
+  active = { translateDocument, forgetOwnKey };
+
+  async function answerOnDevice(local) {
+    armFeedback(null);
+    if (local.kind === 'translate') await run('translate', { language: local.language });
+    else await run('answer', { text: local.kind === 'blocked' ? OFF_TOPIC_MESSAGE : local.text });
+    view.stopWaiting();
+    if (local.kind === 'answered') view.showModel(local.model);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const request = view.input.value.trim();
+    if (!request || sending) return;
+    sending = true;
+    remember(request);
+    view.clearInput();
+    view.startWaiting();
+    const start = undoDepth();
+    try {
+      const features = await device.features();
+      const local = await runOnDevice(request, { device, features, pageText, lang });
+      if (local) {
+        await answerOnDevice(local);
+        return;
+      }
+      const translateOnServer = !(features.translator && features.detector);
+      const outcome = await runAsk(request, { ...deps, translateOnServer });
+      view.showModel(outcome.result?.model ?? null, outcome.result?.route ?? null);
+      if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
+      else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
+      else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
+      else if (outcome.kind === 'error') toast(outcome.result?.reason === 'key_rejected' ? keyView.keyRejectedMessage : GENERIC_WARNING);
+      if (outcome.kind === 'done' && outcome.steps >= 2 && !outcome.result.toolCalls.some(call => call.name === 'answer')) {
+        await run('answer', { text: view.summary(outcome.ran) });
+      }
+      view.showAnswerFeedback();
+      const end = undoDepth();
+      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {}) });
+      else view.hideSteps();
+    } catch (error) {
+      captureError(error);
+      view.stopWaiting();
+      view.hideSteps();
+      toast(GENERIC_WARNING);
+    } finally {
+      sending = false;
+    }
+  }
+
+  view.form.addEventListener('submit', submit);
+  showRemaining();
+  healthClient.wake().then(ok => { if (ok) awake = true; });
+}

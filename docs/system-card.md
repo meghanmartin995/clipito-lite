@@ -1,0 +1,63 @@
+# System card: Clipito Lite
+
+## De punta a punta
+
+```mermaid
+flowchart LR
+  P[Persona] -->|petición| W[App web<br>navegador]
+  W -->|datos guardados<br>cambiados por marcadores| A[API FastAPI]
+  A --> G1[Presidio<br>enmascara DNI, NIE,<br>IBAN, correo, teléfono]
+  G1 --> G2[Filtro de tema e inyección<br>reglas primero;<br>dudosas a Ollama qwen2.5:1.5b]
+  G2 -->|bloqueada| W
+  G2 -->|permitida| H{Planificador<br>con herramientas}
+  H -->|sin clave| O[Ollama qwen2.5:1.5b]
+  H -->|ANTHROPIC_API_KEY<br>del servidor| C[Claude Haiku 5.5]
+  H -->|clave propia<br>en X-Api-Key| C
+  O --> G3
+  C --> G3[Validación de la salida<br>Pydantic + tools.json;<br>respuesta apoyada en el documento]
+  G3 -->|acciones válidas,<br>con marcadores| W
+  W -->|ejecuta cada paso y se ve;<br>cada paso se deshace por separado;<br>Deshacer todo quita la petición| P
+  A -. traza .-> L[Langfuse Cloud UE]
+  A -. errores .-> S[Sentry UE]
+  A -. métricas .-> M["/metrics Prometheus"]
+```
+
+Rellenar, firmar, editar páginas y descargar pasan en el navegador. La caja de peticiones llama a la API; fuera de ella, llaman a la API enviar a firmar (*Enviar*, la pantalla de quien firma en `/firmar/` y la pestaña *Móvil*, con `/api/sign-requests`), convertir a PDF un documento que no lo es (`/api/convert`), el sello de tiempo de la firma con certificado (`/api/timestamp`, solo con la huella SHA-256 de la firma) y *Olvidar* en *Tus datos* (`DELETE /api/me`).
+
+## Despliegue
+
+| Pieza | Local | Producción |
+|---|---|---|
+| App web | `docker compose` (`web`) | Netlify, lite.clipito.app |
+| API | `docker compose` (`api`) | Render, plan gratis, Fráncfort |
+| Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
+| Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
+| Conversor | `docker compose` (`gotenberg`) | Gotenberg en Render (`clipito-lite-gotenberg`), en el mismo Blueprint y workspace que la API, plan gratis, Fráncfort, con autenticación básica; se duerme sin uso y el monitor no lo despierta |
+| Envíos a firmar | En memoria de la API (sin `DATABASE_URL`) | Postgres gratis de Render (`clipito-lite-db`, Fráncfort), cifrado |
+| Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
+
+Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
+
+Un monitor en GitHub Actions comprueba cada 10 minutos, solo de día (de 06:00 a 21:50 UTC), `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta de día la API del plan gratis de Render. De noche la API se duerme, el primer acceso tarda alrededor de un minuto y no hay avisos de caída. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
+
+## Medidas de seguridad
+
+| Medida | Contra qué |
+|---|---|
+| Marcadores en el navegador y Presidio en la API | Datos personales en Anthropic o en Langfuse |
+| Filtro de tema e inyección antes de Haiku | Uso fuera del documento, inyección de prompt, pedir el prompt |
+| El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
+| Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
+| Chequeo determinista de cada respuesta | Respuestas ajenas al documento (cultura general, opinión) |
+| Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
+| 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
+| Cada paso se deshace por separado y *Deshacer todo* quita la petición entera | Errores de la IA |
+| Cabeceras de seguridad en la web: CSP que solo admite los orígenes que carga, HSTS, `nosniff`, `Referrer-Policy` y `Permissions-Policy` | Scripts inyectados, carga de orígenes ajenos, meter la web en un marco, uso de cámara, micrófono o ubicación |
+
+El detalle por riesgo está en `docs/security.md`.
+
+## Qué no se mide todavía
+
+- Calidad con personas usuarias reales.
+- Alucinaciones en respuestas largas: las respuestas tienen menos de 600 caracteres y a lo que hay en el documento. Un chequeo determinista bloquea las que no comparten palabras, números ni marcadores con él, pero no comprueba que lo que dicen sea cierto.
+- Rendimiento con documentos largos o escaneados.

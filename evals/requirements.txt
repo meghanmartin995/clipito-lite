@@ -1,0 +1,5 @@
+jsonschema==4.26.0
+httpx==0.29.0
+anthropic==2.20.0
+langfuse==5.3.0
+pytest==9.2.0

@@ -1,0 +1,163 @@
+import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
+import { CONTRACT } from '../fixtures/samples.js';
+import { PDFName } from '@cantoo/pdf-lib';
+import { askBox, downloadPdf, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+
+/* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
+const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
+
+async function ask(page, request) {
+  await askBox(page).fill(request);
+  await page.getByRole('button', { name: 'Enviar petición' }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  // Keeps the texts the step bar shows, in order, because each step lasts only until the next one starts.
+  await page.addInitScript(() => {
+    window.__steps = [];
+    new MutationObserver(() => {
+      const text = document.querySelector('.agent')?.textContent;
+      if (text && window.__steps.at(-1) !== text) window.__steps.push(text);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+});
+
+test('the box sends the request and the number of pages of the open document', async ({ page, api }) => {
+  const { pageCount } = await readPdf(CONTRACT);
+  api.replyAsk(answer('Es un contrato de servicios.'));
+  await ask(page, '¿De qué va este documento?');
+
+  await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.request).toBe('¿De qué va este documento?');
+  expect(call.body.page_count).toBe(pageCount);
+  expect(call.headers['x-client-id']).toMatch(/\S/);
+});
+
+test('the box sends the text of the PDF in page_text', async ({ page, api }) => {
+  api.replyAsk(answer('Es un contrato de servicios.'));
+  await ask(page, '¿De qué va este documento?');
+
+  await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.page_text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
+});
+
+test('a request with several steps shows each step, changes the document and can be undone', async ({ page, api }) => {
+  const first = page.locator('#pages .sheet').first();
+  await expect(thumbnails(page)).toHaveCount(3);
+  api.replyAsk(actions(
+    { name: 'rotate_pages', input: { pages: [1], degrees: 90 } },
+    { name: 'delete_pages', input: { pages: [3] } },
+  ));
+  await ask(page, 'Gira la primera página y borra la tercera');
+
+  await expect.poll(() => page.evaluate(() => window.__steps)).toEqual(['IAPaso 1 de 2', 'IAPaso 2 de 2', 'IAHecho✓Girar páginas✓Borrar páginasDeshacer todo']);
+  await expect(thumbnails(page)).toHaveCount(2);
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(thumbnails(page)).toHaveCount(3);
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('a PDF the box changed carries the machine-readable AI mark; one changed only by hand does not', async ({ page, api }) => {
+  await thumbnails(page).first().hover();
+  await page.getByRole('button', { name: 'Girar página 1' }).click();
+  expect(aiMark((await downloadPdf(page)).pdf)).toBeNull();
+
+  api.replyAsk(actions({ name: 'rotate_pages', input: { pages: [2], degrees: 90 } }));
+  await ask(page, 'Gira la segunda página');
+  await expect(page.locator('#pages .sheet').nth(1)).toHaveCSS('aspect-ratio', '842 / 595');
+  const { bytes, pdf } = await downloadPdf(page);
+  expect(aiMark(pdf)).toBe('true');
+  expect(Buffer.from(bytes).toString('utf8')).toContain('<clipito:aiAssisted>true</clipito:aiAssisted>');
+});
+
+test('Undo all in the step bar undoes the whole request and redo brings it back one step at a time', async ({ page, api }) => {
+  const first = page.locator('#pages .sheet').first();
+  await expect(thumbnails(page)).toHaveCount(3);
+  api.replyAsk(actions(
+    { name: 'rotate_pages', input: { pages: [1], degrees: 90 } },
+    { name: 'delete_pages', input: { pages: [3] } },
+  ));
+  await ask(page, 'Gira la primera página y borra la tercera');
+
+  const bar = page.locator('.agent');
+  await expect(bar.getByRole('button', { name: 'Deshacer todo' })).toBeVisible();
+  await expect(bar.locator('.ai')).toHaveText('IA');
+  await bar.getByRole('button', { name: 'Deshacer todo' }).click();
+  await expect(thumbnails(page)).toHaveCount(3);
+  await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+  await expect(bar).toHaveCount(0);
+
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('a blocked request shows the fixed message with the IA label', async ({ page, api }) => {
+  api.replyAsk(blocked());
+  await ask(page, '¿Cuál es la capital de Francia?');
+
+  const out = page.locator('#askOut');
+  await expect(out.getByText(BLOCKED_MESSAGE)).toBeVisible();
+  await expect(out.getByText('IA', { exact: true })).toBeVisible();
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('translating without Chrome AI shows the copy from the API', async ({ page, api }) => {
+  api.replyAsk({
+    status: 200,
+    body: {
+      blocked: false,
+      message: null,
+      model: 'claude-haiku-5-5',
+      tool_calls: [{ name: 'translate', input: { language: 'en' } }],
+      translation: { language: 'en', text: 'Page 1\nSERVICES AGREEMENT\n\nPage 2\nPrice: 1,800 euros', partial: false },
+    },
+  });
+  await ask(page, 'Tradúcelo al inglés');
+
+  const copy = page.locator('.trans');
+  await expect(copy.getByText('SERVICES AGREEMENT')).toBeVisible();
+  await expect(copy.getByRole('heading', { name: 'Página 1' })).toBeVisible();
+  await expect(copy.getByRole('heading', { name: 'Página 2' })).toBeVisible();
+  await expect(copy.getByText('Price: 1,800 euros')).toBeVisible();
+  await expect(page.locator('h2 .ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
+  const [call] = api.callsTo('POST', '/api/ask');
+  expect(call.body.translate_on_server).toBe(true);
+  expect(api.callsTo('POST', '/api/ask')).toHaveLength(1);
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('an action after the daily limit shows its message and the box says only questions are left', async ({ page, api }) => {
+  api.replyAsk({
+    status: 429,
+    body: { detail: 'Las acciones de hoy se han acabado. Las preguntas siguen funcionando.', error: 'actions_limit_reached' },
+  });
+  await ask(page, 'Borra la tercera página');
+
+  await expect(page.locator('#askOut').getByText('Las preguntas siguen funcionando.')).toBeVisible();
+  await expect(askBox(page)).toHaveAttribute('placeholder', 'Hoy ya solo preguntas');
+  await expect(page.getByRole('button', { name: 'Enviar petición' })).toBeDisabled(); // empty field; typing enables it
+  await askBox(page).fill('¿De qué va?');
+  await expect(page.getByRole('button', { name: 'Enviar petición' })).toBeEnabled();
+  await expect(thumbnails(page)).toHaveCount(3);
+});
+
+test('the IA label of an answer names the model that replied', async ({ page, api }) => {
+  api.replyAsk({
+    status: 200,
+    body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'answer', input: { text: 'Es un contrato.' } }] },
+  });
+  await ask(page, '¿De qué va?');
+
+  await expect(page.locator('#askOut').getByText('Es un contrato.')).toBeVisible();
+  await expect(page.locator('#askOut .answer .ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
+});

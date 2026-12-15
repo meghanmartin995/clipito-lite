@@ -1,0 +1,203 @@
+import { describe, expect, test } from 'vitest';
+import { chooseSpot, findRule, fitToLine, roleSide } from './spots.js';
+
+const label = (text, x, y) => ({ page: 2, x: x + 14, y: y - 4, kind: 'label', label: text, box: { x0: x, x1: x + 12, y0: y - 1, y1: y + 1 } });
+const line = (text, y, page = 0, x = 10) => ({ page, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text });
+
+const client = [line('De una parte, EL CLIENTE: Estudio Pérez, S.L., con CIF B87654321, representada', 10), line('por D. Juan Pérez Gómez, con DNI 12345678Z.', 13)];
+const professional = [line('De otra parte, EL PROFESIONAL:', 20), line('Nombre: ______________', 23), line('DNI/NIE: ______________', 26), line('Ambas partes se reconocen capacidad', 32)];
+const cliente = label('Fdo. El cliente', 10, 70);
+const profesional = label('Fdo. El profesional', 40, 70);
+const contract = { spots: [cliente, profesional], lines: [...client, ...professional, line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
+
+describe('chooseSpot', () => {
+  test('no sites: none; one site: that one', () => {
+    expect(chooseSpot({ spots: [], lines: [] })).toEqual({ none: true });
+    expect(chooseSpot({ spots: [cliente], lines: [] })).toEqual({ spot: cliente });
+  });
+
+  test('with no details, the only party with blanks is the person', () => {
+    // the role words decide before the blanks: the client receives the document
+    expect(chooseSpot(contract, {})).toEqual({ spot: cliente });
+  });
+
+  test('a DNI in a party paragraph picks that party, whatever the blanks say', () => {
+    expect(chooseSpot(contract, { name: '', dni: '12345678z' })).toEqual({ spot: cliente });
+    expect(chooseSpot(contract, { name: 'juan pérez gómez', dni: '' })).toEqual({ spot: cliente });
+  });
+
+  test('the name under the label picks the site', () => {
+    const data = { spots: [cliente, profesional], lines: [line('Laura Martín Ruiz', 73, 2, 40), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
+    expect(chooseSpot(data, { name: 'Laura Martin Ruiz' })).toEqual({ spot: profesional });
+  });
+
+  test('two bare Fdo. lines and no details: asks with both', () => {
+    const a = label('Fdo.', 10, 50);
+    const b = label('Fdo.', 10, 80);
+    expect(chooseSpot({ spots: [a, b], lines: [] }, {})).toEqual({ ask: [a, b] });
+  });
+
+  test('if both parties have blanks it asks', () => {
+    const both = { spots: contract.spots, lines: [...professional, line('De una parte, EL CLIENTE:', 10), line('Nombre: _______', 13), ...contract.lines.slice(-2)] };
+    // the role words still pick the client; the blanks of both parties do not decide
+    expect(chooseSpot(both, {})).toEqual({ spot: cliente });
+  });
+});
+
+const field = text => ({ page: 0, x: 50, y: 50, kind: 'field', label: text });
+const pair = (a, b) => ({ spots: [label(a, 10, 70), label(b, 40, 70)], lines: [] });
+const chosen = (data, details) => chooseSpot(data, details).spot?.label;
+
+describe('chooseSpot: details in the document win over role words', () => {
+  const lines = [...client, line('De otra parte, EL PROFESIONAL: Taller Gómez, con DNI 11111111H.', 20), line('Ambas partes se reconocen capacidad', 32), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)];
+
+  test('details in the own text win over role words', () => {
+    expect(chooseSpot({ spots: [cliente, profesional], lines }, { name: '', dni: '11111111h' })).toEqual({ spot: profesional });
+  });
+
+  test('a name next to the label wins over role words', () => {
+    const data = { spots: [cliente, profesional], lines: [line('Laura Martín Ruiz', 73, 2, 40), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
+    expect(chooseSpot(data, { name: 'Laura Martín Ruiz' })).toEqual({ spot: profesional });
+  });
+
+  test('details only in added texts of a party come after the role words', () => {
+    const added = { ...line('11111111H', 23), added: true };
+    const data = { spots: [cliente, profesional], lines: [...client, line('De otra parte, EL PROFESIONAL:', 20), added, line('Ambas partes se reconocen capacidad', 32), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ spot: cliente });
+  });
+
+  test('details only in added texts decide when the role words do not', () => {
+    const a = label('Fdo. El cedente', 10, 70);
+    const b = label('Fdo. El cesionario', 40, 70);
+    const data = { spots: [a, b], lines: [line('De una parte, EL CEDENTE:', 10), { ...line('11111111H', 13), added: true }, line('De otra parte, EL CESIONARIO:', 20), line('Ambas partes se reconocen capacidad', 32), line('Fdo. El cedente', 70, 2), line('Fdo. El cesionario', 70, 2, 40)] };
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ spot: a });
+  });
+});
+
+describe('chooseSpot: role words', () => {
+  test('role words pick the recipient in Spanish and English', () => {
+    expect(chosen(pair('Fdo. El arrendador', 'Fdo. El arrendatario'))).toBe('Fdo. El arrendatario');
+    expect(chosen(pair('Fdo. La arrendataria', 'Fdo. La arrendadora'))).toBe('Fdo. La arrendataria');
+    expect(chosen(pair('Fdo. Los clientes', 'Fdo. Los profesionales'))).toBe('Fdo. Los clientes');
+    expect(chosen(pair('Signature of the Landlord', 'Signature of the Tenant'))).toBe('Signature of the Tenant');
+    expect(chosen(pair('Signed by the Company', 'Signed by the Customer'))).toBe('Signed by the Customer');
+    expect(chosen(pair('Firma del titular', 'Firma del banco'))).toBe('Firma del titular');
+  });
+
+  test('role words work on the name of a signature field', () => {
+    expect(chosen({ spots: [field('firma_proveedor'), field('Firma_Cliente')], lines: [] })).toBe('Firma_Cliente');
+    expect(chosen({ spots: [field('buyerSignature'), field('sellerSignature')], lines: [] })).toBe('buyerSignature');
+  });
+
+  test('capitals and accents do not matter', () => {
+    expect(chosen(pair('FDO. EL PROPIETARIO', 'FDO. EL INQUILINO'))).toBe('FDO. EL INQUILINO');
+    expect(roleSide('Fdo. La Tutora')).toBe('recipient');
+    expect(roleSide('Fdo. El Prestador')).toBe('issuer');
+  });
+
+  test('three sites: the one recipient among issuers', () => {
+    const data = { spots: [label('Fdo. El colegio', 10, 70), label('Fdo. El alumno', 40, 70), label('Fdo. La empresa', 70, 70)], lines: [] };
+    expect(chooseSpot(data, {}).spot.label).toBe('Fdo. El alumno');
+  });
+
+  test('CB-01: two recipients and no issuer, or two issuers: the role words do not decide', () => {
+    const a = pair('Fdo. El cliente', 'Fdo. El comprador');
+    expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
+    const b = pair('Fdo. El banco', 'Fdo. El vendedor');
+    expect(chooseSpot(b, {})).toEqual({ ask: b.spots });
+  });
+
+  test('CB-02: a label with no role next to one with a role does not decide', () => {
+    const a = pair('Fdo.', 'Fdo. El cliente');
+    expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
+  });
+
+  test('CB-03: a role word inside another word does not count', () => {
+    expect(roleSide('Fdo. La clientela')).toBeNull();
+    expect(roleSide('Fdo. El desempresario')).toBeNull();
+    const a = pair('Fdo. La clientela', 'Fdo. El profesional');
+    expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
+  });
+
+  test('a label that names both sides has no side', () => {
+    expect(roleSide('Fdo. cliente y profesional')).toBeNull();
+  });
+
+  test('with unknown roles it follows the blanks, and asks when they do not decide', () => {
+    const a = label('Fdo. El cedente', 10, 70);
+    const b = label('Fdo. El cesionario', 40, 70);
+    const open = { spots: [a, b], lines: [line('De una parte, EL CEDENTE: Ana SL, con DNI 11111111H.', 10), line('De otra parte, EL CESIONARIO:', 20), line('Nombre: ______', 23), line('Ambas partes se reconocen capacidad', 32)] };
+    expect(chooseSpot(open, {})).toEqual({ spot: b });
+    expect(chooseSpot({ spots: [a, b], lines: [] }, {})).toEqual({ ask: [a, b] });
+  });
+});
+
+const under = (x, x1, y = 28) => ({ page: 2, x, x1, y0: y - 0.6, y1: y + 0.6, y, text: '_________' });
+const site = (x0, x1, extra = {}) => ({ page: 2, x: (x0 + x1) / 2, y: 26, w: 20, h: 6, s: 1, kind: 'label', label: 'Fdo. A', box: { x0, x1, y0: 19, y1: 21 }, ...extra });
+
+describe('findRule and fitToLine', () => {
+  test('the line below the label, in its column, nearest its centre', () => {
+    const far = under(60, 90);
+    const near = under(8, 40);
+    expect(findRule(site(10, 30), [far, near]).line).toBe(near);
+    expect(findRule(site(10, 30), [far])).toBeNull();
+  });
+
+  test('CB-05: with the blanks on the label line the rule is the underlined part after the label', () => {
+    const own = { page: 2, x: 10, x1: 40, y0: 19, y1: 21, y: 20, text: 'Firma: ____________' };
+    const spot = site(10, 40, { kind: 'label' });
+    const rule = findRule(spot, [own]);
+    expect(rule.x).toBeCloseTo(10 + 30 * 7 / 19, 5);
+    expect(rule.x1).toBe(40);
+    const fitted = fitToLine(spot, [own], { w: 30, h: 6 });
+    expect(fitted.x).toBeCloseTo((rule.x + 40) / 2, 5);
+    expect(30 * fitted.s).toBeLessThanOrEqual(40 - rule.x + 1e-9);
+  });
+
+  test('CB-04: a signature far wider than its line shrinks until it fits', () => {
+    const f = fitToLine(site(10, 30), [under(10, 30)], { w: 60, h: 6 });
+    expect(60 * f.s).toBeLessThanOrEqual(20 + 1e-9);
+    expect(f.x).toBeCloseTo(20, 5);
+  });
+
+  test('a signature wider than the line shrinks until it fits and is centred on the line', () => {
+    const rule = under(10, 30);
+    const f = fitToLine(site(10, 30), [rule], { w: 45, h: 6 });
+    expect(45 * f.s).toBeLessThanOrEqual(20 + 1e-9);
+    expect(f.x).toBeCloseTo(20, 5);
+    expect(f.page).toBe(2);
+  });
+
+  test('the scale is rounded down: rounding to the nearest hundredth would pass the line', () => {
+    // 20 / 33 = 0.6060…, which rounds up to 0.61 and gives a width of 20.13
+    const f = fitToLine(site(10, 30), [under(10, 30)], { w: 33, h: 6 });
+    expect(33 * f.s).toBeLessThanOrEqual(20);
+    expect(f.s).toBe(0.6);
+    // the first step and the narrow-line fallback also round down
+    for (const [line, w] of [[20, 33], [20, 77], [13, 29], [20, 21], [7, 83]]) {
+      const g = fitToLine(site(10, 30), [under(10, 10 + line)], { w, h: 6 });
+      expect(w * g.s, `${w} on ${line}`).toBeLessThanOrEqual(line);
+    }
+  });
+
+  test('a signature narrower than the line keeps its size and sits on the line', () => {
+    const f = fitToLine(site(10, 30), [under(10, 50)], { w: 20, h: 6 });
+    expect(f.s).toBe(1);
+    expect(f.x).toBeCloseTo(30, 5);
+    expect(f.y + 3).toBeLessThanOrEqual(28.6);
+    expect(f.y + 3).toBeGreaterThan(27);
+  });
+
+  test('without room above the line the signature is centred on it, and never touches the label', () => {
+    const text = { page: 2, x: 10, x1: 30, y0: 19, y1: 21, y: 20, text: 'Fdo. A' };
+    const f = fitToLine(site(10, 30, { y: 22 }), [text, under(10, 30, 22.5)], { w: 20, h: 8 });
+    expect(f.y).toBeCloseTo(22.5, 0);
+  });
+
+  test('a label with ":" and no line keeps its site, narrowed to the room left', () => {
+    const spot = site(10, 20, { x: 22, y: 20, align: 'start' });
+    const fitted = fitToLine(spot, [], { w: 200, h: 6 });
+    expect(fitted.x - 200 * fitted.s / 2).toBeGreaterThanOrEqual(22 - 1e-9);
+    expect(fitted.x + 200 * fitted.s / 2).toBeLessThanOrEqual(98 + 1e-9);
+  });
+});

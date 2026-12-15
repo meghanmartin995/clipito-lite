@@ -1,0 +1,331 @@
+/* DOM of the ask box: waiting dots, the step bar and the help text. Texts from the API go in with textContent. */
+export const PLACEHOLDER = 'Di lo que necesitas';
+export const MAX_REQUEST_LENGTH = 1000;
+const LOW_REMAINING = 3;
+const UNDO_ALL_MS = 8000;
+const UNDO_ALL_AFTER_LEAVE_MS = 2500;
+const RATINGS = [
+  [1, 'Respuesta útil', '<path d="M7 11v9H4v-9z"/><path d="M7 11l4-7c1.5 0 2.5 1 2.2 2.6L12.7 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.9 20H7"/>'],
+  [0, 'Respuesta no útil', '<path d="M7 13V4H4v9z"/><path d="M7 13l4 7c1.5 0 2.5-1 2.2-2.6L12.7 15H19a2 2 0 0 0 2-2.3l-1.2-7A2 2 0 0 0 17.9 4H7"/>'],
+];
+
+const DEVICE_MODEL = 'chrome-on-device';
+
+const TEXTS = {
+  es: {
+    aiAnswers: name => (name ? `Responde una IA (${name}). Puede equivocarse.` : 'Responde una IA. Puede equivocarse.'),
+    chromeAnswers: 'Responde la IA de Chrome. Puede equivocarse.',
+    localModel: 'modelo local',
+    rulesLabel: 'Reglas',
+    rulesTitle: 'Planeado con reglas, sin IA.',
+    onlyQuestions: 'Hoy ya solo preguntas',
+    translationHeading: name => `Traducción al ${name}`,
+    pageLabel: 'Página',
+    translationNote: 'Copia para leer. El documento no cambia.',
+    translationPartial: 'Solo está traducido el principio del documento.',
+    sameLanguage: 'El documento ya está en ese idioma.',
+    noText: 'El documento no tiene texto que traducir.',
+    translationFailed: 'No he podido traducir el documento ahora. Prueba de nuevo en un rato.',
+    waking: 'Despertando…',
+    asleep: 'El asistente no está disponible ahora. Prueba de nuevo en un rato.',
+    paused: 'La IA de la demo está en pausa. Puedes usar tu propia clave de Anthropic.',
+    useOwnKey: 'Usar mi clave',
+    undoAll: 'Deshacer todo',
+    nothingToUndo: 'Nada que deshacer',
+    did: 'He hecho:',
+    done: 'Hecho',
+    actions: {
+      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
+      fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
+      add_item: { date: 'poner la fecha', signature: 'añadir una firma', initials: 'poner las iniciales', stamp: 'poner el sello', text: 'añadir un texto', check: 'poner una marca', other: 'añadir un elemento' },
+      replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer', redo: 'rehacer',
+      ask_user: { details: 'pedirte tus datos', signature: 'pedirte la firma', signer: 'preguntar quién firma', certificate: 'pedirte el certificado', other: 'pedirte un dato' },
+      send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+    },
+  },
+  en: {
+    aiAnswers: name => (name ? `An AI (${name}) answers. It can be wrong.` : 'An AI answers. It can be wrong.'),
+    chromeAnswers: "Chrome's AI answers. It can be wrong.",
+    localModel: 'local model',
+    rulesLabel: 'Rules',
+    rulesTitle: 'Planned by rules, no AI.',
+    onlyQuestions: 'Only questions for today',
+    translationHeading: name => `${name} translation`,
+    pageLabel: 'Page',
+    translationNote: "A copy to read. The document doesn't change.",
+    translationPartial: 'Only the start of the document is translated.',
+    sameLanguage: 'The document is already in that language.',
+    noText: 'The document has no text to translate.',
+    translationFailed: "I couldn't translate the document right now. Try again in a while.",
+    waking: 'Waking up…',
+    asleep: 'The assistant is not available right now. Try again in a while.',
+    paused: 'The demo AI is paused. You can use your own Anthropic key.',
+    useOwnKey: 'Use my key',
+    undoAll: 'Undo all',
+    nothingToUndo: 'Nothing to undo',
+    did: 'Done:',
+    done: 'Done',
+    actions: {
+      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
+      fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
+      add_item: { date: 'added the date', signature: 'added a signature', initials: 'added initials', stamp: 'added the stamp', text: 'added a text', check: 'added a mark', other: 'added an item' },
+      replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
+      ask_user: { details: 'asked for your details', signature: 'asked for your signature', signer: 'asked who signs', certificate: 'asked for your certificate', other: 'asked you for a detail' },
+      send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+    },
+  },
+};
+
+/* The name shown for a model id: «Claude Haiku 5.5» for claude-haiku-5-5, `local` («modelo local») for any other id,
+   none for no id (the device model has its own sentence). The id itself stays in the AI mark of the PDF. */
+export function modelName(model, local = TEXTS.es.localModel) {
+  if (typeof model !== 'string' || !model) return '';
+  const claude = /^claude-([a-z]+)-(\d+)-(\d+)(?:-\d{8})?$/.exec(model);
+  return claude ? `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}` : local;
+}
+
+export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
+  const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
+  let currentModel = null;
+  let currentRoute = null;
+  const input = root.querySelector('#askIn');
+  const out = root.querySelector('#askOut');
+  const send = root.querySelector('#askForm .go');
+  let bar = null;
+  let finishedBar = null;
+  let removeTimer = null;
+  let onRate = null;
+  let chosen = null;
+
+  input.maxLength = MAX_REQUEST_LENGTH;
+
+  function syncSend() {
+    send.disabled = !input.value.trim();
+  }
+
+  function startWaiting() {
+    hideFinished();
+    send.disabled = true;
+    out.innerHTML = '<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
+  }
+
+  /* Swaps the dots for the calm «Waking up…» line while the API wakes. */
+  function showWaking() {
+    if (out.querySelector('.waking')) return;
+    const line = root.createElement('div');
+    line.className = 'answer glass waking';
+    line.setAttribute('role', 'status');
+    line.textContent = texts.waking;
+    out.replaceChildren(line);
+  }
+
+  /* One calm line in the box, with an optional button: action is { label, onClick }. */
+  function showNotice(text, action = null) {
+    const line = root.createElement('div');
+    line.className = 'answer glass notice';
+    const message = root.createElement('span');
+    message.textContent = text;
+    line.append(message);
+    if (action) {
+      const button = root.createElement('button');
+      button.type = 'button';
+      button.className = 'btn g notice-btn';
+      button.textContent = action.label;
+      button.addEventListener('click', action.onClick);
+      line.append(button);
+    }
+    out.replaceChildren(line);
+    syncSend();
+  }
+
+  function stopWaiting() {
+    if (out.querySelector('.dots, .waking')) out.innerHTML = '';
+    syncSend();
+  }
+
+  /* The tooltip of the IA label: which AI answers, by the model that did. */
+  function aiTitle(model, language = lang, route = null) {
+    const t = TEXTS[language === 'en' ? 'en' : 'es'];
+    if (route === 'rules') return t.rulesTitle;
+    return model === DEVICE_MODEL ? t.chromeAnswers : t.aiAnswers(modelName(model, t.localModel));
+  }
+
+  /* Heading and note of a translated copy, and the text of each reason it could not be made. */
+  function translationLabels(language, { partial = false } = {}) {
+    let name = language;
+    try {
+      name = new Intl.DisplayNames([lang === 'en' ? 'en' : 'es'], { type: 'language' }).of(language) || language;
+    } catch { /* an unknown code is shown as it is */ }
+    return {
+      pageLabel: texts.pageLabel,
+      heading: texts.translationHeading(lang === 'en' ? name : name.toLowerCase()),
+      note: partial ? `${texts.translationNote} ${texts.translationPartial}` : texts.translationNote,
+    };
+  }
+
+  function translationFailure(reason) {
+    return reason === 'same_language' ? texts.sameLanguage : reason === 'no_text' ? texts.noText : texts.translationFailed;
+  }
+
+  /* Names the model that answered in the IA label of the answer and of the step bar. With route «rules» the label
+     says that rules planned it, without AI. */
+  function showModel(model, route = null) {
+    currentModel = typeof model === 'string' && model ? model : null;
+    currentRoute = route === 'rules' ? 'rules' : null;
+    const title = aiTitle(currentModel, lang, currentRoute);
+    const mark = tag => {
+      tag.title = title;
+      if (currentRoute) tag.textContent = texts.rulesLabel;
+    };
+    out.querySelectorAll('.answer .ai').forEach(mark);
+    bar?.querySelectorAll('.ai').forEach(mark);
+  }
+
+  function aiTag() {
+    const tag = root.createElement('abbr');
+    tag.className = 'ai';
+    tag.tabIndex = 0;
+    tag.title = aiTitle(currentModel, lang, currentRoute);
+    tag.textContent = currentRoute ? texts.rulesLabel : 'IA';
+    tag.onclick = () => onTip(tag.title);
+    return tag;
+  }
+
+  function feedbackIcons() {
+    const group = root.createElement('span');
+    group.className = 'fb';
+    for (const [value, label, path] of RATINGS) {
+      const button = root.createElement('button');
+      button.type = 'button';
+      button.className = 'fbb';
+      button.dataset.value = String(value);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.setAttribute('aria-pressed', String(chosen === value));
+      button.disabled = chosen !== null;
+      button.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+      button.onclick = () => onRate?.(value);
+      group.appendChild(button);
+    }
+    return group;
+  }
+
+  /* Arms the thumbs of the request in progress, or removes them with null. */
+  function setFeedback(handler) {
+    onRate = handler;
+    chosen = null;
+    root.querySelectorAll('.fb').forEach(group => group.remove());
+  }
+
+  function showAnswerFeedback() {
+    const tag = out.querySelector('.answer .ai');
+    if (!onRate || !tag || out.querySelector('.answer .fb')) return;
+    tag.after(feedbackIcons());
+  }
+
+  /* Marks the chosen thumb and disables both, in the bar and in the answer. */
+  function markFeedback(value) {
+    chosen = value;
+    root.querySelectorAll('.fbb').forEach(button => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.value) === value));
+      button.disabled = true;
+    });
+  }
+
+  function showSteps(k, n) {
+    clearTimeout(removeTimer);
+    if (!bar?.isConnected) {
+      bar = root.createElement('div');
+      bar.className = 'agent glass';
+      bar.setAttribute('role', 'status');
+      root.body.appendChild(bar);
+    }
+    const tag = aiTag();
+    const label = root.createElement('b');
+    label.textContent = `Paso ${k} de ${n}`;
+    bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label);
+  }
+
+  /* The name of each step done, once each and in order: «Rellenar los huecos», «Firmar», «Poner la fecha». steps: [{ name, input }] or names. */
+  function stepNames(steps = []) {
+    const names = steps.map(step => (typeof step === 'string' ? { name: step } : step)).map(({ name, input }) => {
+      const words = texts.actions[name];
+      return words && typeof words === 'object' ? words[input?.type ?? input?.window] ?? words.other : words;
+    });
+    return [...new Set(names.filter(Boolean))];
+  }
+
+  /* The list of what was done, each with its ✓. */
+  function doneList(steps) {
+    return stepNames(steps).map(name => {
+      const item = root.createElement('span');
+      item.className = 'did';
+      const tick = root.createElement('i');
+      tick.setAttribute('aria-hidden', 'true');
+      tick.textContent = '✓';
+      item.append(tick, `${name[0].toUpperCase()}${name.slice(1)}`);
+      return item;
+    });
+  }
+
+  /* Ends the bar with «Hecho» and the list of the steps done (done: [{ name, input }]). With onUndoAll it adds the «Undo all» button
+     and stays like a notice with a button: 8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
+  function finishSteps({ onUndoAll, done: steps = [] } = {}) {
+    if (!bar) return;
+    const done = root.createElement('b');
+    done.textContent = texts.done;
+    const list = doneList(steps);
+    const finished = bar;
+    bar = null;
+    finished.classList.toggle('list', list.length > 0);
+    if (!onUndoAll) {
+      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done, ...list);
+      removeTimer = setTimeout(() => finished.remove(), 1400 + 600 * list.length);
+      return;
+    }
+    const button = root.createElement('button');
+    button.type = 'button';
+    button.className = 'btn g undoall';
+    button.textContent = texts.undoAll;
+    button.addEventListener('click', () => {
+      hideFinished();
+      onUndoAll();
+    });
+    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), done, ...list, button);
+    const leave = delay => { clearTimeout(removeTimer); removeTimer = setTimeout(hideFinished, delay); };
+    finished.addEventListener('mouseenter', () => clearTimeout(removeTimer));
+    finished.addEventListener('mouseleave', () => leave(UNDO_ALL_AFTER_LEAVE_MS));
+    finishedBar = finished;
+    leave(UNDO_ALL_MS);
+  }
+
+  function hideFinished() {
+    clearTimeout(removeTimer);
+    finishedBar?.remove();
+    finishedBar = null;
+  }
+
+  function hideSteps() {
+    hideFinished();
+    bar?.remove();
+    bar = null;
+  }
+
+  function showRemaining(left) {
+    input.placeholder = left <= 0
+      ? texts.onlyQuestions
+      : left <= LOW_REMAINING ? `${PLACEHOLDER} · te quedan ${left}` : PLACEHOLDER;
+  }
+
+  function clearInput() {
+    input.value = '';
+    syncSend();
+  }
+
+  /* One line that says what the steps did, with the same names as the list of the bar. steps: [{ name, input }] or names. */
+  function summary(steps) {
+    return `${texts.did} ${stepNames(steps).join(', ')}.`;
+  }
+
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+}

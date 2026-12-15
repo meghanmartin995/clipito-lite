@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: staging
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /e2e
+    target-branch: staging
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /api
+    target-branch: staging
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /evals
+    target-branch: staging
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /scripts
+    target-branch: staging
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly

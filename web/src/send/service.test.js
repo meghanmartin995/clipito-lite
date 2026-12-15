@@ -1,0 +1,204 @@
+import { describe, expect, test } from 'vitest';
+import {
+  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
+  phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, signLink, signatureItem, tokenOf,
+  NO_STAMP, STAMP_LABEL,
+} from './service.js';
+
+const png = (w, h) => {
+  const bytes = new Uint8Array(33);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+  new DataView(bytes.buffer).setUint32(16, w);
+  new DataView(bytes.buffer).setUint32(20, h);
+  return bytes;
+};
+
+describe('link and names', () => {
+  test('the token goes after the #', () => {
+    expect(signLink('https://lite.clipito.app/', 'abc_-1')).toBe('https://lite.clipito.app/firmar/#abc_-1');
+    expect(tokenOf('#abc')).toBe('abc');
+    expect(tokenOf('')).toBe('');
+    expect(tokenOf(undefined)).toBe('');
+  });
+
+  test('cleanName trims, collapses spaces and stops at 80', () => {
+    expect(cleanName('  Laura   Martín ')).toBe('Laura Martín');
+    expect(cleanName('   ')).toBe('');
+    expect(cleanName('x'.repeat(100))).toHaveLength(80);
+    expect(cleanReason('  no me convence ')).toBe('no me convence');
+    expect(cleanReason('y'.repeat(600))).toHaveLength(500);
+  });
+});
+
+describe('where the other person signs', () => {
+  const spots = [{ page: 2, x: 30, y: 80 }, { page: 2, x: 70, y: 80, align: 'start', w: 20 }];
+
+  test('the first site that is not mine, 1-based, with the centre of the signature', () => {
+    expect(pickSignerSpot({ spots, mine: { page: 2, x: 30, y: 80 } })).toEqual({ page: 3, x: 80, y: 80 });
+    expect(pickSignerSpot({ spots, mine: { page: 2, x: 70, y: 80 } })).toEqual({ page: 3, x: 30, y: 80 });
+  });
+
+  test('without my own site, or with no other site, there is none', () => {
+    expect(pickSignerSpot({ spots, mine: null })).toBeNull();
+    expect(pickSignerSpot({ spots: [spots[0]], mine: { page: 2, x: 30.4, y: 80.2 } })).toBeNull();
+    expect(pickSignerSpot({ spots: [], mine: { page: 0, x: 1, y: 1 } })).toBeNull();
+    expect(pickSignerSpot()).toBeNull();
+  });
+});
+
+describe('blanks', () => {
+  const pages = [{ id: 'a:0' }, { id: 'a:1' }];
+  const fills = {
+    'a:0': [{ id: 1, kind: 'gap', key: 'name', x: 50.123, base: 700, w: 120, size: 11, value: 'Ana' }],
+    'a:1': [
+      { id: 2, kind: 'field', key: 'dni', name: 'dni_f', x: 20, base: 400, w: 90, size: 10, value: '  ' },
+      { id: 3, kind: 'gap', key: 'email', x: 20, base: 300, w: 90, size: 10, value: '' },
+    ],
+  };
+
+  test('the empty ones, with the page 1-based and the baseline as y', () => {
+    expect(blanksOf(pages, fills)).toEqual([
+      { page: 2, kind: 'field', key: 'dni', name: 'dni_f', x: 20, y: 400, w: 90, size: 10 },
+      { page: 2, kind: 'gap', key: 'email', x: 20, y: 300, w: 90, size: 10 },
+    ]);
+    expect(blanksOf(pages, undefined)).toEqual([]);
+  });
+
+  test('at most 20', () => {
+    const many = { 'a:0': Array.from({ length: 30 }, (_, i) => ({ kind: 'gap', key: 'name', x: i, base: 1, w: 5, size: 9, value: '' })) };
+    expect(blanksOf(pages, many)).toHaveLength(MAX_BLANKS);
+  });
+
+  test('the box of a blank over an upright page and over a turned one', () => {
+    const blank = { x: 100, y: 700, w: 100, size: 10 };
+    const up = placeBlank(blank, { w: 600, h: 800, rot: 0 });
+    expect(up.left).toBeCloseTo(100 / 6, 5);
+    expect(up.width).toBeCloseTo(100 / 6, 5);
+    expect(up.height).toBeCloseTo((12 / 800) * 100, 5);
+    expect(up.top).toBeCloseTo(((800 - 700 - 10) / 800) * 100, 5);
+    const turned = placeBlank(blank, { w: 600, h: 800, rot: 90 });
+    expect(turned.rotate).toBe(90);
+    expect(turned.size).toBeCloseTo((10 / 800) * 100, 5);
+  });
+
+  test('a text that does not fit gets smaller, never under 6', () => {
+    const blank = { w: 52, size: 10 };
+    const measure = (text, size) => text.length * size * 0.5;
+    expect(fitSize('abc', blank, measure)).toBe(10);
+    expect(fitSize('a'.repeat(20), blank, measure)).toBe(6);
+    expect(fitSize('a'.repeat(12), blank, measure)).toBeCloseTo(8.33, 1);
+  });
+
+  test('what she wrote: form values by name, the rest as text after the blank starts', () => {
+    const blanks = [{ page: 1, kind: 'field', name: 'f1', x: 10, y: 20, w: 100, size: 10 }, { page: 2, kind: 'gap', x: 30, y: 40, w: 100, size: 10 }, { page: 2, kind: 'gap', x: 5, y: 6, w: 50, size: 10 }];
+    const marks = marksOfBlanks(blanks, ['Ana', ' Calle 1 ', ''], () => 1);
+    expect(marks.fields).toEqual({ f1: 'Ana' });
+    expect(marks.texts).toEqual([{ page: 2, x: 31, y: 40, size: 10, text: 'Calle 1' }]);
+    expect(firstEmptyBlank(blanks, ['Ana', 'x', ''])).toBe(2);
+    expect(firstEmptyBlank(blanks, ['a', 'b', 'c'])).toBe(-1);
+  });
+});
+
+describe('the signature image', () => {
+  test('reads the size of a PNG', () => {
+    expect(pngSize(png(200, 80))).toEqual({ w: 200, h: 80 });
+    expect(pngSize(new Uint8Array([1, 2, 3]))).toEqual({ w: 0, h: 0 });
+  });
+
+  test('centre in fractions of the page and a size in fractions of its width', () => {
+    const item = signatureItem({ x: 25, y: 80 }, png(300, 100));
+    expect(item).toMatchObject({ kind: 'image', x: 0.25, y: 0.8 });
+    expect(item.h).toBeCloseTo(0.09, 5);
+    expect(item.w).toBeCloseTo(0.27, 5);
+    const wide = signatureItem({ x: 50, y: 50 }, png(1000, 100));
+    expect(wide.w).toBeCloseTo(0.35, 5);
+    expect(wide.h).toBeCloseTo(0.035, 5);
+    expect(signatureItem({ x: 1, y: 1 }, new Uint8Array(3))).toBeNull();
+  });
+});
+
+describe('texts of the state', () => {
+  const entry = status => ({ signer: 'Laura', status });
+
+  test('the button, the main button and the card', () => {
+    expect(buttonText(null)).toBe('Enviar');
+    expect(buttonText(entry('waiting'))).toBe('Esperando a Laura');
+    expect(buttonText(entry('signed'))).toBe('Firmado por Laura');
+    expect(buttonText(entry('declined'))).toBe('No firmado · Enviar de nuevo');
+    expect(mainText(null)).toBe('Enviar');
+    expect(mainText(entry('waiting'))).toBe('Enviar a Laura');
+    expect(mainText({ status: 'declined' })).toBe('No firmado · Enviar de nuevo');
+    expect(mainText(entry('declined'))).toBe('No firmado · Enviar de nuevo');
+    expect(cardText(null)).toBe('');
+    expect(cardText(entry('waiting'))).toBe('Esperando a Laura');
+    expect(cardText(entry('signed'))).toBe('Firmado');
+    expect(cardText(entry('declined'))).toBe('No firmado');
+  });
+
+  test('Enviar is the main button only when I signed and there is another site, and it was not sent', () => {
+    const base = { isReal: true, hasCert: false, signed: true, hasSite: true, entry: null };
+    expect(offersSend(base)).toBe(true);
+    expect(offersSend({ ...base, entry: entry('declined') })).toBe(true);
+    for (const off of [{ isReal: false }, { hasCert: true }, { signed: false }, { hasSite: false }, { entry: entry('waiting') }, { entry: entry('signed') }]) {
+      expect(offersSend({ ...base, ...off })).toBe(false);
+    }
+  });
+
+  test('what pressing Enviar does', () => {
+    expect(sendAction(null)).toBe('window');
+    expect(sendAction(entry('declined'))).toBe('window');
+    expect(sendAction(entry('waiting'))).toBe('copy');
+    expect(sendAction(entry('signed'))).toBe('record');
+  });
+});
+
+describe('the signature from the phone', () => {
+  const base64 = btoa(String.fromCharCode(...png(40, 20)));
+
+  test('a PNG becomes an image address', () => {
+    expect(phoneSignatureUrl(base64)).toBe(`data:image/png;base64,${base64}`);
+  });
+
+  test('anything that is not a PNG in base64 is refused', () => {
+    expect(phoneSignatureUrl('')).toBeNull();
+    expect(phoneSignatureUrl(null)).toBeNull();
+    expect(phoneSignatureUrl(btoa('<svg onload=alert(1)>'))).toBeNull();
+    expect(phoneSignatureUrl(`${base64}" onerror="x`)).toBeNull();
+    expect(phoneSignatureUrl('data:image/png;base64,AAAA')).toBeNull();
+  });
+
+  test('a PNG over 300 KB is refused', () => {
+    expect(phoneSignatureUrl(`iVBORw0KGgo${'A'.repeat(420_000)}`)).toBeNull();
+  });
+});
+
+describe('the certificate goes last', () => {
+  test('a document signed with a certificate is not sent, new or after a refusal', () => {
+    expect(blocksSend({ hasCert: true, entry: null })).toBe(true);
+    expect(blocksSend({ hasCert: true, entry: { status: 'declined' } })).toBe(true);
+  });
+
+  test('nothing blocks without a certificate, or when the send already exists', () => {
+    expect(blocksSend({ hasCert: false, entry: null })).toBe(false);
+    expect(blocksSend({ hasCert: true, entry: { status: 'waiting' } })).toBe(false);
+    expect(blocksSend({ hasCert: true, entry: { status: 'signed' } })).toBe(false);
+  });
+});
+
+describe('the record rows', () => {
+  const record = { signerName: 'Laura', signedAt: '2026-12-15T10:00:00Z', documentSha256: 'a', signedSha256: 'b' };
+
+  test('with a stamp, the last row carries the time and the authority', () => {
+    const rows = recordRows({ ...record, timestamp: { time: '2026-12-15T10:00:01Z', authority: 'tsa.example.test' } });
+    expect(rows.map(r => r.label)).toEqual(['Firmado por', 'Cuándo', 'Huella del documento enviado', 'Huella del documento firmado', 'Sello de tiempo RFC 3161 (no cualificado)']);
+    expect(rows.at(-1)).toEqual({ label: STAMP_LABEL, value: '2026-12-15T10:00:01Z, tsa.example.test', time: '2026-12-15T10:00:01Z', authority: 'tsa.example.test' });
+  });
+
+  test('without a stamp, the row says there is none', () => {
+    for (const timestamp of [null, undefined]) {
+      const last = recordRows({ ...record, timestamp }).at(-1);
+      expect(last).toEqual({ label: STAMP_LABEL, value: NO_STAMP });
+      expect(last.time).toBeUndefined();
+    }
+  });
+});

@@ -14,3 +14,17 @@ opencode.json
 .codex/
 .langfuse/
 .cycle-guard/
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Playwright (e2e)
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+
+# OCR and pdf.js assets copied from node_modules at dev and build time
+web/public/ocr/
+web/public/pdfjs/

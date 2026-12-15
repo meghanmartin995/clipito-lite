@@ -1,0 +1,154 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test as base, expect } from '@playwright/test';
+
+const FORM = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'samples'), 'formulario-domiciliacion.pdf');
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': '*',
+  'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+};
+
+export const BLOCKED_MESSAGE = 'Solo puedo ayudarte con este documento';
+
+const reply = (body, status = 200) => ({ status, body });
+export const answer = text => reply({ blocked: false, message: null, tool_calls: [{ name: 'answer', input: { text } }] });
+export const actions = (...tool_calls) => reply({ blocked: false, message: null, tool_calls });
+export const blocked = () => reply({ blocked: true, message: BLOCKED_MESSAGE, tool_calls: [] });
+
+/* Answers of POST /api/convert: the PDF it returns (the form sample by default) or an error with its code. */
+export const converted = (path = FORM) => ({ status: 200, pdf: readFileSync(path) });
+export const convertFails = (status, error) => reply({ detail: 'Error de prueba', error }, status);
+
+const SIGN = '/api/sign-requests';
+const json = (status, body) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
+const pdfBytes = base64 => ({ status: 200, headers: CORS, contentType: 'application/pdf', body: Buffer.from(base64, 'base64') });
+const sha = text => `sha-${Buffer.from(text).toString('hex').slice(0, 24)}`;
+
+/* In-memory fake of /api/sign-requests with the same codes and bodies as the real one (api/sign_requests/router.py).
+   It keeps the sends in the test, so the page of who sends and the page of who signs see the same state.
+   Tokens are the sender's and the signer's, as the API gives them; an unknown or expired token is 404 not_found. */
+function createSignRequests() {
+  const requests = [];
+  let next = 1;
+  const byToken = (token, field) => requests.find(item => item[field] === token && !item.expired);
+  const notFound = () => json(404, { error: 'not_found', message: 'not_found' });
+  const answered = () => json(409, { error: 'already_answered', message: 'already_answered' });
+  const store = {
+    requests,
+    /* Makes the link of that signer token behave as past its deadline. */
+    expire(signerToken) { requests.find(item => item.signerToken === signerToken).expired = true; },
+    handle(method, path, headers, body) {
+      const token = headers['x-sign-token'] ?? '';
+      const route = `${method} ${path.slice(SIGN.length)}`;
+      if (route === 'POST ') {
+        const id = next++;
+        requests.push({
+          id, signerToken: `SIGNER-${id}`, senderToken: `SENDER-${id}`, status: 'waiting', document: body.document, signed: null,
+          documentName: body.document_name, signerName: body.signer_name, senderName: body.sender_name, spot: body.spot, blanks: body.blanks,
+          reason: '', sentAt: new Date().toISOString(), answeredAt: null, record: null, clientId: headers['x-client-id'], expired: false,
+        });
+        return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
+      }
+      const forSigner = byToken(token, 'signerToken');
+      const forSender = byToken(token, 'senderToken');
+      if (route === 'GET /signer') {
+        if (!forSigner) return notFound();
+        if (forSigner.status !== 'waiting') return answered();
+        return json(200, {
+          kind: 'document', status: forSigner.status, document_name: forSigner.documentName, signer_name: forSigner.signerName,
+          sender_name: forSigner.senderName, spot: forSigner.spot ?? null, blanks: forSigner.blanks, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
+        });
+      }
+      if (route === 'GET /signer/document') return forSigner ? (forSigner.status === 'waiting' ? pdfBytes(forSigner.document) : answered()) : notFound();
+      if (route === 'POST /signer/sign') {
+        if (!forSigner) return notFound();
+        if (forSigner.status !== 'waiting') return answered();
+        const at = new Date().toISOString();
+        Object.assign(forSigner, {
+          status: 'signed', signed: body.document, answeredAt: at,
+          record: { signer_name: forSigner.signerName, signed_at: at, document_sha256: sha(forSigner.document), signed_sha256: sha(body.document) },
+        });
+        return json(200, { signed_at: at, document_sha256: forSigner.record.document_sha256, signed_sha256: forSigner.record.signed_sha256 });
+      }
+      if (route === 'POST /signer/decline') {
+        if (!forSigner) return notFound();
+        if (forSigner.status !== 'waiting') return answered();
+        Object.assign(forSigner, { status: 'declined', reason: body.reason.trim(), answeredAt: new Date().toISOString() });
+        return json(200, { declined_at: forSigner.answeredAt });
+      }
+      if (route === 'GET /sender') {
+        if (!forSender) return notFound();
+        return json(200, {
+          kind: 'document', status: forSender.status, signer_name: forSender.signerName, sent_at: forSender.sentAt, answered_at: forSender.answeredAt,
+          reason: forSender.reason, record: forSender.record, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
+        });
+      }
+      if (route === 'GET /sender/document') {
+        if (!forSender) return notFound();
+        return forSender.status === 'signed' ? pdfBytes(forSender.signed) : json(409, { error: 'not_signed', message: 'not_signed' });
+      }
+      return null;
+    },
+  };
+  return store;
+}
+
+/* Fake of the calls the web makes: POST /api/ask, POST /api/convert, DELETE /api/me and /api/sign-requests.
+   api.calls keeps every call (a conversion also keeps the bytes it sent in `raw`);
+   api.replyAsk(...) and api.replyConvert(...) queue the next answers; api.signRequests is the state of the sends;
+   api.serve(otherPage) lets a second page of the same test (who signs) talk to the same fake. */
+export const test = base.extend({
+  api: [async ({ page }, use) => {
+    const calls = [];
+    const unknown = [];
+    const queue = [];
+    const signRequests = createSignRequests();
+    const convertQueue = [];
+    const api = {
+      calls,
+      signRequests,
+      replyAsk(...replies) { queue.push(...replies); },
+      replyConvert(...replies) { convertQueue.push(...replies); },
+      callsTo(method, path) { return calls.filter(call => call.method === method && call.path === path); },
+      async serve(other) {
+        await other.route(url => url.pathname.startsWith('/api/'), handle);
+      },
+    };
+
+    async function handle(route) {
+      const request = route.request();
+      const method = request.method();
+      const path = new URL(request.url()).pathname;
+      if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      let body = null;
+      try { body = request.postDataJSON(); } catch { body = null; }
+      calls.push({ method, path, headers: request.headers(), body, raw: path === '/api/convert' ? request.postDataBuffer() : undefined });
+      if (method === 'POST' && path === '/api/ask') {
+        const next = queue.shift() ?? answer('Respuesta de prueba');
+        return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
+      }
+      if (method === 'POST' && path === '/api/convert') {
+        const next = convertQueue.shift() ?? converted();
+        if (next.pdf) return route.fulfill({ status: 200, headers: CORS, contentType: 'application/pdf', body: next.pdf });
+        return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
+      }
+      if (method === 'DELETE' && path === '/api/me') return route.fulfill({ status: 204, headers: CORS });
+      if (path.startsWith(SIGN)) {
+        const answered = signRequests.handle(method, path, request.headers(), body);
+        if (answered) return route.fulfill(answered);
+      }
+      unknown.push(`${method} ${path}`);
+      return route.fulfill({ status: 404, headers: CORS, contentType: 'application/json', body: '{"detail":"Not Found"}' });
+    }
+
+    await api.serve(page);
+
+    await use(api);
+    expect(unknown, 'The web called an /api/ route the fake API does not know').toEqual([]);
+  }, { auto: true }],
+});
+
+export { expect };

@@ -1,0 +1,11 @@
+/* What Rellenar por mí draws over a real page: filled spots, covers, edited text and search hits. Positions come in percent of the sheet. */
+.filllayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; line-height: 1.2; font-family: Helvetica, Arial, sans-serif; }
+.filllayer > * { position: absolute; box-sizing: border-box; transform-origin: center; }
+.filllayer .blank.fillspot { display: flex; align-items: center; min-width: 0; padding: 0 .15em; white-space: pre; overflow: hidden; pointer-events: auto; }
+.filllayer .blank.fillspot.multi { display: block; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.filllayer .blank.fillspot.missing { min-width: 0; }
+.filllayer .cover { background: #fff; }
+.filllayer .edited { display: flex; align-items: center; white-space: pre; color: #111; cursor: text; pointer-events: auto; }
+.filllayer mark.hit { padding: 0; mix-blend-mode: multiply; }
+.pdftext span.editing, .filllayer .edited.editing { color: #111; background: #fff; outline: 1.5px solid #6c63e6; border-radius: 2px; overflow: visible; z-index: 2; }
+.pdftext span.editing::selection, .filllayer .edited.editing::selection { background: rgba(108, 99, 230, .3); color: #111; }

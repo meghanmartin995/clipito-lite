@@ -1,0 +1,204 @@
+"""Raíz de composición del módulo: crea y conecta las dependencias concretas."""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+import sys
+import time
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
+from functools import lru_cache
+
+from api.ask.application import AnswerAsk
+from api.ask.domain import (
+    DAILY_LIMIT_APP,
+    DAILY_LIMIT_PER_CLIENT,
+    DAILY_LIMIT_PER_IP,
+    DAILY_QUESTION_LIMIT,
+    MONTHLY_BUDGET_USD,
+    DailyLimits,
+)
+from api.ask.infrastructure import anthropic_model
+from api.ask.infrastructure.anthropic_model import HaikuModel, build_client
+from api.ask.infrastructure.fake_model import FakeModel
+from api.ask.infrastructure.guards import GuardsAdapter
+from api.ask.infrastructure.langfuse_tracer import build_tracer
+from api.ask.infrastructure.memory_spend import MemorySpend
+from api.ask.infrastructure.memory_usage import MemoryUsage
+from api.ask.infrastructure.metrics import PrometheusAskMetrics
+from api.ask.infrastructure.ollama_model import OllamaModel
+from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
+
+logger = logging.getLogger(__name__)
+
+OWN_KEY_LIMIT = 100
+
+
+class SystemClock:
+    def today(self) -> date:
+        return datetime.now(UTC).date()
+
+    def elapsed(self) -> float:
+        return time.perf_counter()
+
+
+def _limit_from_env(environ: Mapping[str, str], name: str, default: int) -> int:
+    raw = (environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        logger.warning("%s no es un entero mayor que 0: se usa %d", name, default)
+        return default
+    return value
+
+
+def daily_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
+    return DailyLimits(
+        client=_limit_from_env(environ, "ASK_LIMIT_PER_CLIENT", DAILY_LIMIT_PER_CLIENT),
+        ip=_limit_from_env(environ, "ASK_LIMIT_PER_IP", DAILY_LIMIT_PER_IP),
+        app=_limit_from_env(environ, "ASK_LIMIT_APP", DAILY_LIMIT_APP),
+        questions=_limit_from_env(environ, "ASK_QUESTION_LIMIT", DAILY_QUESTION_LIMIT),
+    )
+
+
+def own_key_limits_from_env(environ: Mapping[str, str]) -> DailyLimits:
+    """Límite de la clave propia por persona y por IP; la app no tiene tope propio."""
+    limit = _limit_from_env(environ, "ASK_OWN_KEY_LIMIT", OWN_KEY_LIMIT)
+    questions = _limit_from_env(environ, "ASK_QUESTION_LIMIT", DAILY_QUESTION_LIMIT)
+    return DailyLimits(client=limit, ip=limit, app=sys.maxsize, questions=questions)
+
+
+def monthly_budget_from_env(environ: Mapping[str, str]) -> float:
+    raw = (environ.get("ASK_MONTHLY_BUDGET_USD") or "").strip()
+    if not raw:
+        return MONTHLY_BUDGET_USD
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0.0
+    if not math.isfinite(value) or value <= 0:
+        logger.warning(
+            "ASK_MONTHLY_BUDGET_USD no es un número mayor que 0: se usa %s",
+            MONTHLY_BUDGET_USD,
+        )
+        return MONTHLY_BUDGET_USD
+    return value
+
+
+def prompt_version_from_env(environ: Mapping[str, str]) -> str:
+    raw = (environ.get("PROMPT_VERSION") or "").strip()
+    if not raw:
+        return PROMPT_VERSION
+    if raw not in PROMPTS:
+        logger.warning(
+            "PROMPT_VERSION desconocida: se usa la versión por defecto %s",
+            PROMPT_VERSION,
+        )
+        return PROMPT_VERSION
+    return raw
+
+
+def anthropic_model_from_env(environ: Mapping[str, str]) -> str:
+    raw = (environ.get("ANTHROPIC_MODEL") or "").strip()
+    if not raw:
+        return anthropic_model.MODEL
+    if raw not in anthropic_model.PRICES_PER_MTOK:
+        logger.warning("ANTHROPIC_MODEL no admitido: se usa %s", anthropic_model.MODEL)
+        return anthropic_model.MODEL
+    return raw
+
+
+def model_from_env(
+    environ: Mapping[str, str],
+) -> HaikuModel | OllamaModel | FakeModel:
+    """Con `ASK_MODEL=fake`, el simulado; con `ANTHROPIC_API_KEY`, Claude; sin ella, Ollama."""
+    prompt_version = prompt_version_from_env(environ)
+    selected = (environ.get("ASK_MODEL") or "").strip()
+    if selected == "fake":
+        logger.warning(
+            "ASK_MODEL=fake: la caja usa el modelo simulado, solo para pruebas de carga"
+        )
+        return FakeModel(prompt_version=prompt_version)
+    if selected:
+        logger.warning(
+            "ASK_MODEL no admitido: se ignora y se elige el modelo por la clave"
+        )
+    api_key = (environ.get("ANTHROPIC_API_KEY") or "").strip()
+    if api_key:
+        return HaikuModel(
+            build_client(api_key),
+            prompt_version=prompt_version,
+            model=anthropic_model_from_env(environ),
+        )
+    return OllamaModel(environ.get("OLLAMA_URL"), prompt_version=prompt_version)
+
+
+@lru_cache(maxsize=1)
+def _shared_parts() -> dict[str, object]:
+    """Piezas que comparten las peticiones con clave del servidor y con clave propia."""
+    return {
+        "guards": GuardsAdapter(),
+        "tracer": build_tracer(
+            os.environ.get("LANGFUSE_PUBLIC_KEY"),
+            os.environ.get("LANGFUSE_SECRET_KEY"),
+            os.environ.get("LANGFUSE_HOST"),
+        ),
+        "metrics": PrometheusAskMetrics(),
+        "clock": SystemClock(),
+    }
+
+
+@lru_cache(maxsize=1)
+def _own_key_usage() -> MemoryUsage:
+    return MemoryUsage()
+
+
+@lru_cache(maxsize=1)
+def _spend() -> MemorySpend:
+    return MemorySpend()
+
+
+@lru_cache(maxsize=1)
+def get_answer_ask() -> AnswerAsk:
+    model = model_from_env(os.environ)
+    return AnswerAsk(
+        model=model,
+        translator=model,
+        usage=MemoryUsage(),
+        limits=daily_limits_from_env(os.environ),
+        spend=_spend(),
+        budget=monthly_budget_from_env(os.environ),
+        **_shared_parts(),
+    )
+
+
+@contextmanager
+def own_key_answer_ask(api_key: str) -> Iterator[AnswerAsk]:
+    """Caso de uso con un cliente de Anthropic de la clave propia, cerrado al salir."""
+    client = build_client(api_key)
+    try:
+        model = HaikuModel(
+            client,
+            prompt_version=prompt_version_from_env(os.environ),
+            model=anthropic_model_from_env(os.environ),
+        )
+        yield AnswerAsk(
+            model=model,
+            translator=model,
+            usage=_own_key_usage(),
+            limits=own_key_limits_from_env(os.environ),
+            **_shared_parts(),
+        )
+    finally:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001 - cerrar no debe cambiar la respuesta
+            # Sin el detalle del error: podría repetir datos de la petición.
+            logger.warning("No se pudo cerrar el cliente de la clave propia")

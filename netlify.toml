@@ -1,0 +1,46 @@
+# Web de Clipito Lite en Netlify (plan gratis). Netlify clona el repositorio entero,
+# así que web/ puede importar ../shared/tools.json al construir.
+[build]
+  base = "web"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  # VITE_API_URL y VITE_SENTRY_DSN se definen en Netlify: Site configuration > Environment variables.
+
+[[redirects]]
+  from = "/app"
+  to = "/app/"
+  status = 301
+
+[[redirects]]
+  from = "/app/*"
+  to = "/app/index.html"
+  status = 200
+
+# La pantalla de quien firma: el token va después de la # y no llega a Netlify.
+[[redirects]]
+  from = "/firmar"
+  to = "/firmar/"
+  status = 301
+
+# Cabeceras de seguridad. La CSP admite lo que carga la web: el propio origen, la API de
+# Render, la ingesta de Sentry (UE), el worker de pdf.js y las URL blob: y data:.
+# 'wasm-unsafe-eval' en script-src deja compilar el WebAssembly del OCR y el del decodificador de .heic (heic-to),
+# sin permitir eval de JavaScript.
+# 'unsafe-inline' solo en style-src, porque la interfaz pinta atributos style.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://clipito-lite-api.onrender.com https://*.ingest.de.sentry.io; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-write=(self)"
+
+# La pantalla de quien firma no se indexa. Su <meta name="referrer"> evita que el token salga en un Referer.
+[[headers]]
+  for = "/firmar/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

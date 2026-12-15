@@ -1,0 +1,94 @@
+# API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico.
+# Las claves de terceros se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
+# La base de los envíos y su clave de cifrado las crea el Blueprint: basta sincronizarlo.
+# Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
+# Gotenberg convierte a PDF los documentos que no lo son. Está en este mismo Blueprint:
+# la contraseña la genera Render y la API la copia, así que nadie la escribe. Comparte con
+# la API las 750 horas gratis del workspace. Su configuración está en docs/operations.md.
+services:
+  - type: web
+    name: clipito-lite-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    # staging despliega la demo sin esperar a la fusión staging → main.
+    branch: staging
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8000"
+      # La demo usa la clave de Anthropic de la autora, solo como secreto de Render.
+      # Sin ella y sin Ollama en Render, /api/ask responde 502.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-haiku-5-5
+      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). Una clase en la misma
+      # wifi sale por una sola IP: súbelo ese día (por ejemplo, a 300). El límite por persona,
+      # ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10.
+      - key: ASK_LIMIT_PER_IP
+        value: "10"
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      # Orígenes que pueden llamar a la API, separados por comas:
+      # la URL *.netlify.app y https://lite.clipito.app.
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # Base de datos de los envíos a firmar: la toma del Blueprint (la base clipito-lite-db, abajo).
+      - key: DATABASE_URL
+        fromDatabase:
+          name: clipito-lite-db
+          property: connectionString
+      # Clave que cifra lo enviado en la base: la genera Render la primera vez y no se escribe en ninguna parte.
+      # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan a los 30 días).
+      - key: SIGN_STORE_KEY
+        generateValue: true
+      # Token de /metrics (Authorization: Bearer): lo genera Render. Nadie llama a /metrics en producción; el monitor usa /healthz.
+      - key: METRICS_TOKEN
+        generateValue: true
+      # Conversor del mismo Blueprint. Un servicio gratis no recibe tráfico de la red privada,
+      # así que va por su URL pública. Si Render añade un sufijo al nombre del servicio porque
+      # ya está ocupado, cambia esta URL por la que lleva el sufijo.
+      - key: GOTENBERG_URL
+        value: https://clipito-lite-gotenberg.onrender.com
+      - key: GOTENBERG_USERNAME
+        value: clipito-lite
+      # Copia la contraseña que Render genera en el conversor.
+      - key: GOTENBERG_PASSWORD
+        fromService:
+          type: web
+          name: clipito-lite-gotenberg
+          envVarKey: GOTENBERG_API_BASIC_AUTH_PASSWORD
+  - type: web
+    name: clipito-lite-gotenberg
+    runtime: image
+    image:
+      url: docker.io/gotenberg/gotenberg:8.15.3
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    dockerCommand: gotenberg --api-enable-basic-auth --chromium-disable-routes=true
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Usuario fijo y no secreto; la API usa el mismo en GOTENBERG_USERNAME.
+      - key: GOTENBERG_API_BASIC_AUTH_USERNAME
+        value: clipito-lite
+      # Render la crea si no existe y la conserva al sincronizar.
+      - key: GOTENBERG_API_BASIC_AUTH_PASSWORD
+        generateValue: true
+# Postgres gratis de Render, en Fráncfort: 1 GB, una por workspace y caduca a los 30 días.
+# docs/operations.md dice cómo recrearla sincronizando de nuevo el Blueprint.
+databases:
+  - name: clipito-lite-db
+    plan: free
+    region: frankfurt

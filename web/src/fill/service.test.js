@@ -1,0 +1,343 @@
+import { describe, expect, test } from 'vitest';
+import {
+  LINE_GAP, MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, matchBox, missingKeys, neededKeys, placeOnSheet,
+  replaceMatches, toMarks, updateFills, validId,
+} from './service.js';
+
+const item = (str, x, y, w = str.length * 5, size = 10) => ({ str, x, y, w, h: size, size });
+const keysOf = spots => spots.map(s => s.key);
+const field = (name, y, extra = {}) => ({ name, n: 0, x: 200, y, w: 200, h: 20, kind: 'text', value: '', readOnly: false, ...extra });
+
+describe('gaps next to a label', () => {
+  test('every known label gets a gap to its right, in the same line', () => {
+    const labels = ['Nombre:', 'Nombre y apellidos', 'Apellidos y nombre:', 'NOMBRE COMPLETO', 'DNI', 'NIE:', 'dni/nie', 'NIF', 'Domicilio', 'Dirección:', 'Correo', 'Correo electrónico:', 'Email', 'Teléfono', 'Móvil:', 'IBAN'];
+    const text = labels.map((label, i) => item(label, 50, 700 - i * 20));
+    const spots = findSpots({ text });
+    expect(spots).toHaveLength(labels.length);
+    spots.forEach((s, i) => {
+      expect(s.kind).toBe('gap');
+      expect(s.base).toBe(700 - i * 20);
+      expect(s.x).toBeGreaterThan(50 + labels[i].length * 5);
+    });
+    expect(new Set(keysOf(spots))).toEqual(new Set(['name', 'dni', 'address', 'email', 'phone', 'iban']));
+  });
+
+  test('a label and its underscores in one text: the gap is the underscores', () => {
+    const [spot] = findSpots({ text: [item('Nombre: ________', 60, 600, 80)] });
+    expect(spot.key).toBe('name');
+    expect(spot.x).toBeCloseTo(60 + 8 * 5 + 2);
+    expect(spot.x + spot.w).toBeCloseTo(60 + 16 * 5);
+  });
+
+  test('a label split in two texts is one label', () => {
+    expect(keysOf(findSpots({ text: [item('Correo', 50, 600), item('electrónico:', 82, 600)] }))).toEqual(['email']);
+  });
+
+  test('a gap stops at the next text of the line', () => {
+    const [spot] = findSpots({ text: [item('Nombre:', 50, 600), item('DNI/NIE:', 300, 600)] });
+    expect(spot.x + spot.w).toBeLessThanOrEqual(296);
+  });
+
+  test('a label with no room on its line gets the gap below', () => {
+    const [spot] = findSpots({ text: [item('Teléfono:', 50, 600), item('algo', 120, 600)], size: { w: 612, h: 792 } });
+    expect(spot.key).toBe('phone');
+    expect(spot.base).toBeLessThan(600);
+    expect(spot.x).toBe(50);
+  });
+
+  test('no gap below when something is there', () => {
+    const text = [item('Teléfono:', 50, 600), item('algo', 120, 600), item('ocupado', 50, 584, 100)];
+    expect(findSpots({ text })).toEqual([]);
+  });
+
+  test('only your gaps: a complement that names someone else is skipped', () => {
+    const text = ['Nombre del alumno:', 'DNI del cónyuge', 'Domicilio de la empresa', 'Nombre de la empresa'].map((t, i) => item(t, 50, 700 - i * 20));
+    expect(findSpots({ text })).toEqual([]);
+  });
+
+  test('a complement that says what the detail is for is yours: «IBAN para la tasa»', () => {
+    const labels = ['IBAN para la tasa:', 'IBAN para el reembolso', 'Correo para notificaciones:'];
+    const text = labels.map((t, i) => item(t, 50, 700 - i * 20));
+    expect(keysOf(findSpots({ text }))).toEqual(['iban', 'iban', 'email']);
+    expect(findSpots({ text: [item('IBAN parado', 50, 700)] })).toEqual([]);
+  });
+
+  test('complements that name the person who fills in are yours', () => {
+    const own = ['del solicitante', 'del interesado/a', 'del interesado', 'del titular', 'del declarante', 'del firmante'];
+    const text = own.map((c, i) => item(`Nombre ${c}:`, 50, 700 - i * 20));
+    expect(findSpots({ text })).toHaveLength(own.length);
+  });
+
+  test('a label inside a sentence or followed by a value is not a gap', () => {
+    const text = [item('por D. Juan, con DNI 12345678Z.', 60, 700), item('Nombre: Juan', 60, 680), item('El DNI', 60, 660)];
+    expect(findSpots({ text })).toEqual([]);
+  });
+
+  test('empty texts are ignored', () => {
+    expect(findSpots({ text: [{ str: '', x: 60, y: 600, w: 0, h: 0, size: 11 }, item(' ', 10, 10, 0)] })).toEqual([]);
+  });
+});
+
+describe('form fields', () => {
+  test('a field is matched by its internal name', () => {
+    const spots = findSpots({ fields: [field('nombre', 600), field('DNI', 560), field('correo_electronico', 520), field('telefono', 480)] });
+    expect(keysOf(spots)).toEqual(['name', 'dni', 'email', 'phone']);
+    expect(spots.every(s => s.kind === 'field')).toBe(true);
+  });
+
+  test('a field is matched by the label to its left or above', () => {
+    const left = findSpots({ fields: [field('campo1', 600)], text: [item('Domicilio:', 100, 606)] });
+    expect(keysOf(left)).toEqual(['address']);
+    const above = findSpots({ fields: [field('campo2', 560)], text: [item('IBAN', 205, 584)] });
+    expect(keysOf(above)).toEqual(['iban']);
+  });
+
+  test('a field of another person stays empty, by name or by label', () => {
+    const fields = [field('alumno', 600), field('nombre_conyuge', 560), field('campo3', 520)];
+    const text = [item('Nombre del alumno:', 60, 606), item('Nombre del cónyuge:', 60, 566), item('Nombre del alumno', 60, 526)];
+    expect(findSpots({ fields, text })).toEqual([]);
+    expect(keysOf(findSpots({ fields: [field('nombre_solicitante', 600)] }))).toEqual(['name']);
+  });
+
+  test('a field named for you but labelled for someone else stays empty', () => {
+    expect(findSpots({ fields: [field('nombre', 600)], text: [item('Nombre del alumno:', 60, 606)] })).toEqual([]);
+  });
+
+  test('fields that already have a value, read-only, signature, check or list are not filled', () => {
+    const fields = [
+      field('nombre', 600, { value: 'Ana' }), field('dni', 560, { readOnly: true }), field('firma_nombre', 520, { kind: 'sign' }),
+      field('correo', 480, { kind: 'check' }), field('telefono', 440, { kind: 'choice' }), field('iban', 400),
+    ];
+    expect(keysOf(findSpots({ fields }))).toEqual(['iban']);
+  });
+
+  test('a page with a text field takes its fields, not the room after a label', () => {
+    expect(findSpots({ fields: [field('iban', 600)], text: [item('Nombre:', 50, 700)] }).map(s => s.kind)).toEqual(['field']);
+  });
+
+  test('a page with fields also takes the blanks no field covers', () => {
+    const fields = [field('nombre', 600), field('dni', 560)];
+    const text = [item('Nombre:', 140, 606), item('DNI:', 140, 566), item('Teléfono: ____________', 50, 500, 110), item('Domicilio: ____________', 150, 566, 110)];
+    const spots = findSpots({ fields, text });
+    expect(spots.map(s => [s.kind, s.key])).toEqual([['field', 'name'], ['field', 'dni'], ['gap', 'phone']]);
+    expect(spots.filter(s => s.kind === 'gap').every(g => fields.every(f => g.x >= f.x + f.w || g.x + g.w <= f.x || g.y >= f.y + f.h || g.y + g.h <= f.y))).toBe(true);
+  });
+
+  test('a date field takes today\'s date, by name or label; a date of something else does not', () => {
+    const spots = findSpots({ fields: [field('fecha', 600), field('campo2', 560), field('fecha_nacimiento', 520)], text: [item('Lugar y fecha:', 100, 566)] });
+    expect(spots.map(s => [s.name, s.key, s.lang])).toEqual([['fecha', 'date', 'es'], ['campo2', 'date', 'es']]);
+    expect(findSpots({ fields: [field('when', 600)], text: [item('Date:', 150, 606)] })[0]).toMatchObject({ key: 'date', lang: 'en' });
+    const day = new Date(2026, 2, 5);
+    expect(fillSpots(spots, {}, [], day).map(f => f.value)).toEqual(['05/03/2026', '05/03/2026']);
+    expect(fillSpots(findSpots({ fields: [field('date', 600)] }), {}, [], day)[0].value).toBe('5 March 2026');
+  });
+});
+
+describe('English labels', () => {
+  test('the six details have English labels, with the complements of the person who fills in', () => {
+    const labels = ['Name:', 'Full name', 'Name and surname:', 'ID number:', 'National ID', 'Address:', 'Home address', 'Email address:', 'E-mail', 'Phone:', 'Phone number', 'Telephone', 'Mobile:', 'Bank account:', 'Name of the applicant:', 'Email of the account holder:', 'IBAN for the fee:'];
+    const spots = findSpots({ text: labels.map((label, i) => item(label, 50, 700 - i * 20)) });
+    expect(keysOf(spots)).toEqual(['name', 'name', 'name', 'dni', 'dni', 'address', 'address', 'email', 'email', 'phone', 'phone', 'phone', 'phone', 'iban', 'name', 'email', 'iban']);
+  });
+
+  test('an English label of someone else is skipped', () => {
+    expect(findSpots({ text: [item('Name of student:', 50, 700), item('Address of the school:', 50, 680), item('Date of birth:', 50, 660)] })).toEqual([]);
+  });
+});
+
+describe('details', () => {
+  const spots = findSpots({ text: [item('Nombre:', 50, 700), item('DNI:', 50, 680), item('IBAN:', 50, 660), item('Nombre:', 50, 400)] });
+
+  test('needed and missing keys follow the order of the six details', () => {
+    expect(neededKeys(spots)).toEqual(['name', 'dni', 'iban']);
+    expect(missingKeys(spots, { name: 'Ana', dni: '12345678Z' })).toEqual(['iban']);
+  });
+
+  test('an empty saved value counts as missing', () => {
+    expect(missingKeys(spots, { name: '  ', dni: '', iban: 'ES00' })).toEqual(['name', 'dni']);
+    expect(missingKeys(spots, undefined)).toEqual(['name', 'dni', 'iban']);
+  });
+
+  test('a date blank needs no detail and is never missing', () => {
+    const dated = findSpots({ text: [item('Nombre:', 50, 700), item('Fecha:', 50, 680)] });
+    expect(keysOf(dated)).toEqual(['name', 'date']);
+    expect(neededKeys(dated)).toEqual(['name']);
+    expect(missingKeys(dated, {})).toEqual(['name']);
+  });
+
+  test('fills carry the saved value and keep what the person typed', () => {
+    const first = fillSpots(spots, { name: 'Ana', dni: '12345678Z', iban: '' });
+    expect(first.map(f => f.value)).toEqual(['Ana', '12345678Z', '', 'Ana']);
+    first[0].value = 'Ana M.';
+    expect(fillSpots(spots, { name: 'Ana', dni: 'X' }, first)[0].value).toBe('Ana M.');
+  });
+
+  test('updateFills changes the fills with the old value or none', () => {
+    const fills = { 'a:0': [{ id: '1', key: 'name', value: 'Ana' }, { id: '2', key: 'name', value: 'Otra' }, { id: '3', key: 'iban', value: '' }] };
+    const { fills: next, changed } = updateFills(fills, { name: 'Ana' }, { name: 'Ana Ruiz', iban: 'ES00' });
+    expect(next['a:0'].map(f => f.value)).toEqual(['Ana Ruiz', 'Otra', 'ES00']);
+    expect(changed).toBe(2);
+    expect(updateFills(fills, { name: 'Ana' }, { name: 'Ana' }).changed).toBe(0);
+  });
+
+  test('set_detail values: 1 to 200 characters, and id is the dni', () => {
+    expect(cleanDetail(' Ana ')).toBe('Ana');
+    expect(cleanDetail('')).toBeNull();
+    expect(cleanDetail('   ')).toBeNull();
+    expect(cleanDetail('a'.repeat(201))).toBeNull();
+    expect(cleanDetail('a'.repeat(200))).toHaveLength(200);
+    expect(cleanDetail(5)).toBeNull();
+    expect(detailKey('id')).toBe('dni');
+    expect(detailKey('iban')).toBe('iban');
+  });
+
+  test('set_detail rejects a value with a {{…}} marker the API left', () => {
+    expect(cleanDetail('{{phone_1}}')).toBeNull();
+    expect(cleanDetail(' {{dni}} ')).toBeNull();
+    expect(cleanDetail('Calle {{address_1}} 3')).toBeNull();
+    expect(cleanDetail('Piso {B}')).toBe('Piso {B}');
+  });
+
+  test('the letter of the DNI/NIE is checked', () => {
+    expect(validId('12345678Z')).toBe(true);
+    expect(validId('x1234567l')).toBe(true);
+    expect(validId('12345678A')).toBe(false);
+  });
+});
+
+describe('placing on a sheet', () => {
+  const size = { w: 200, h: 400 };
+  const rect = { x: 20, y: 300, w: 40, h: 10 };
+
+  test('an unturned page: percentages from the top left', () => {
+    const at = placeOnSheet(rect, size, 0);
+    expect(at).toMatchObject({ left: 10, top: 22.5, width: 20, height: 2.5, rotate: 0 });
+    expect(at.cqw).toBeCloseTo(0.5);
+  });
+
+  test('a turned page keeps the box centre where the person sees it', () => {
+    const at = placeOnSheet(rect, size, 90);
+    // the sheet is now 400 wide and 200 tall; the centre (40, 95 from the top) goes to (305, 40)
+    expect((at.left + at.width / 2) * 4).toBeCloseTo(305);
+    expect((at.top + at.height / 2) * 2).toBeCloseTo(40);
+    expect(at.rotate).toBe(90);
+    expect(placeOnSheet(rect, size, 180).left + placeOnSheet(rect, size, 180).width / 2).toBeCloseTo(((200 - 40) / 200) * 100);
+    expect(placeOnSheet(rect, size, 270).rotate).toBe(270);
+  });
+});
+
+describe('marks', () => {
+  const pages = [{ id: 'a:0', src: 'a', n: 0 }, { id: 'sample' }];
+  const fills = { 'a:0': [
+    { id: '1', kind: 'field', name: 'nombre', key: 'name', value: 'Ana' },
+    { id: '2', kind: 'gap', key: 'dni', value: '12345678Z', x: 100, base: 500, size: 11 },
+    { id: '3', kind: 'gap', key: 'iban', value: '', x: 100, base: 480, size: 11 },
+  ] };
+  const pdfEdits = { 'a:0': [{ item: 4, x: 60, y: 700, w: 80, h: 11, size: 11, from: 'viejo', text: 'nuevo' }, { item: 5, x: 60, y: 680, w: 80, h: 11, size: 11, from: 'borrar', text: '' }] };
+
+  test('fields by source and name, text and covers by page, empty values left out', () => {
+    const marks = toMarks({ pages, fills, pdfEdits });
+    expect(marks.fields).toEqual({ a: { nombre: 'Ana' } });
+    expect(marks.pages['a:0']).toEqual([
+      { kind: 'text', x: 101, y: 500, size: 11, text: '12345678Z' },
+      { kind: 'cover', x: 59, y: 697.8, w: 82, h: 13.2 },
+      { kind: 'text', x: 60, y: 700, size: 11, text: 'nuevo' },
+      { kind: 'cover', x: 59, y: 677.8, w: 82, h: 13.2 },
+    ]);
+  });
+
+  test('a document with nothing filled has empty marks', () => {
+    expect(toMarks({ pages })).toEqual({ fields: {}, pages: {} });
+  });
+});
+
+describe('find and replace in the texts', () => {
+  const items = [item('Hola Mundo, hola', 10, 100, 80), item('nada', 10, 80)];
+
+  test('finds every occurrence without caring about case', () => {
+    expect(findMatches(items, 'hola')).toEqual([{ item: 0, start: 0, end: 4 }, { item: 0, start: 12, end: 16 }]);
+    expect(findMatches(items, 'a.b')).toEqual([]);
+    expect(findMatches(items, '')).toEqual([]);
+  });
+
+  test('the box of a match is its share of the item', () => {
+    const box = matchBox(items[0], { start: 0, end: 4 });
+    expect(box.x).toBe(10);
+    expect(box.w).toBeCloseTo(80 * (4 / 16));
+  });
+
+  test('replaces in the items that have the text and counts the changes', () => {
+    expect(replaceMatches(items, 'hola', 'adiós')).toEqual({ count: 2, edits: [{ item: 0, text: 'adiós Mundo, adiós' }] });
+    expect(replaceMatches(items, 'zzz', 'y')).toEqual({ count: 0, edits: [] });
+    expect(replaceMatches(items, 'nada', '$&').edits[0].text).toBe('$&');
+  });
+
+  test('edits already made count as the text of their item', () => {
+    expect(applyEdits(items, [{ item: 1, text: 'algo' }]).map(i => i.str)).toEqual(['Hola Mundo, hola', 'algo']);
+  });
+});
+
+describe('fitSize', () => {
+  const measure = (text, size) => text.length * size * 0.5;
+  test('a value that fits keeps the size of the spot', () => {
+    expect(fitSize('abc', 10, 100, measure)).toBe(10);
+  });
+  test('a long value gets the size that fits, never under the minimum', () => {
+    const size = fitSize('Calle del Pez 14, 28004', 10, 100, measure);
+    expect(size).toBeLessThan(10);
+    expect(measure('Calle del Pez 14, 28004', size)).toBeLessThanOrEqual(100);
+  });
+  test('a value too long for one line at the minimum gets the minimum', () => {
+    expect(fitSize('x'.repeat(500), 10, 20, measure)).toBe(MIN_FILL_SIZE);
+  });
+});
+
+describe('fitLines', () => {
+  const measure = (text, size) => text.length * size * 0.5;
+  const address = 'Calle del Doctor Fernández de la Vega número 14, 3.º B, 28004 Madrid, España, junto a la plaza mayor del barrio';
+
+  test('the minimum is 7 pt', () => {
+    expect(MIN_FILL_SIZE).toBe(7);
+  });
+  test('a value that fits stays in one line, at its size or a smaller one not under the minimum', () => {
+    expect(fitLines('abc', 10, 100, measure)).toEqual({ size: 10, lines: ['abc'] });
+    const fitted = fitLines('Calle del Pez 14, 28004', 10, 100, measure);
+    expect(fitted.lines).toHaveLength(1);
+    expect(fitted.size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
+    expect(measure(fitted.lines[0], fitted.size)).toBeLessThanOrEqual(100);
+  });
+  test('a long value is split by words at the minimum, every line inside the width, and the lines give the text back', () => {
+    const { size, lines } = fitLines(address, 10, 100, measure);
+    expect(size).toBe(MIN_FILL_SIZE);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(100);
+    expect(lines.join(' ')).toBe(address);
+  });
+  test('a word wider than the width is cut by characters', () => {
+    const { size, lines } = fitLines('x'.repeat(100), 10, 20, measure);
+    expect(size).toBe(MIN_FILL_SIZE);
+    for (const line of lines) expect(measure(line, size)).toBeLessThanOrEqual(20);
+    expect(lines.join('')).toBe('x'.repeat(100));
+  });
+  test('a gap with a long value gets its lines, and a fill without value or a field is the same fill', () => {
+    const gap = { kind: 'gap', value: address, size: 10, w: 102 };
+    expect(fitFill(gap, measure).lines.length).toBeGreaterThan(1);
+    expect(fitFill({ ...gap, value: 'Ana' }, measure)).toMatchObject({ size: 10, lines: ['Ana'] });
+    const empty = { kind: 'gap', value: '', size: 10, w: 102 };
+    expect(fitFill(empty, measure)).toBe(empty);
+    const field = { kind: 'field', value: address, size: 10, w: 102 };
+    expect(fitFill(field, measure)).toBe(field);
+  });
+  test('a long value is written as one text mark per line, going down inside the spot', () => {
+    const pages = [{ id: 'a:0', src: 'a', n: 0 }];
+    const fills = { 'a:0': [{ id: '1', kind: 'gap', key: 'address', value: address, x: 100, base: 500, size: 10, w: 102 }] };
+    const texts = toMarks({ pages, fills }, measure).pages['a:0'];
+    expect(texts.length).toBeGreaterThan(1);
+    texts.forEach((mark, i) => {
+      expect(mark).toMatchObject({ kind: 'text', x: 101, size: MIN_FILL_SIZE });
+      expect(mark.y).toBeCloseTo(500 - i * LINE_GAP * MIN_FILL_SIZE);
+      expect(measure(mark.text, mark.size)).toBeLessThanOrEqual(100);
+    });
+    expect(texts.map(m => m.text).join(' ')).toBe(address);
+  });
+});

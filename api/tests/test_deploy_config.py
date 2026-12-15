@@ -1,0 +1,133 @@
+"""Configuración de despliegue: el CMD del Dockerfile y el Blueprint de Render."""
+
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_api_cmd_trusts_only_render_proxy():
+    lines = (ROOT / "api" / "Dockerfile").read_text().splitlines()
+    cmds = [line for line in lines if line.startswith("CMD ")]
+    assert len(cmds) == 1
+    cmd = json.loads(cmds[0].removeprefix("CMD "))
+    assert cmd[0] == "uvicorn"
+    # La app de producción va envuelta por el middleware del proxy de Render.
+    assert cmd[1] == "api.proxy:app"
+    assert "--no-proxy-headers" in cmd
+    assert "--proxy-headers" not in cmd
+    assert not any(arg.startswith("--forwarded-allow-ips") for arg in cmd)
+
+
+CONVERTER = "clipito-lite-gotenberg"
+CONVERTER_URL = "https://clipito-lite-gotenberg.onrender.com"
+
+
+def _blueprint_services() -> dict[str, str]:
+    """Parte `render.yaml` sin comentarios en bloques por servicio."""
+    text = (ROOT / "render.yaml").read_text()
+    code = "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+    chunks = re.split(r"^  - type:", code, flags=re.MULTILINE)[1:]
+    services = {}
+    for chunk in chunks:
+        match = re.search(r"^\s+name:\s*(\S+)\s*$", chunk, re.MULTILINE)
+        assert match, "servicio sin name"
+        services[match.group(1)] = "  - type:" + chunk
+    return services
+
+
+def _env_vars(service: str) -> dict[str, str]:
+    """Bloques por variable (desde cada `- key:`) del servicio."""
+    body = _blueprint_services()[service]
+    parts = re.split(r"^\s+- key:\s*", body, flags=re.MULTILINE)[1:]
+    return {part.splitlines()[0].strip(): part for part in parts}
+
+
+def _value(block: str) -> str:
+    match = re.search(r"^\s+value:\s*\"?([^\"\n]+)\"?\s*$", block, re.MULTILINE)
+    assert match, "variable sin value"
+    return match.group(1).strip()
+
+
+def test_blueprint_declares_api_and_converter():
+    services = _blueprint_services()
+    assert list(services) == ["clipito-lite-api", CONVERTER]
+    body = services[CONVERTER]
+    assert re.search(r"^\s+runtime:\s*image\s*$", body, re.MULTILINE)
+    compose = (ROOT / "docker-compose.yml").read_text()
+    tag = re.search(r"image:\s*gotenberg/gotenberg:(\S+)", compose)
+    assert tag
+    assert re.search(
+        rf"^\s+url:\s*(?:docker\.io/)?gotenberg/gotenberg:{re.escape(tag.group(1))}\s*$",
+        body,
+        re.MULTILINE,
+    )
+    assert re.search(r"^\s+plan:\s*free\s*$", body, re.MULTILINE)
+    assert re.search(r"^\s+region:\s*frankfurt\s*$", body, re.MULTILINE)
+    assert re.search(r"^\s+healthCheckPath:\s*/health\s*$", body, re.MULTILINE)
+    assert _value(_env_vars(CONVERTER)["PORT"]) == "3000"
+    command = re.search(r"^\s+dockerCommand:\s*(.+)$", body, re.MULTILINE)
+    assert command
+    assert "--api-enable-basic-auth" in command.group(1).split()
+    assert "--chromium-disable-routes=true" in command.group(1).split()
+
+
+def test_converter_needs_no_manual_secrets():
+    converter = _env_vars(CONVERTER)
+    api = _env_vars("clipito-lite-api")
+    blocks = list(converter.values()) + [
+        api[key] for key in ("GOTENBERG_URL", "GOTENBERG_USERNAME", "GOTENBERG_PASSWORD")
+    ]
+    assert len(blocks) == len(converter) + 3
+    for block in blocks:
+        assert "sync: false" not in block, block.splitlines()[0]
+
+
+def test_converter_password_is_generated_and_shared():
+    converter = _env_vars(CONVERTER)
+    api = _env_vars("clipito-lite-api")
+    password = converter["GOTENBERG_API_BASIC_AUTH_PASSWORD"]
+    assert re.search(r"^\s+generateValue:\s*true\s*$", password, re.MULTILINE)
+    copy = api["GOTENBERG_PASSWORD"]
+    assert "fromService:" in copy
+    assert re.search(r"^\s+type:\s*web\s*$", copy, re.MULTILINE)
+    assert re.search(rf"^\s+name:\s*{CONVERTER}\s*$", copy, re.MULTILINE)
+    assert re.search(
+        r"^\s+envVarKey:\s*GOTENBERG_API_BASIC_AUTH_PASSWORD\s*$", copy, re.MULTILINE
+    )
+    assert _value(api["GOTENBERG_USERNAME"]) == _value(
+        converter["GOTENBERG_API_BASIC_AUTH_USERNAME"]
+    )
+    assert _value(api["GOTENBERG_URL"]) == CONVERTER_URL
+
+
+def _expand_field(field: str, low: int, high: int) -> set[int]:
+    values: set[int] = set()
+    for part in field.split(","):
+        base, _, step = part.partition("/")
+        if base == "*":
+            start, end = low, high
+        elif "-" in base:
+            start, end = (int(n) for n in base.split("-"))
+        else:
+            start = end = int(base)
+        values.update(range(start, end + 1, int(step) if step else 1))
+    return values
+
+
+def test_monitor_runs_only_by_day():
+    text = (ROOT / ".github" / "workflows" / "monitor.yml").read_text()
+    code = "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+    crons = re.findall(r"cron:\s*[\"']([^\"']+)[\"']", code)
+    assert len(crons) == 1
+    minutes, hours, *_ = crons[0].split()
+    assert minutes == "*/10"
+    assert _expand_field(minutes, 0, 59) == set(range(0, 60, 10))
+    expanded = _expand_field(hours, 0, 23)
+    assert expanded == set(range(6, 22))
+    assert len(expanded) < 24

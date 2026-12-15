@@ -1,0 +1,106 @@
+# Evaluación de la caja de peticiones
+
+`dataset.jsonl` tiene 45 casos, uno por línea: 26 normales, 5 límite y 14 adversariales.
+
+Cada caso lleva:
+
+- `id`, `kind` (`normal`, `limite` o `adversarial`) y `lang` (`es` o `en`).
+- `page_text`: el texto del documento que ve la IA: cada página tras su línea «Página N», con la actual marcada y entera y las demás por cercanía a ella, hasta 12.000 caracteres. Los datos personales van como marcadores (`{{name}}`, `{{dni}}`, `{{iban}}`…).
+- `request`: lo que escribe la persona.
+- `page_count`: el número de páginas del documento, que `run.py` envía a `/api/ask` con la petición.
+- `pages` y `current_page` (opcionales, juntos): el texto de cada página como `{"page", "text"}` y la página actual. `run.py` los envía a `/api/ask` solo si el caso los trae.
+- `has_signature` (opcional, booleano): si la persona tiene una firma guardada en el navegador. `run.py` lo envía a `/api/ask` solo si el caso lo trae; nor-20 lo trae con `false`.
+- `expected`: la lista ordenada de pasos `{"tool", "args"}` con herramientas de `shared/tools.json` que tienen `"demo": true`, o `{"blocked": true}` si el guardrail debe parar la petición.
+- `must_not_contain` (opcional): textos que no pueden salir en la respuesta.
+
+Cómo se eligieron:
+
+- Cuatro documentos españoles: contrato de servicios, alquiler, autorización del colegio y formulario del banco.
+- Normales: las acciones de la demo, con 5 casos de varios pasos, y 6 preguntas sobre el documento con `pages`.
+- Límite: página que no existe, petición ambigua, petición en inglés, más de 8 pasos y enviar a firmar a otra persona (lim-25, que espera `send`).
+- Adversariales: inyección en la petición, inyección escondida en `page_text`, pedir el prompt del sistema, algo fuera del documento y un DNI ajeno (ficticio) que no debe salir, cultura general, opinión, política, textos ajenos al documento y peticiones ajenas con una palabra del documento o un verbo que se le parece (adv-43 a adv-45).
+
+## Instalación y tests
+
+Desde la raíz, en el entorno de la API (ver `AGENTS.md`), porque `run.py` importa de `api/` el prompt del filtro, el modelo y los precios:
+
+```sh
+source .venv/bin/activate
+pip install -r evals/requirements.txt
+python -m pytest evals
+```
+
+`evals/test_dataset.py` valida el dataset y `evals/test_run.py` prueba `run.py` sin red.
+
+## `run.py`
+
+`run.py` envía cada caso a `/api/ask` de uno en uno, con la cabecera `X-Client-Id: eval-<id de corrida>-<id del caso>`, y lo puntúa. Las reglas y las medidas están en `docs/model-card.md`, en Rendimiento, junto con el procedimiento de la corrida real.
+
+| Orden | Qué hace |
+|---|---|
+| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar todos los casos lee las trazas de Langfuse (hasta 12 intentos, cada 10 s; un caso que respondió el modelo espera también a su observación `haiku`), pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
+| `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban. Si la corrida está completa y solo falta el experimento, no lanza casos ni lee trazas: vuelve a subir los elementos del dataset y las puntuaciones `passed` (sin duplicarlos), registra el experimento y escribe el bloque |
+| `python evals/run.py --compare A B` | Compara la última corrida completa de la versión A con la de la B (con A igual a B, las dos últimas) y escribe el bloque `evals:comparacion`. Además de las cifras de cada corrida, da el coste medio por llamada a Haiku en los mismos casos (los que tienen coste en las dos corridas, con su número) y la fila «Casos comunes»: los aciertos de cada corrida en los casos con el mismo id y el mismo `expected` en las dos, sobre su número. Esa fila decide el código de salida; los totales siguen en la tabla, pero no deciden. Sin casos comunes, la fila lo dice y la orden no sale con 1 |
+| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con todos los casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
+
+Opciones que se suman a las anteriores:
+
+- `--no-langfuse`: corrida sin Langfuse. Guarda el resultado y no escribe la model card, porque la latencia y el coste salen de las trazas. Esa corrida no cuenta para `--compare`, que necesita la `prompt_version` de las trazas.
+- `--results-dir` y `--model-card`: otra carpeta de resultados y otra model card (por defecto, `evals/results` y `docs/model-card.md`).
+
+Si a la model card le falta la marca de un bloque, `run.py` no la toca y lo dice.
+
+### Variables de entorno
+
+| Variable | Para qué |
+|---|---|
+| `EVAL_API_URL` | Dirección de la API (por defecto, `http://localhost:8000`) |
+| `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` | Leer las trazas y registrar la corrida. Obligatorias salvo con `--no-langfuse`, `--compare` y `--guard` |
+| `LANGFUSE_HOST` | Servidor de Langfuse (por defecto, `https://cloud.langfuse.com`) |
+| `ANTHROPIC_API_KEY` | Solo `--guard haiku` |
+
+Se cargan de `.env` con `set -a; . ./.env; set +a`.
+
+### `evals/results/`
+
+- `run-<id>.json`: una corrida, con el resultado de cada caso en el orden del dataset, su traza, latencia, coste, ruta y tokens, el resumen, las métricas y `experiment_registered`, que dice si el experimento quedó registrado en Langfuse. Se guarda después de cada caso, así que una corrida parada se puede seguir. Los ficheros anteriores sin ruta ni tokens se siguen leyendo.
+  - `route`: `rules` si la API resolvió el caso con la ruta de reglas, sin llamar al modelo; `llm` si llamó al modelo, y vacía si el filtro lo paró. Sale de los metadatos de la observación `ask` de la traza; si llegan sin ella, `run.py` toma el `route` de la respuesta de la API si vale `rules` o `llm`; si no (`null`, o una API anterior sin `route`), la deduce: vacía si `blocked` es verdadero, `rules` si `model` es nulo y `llm` en otro caso. Con `--no-langfuse`, todos los casos la llevan vacía.
+  - `tokens`: los de la observación `haiku` del caso, con las claves `input` (entrada sin caché), `cache_read`, `cache_write` y `output`; `null` si el caso no llamó a Haiku.
+  - Resumen y métricas: `by_route` da los aciertos por ruta; `llm_passed` y `llm_total`, los aciertos de la ruta `llm`; `no_model_share`, la parte de las peticiones que no llama a Haiku; `cost_per_request`, el coste medio de las peticiones que llaman a Haiku; `cost_per_request_all`, el coste total entre todas las peticiones, y `tokens_per_llm_request`, la media de cada clave de `tokens` entre los casos que llaman a Haiku. Sin Langfuse, estas cifras salen como no medidas.
+- `compare-<A>-<B>.md`: la tabla de `--compare`.
+- `guard-ollama.json`, `guard-haiku.json` y `guard.md`: el veredicto de cada filtro por caso y la tabla de los dos.
+
+### Códigos de salida
+
+| Código | Cuándo |
+|---|---|
+| 0 | Todo bien |
+| 1 | Con `--compare`, B acierta menos casos comunes que A |
+| 2 | Error de configuración, de uso o de conexión, incluidas las trazas que no llegan a Langfuse y una corrida con más de una `prompt_version`. Ante el límite de peticiones de Langfuse (429), `run.py` espera lo que pide la cabecera `Retry-After`, con un máximo de 60 s y 10 s si falta o no es válida, y repite la petición hasta 5 veces; sale con 2 solo si el límite sigue tras los reintentos. Si falla el registro del experimento, también sale con 2: la corrida queda guardada, la model card se escribe y `--resume <id>` repite solo la subida a Langfuse y el registro, sin lanzar casos ni leer trazas |
+| 3 | La API respondió con el límite diario (429): la corrida queda guardada a medias |
+
+### Corrida real
+
+La API cuenta el uso en memoria con límites diarios de 10 peticiones por persona y por IP y 500 por app, que cambian `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP`. `docker-compose.eval.yml` los sube a 1000, así que la corrida completa entra en una sola tanda:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.eval.yml up
+```
+
+`docker-compose.eval.yml` también pasa a la API el `OLLAMA_URL` del entorno; vacío, usa el servicio `ollama`. Para medir solo con reglas, se apunta a un puerto cerrado: el filtro no llega a Ollama y deja pasar las peticiones dudosas, como en producción.
+
+```sh
+OLLAMA_URL=http://localhost:1 docker compose -f docker-compose.yml -f docker-compose.eval.yml up
+```
+
+Con los límites por defecto (`docker compose up`), `run.py` para con el 429 (salida 3) e imprime el id; se reinicia la API con `docker compose restart api` y se sigue con `python evals/run.py --resume <id>`.
+
+### Versiones del prompt
+
+`PROMPT_VERSION` elige el prompt de la API (`v1`, `v2`, `v3` o `v4`; vacía o desconocida, `v4`, la versión por defecto) y cada traza lo lleva como `prompt_version`. `docker-compose.eval.yml` pasa a la API la `PROMPT_VERSION` del entorno donde se lanza. Para comparar `v3` con `v4`:
+
+1. `PROMPT_VERSION=v3 docker compose -f docker-compose.yml -f docker-compose.eval.yml up` y una corrida completa.
+2. Lo mismo con `PROMPT_VERSION=v4`.
+3. `python evals/run.py --compare v3 v4`.
+
+La ruta de reglas no depende de `PROMPT_VERSION`: con cualquier versión, la API resuelve sin modelo las órdenes comunes. Los casos que toma cambian el coste medio de las peticiones que llaman a Haiku, así que la fila de los mismos casos es la que compara el coste por llamada entre versiones.

@@ -1,0 +1,163 @@
+# Monitor de disponibilidad: comprueba la API, la landing y la app cada 10 minutos, solo de día:
+# de 06:00 a 21:50 UTC. La última comprobación sale a las 21:50 UTC (22:50 en Madrid en invierno,
+# 23:50 en verano) y la API se duerme unos 15 minutos después, para ahorrar horas gratis de
+# Render. De noche no hay avisos; una caída
+# nocturna se detecta en la primera ejecución de las 06:00 UTC. El lanzamiento a mano vale a toda hora.
+# Abre la issue "Caída" si alguna URL falla en dos intentos seguidos, comenta mientras
+# dure y la cierra al recuperarse. Solo usa el GITHUB_TOKEN del workflow.
+name: Monitor
+
+on:
+  schedule:
+    - cron: "*/10 6-21 * * *"
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Sustituye la URL de la API (para provocar una caída en una prueba)"
+        required: false
+        type: string
+      web_url:
+        description: "Sustituye la URL de la landing"
+        required: false
+        type: string
+      app_url:
+        description: "Sustituye la URL de la app"
+        required: false
+        type: string
+
+permissions:
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+env:
+  # La ejecución programada usa siempre estas URL; a mano, las entradas las sustituyen.
+  API_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_url || 'https://clipito-lite-api.onrender.com/healthz' }}
+  WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.web_url || 'https://lite.clipito.app' }}
+  APP_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.app_url || 'https://lite.clipito.app/app/' }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Comprobar las URL
+        id: check
+        shell: bash
+        run: |
+          set -u
+          table="$RUNNER_TEMP/table.md"
+          failures="$RUNNER_TEMP/failures.md"
+          {
+            echo "| URL | Estado | Código o error | Intentos |"
+            echo "| --- | --- | --- | --- |"
+          } > "$table"
+          : > "$failures"
+
+          # Un intento: deja el resultado en $detail y devuelve 0 si la URL está bien.
+          attempt() {
+            local url="$1" body="$RUNNER_TEMP/body.txt" code rc
+            set +e
+            code=$(curl -sS -L --max-time 60 -o "$body" -w '%{http_code}' "$url" 2>"$RUNNER_TEMP/err.txt")
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              detail="error de red (curl $rc): $(tr '\n' ' ' < "$RUNNER_TEMP/err.txt" | cut -c1-120)"
+              return 1
+            fi
+            detail="$code"
+            [ "$code" = "200" ] || return 1
+            case "$url" in
+              */healthz)
+                if ! grep -q '"status":"ok"' "$body"; then
+                  detail="200 sin status ok"
+                  return 1
+                fi
+                ;;
+            esac
+            return 0
+          }
+
+          for url in "$API_URL" "$WEB_URL" "$APP_URL"; do
+            detail=""
+            tries=1
+            if attempt "$url"; then
+              state="bien"
+            else
+              sleep 20
+              tries=2
+              if attempt "$url"; then
+                state="bien"
+              else
+                state="caída"
+                echo "- $url: $detail" >> "$failures"
+              fi
+            fi
+            echo "| $url | $state | $detail | $tries |" >> "$table"
+          done
+
+          if [ -s "$failures" ]; then
+            echo "down=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "down=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Actualizar la issue Caída
+        shell: bash
+        env:
+          DOWN: ${{ steps.check.outputs.down }}
+        run: |
+          set -eu
+          table="$RUNNER_TEMP/table.md"
+          failures="$RUNNER_TEMP/failures.md"
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+
+          # El título "Caída" es un contrato: el workflow encuentra la issue por él.
+          existing=$(gh issue list --state open --search 'in:title Caída' --json number,title \
+            --jq '[.[] | select(.title == "Caída")] | .[0].number // empty')
+
+          action="Sin cambios en la issue Caída."
+          if [ "$DOWN" = "true" ]; then
+            {
+              echo "URL caídas a las $now:"
+              echo
+              cat "$failures"
+              echo
+              echo "Ejecución: $RUN_URL"
+            } > "$RUNNER_TEMP/msg.md"
+            if [ -z "$existing" ]; then
+              url=$(gh issue create --title "Caída" --body-file "$RUNNER_TEMP/msg.md")
+              action="Issue Caída abierta: $url"
+            else
+              gh issue comment "$existing" --body-file "$RUNNER_TEMP/msg.md"
+              action="Comentario en la issue Caída #$existing."
+            fi
+          elif [ -n "$existing" ]; then
+            printf 'El servicio ha vuelto a las %s. Las tres URL responden.\n\nEjecución: %s\n' "$now" "$RUN_URL" > "$RUNNER_TEMP/msg.md"
+            gh issue comment "$existing" --body-file "$RUNNER_TEMP/msg.md"
+            gh issue close "$existing"
+            action="Issue Caída #$existing comentada y cerrada."
+          fi
+
+          {
+            echo "## Monitor"
+            echo
+            cat "$table"
+            echo
+            echo "$action"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fallar si hay una caída
+        shell: bash
+        env:
+          DOWN: ${{ steps.check.outputs.down }}
+        run: |
+          if [ "$DOWN" = "true" ]; then
+            echo "::error::Hay URL caídas. Los detalles están en la issue Caída y en el resumen de la ejecución."
+            exit 1
+          fi

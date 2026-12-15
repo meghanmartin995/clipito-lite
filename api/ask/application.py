@@ -1,0 +1,446 @@
+"""Caso de uso de la caja de peticiones y los puertos que necesita."""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import date
+from typing import Any, Protocol, TypeVar
+
+from api.ask.domain import (
+    BLOCKED_MESSAGE,
+    MAX_TRANSLATION_CHARS,
+    MONTHLY_BUDGET_USD,
+    AskCommand,
+    AskError,
+    DailyLimits,
+    DailyUsage,
+    PageText,
+    SpendRepository,
+    UsageRepository,
+    actions_limit_reached,
+    budget_exhausted,
+    is_answer_only,
+    is_blocked_message,
+    is_budget_exhausted,
+    is_limit_reached,
+    is_question_limit_reached,
+    limit_reached,
+    month_of,
+    plan_by_rules,
+    too_many_steps_answer,
+    unmask_tool_inputs,
+)
+
+# Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
+TOO_MANY_STEPS = "too_many_steps"
+
+__all__ = [
+    "ActionModel",
+    "AnswerAsk",
+    "AskAnswer",
+    "AskCommand",
+    "AskError",
+    "AskMetrics",
+    "AskTrace",
+    "Clock",
+    "DocumentTranslator",
+    "Guards",
+    "ModelBudgetExhausted",
+    "ModelKeyRejected",
+    "ModelReply",
+    "ModelUnavailable",
+    "PageText",
+    "Tracer",
+    "TranslationReply",
+]
+
+logger = logging.getLogger(__name__)
+
+_SEPARATOR = "\n␞\n"
+
+
+class ModelUnavailable(Exception):
+    """El modelo no responde, falla o falta su clave."""
+
+
+class ModelKeyRejected(ModelUnavailable):
+    """El servicio del modelo rechaza la clave que recibió."""
+
+
+class ModelBudgetExhausted(ModelUnavailable):
+    """El servicio del modelo dice que no hay crédito o que se llegó al límite de gasto."""
+
+
+@dataclass(frozen=True)
+class ModelReply:
+    tool_calls: list[dict[str, Any]]
+    text: str = ""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+    cost: float = 0.0
+    model: str = ""
+    prompt_version: str = ""
+
+
+@dataclass(frozen=True)
+class TranslationReply:
+    text: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+    cost: float = 0.0
+    model: str = ""
+
+
+_Reply = TypeVar("_Reply", ModelReply, TranslationReply)
+
+
+@dataclass(frozen=True)
+class AskAnswer:
+    blocked: bool
+    message: str | None
+    tool_calls: list[dict[str, Any]]
+    trace_id: str | None = None
+    model: str | None = None
+    translation: dict[str, Any] | None = None
+    route: str | None = None
+
+
+@dataclass
+class AskTrace:
+    client_id: str
+    request: str
+    page_text: str
+    outcome: str
+    latency_seconds: float
+    model_tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    valid_tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+    cost: float = 0.0
+    model: str = ""
+    prompt_version: str = ""
+    route: str = ""
+    events: list[dict[str, Any]] = field(default_factory=list)
+
+
+class Guards(Protocol):
+    def mask(self, text: str) -> tuple[str, dict[str, str]]: ...
+
+    def check(self, request: str) -> dict: ...
+
+    def validate(
+        self, tool_calls: list, page_count: int
+    ) -> tuple[list[dict], list[dict]]: ...
+
+    def check_answer(self, request: str, text: str, document: str) -> str | None: ...
+
+
+class ActionModel(Protocol):
+    @property
+    def prompt_version(self) -> str: ...
+
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int,
+        has_signature: bool | None = None,
+    ) -> ModelReply: ...
+
+
+class DocumentTranslator(Protocol):
+    def translate(self, text: str, language: str) -> TranslationReply: ...
+
+
+class Tracer(Protocol):
+    def record(self, trace: AskTrace) -> str | None: ...
+
+
+class AskMetrics(Protocol):
+    def count(self, outcome: str) -> None: ...
+
+    def guard_event(self, guard: str, reason: str) -> None: ...
+
+    def latency(self, seconds: float) -> None: ...
+
+    def tokens_and_cost(
+        self, input_tokens: int, output_tokens: int, cost: float
+    ) -> None: ...
+
+
+class Clock(Protocol):
+    def today(self) -> date: ...
+
+    def elapsed(self) -> float: ...
+
+
+class AnswerAsk:
+    def __init__(
+        self,
+        guards: Guards,
+        model: ActionModel,
+        usage: UsageRepository,
+        tracer: Tracer,
+        metrics: AskMetrics,
+        clock: Clock,
+        limits: DailyLimits | None = None,
+        spend: SpendRepository | None = None,
+        budget: float | None = None,
+        translator: DocumentTranslator | None = None,
+    ) -> None:
+        self._translator = translator
+        self._usage_lock = threading.Lock()
+        self._guards = guards
+        self._model = model
+        self._usage = usage
+        self._tracer = tracer
+        self._metrics = metrics
+        self._clock = clock
+        self._limits = limits if limits is not None else DailyLimits()
+        self._spend = spend
+        self._budget = budget if budget is not None else MONTHLY_BUDGET_USD
+
+    def answer(self, command: AskCommand) -> AskAnswer:
+        started = self._clock.elapsed()
+        day = self._clock.today()
+        usage = self._usage.find(day, command.client_id, command.ip)
+        if self._is_over_limit(usage):
+            # Sin Presidio ni traza: la petición solo cuenta en las métricas.
+            self._metrics.count("limited")
+            self._metrics.latency(self._clock.elapsed() - started)
+            raise limit_reached()
+        masked, mapping = self._mask(command)
+        trace = AskTrace(
+            client_id=command.client_id,
+            request=masked.request,
+            page_text=masked.page_text,
+            outcome="ok",
+            latency_seconds=0.0,
+            prompt_version=self._model.prompt_version,
+        )
+        try:
+            answer = self._run(command, masked, mapping, trace)
+        finally:
+            trace.latency_seconds = self._clock.elapsed() - started
+            self._metrics.count(trace.outcome)
+            self._metrics.latency(trace.latency_seconds)
+            trace_id = self._record_trace(trace)
+        return replace(answer, trace_id=trace_id)
+
+    def _is_over_limit(self, usage: DailyUsage) -> bool:
+        actions_left = not is_limit_reached(usage, self._limits)
+        return usage.app >= self._limits.app or (
+            not actions_left and is_question_limit_reached(usage, self._limits)
+        )
+
+    def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
+        # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
+        joined, mapping = self._guards.mask(
+            command.request + _SEPARATOR + command.page_text
+        )
+        request, _, page_text = joined.partition(_SEPARATOR)
+        return command.with_texts(request, page_text), mapping
+
+    def _run(
+        self,
+        command: AskCommand,
+        masked: AskCommand,
+        mapping: dict[str, str],
+        trace: AskTrace,
+    ) -> AskAnswer:
+        day = self._clock.today()
+        month = month_of(day)
+        if self._spend is not None and is_budget_exhausted(
+            self._spend.find(month), self._budget
+        ):
+            trace.outcome = "budget"
+            raise budget_exhausted()
+
+        verdict = self._guards.check(masked.request)
+        if not verdict.get("allowed"):
+            reason = str(verdict.get("reason", ""))
+            trace.outcome = "blocked"
+            trace.events.append(
+                {"guard": "topic", "reason": reason, "source": verdict.get("source")}
+            )
+            self._metrics.guard_event("topic", reason)
+            return AskAnswer(blocked=True, message=BLOCKED_MESSAGE, tool_calls=[])
+
+        # Comprobar y registrar es atómico: otra petición pudo llenar el hueco.
+        with self._usage_lock:
+            usage = self._usage.find(day, command.client_id, command.ip)
+            actions_left = not is_limit_reached(usage, self._limits)
+            if self._is_over_limit(usage):
+                trace.outcome = "limited"
+                raise limit_reached()
+            if actions_left:
+                self._usage.record(day, command.client_id, command.ip)
+            else:
+                self._usage.record_question(day, command.client_id, command.ip)
+        reply = self._plan(command, masked, trace, month)
+        trace.model_tool_calls = reply.tool_calls
+        trace.model = reply.model
+        trace.prompt_version = reply.prompt_version
+
+        valid, dropped = self._guards.validate(reply.tool_calls, command.page_count)
+        for item in dropped:
+            reason = str(item.get("reason", ""))
+            trace.events.append({"guard": "output", **item})
+            self._metrics.guard_event("output", reason)
+        trace.valid_tool_calls = valid
+
+        if not actions_left and not is_answer_only(valid):
+            trace.outcome = "limited"
+            raise actions_limit_reached()
+
+        if any(item.get("reason") == TOO_MANY_STEPS for item in dropped):
+            # El guardrail descarta el plan entero; la persona recibe por qué.
+            refusal = [too_many_steps_answer()]
+            trace.valid_tool_calls = refusal
+            return AskAnswer(
+                blocked=False,
+                message=None,
+                tool_calls=refusal,
+                model=reply.model or None,
+                route=trace.route,
+            )
+
+        for index, call in enumerate(valid):
+            if call.get("name") == "answer" and self._is_off_topic(masked, call):
+                trace.outcome = "blocked"
+                trace.events.append(
+                    {
+                        "guard": "output",
+                        "reason": "off_topic",
+                        "index": index,
+                        "name": "answer",
+                    }
+                )
+                self._metrics.guard_event("output", "off_topic")
+                return AskAnswer(
+                    blocked=True,
+                    message=BLOCKED_MESSAGE,
+                    tool_calls=[],
+                    route=trace.route,
+                )
+
+        translation = None
+        language = self._translate_language(valid)
+        if command.translate_on_server and self._translator and language:
+            translation = self._translate(
+                self._translator, masked, language, trace, month
+            )
+
+        return AskAnswer(
+            blocked=False,
+            message=None,
+            tool_calls=unmask_tool_inputs(valid, mapping, command.request),
+            model=reply.model or None,
+            translation=translation,
+            route=trace.route,
+        )
+
+    def _plan(
+        self, command: AskCommand, masked: AskCommand, trace: AskTrace, month: date
+    ) -> ModelReply:
+        """Plan de la ruta de reglas si la petición es una orden común; si no, el del modelo."""
+        by_rules = plan_by_rules(
+            masked.request, command.page_count, command.has_signature
+        )
+        if by_rules is not None:
+            trace.route = "rules"
+            return ModelReply(
+                tool_calls=by_rules, prompt_version=self._model.prompt_version
+            )
+        trace.route = "llm"
+        return self._call_model(
+            trace,
+            month,
+            lambda: self._model.plan(
+                masked.request,
+                masked.page_text,
+                command.page_count,
+                command.has_signature,
+            ),
+        )
+
+    def _call_model(
+        self,
+        trace: AskTrace,
+        month: date,
+        call: Callable[[], _Reply],
+    ) -> _Reply:
+        """Llama al modelo y suma su coste al gasto del mes, a las métricas y a la traza."""
+        try:
+            reply = call()
+        except ModelBudgetExhausted as error:
+            if self._spend is None:
+                trace.outcome = "error"
+                raise
+            self._spend.mark_exhausted(month)
+            trace.outcome = "budget"
+            raise budget_exhausted() from error
+        except ModelUnavailable:
+            trace.outcome = "error"
+            raise
+        if self._spend is not None:
+            self._spend.record(month, reply.cost)
+        trace.input_tokens += reply.input_tokens
+        trace.output_tokens += reply.output_tokens
+        trace.cache_read_input_tokens += reply.cache_read_input_tokens
+        trace.cache_creation_input_tokens += reply.cache_creation_input_tokens
+        trace.cost += reply.cost
+        self._metrics.tokens_and_cost(
+            reply.input_tokens, reply.output_tokens, reply.cost
+        )
+        return reply
+
+    @staticmethod
+    def _translate_language(calls: list[dict[str, Any]]) -> str | None:
+        for call in calls:
+            if call.get("name") == "translate":
+                return str(call.get("input", {}).get("language", "")) or None
+        return None
+
+    def _translate(
+        self,
+        translator: DocumentTranslator,
+        masked: AskCommand,
+        language: str,
+        trace: AskTrace,
+        month: date,
+    ) -> dict[str, Any]:
+        text = masked.page_text[:MAX_TRANSLATION_CHARS]
+        reply = self._call_model(
+            trace, month, lambda: translator.translate(text, language)
+        )
+        return {
+            "language": language,
+            "text": reply.text,
+            "partial": len(masked.page_text) > MAX_TRANSLATION_CHARS,
+        }
+
+    def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:
+        text = str(call.get("input", {}).get("text", ""))
+        if is_blocked_message(text):
+            return True
+        return (
+            self._guards.check_answer(masked.request, text, masked.page_text)
+            is not None
+        )
+
+    def _record_trace(self, trace: AskTrace) -> str | None:
+        try:
+            return self._tracer.record(trace)
+        except Exception:  # noqa: BLE001 - un fallo del trazador no cambia la respuesta
+            logger.warning("No se pudo registrar la traza", exc_info=False)
+            return None

@@ -1,0 +1,336 @@
+/* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
+import { StandardFontEmbedder } from '@cantoo/pdf-lib';
+import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js';
+import { buildPdf } from './writer.js';
+import { pagePng, zipPngs, bytesPng } from './images.js';
+import { findSpots } from './spots.js';
+import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
+import { createConvertClient } from './convert-client.js';
+import { getClientId } from '../client-id.js';
+import { isPhoto, convertPhoto, findImageText, HEIC_UNSUPPORTED } from '../ocr/index.js';
+import { saveSource, findSource, keepStorage, onSourcesRemoved, markSourceAi } from '../files/index.js';
+
+export * from './errors.js';
+
+const DEFAULT_API_URL = 'http://localhost:8000';
+export const MAX_CONVERT_BYTES = 20 * 1024 * 1024;
+const DOCUMENT = /\.(docx?|odt|rtf|txt|pages|xlsx?|ods|csv|pptx?|odp|key|numbers)$/i;
+
+/* A document the API can convert to PDF: not a PDF and not a photo. */
+export const isDocument = file => DOCUMENT.test(file?.name || '');
+
+/* Converts a document to a PDF File named after it. Over 20 MB it fails without touching the network.
+   onSlow runs once if the converter takes more than 8 seconds (it may be waking up). */
+export async function convertDocument(file, { onSlow } = {}) {
+  if (file.size > MAX_CONVERT_BYTES) throw convertError(FILE_TOO_LARGE);
+  const client = createConvertClient({
+    baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
+    fetch: (...args) => globalThis.fetch(...args),
+    clientId: getClientId,
+  });
+  const bytes = await client.convert(file, { onSlow });
+  return new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' });
+}
+
+/* srcId -> { pdf, bytes, password, sizes, name }. Memory only: the password is never stored anywhere else. */
+const open = new Map();
+
+const MAX_OCR_PIXELS = 3000;
+const localId = () => `local-${globalThis.crypto?.randomUUID?.() ?? Date.now() + Math.random().toString(36).slice(2)}`;
+const pagesOf = (src, count) => Array.from({ length: count }, (_, n) => ({ id: `${src}:${n}`, rot: 0, src, n }));
+const stem = name => String(name || 'document').replace(/\.pdf$/i, '');
+
+/* { bytes, name } of a PDF, or of the one-page PDF made from a photo. */
+async function readFile(file) {
+  if (isPhoto(file)) {
+    try {
+      return await convertPhoto(file);
+    } catch (e) {
+      throw e?.code === HEIC_UNSUPPORTED ? heicUnsupported(e) : badImage(e);
+    }
+  }
+  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw notPdf();
+  return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
+}
+
+/* Opens a PDF or a photo and saves its original. saved is false when IndexedDB failed: it still opens for this visit.
+   scanned: the first page has no text layer and has an image, so its text needs OCR. */
+export async function openPdf(file, { askPassword } = {}) {
+  const { bytes, name } = await readFile(file);
+  const loaded = await loadPdf(bytes, { askPassword });
+  let srcId;
+  let saved = true;
+  try {
+    srcId = await saveSource(name, bytes);
+    keepStorage();
+  } catch {
+    srcId = localId();
+    saved = false;
+  }
+  open.set(srcId, { pdf: loaded.pdf, bytes, password: loaded.password, sizes: loaded.sizes, name });
+  const pages = pagesOf(srcId, loaded.pageCount);
+  return { srcId, name: stem(name), pages, signed: loaded.signed, saved, scanned: await needsOcr(pages[0]) };
+}
+
+/* Opens another PDF to add its pages to the open document. */
+export async function addPdf(file, { askPassword } = {}) {
+  const { pages } = await openPdf(file, { askPassword });
+  return pages;
+}
+
+/* record: a saved file { sources, pages }. Loads its originals (asking the password once each). */
+export async function reopenPdf(record, { askPassword } = {}) {
+  for (const id of record.sources) {
+    if (open.has(id)) continue;
+    const source = await findSource(id);
+    if (!source) throw notPdf();
+    const loaded = await loadPdf(source.bytes, { askPassword });
+    open.set(id, { pdf: loaded.pdf, bytes: source.bytes, password: loaded.password, sizes: loaded.sizes, name: source.name });
+    if (source.ai) aiChanged.set(id, source.ai);
+  }
+  return { pages: record.pages, signed: false };
+}
+
+export const hasSource = id => open.has(id);
+
+const closedListeners = new Set();
+
+/* listener(srcId) runs after a source is closed. view.js uses it to free the canvases of that source. */
+export function onPdfClosed(listener) {
+  closedListeners.add(listener);
+  return () => closedListeners.delete(listener);
+}
+
+/* Forgets an opened source: destroys its pdf.js document and drops its bytes, password, readings and canvases. */
+export function closePdf(srcId) {
+  const entry = open.get(srcId);
+  if (!entry) return;
+  open.delete(srcId);
+  aiChanged.delete(srcId);
+  for (const key of [...readings.keys()]) if (key.startsWith(`${srcId}:`)) readings.delete(key);
+  entry.pdf.loadingTask?.destroy().catch(() => {});
+  for (const listener of closedListeners) listener(srcId);
+}
+
+/* The originals of the open document: the ones with a page on screen. */
+const shownSources = () => new Set([...(globalThis.document?.querySelectorAll('.pdfpage') ?? [])]
+  .filter(el => el.isConnected && el.dataset.src).map(el => el.dataset.src));
+
+/* A source with a page of the open document on screen stays open, so that document keeps working after its saved file goes. */
+const onScreen = id => shownSources().has(id);
+
+/* srcId -> { model, at }: originals of a document the AI box changed. Saved with the original too, so the mark outlives the visit. */
+const aiChanged = new Map();
+
+/* The AI box changed the open document (AI Act art. 50.2): every PDF written from its originals carries the AI mark. */
+export function noteAiChange({ model = null } = {}) {
+  const mark = { model, at: new Date().toISOString() };
+  for (const id of shownSources()) {
+    if (!open.has(id)) continue;
+    aiChanged.set(id, mark);
+    markSourceAi(id, mark).catch(() => { /* the mark still holds for this visit */ });
+  }
+}
+
+/* The latest AI mark among the originals of these pages, or null. */
+const aiMarkFor = pages => sourceIds(pages).map(id => aiChanged.get(id)).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
+
+// Originals deleted from the saved files (removing a file, or Olvidar with null) are closed here too.
+onSourcesRemoved(ids => {
+  for (const id of ids ?? [...open.keys()]) if (!onScreen(id)) closePdf(id);
+});
+
+export const sourceIds = pages => [...new Set(pages.filter(p => p.src).map(p => p.src))];
+
+/* Page size in points after the page's own giro; odd quarter turns swap width and height. */
+export function pageSize(page) {
+  const s = open.get(page.src)?.sizes[page.n];
+  if (!s) return { w: 612, h: 792 };
+  const turned = ((s.rot + (page.rot || 0)) / 90) % 2 !== 0;
+  return turned ? { w: s.h, h: s.w } : { w: s.w, h: s.h };
+}
+
+/* Where a signature can go in these pages: { spots, lines }, in % of each page as it is seen. page is the index in pages. */
+export function findSignSpots(pages) {
+  return findSpots(pages.map(p => ({ entry: open.get(p.src), n: p.n, rot: p.rot || 0 })));
+}
+
+export function renderPage(page, width) {
+  return drawPage(open.get(page.src).pdf, page.n, width, page.rot || 0);
+}
+
+const sourcesFor = pages => Object.fromEntries(sourceIds(pages).map(id => [id, { bytes: open.get(id).bytes, password: open.get(id).password }]));
+
+function save(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const pdfBlob = bytes => new Blob([bytes], { type: 'application/pdf' });
+
+/* marks (optional): { fields, pages, items }, see writer.buildPdf; items[k] goes with pages[k]. Every download returns { skipped }: the characters that could not be written. */
+async function build(pages, marks) {
+  const report = {};
+  const ai = aiMarkFor(pages);
+  const bytes = await buildPdf(pages, sourcesFor(pages), marks, report, ai ? { ai } : {});
+  return { bytes, skipped: report.skipped ?? 0 };
+}
+
+/* The PDF of these pages and marks as bytes, without saving it: { bytes, skipped }. */
+export const buildPdfBytes = (pages, marks) => build(pages, marks);
+
+/* Saves bytes that are already a PDF, as they are: a signed PDF must not be written again. */
+export function downloadPdfBytes(bytes, name) {
+  save(pdfBlob(bytes), `${stem(name)}.pdf`);
+}
+
+/* A download of bytes that are already a PDF, as they are: { blob, filename, skipped }. */
+export const preparePdfBytes = (bytes, name) => ({ blob: pdfBlob(bytes), filename: `${stem(name)}.pdf`, skipped: 0 });
+
+/* The prepare* functions build a download without saving it: { blob, filename, skipped }. */
+export async function preparePdf(pages, name, marks) {
+  const { bytes, skipped } = await build(pages, marks);
+  return { blob: pdfBlob(bytes), filename: `${stem(name)}.pdf`, skipped };
+}
+
+/* The marks for a subset of pages: items follow their page; fields and pages are keyed by id already. */
+const marksFor = (marks, idx) => (marks?.items ? { ...marks, items: idx.map(i => marks.items[i]) } : marks);
+
+export async function preparePage(pages, i, name, marks) {
+  const { bytes, skipped } = await build([pages[i]], marksFor(marks, [i]));
+  return { blob: pdfBlob(bytes), filename: `${stem(name)} p${i + 1}.pdf`, skipped };
+}
+
+export async function prepareSelection(pages, idx, name, marks) {
+  const { bytes, skipped } = await build(idx.map(i => pages[i]), marksFor(marks, idx));
+  return { blob: pdfBlob(bytes), filename: `${stem(name)} (extracto).pdf`, skipped };
+}
+
+const hasMarks = (p, marks) => !!(marks?.pages?.[p.id]?.length || Object.keys(marks?.fields?.[p.src] ?? {}).length || marks?.items?.[0]?.length);
+
+/* With marks the PNG is drawn from the built PDF, so it matches the PDF download. */
+async function pngOf(p, marks) {
+  if (!hasMarks(p, marks)) return { blob: await pagePng(open.get(p.src).pdf, p.n, p.rot || 0), skipped: 0 };
+  const { bytes, skipped } = await build([p], marks);
+  return { blob: await bytesPng(bytes), skipped };
+}
+
+export async function preparePagePng(pages, i, name, marks) {
+  const { blob, skipped } = await pngOf(pages[i], marksFor(marks, [i]));
+  return { blob, filename: `${stem(name)} p${i + 1}.png`, skipped };
+}
+
+export async function preparePngs(pages, name, marks) {
+  const entries = [];
+  let skipped = 0;
+  for (let i = 0; i < pages.length; i++) {
+    const png = await pngOf(pages[i], marksFor(marks, [i]));
+    skipped += png.skipped;
+    entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: png.blob });
+  }
+  return { blob: await zipPngs(entries), filename: `${stem(name)} (imágenes).zip`, skipped };
+}
+
+/* Saves a prepared download with the download link. */
+export const saveDownload = save;
+
+const prepareAndSave = async prepared => {
+  const { blob, filename, skipped } = await prepared;
+  save(blob, filename);
+  return { skipped };
+};
+
+export const downloadPdf = (pages, name, marks) => prepareAndSave(preparePdf(pages, name, marks));
+export const downloadPage = (pages, i, name, marks) => prepareAndSave(preparePage(pages, i, name, marks));
+export const downloadSelection = (pages, idx, name, marks) => prepareAndSave(prepareSelection(pages, idx, name, marks));
+export const downloadPagePng = (pages, i, name, marks) => prepareAndSave(preparePagePng(pages, i, name, marks));
+export const downloadPngs = (pages, name, marks) => prepareAndSave(preparePngs(pages, name, marks));
+
+/* Unrotated page size in points and the total turn (the page's own plus the person's), for placing things over the sheet. */
+export function pageGeometry(page) {
+  const s = open.get(page.src)?.sizes[page.n];
+  return { w: s?.w ?? 612, h: s?.h ?? 792, rot: (((s?.rot ?? 0) + (page.rot || 0)) % 360 + 360) % 360 };
+}
+
+const readings = new Map();
+const OCR_PPI = 300;
+
+/* True when the page has no text and paints an image, so its text can only come from OCR. */
+async function needsOcr(page) {
+  const entry = open.get(page.src);
+  try {
+    const items = await readText(entry.pdf, page.n);
+    return !items.some(t => t.str.trim()) && await hasImages(entry.pdf, page.n);
+  } catch {
+    return false;
+  }
+}
+
+/* Draws the page with its own rotation and no more pixels than the OCR reads. */
+function drawForOcr(entry, page) {
+  const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+  const turned = (rot / 90) % 2 !== 0;
+  const [tw, th] = turned ? [h, w] : [w, h];
+  const k = Math.min(OCR_PPI / 72, MAX_OCR_PIXELS / Math.max(tw, th));
+  return drawPage(entry.pdf, page.n, tw * k, 0, { dpr: 1 });
+}
+
+async function readPage(entry, page) {
+  let items;
+  try {
+    items = await readText(entry.pdf, page.n);
+  } catch (e) {
+    throw damaged(e);
+  }
+  if (items.some(t => t.str.trim()) || !(await hasImages(entry.pdf, page.n).catch(() => false))) {
+    return { items, ocr: false, blurry: false, failed: false };
+  }
+  try {
+    const canvas = await drawForOcr(entry, page);
+    const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+    const r = await findImageText(canvas, { w, h, rot });
+    return { items: r.items, ocr: true, blurry: r.blurry, failed: false };
+  } catch (error) {
+    return { items: [], ocr: true, blurry: false, failed: true, error };
+  }
+}
+
+/* Reading of a page: { items, ocr, blurry, failed, error }. Once per visit; a failed OCR is not kept, so it is tried again. */
+export function findPageReading(page) {
+  const key = `${page.src}:${page.n}`;
+  if (!readings.has(key)) {
+    const entry = open.get(page.src);
+    const reading = readPage(entry, page).then(r => { if (r.failed) readings.delete(key); return r; }, e => { readings.delete(key); throw e; });
+    readings.set(key, reading);
+  }
+  return readings.get(key);
+}
+
+const helvetica = StandardFontEmbedder.for('Helvetica');
+
+/* Width in points of a text in Helvetica, the font writer.js writes with. A character it has no width for counts as half the size. */
+export function textWidth(text, size) {
+  try { return helvetica.widthOfTextAtSize(String(text), size); } catch { return String(text).length * size * 0.5; }
+}
+
+/* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
+export function findPageText(page) {
+  return findPageReading(page).then(r => r.items);
+}
+
+/* Form fields with a widget: [{ name, n, x, y, w, h, kind, value, readOnly }]; kind is text, check, choice, sign or other. */
+export async function findFormFields(srcId) {
+  const entry = open.get(srcId);
+  if (!entry) return [];
+  try {
+    return await readFields(entry.pdf);
+  } catch (e) {
+    throw damaged(e);
+  }
+}

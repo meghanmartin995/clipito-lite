@@ -1,0 +1,291 @@
+import { NOT_AVAILABLE_MESSAGE } from '../actions.js';
+
+export const DAILY_LIMIT = 10;
+export const WAKE_DELAYS_MS = [2000, 4000, 8000, 16000];
+export const WAKE_WINDOW_MS = 60000;
+export const ATTEMPT_TIMEOUT_MS = 40000;
+export const WAKING_AFTER_MS = 4000;
+export const DETAIL_KEYS = ['name', 'dni', 'address', 'email', 'phone', 'iban'];
+
+const hasValue = (details, key) => typeof details?.[key] === 'string' && details[key] !== '';
+
+const COMPACT_KEYS = ['dni', 'phone', 'iban'];
+const ACCENTS = /[\u0300-\u036f]/g;
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/* The text without accents and in lower case, and where each of its characters starts in the original text. */
+function fold(text) {
+  let folded = '';
+  const at = [];
+  let i = 0;
+  for (const ch of text) {
+    const f = ch.normalize('NFD').replace(ACCENTS, '').toLowerCase();
+    for (let k = 0; k < f.length; k++) at.push(i);
+    folded += f;
+    i += ch.length;
+  }
+  at.push(text.length);
+  return { folded, at };
+}
+
+/* Finds a saved value in folded text with any spacing or line break between its words; DNI, phone and IBAN also
+   with or without spaces, dots or dashes between characters. Like the exact match before it, it also finds a value
+   glued to the next word, as text taken from a PDF often is («Ana Pérez RuizFdo.»). */
+function valuePattern(key, value) {
+  const { folded } = fold(value.trim());
+  const body = COMPACT_KEYS.includes(key)
+    ? [...folded.replace(/[\s.-]+/g, '')].map(escapeRegExp).join('[\\s.-]*')
+    : folded.split(/\s+/).filter(Boolean).map(escapeRegExp).join('\\s+');
+  return body ? new RegExp(body, 'gu') : null;
+}
+
+const MARKERS = /(\{\{\w+\}\})/;
+
+/* Masks one value outside the markers already in the text, so a short value never breaks a {{key}}. */
+function maskValue(text, key, value) {
+  const pattern = valuePattern(key, value);
+  if (!pattern) return text;
+  return text.split(MARKERS).map((part, i) => {
+    if (i % 2) return part;
+    const { folded, at } = fold(part);
+    let out = '';
+    let last = 0;
+    for (const match of folded.matchAll(pattern)) {
+      out += `${part.slice(last, at[match.index])}{{${key}}}`;
+      last = at[match.index + match[0].length];
+    }
+    return out + part.slice(last);
+  }).join('');
+}
+
+/* Replaces each saved detail found in the text with its {{key}} marker, longest value first. Case, accents and
+   line breaks do not hide a detail: «LAURA MARTIN\nRUIZ» is the saved «Laura Martín Ruiz». */
+export function maskDetails(text, details) {
+  return DETAIL_KEYS.filter(key => hasValue(details, key))
+    .sort((a, b) => details[b].length - details[a].length)
+    .reduce((masked, key) => maskValue(masked, key, details[key]), String(text));
+}
+
+/* Replaces {{key}} markers with the saved detail in a text, list or object, without changing the input. */
+export function unmaskDetails(value, details) {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{(\w+)\}\}/g, (marker, key) =>
+      DETAIL_KEYS.includes(key) && hasValue(details, key) ? details[key] : marker);
+  }
+  if (Array.isArray(value)) return value.map(item => unmaskDetails(item, details));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, unmaskDetails(item, details)]));
+  }
+  return value;
+}
+
+export const MAX_PAGE_TEXT = 12000;
+
+/* Joins the pdf.js text items of a page into lines, top to bottom and left to right. Items: { str, x, y, size }. */
+export function pageLines(items) {
+  const live = items.filter(it => typeof it.str === 'string' && it.str.trim()).sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of live) {
+    const line = lines.find(l => Math.abs(l.y - it.y) <= 0.5 * (it.size || 10));
+    if (line) line.items.push(it);
+    else lines.push({ y: it.y, items: [it] });
+  }
+  return lines.map(l => l.items.sort((a, b) => a.x - b.x).map(it => it.str).join(' ').replace(/\s+/g, ' ').trim()).join('\n');
+}
+
+/* Text of the whole document for the box: each page after its «Página N» line, the current one marked.
+   Past max, the current page goes whole (cut to max if it alone does not fit) and the others come in by closeness to it. */
+export function documentText(pages, current, max = MAX_PAGE_TEXT) {
+  const block = p => `Página ${p.n}${p.n === current ? ' (actual)' : ''}\n${p.text}`;
+  const join = list => list.map(block).join('\n\n');
+  const all = join(pages);
+  if (all.length <= max) return all;
+  const cur = pages.find(p => p.n === current);
+  const kept = cur ? [cur] : [];
+  let size = cur ? block(cur).length : 0;
+  if (size >= max) return block(cur).slice(0, max);
+  for (const p of [...pages].filter(q => q !== cur).sort((a, b) => Math.abs(a.n - current) - Math.abs(b.n - current))) {
+    const add = block(p).length + (kept.length ? 2 : 0);
+    if (size + add > max) continue;
+    kept.push(p);
+    size += add;
+  }
+  return join(kept.sort((a, b) => a.n - b.n));
+}
+
+export const MAX_ANSWER_LENGTH = 600;
+/* The same text as BLOCKED_MESSAGE of the API (api/ask/domain.py), which a test of the API compares with this one. */
+export const OFF_TOPIC_MESSAGE = 'Solo puedo ayudarte con este documento';
+export const DEVICE_MODEL = 'chrome-on-device';
+
+const baseLanguage = code => String(code || '').toLowerCase().split('-')[0];
+const PAGE_HEADING = /^[ \t]*\p{L}+[ \t]+(\d+)(?:[ \t]*\([^)\n]*\))?[ \t]*$/gmu;
+
+/* Cuts a text to the limit of an answer, at a word when it can. */
+export function clipAnswer(text, max = MAX_ANSWER_LENGTH) {
+  const value = String(text).trim();
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/* Splits the text of the box («Página N» lines, in any language) into [{ n, text }]. A text without headings is one page. */
+export function splitPages(text) {
+  const source = String(text ?? '');
+  const marks = [...source.matchAll(PAGE_HEADING)];
+  if (!marks.length) return source.trim() ? [{ n: 1, text: source.trim() }] : [];
+  return marks.map((mark, i) => ({
+    n: Number(mark[1]),
+    text: source.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? source.length).trim(),
+  }));
+}
+
+export function remaining(usage, today) {
+  return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
+}
+
+/* New usage after an answer: 200 not blocked and 502 count, 429 fills the day. A blocked 200 counts only when it
+   carries a route, which means the API planned it and already counted it (the output check); the topic filter does not. */
+export function countAnswer(usage, today, result) {
+  const used = usage.day === today ? usage.used : 0;
+  if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT };
+  const counts = result.ok ? !result.blocked || Boolean(result.route) : result.counted === true;
+  return { day: today, used: counts ? used + 1 : used };
+}
+
+/* One rating per request: the first value sticks, later ones and a missing feedback change nothing. */
+export function rate(feedback, value) {
+  if (!feedback || feedback.value !== null) return feedback;
+  return { ...feedback, value };
+}
+
+/* Asks again while the API is asleep: waits 2, 4, 8 and then 16 s, inside a 60 s window from the first send.
+   Each attempt is cut at 40 s or at what is left of the window. Returns the first answer that is not asleep, or the last one. */
+export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {} }) {
+  const start = now();
+  for (let attempt = 0; ; attempt++) {
+    const left = WAKE_WINDOW_MS - (now() - start);
+    const result = await ask(args, { timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, left) });
+    if (result.reason !== 'asleep') return result;
+    onWaking();
+    const delay = WAKE_DELAYS_MS[Math.min(attempt, WAKE_DELAYS_MS.length - 1)];
+    if (now() - start + delay >= WAKE_WINDOW_MS) return result;
+    await sleep(delay);
+  }
+}
+
+/* Tools that leave the document as it was: they answer, show, open a window or make a copy. */
+const LEAVES_DOCUMENT = new Set(['answer', 'find_text', 'ask_user', 'translate', 'download', 'open_file', 'send', 'remind']);
+
+/* True when a tool the AI runs changes the document, so the written PDF carries the AI mark (AI Act art. 50.2). */
+export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
+
+/* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
+   deps.onChange({ tool, model }), if given, runs after each step that changed the document, except the steps
+   that rules without AI planned (route «rules»): the PDF does not get the AI mark for them.
+   A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date). */
+export async function runAsk(request, deps) {
+  const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
+  const saved = details();
+  const result = await client.ask({
+    request: maskDetails(request, saved),
+    pageText: maskDetails(await pageText(), saved),
+    pageCount: pageCount(),
+    ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
+    ...(deps.translateOnServer ? { translateOnServer: true } : {}),
+  });
+  if (!result.ok) {
+    if (result.reason === 'budget_exhausted') return { kind: 'paused', result };
+    if (result.reason === 'asleep') return { kind: 'asleep', result };
+    return result.reason === 'limited' || result.reason === 'actions_limited'
+      ? { kind: 'limited', message: result.message, result }
+      : { kind: 'error', result };
+  }
+  if (result.blocked) {
+    await run('answer', { text: result.message });
+    return { kind: 'blocked', result };
+  }
+  if (result.toolCalls.length === 0) {
+    await run('answer', { text: NOT_AVAILABLE_MESSAGE });
+    return { kind: 'done', steps: 0, result };
+  }
+
+  const steps = result.toolCalls.filter(call => call.name !== 'answer').length;
+  const ran = [];
+  let step = 0;
+  for (const { name, input } of result.toolCalls) {
+    while (!isIdle()) await wait();
+    if (name !== 'answer') onStep(++step, steps);
+    try {
+      const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
+      const outcome = await run(name, unmasked);
+      if (outcome?.ok === false) {
+        if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
+        return { kind: 'stopped', steps: step, result };
+      }
+      if (changesDocument(name) && result.route !== 'rules') deps.onChange?.({ tool: name, model: result.model ?? null });
+      if (name !== 'answer') ran.push({ name, input });
+    } catch (error) {
+      captureError(error);
+      return { kind: 'error', result };
+    }
+  }
+  return { kind: 'done', steps, ran, result };
+}
+
+/* How many undo entries «Undo all» removes: what is left of the request (entries start..end), or 0 when
+   something else was done on top of it or all of it is already undone. */
+export function stepsToUndo({ start, end, now }) {
+  return now > start && now <= end ? now - start : 0;
+}
+
+/* Tries the request in the browser. Returns { kind: 'answered', text, model }, { kind: 'translate', language },
+   { kind: 'blocked' } or null, which means «ask the API». deps: { device, pageText, lang }. */
+export async function runOnDevice(request, deps) {
+  const { device, pageText, lang } = deps;
+  const features = deps.features ?? await device.features();
+  if (!features.prompt) return null;
+  const documentText = await pageText();
+  const found = await device.classify({ request, documentText, lang });
+  if (!found) return null;
+  if (found.kind === 'off_topic') return { kind: 'blocked' };
+  if (found.kind === 'translate') {
+    return /^[a-z]{2,3}(-[a-z0-9]+)*$/.test(found.language) ? { kind: 'translate', language: found.language } : null;
+  }
+  if (found.kind === 'question') {
+    return found.answer ? { kind: 'answered', text: clipAnswer(found.answer), model: DEVICE_MODEL } : null;
+  }
+  if (found.kind === 'summary') {
+    const summary = (features.summarizer ? await device.summarize(documentText, lang) : null) || found.answer;
+    return summary ? { kind: 'answered', text: clipAnswer(summary), model: DEVICE_MODEL } : null;
+  }
+  return null;
+}
+
+/* The reading copy of the document: the pages of the API's translation, or the ones the browser translates.
+   Returns { ok: true, language, pages: [{ n, text }], partial, model } or { ok: false, reason }, with the reason
+   same_language, no_text or unavailable (the caller then asks the API). deps: { device, pageText, model }. */
+export async function translateDocument({ language, translation }, deps) {
+  if (translation && typeof translation.text === 'string') {
+    const pages = splitPages(translation.text);
+    return pages.length
+      ? { ok: true, language: translation.language || language, pages, partial: translation.partial === true, model: translation.model ?? deps.model ?? null }
+      : { ok: false, reason: 'no_text' };
+  }
+  const pages = splitPages(await deps.pageText()).filter(page => page.text);
+  if (!pages.length) return { ok: false, reason: 'no_text' };
+  const features = await deps.device.features();
+  if (!features.translator || !features.detector) return { ok: false, reason: 'unavailable' };
+  const to = baseLanguage(language);
+  const from = await deps.device.detectLanguage(pages.map(page => page.text).join('\n'));
+  if (!from || !to) return { ok: false, reason: 'unavailable' };
+  if (baseLanguage(from) === to) return { ok: false, reason: 'same_language' };
+  const translated = [];
+  for (const page of pages) {
+    const text = await deps.device.translate(page.text, { from: baseLanguage(from), to });
+    if (text === null) return { ok: false, reason: 'unavailable' };
+    translated.push({ n: page.n, text });
+  }
+  return { ok: true, language: to, pages: translated, partial: false, model: DEVICE_MODEL };
+}
