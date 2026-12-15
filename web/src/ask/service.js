@@ -117,6 +117,31 @@ export function documentText(pages, current, max = MAX_PAGE_TEXT) {
   return join(kept.sort((a, b) => a.n - b.n));
 }
 
+/* Most characters of page text the box sends as pages: room for the API to choose pages beyond the nearest ones (it sends the model at most
+   MAX_PAGE_TEXT), with the request body far below the API's limit of 256 KB. */
+export const MAX_ASK_PAGES_CHARS = 48000;
+// The API takes a note (what is not a page: the state of the send) of up to 2,000 characters.
+export const MAX_NOTE = 2000;
+// The API takes at most 500 pages in one request.
+export const MAX_ASK_PAGES = 500;
+
+/* The pages the box sends to the API as [{ n, text }], in page order: every page if they fit in max characters and maxPages pages; past
+   that, the current page whole (cut to max if it alone does not fit) and the others by closeness to it. */
+export function askPages(pages, current, max = MAX_ASK_PAGES_CHARS, maxPages = MAX_ASK_PAGES) {
+  const size = list => list.reduce((sum, p) => sum + p.text.length, 0);
+  if (size(pages) <= max && pages.length <= maxPages) return pages.map(p => ({ n: p.n, text: p.text }));
+  const cur = pages.find(p => p.n === current);
+  const kept = cur ? [{ n: cur.n, text: cur.text.slice(0, max) }] : [];
+  let used = size(kept);
+  for (const p of [...pages].filter(q => q !== cur).sort((a, b) => Math.abs(a.n - current) - Math.abs(b.n - current) || a.n - b.n)) {
+    if (kept.length >= maxPages) break;
+    if (used + p.text.length > max) continue;
+    kept.push({ n: p.n, text: p.text });
+    used += p.text.length;
+  }
+  return kept.sort((a, b) => a.n - b.n);
+}
+
 /* The text the box reads: the pages and, after them, the state of this document's send (status, '' when it was not sent).
    The status always fits in max; the pages get what is left. pageText(max) gives the text of the pages in at most max characters. */
 export async function withSendStatus(pageText, status = '', max = MAX_PAGE_TEXT) {
@@ -217,9 +242,20 @@ export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
+  // With deps.pages ({ pages, current, status }), the API gets the pages and chooses the ones the model reads, and the state of the
+  // send goes as a note after them. Without it, page_text is the whole text, as before.
+  const doc = deps.pages ? await deps.pages() : null;
+  const note = doc ? String(doc.status ?? '').trim().slice(0, MAX_NOTE) : '';
+  const text = doc
+    ? {
+        pages: doc.pages.map(p => ({ n: p.n, text: maskDetails(p.text, saved) })),
+        currentPage: doc.current,
+        ...(note ? { note: maskDetails(note, saved) } : {}),
+      }
+    : { pageText: maskDetails(await pageText(), saved) };
   const result = await client.ask({
     request: maskDetails(request, saved),
-    pageText: maskDetails(await pageText(), saved),
+    ...text,
     pageCount: pageCount(),
     ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),

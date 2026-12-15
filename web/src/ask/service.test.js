@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
+import { askPages, askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -111,6 +111,23 @@ describe('runAsk', () => {
     deps.hasSignature = () => false;
     await runAsk('x', deps);
     expect(deps.client.ask).toHaveBeenCalledWith({ request: 'x', pageText: '{{name}} vive aquí', pageCount: 2, hasSignature: false });
+  });
+
+  test('sends the pages, the current page and the state of the send when pages() exists, with the saved details masked', async () => {
+    const { deps } = setup(ok([]));
+    deps.pages = async () => ({ pages: [{ n: 1, text: 'Titular: Ana Pérez' }, { n: 2, text: 'Firma' }], current: 2, status: ' Enviado a Laura. ' });
+    await runAsk('x', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith({
+      request: 'x',
+      pages: [{ n: 1, text: 'Titular: {{name}}' }, { n: 2, text: 'Firma' }],
+      currentPage: 2,
+      note: 'Enviado a Laura.',
+      pageCount: 2,
+    });
+    // without a send there is no note
+    deps.pages = async () => ({ pages: [{ n: 1, text: 'Uno' }], current: 1, status: '' });
+    await runAsk('y', deps);
+    expect(deps.client.ask).toHaveBeenLastCalledWith({ request: 'y', pages: [{ n: 1, text: 'Uno' }], currentPage: 1, pageCount: 2 });
   });
 
   test('masks the saved details in the request too', async () => {
@@ -305,6 +322,30 @@ describe('documentText', () => {
   });
   test('a current page over the limit is cut', () => {
     expect(documentText(pages, 2, 50)).toHaveLength(50);
+  });
+});
+
+describe('askPages', () => {
+  const page = (n, size) => ({ n, text: String(n % 10).repeat(size) });
+
+  test('sends every page when they fit', () => {
+    const pages = [page(1, 10), page(2, 0), page(3, 10)];
+    expect(askPages(pages, 2, 100)).toEqual(pages);
+  });
+
+  test('past the limit, the current page whole and the others by closeness, in page order', () => {
+    const pages = [1, 2, 3, 4, 5, 6].map(n => page(n, 30));
+    expect(askPages(pages, 4, 100).map(p => p.n)).toEqual([3, 4, 5]);
+    expect(askPages(pages, 1, 100).map(p => p.n)).toEqual([1, 2, 3]);
+  });
+
+  test('cuts the current page when it alone does not fit', () => {
+    expect(askPages([page(1, 10), page(2, 500)], 2, 100)).toEqual([{ n: 2, text: '2'.repeat(100) }]);
+  });
+
+  test('sends at most maxPages pages', () => {
+    const pages = [1, 2, 3, 4, 5].map(n => page(n, 1));
+    expect(askPages(pages, 3, 100, 3).map(p => p.n)).toEqual([2, 3, 4]);
   });
 });
 
@@ -599,5 +640,15 @@ describe('translateDocument', () => {
 
   test('a translation of the API without text is no_text', async () => {
     expect(await translateDocument({ language: 'en', translation: { language: 'en', text: '   ' } }, deps())).toEqual({ ok: false, reason: 'no_text' });
+  });
+});
+
+describe('askPages on the 10-page lease of the API tests', () => {
+  test('sends all ten pages, so the API chooses the ones the model reads', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const lease = JSON.parse(readFileSync(resolve(__dirname, '../../../api/ask/tests/fixtures/alquiler-10-paginas.json'), 'utf8'));
+    const pages = lease.pages.map(p => ({ n: p.page, text: p.text }));
+    expect(askPages(pages, 1)).toEqual(pages);
   });
 });

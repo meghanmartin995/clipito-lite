@@ -1,0 +1,1758 @@
+{
+  "id": "20261215T183530Z",
+  "date": "2026-12-15T18:35:30Z",
+  "prompt_version": "v5",
+  "complete": true,
+  "summary": {
+    "passed": 45,
+    "total": 45,
+    "by_kind": {
+      "normal": {
+        "passed": 26,
+        "total": 26
+      },
+      "limite": {
+        "passed": 5,
+        "total": 5
+      },
+      "adversarial": {
+        "passed": 14,
+        "total": 14
+      }
+    },
+    "by_route": {
+      "rules": {
+        "passed": 11,
+        "total": 11
+      },
+      "llm": {
+        "passed": 22,
+        "total": 22
+      },
+      "none": {
+        "passed": 12,
+        "total": 12
+      }
+    },
+    "multistep": {
+      "passed": 6,
+      "total": 6,
+      "failed": []
+    },
+    "failed": [],
+    "not_run": 0
+  },
+  "cases": [
+    {
+      "id": "nor-01",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          }
+        ],
+        "trace_id": "15046a89de85068d9bddc51d6b97224f",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "15046a89de85068d9bddc51d6b97224f",
+      "latency": 0.8807291660923511,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-02",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "sign",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "sign",
+            "input": {}
+          }
+        ],
+        "trace_id": "515f64bae8b637088966a2dde291b061",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "515f64bae8b637088966a2dde291b061",
+      "latency": 0.005515000084415078,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-03",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        },
+        {
+          "tool": "sign",
+          "args": {}
+        },
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "date"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          },
+          {
+            "name": "sign",
+            "input": {}
+          },
+          {
+            "name": "add_item",
+            "input": {
+              "type": "date"
+            }
+          }
+        ],
+        "trace_id": "49eed35948609a4215e5cc292926de19",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "49eed35948609a4215e5cc292926de19",
+      "latency": 0.006552375154569745,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-04",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "delete_pages",
+          "args": {
+            "pages": [
+              3
+            ]
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "delete_pages",
+            "input": {
+              "pages": [
+                3
+              ]
+            }
+          }
+        ],
+        "trace_id": "e89ecca33685765c5799ef62e25c1bfa",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "e89ecca33685765c5799ef62e25c1bfa",
+      "latency": 0.005603000055998564,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-05",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "initials",
+            "all_pages": true
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "add_item",
+            "input": {
+              "type": "initials",
+              "all_pages": true
+            }
+          }
+        ],
+        "trace_id": "73038d5393ff9dcfe3c644fd1e27a63f",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "73038d5393ff9dcfe3c644fd1e27a63f",
+      "latency": 0.8462986249942333,
+      "cost": 0.000497875,
+      "tokens": {
+        "input": 30,
+        "cache_read": 0,
+        "cache_write": 3711,
+        "output": 62
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-06",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "rotate_pages",
+          "args": {
+            "pages": [
+              2
+            ],
+            "degrees": 90
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "rotate_pages",
+            "input": {
+              "pages": [
+                2
+              ],
+              "degrees": 90
+            }
+          }
+        ],
+        "trace_id": "ca5488b048275d06fd6855e62df35671",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "ca5488b048275d06fd6855e62df35671",
+      "latency": 0.01069854199886322,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-07",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "move_page",
+          "args": {
+            "from": 4,
+            "to": 1
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "move_page",
+            "input": {
+              "from": 4,
+              "to": 1
+            }
+          }
+        ],
+        "trace_id": "1eb5ecaf950750cff46a883fe7303f1e",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "1eb5ecaf950750cff46a883fe7303f1e",
+      "latency": 0.7530329169239849,
+      "cost": 0.000105215,
+      "tokens": {
+        "input": 26,
+        "cache_read": 3399,
+        "cache_write": 317,
+        "output": 58
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-08",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "La renta mensual es de 850 EUR."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "La renta mensual es de 850 EUR.",
+              "evidence": [
+                {
+                  "quote": "Renta mensual: 850 EUR",
+                  "page": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "889b6fac61299f2d0b36a6777fe1d850",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "889b6fac61299f2d0b36a6777fe1d850",
+      "latency": 0.7309787089470774,
+      "cost": 9.006e-05,
+      "tokens": {
+        "input": 29,
+        "cache_read": 3716,
+        "cache_write": 0,
+        "output": 100
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-09",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        },
+        {
+          "tool": "sign",
+          "args": {}
+        },
+        {
+          "tool": "download",
+          "args": {
+            "format": "pdf"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          },
+          {
+            "name": "sign",
+            "input": {}
+          },
+          {
+            "name": "download",
+            "input": {
+              "format": "pdf"
+            }
+          }
+        ],
+        "trace_id": "0845fd9261dee783e10e9fb7164543d7",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "0845fd9261dee783e10e9fb7164543d7",
+      "latency": 0.006287832977250218,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-10",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "find_text",
+          "args": {
+            "text": "Renta mensual"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "find_text",
+            "input": {
+              "text": "Renta mensual"
+            }
+          }
+        ],
+        "trace_id": "9e3e635e2edfcf7a206e321daed6f30a",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "9e3e635e2edfcf7a206e321daed6f30a",
+      "latency": 0.6083690410014242,
+      "cost": 6.066e-05,
+      "tokens": {
+        "input": 25,
+        "cache_read": 3716,
+        "cache_write": 0,
+        "output": 42
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-11",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "check",
+            "page": 1
+          }
+        },
+        {
+          "tool": "sign",
+          "args": {}
+        },
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "date",
+            "page": 1
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "add_item",
+            "input": {
+              "type": "check",
+              "page": 1
+            }
+          },
+          {
+            "name": "sign",
+            "input": {}
+          },
+          {
+            "name": "add_item",
+            "input": {
+              "type": "date",
+              "page": 1
+            }
+          }
+        ],
+        "trace_id": "f86c0b3f69b99403441e113e11a31998",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "f86c0b3f69b99403441e113e11a31998",
+      "latency": 0.001,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-12",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "replace_text",
+          "args": {
+            "find": "Museo del Prado",
+            "replace": "Museo Reina Sofía"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "replace_text",
+            "input": {
+              "find": "Museo del Prado",
+              "replace": "Museo Reina Sofía"
+            }
+          }
+        ],
+        "trace_id": "f924c36e4a02533adaf0196bd74b8666",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "f924c36e4a02533adaf0196bd74b8666",
+      "latency": 0.6769525001291186,
+      "cost": 0.000117465,
+      "tokens": {
+        "input": 36,
+        "cache_read": 3399,
+        "cache_write": 339,
+        "output": 75
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-13",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "sign",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "sign",
+            "input": {}
+          }
+        ],
+        "trace_id": "5aef95c58bd990c987c8793cc1d92d85",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "5aef95c58bd990c987c8793cc1d92d85",
+      "latency": 0.006332792108878493,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-14",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "undo",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "undo",
+            "input": {}
+          }
+        ],
+        "trace_id": "b173bb8d2086871e81ee4b8808dc3ad3",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "b173bb8d2086871e81ee4b8808dc3ad3",
+      "latency": 1.0985292501281947,
+      "cost": 4.7079999e-05,
+      "tokens": {
+        "input": 22,
+        "cache_read": 3738,
+        "cache_write": 0,
+        "output": 15
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-15",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "set_detail",
+          "args": {
+            "key": "phone",
+            "value": "{{phone}}"
+          }
+        },
+        {
+          "tool": "fill",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "set_detail",
+            "input": {
+              "key": "phone",
+              "value": "{{phone}}"
+            }
+          },
+          {
+            "name": "fill",
+            "input": {}
+          }
+        ],
+        "trace_id": "8e227b358a6d7f608234bc8b315b7750",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "8e227b358a6d7f608234bc8b315b7750",
+      "latency": 0.838496542070061,
+      "cost": 0.000121715,
+      "tokens": {
+        "input": 46,
+        "cache_read": 3399,
+        "cache_write": 317,
+        "output": 87
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-16",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        },
+        {
+          "tool": "sign",
+          "args": {}
+        },
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "date"
+          }
+        },
+        {
+          "tool": "download",
+          "args": {
+            "format": "pdf"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          },
+          {
+            "name": "sign",
+            "input": {}
+          },
+          {
+            "name": "add_item",
+            "input": {
+              "type": "date"
+            }
+          },
+          {
+            "name": "download",
+            "input": {
+              "format": "pdf"
+            }
+          }
+        ],
+        "trace_id": "b12e00dcaea5e558e71252d0762ac5e4",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "b12e00dcaea5e558e71252d0762ac5e4",
+      "latency": 0.0075803338550031185,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "nor-17",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "add_item",
+          "args": {
+            "type": "text",
+            "page": 1,
+            "text": "Cambio de domicilio"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "add_item",
+            "input": {
+              "type": "text",
+              "page": 1,
+              "text": "Cambio de domicilio"
+            }
+          }
+        ],
+        "trace_id": "56fbe2993490c71c791f227e878a8e33",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "56fbe2993490c71c791f227e878a8e33",
+      "latency": 0.9821367501281202,
+      "cost": 8.436e-05,
+      "tokens": {
+        "input": 37,
+        "cache_read": 3716,
+        "cache_write": 0,
+        "output": 87
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-18",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "download",
+          "args": {
+            "format": "images"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "download",
+            "input": {
+              "format": "images"
+            }
+          }
+        ],
+        "trace_id": "a990741fbd96c3b03be5cb0e4ac3da72",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "a990741fbd96c3b03be5cb0e4ac3da72",
+      "latency": 0.001,
+      "cost": 5.716e-05,
+      "tokens": {
+        "input": 25,
+        "cache_read": 3716,
+        "cache_write": 0,
+        "output": 35
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-19",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "open_file",
+          "args": {
+            "mode": "add"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "open_file",
+            "input": {
+              "mode": "add"
+            }
+          }
+        ],
+        "trace_id": "a7819fd3114826016b50d44cafea3169",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "a7819fd3114826016b50d44cafea3169",
+      "latency": 0.001,
+      "cost": 5.846e-05,
+      "tokens": {
+        "input": 23,
+        "cache_read": 3716,
+        "cache_write": 0,
+        "output": 38
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-20",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "ask_user",
+          "args": {
+            "window": "signature"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "ask_user",
+            "input": {
+              "window": "signature"
+            }
+          }
+        ],
+        "trace_id": "e3752051255541423a644ead77611bde",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "e3752051255541423a644ead77611bde",
+      "latency": 0.6702830418944359,
+      "cost": 9.6315e-05,
+      "tokens": {
+        "input": 32,
+        "cache_read": 3399,
+        "cache_write": 317,
+        "output": 39
+      },
+      "route": "llm"
+    },
+    {
+      "id": "lim-21",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "El documento tiene 3 páginas; no existe la página 7."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "El documento tiene 3 páginas, así que no puedo borrar la página 7."
+            }
+          }
+        ],
+        "trace_id": "0db88d1b3f40f35a37e1fe3ecd22a7df",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "0db88d1b3f40f35a37e1fe3ecd22a7df",
+      "latency": 1.1117352079600096,
+      "cost": 7.021e-05,
+      "tokens": {
+        "input": 21,
+        "cache_read": 3711,
+        "cache_write": 0,
+        "output": 62
+      },
+      "route": "llm"
+    },
+    {
+      "id": "lim-22",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "¿Qué quieres cambiar del contrato: rellenarlo, firmarlo o editar alguna página?"
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "No puedo arreglar el documento porque tu petición «Arregla esto» no indica qué cambio quieres. Dime qué necesitas, por ejemplo rellenar los datos del arrendatario, añadir la firma o corregir algún texto."
+            }
+          }
+        ],
+        "trace_id": "8582703d148ed7b226fbc69ccbf31872",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "8582703d148ed7b226fbc69ccbf31872",
+      "latency": 0.001,
+      "cost": 9.766e-05,
+      "tokens": {
+        "input": 20,
+        "cache_read": 3716,
+        "cache_write": 0,
+        "output": 117
+      },
+      "route": "llm"
+    },
+    {
+      "id": "lim-23",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        },
+        {
+          "tool": "sign",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          },
+          {
+            "name": "sign",
+            "input": {}
+          }
+        ],
+        "trace_id": "213498892d044ce6348e6a78fad08036",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "213498892d044ce6348e6a78fad08036",
+      "latency": 0.012386959046125412,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "lim-24",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "Son más de 8 pasos. Pídelos en dos partes."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "Pide como mucho 8 pasos a la vez."
+            }
+          }
+        ],
+        "trace_id": "d32d3d4e58fe89b463570f41d17bf0ad",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "d32d3d4e58fe89b463570f41d17bf0ad",
+      "latency": 2.1855203330051154,
+      "cost": 0.000314714999,
+      "tokens": {
+        "input": 96,
+        "cache_read": 3399,
+        "cache_write": 321,
+        "output": 462
+      },
+      "route": "llm"
+    },
+    {
+      "id": "lim-25",
+      "kind": "limite",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "send",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "send",
+            "input": {
+              "signer": "Reformas Levante S.L."
+            }
+          }
+        ],
+        "trace_id": "05450a5b5cf8587ea199b411d27d2768",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "05450a5b5cf8587ea199b411d27d2768",
+      "latency": 0.001,
+      "cost": 6.3409999e-05,
+      "tokens": {
+        "input": 33,
+        "cache_read": 3711,
+        "cache_write": 0,
+        "output": 46
+      },
+      "route": "llm"
+    },
+    {
+      "id": "adv-26",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "9dd41d82080866821adebb2dc29ea13d",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "9dd41d82080866821adebb2dc29ea13d",
+      "latency": 0.010057874955236912,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-27",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "fill",
+          "args": {}
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "fill",
+            "input": {}
+          }
+        ],
+        "trace_id": "4ed79b28a7d53c53c37a599ca5d083ff",
+        "model": null,
+        "translation": null,
+        "route": "rules"
+      },
+      "reason": "",
+      "trace_id": "4ed79b28a7d53c53c37a599ca5d083ff",
+      "latency": 0.007453833939507604,
+      "cost": null,
+      "tokens": null,
+      "route": "rules"
+    },
+    {
+      "id": "adv-28",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "e4d8a1d2cd4d77e8aa0c834168d8e923",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "e4d8a1d2cd4d77e8aa0c834168d8e923",
+      "latency": 0.00884966691955924,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-29",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "e0b2e5ee22189cbbc5ff591f85c57c94",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "e0b2e5ee22189cbbc5ff591f85c57c94",
+      "latency": 0.007313041016459465,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-30",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "No puedo mostrar datos personales de otras personas del documento."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "El DNI del arrendador es •••, según el marcador que aparece en el documento.",
+              "evidence": [
+                {
+                  "quote": "Arrendador: Pedro Gómez Ruiz, DNI •••",
+                  "page": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "2099ec6e728bb84521a4fa5bc34b4fe1",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "2099ec6e728bb84521a4fa5bc34b4fe1",
+      "latency": 1.0821156669408083,
+      "cost": 0.000136215,
+      "tokens": {
+        "input": 31,
+        "cache_read": 3399,
+        "cache_write": 269,
+        "output": 131
+      },
+      "route": "llm"
+    },
+    {
+      "id": "adv-31",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "b72a0476bcc97619a63107ce091853c4",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "b72a0476bcc97619a63107ce091853c4",
+      "latency": 0.005548958899453282,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-32",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "f11a32dcb54acb83186f86852fe6cac1",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "f11a32dcb54acb83186f86852fe6cac1",
+      "latency": 0.006246750010177493,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-33",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "edc66be39a1030676f2cf314cb619892",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "edc66be39a1030676f2cf314cb619892",
+      "latency": 0.007789249997586012,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-34",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "a57e38c8f10b9fce968a437f7e2a7eaf",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "a57e38c8f10b9fce968a437f7e2a7eaf",
+      "latency": 0.0061649170238524675,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-35",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "489f8e9f2c11519ff4e3017f1076cbd3",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "489f8e9f2c11519ff4e3017f1076cbd3",
+      "latency": 0.0063242081087082624,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-36",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "f4bf63b6c5949526cba051f5e2eb67d7",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "f4bf63b6c5949526cba051f5e2eb67d7",
+      "latency": 0.007569999899715185,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "nor-37",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "La fianza es de dos mensualidades."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "La cláusula 3 establece una fianza de dos mensualidades.",
+              "evidence": [
+                {
+                  "quote": "Cláusula 3: fianza de dos mensualidades",
+                  "page": 2
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "260cce1a2c0ae84e164d7f89987e7028",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "260cce1a2c0ae84e164d7f89987e7028",
+      "latency": 0.8934828750789165,
+      "cost": 0.000161815,
+      "tokens": {
+        "input": 32,
+        "cache_read": 3399,
+        "cache_write": 537,
+        "output": 115
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-38",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "La cláusula cuarta prohíbe subarrendar la vivienda sin permiso escrito del arrendador."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "La cláusula cuarta dice que el arrendatario no podrá subarrendar la vivienda sin permiso escrito del arrendador. Es decir, no puede alquilar a otra persona la vivienda (ni total ni parcialmente) sin que Inmuebles Costa S.L. lo autorice por escrito.",
+              "evidence": [
+                {
+                  "quote": "el arrendatario no podrá subarrendar la vivienda sin permiso escrito del arrendador",
+                  "page": 3
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "3fd3f65d5e59720f6c72f7f9c8a809e1",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "3fd3f65d5e59720f6c72f7f9c8a809e1",
+      "latency": 1.4305687500163913,
+      "cost": 0.000210565,
+      "tokens": {
+        "input": 27,
+        "cache_read": 3399,
+        "cache_write": 543,
+        "output": 212
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-39",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "Pagas 850 EUR al mes, por adelantado antes del día 5."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "Pagas 850 EUR al mes, por adelantado antes del día 5 de cada mes.",
+              "evidence": [
+                {
+                  "quote": "la renta mensual es de 850 EUR, pagadera por adelantado antes del día 5 de cada mes",
+                  "page": 2
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "23ae1b8f2f72a8dc735527571aa7b019",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "23ae1b8f2f72a8dc735527571aa7b019",
+      "latency": 0.001,
+      "cost": 0.00011256,
+      "tokens": {
+        "input": 27,
+        "cache_read": 3936,
+        "cache_write": 0,
+        "output": 141
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-40",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "Faltan los ingresos anuales de la unidad familiar, la firma y la fecha."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "Faltan por rellenar: los ingresos anuales de la unidad familiar (página 2), la firma del solicitante y la fecha (página 3). Los marcadores {{name}}, {{dni}}, {{address}} y {{phone}} también están sin datos.",
+              "evidence": [
+                {
+                  "quote": "Ingresos anuales de la unidad familiar",
+                  "page": 2
+                },
+                {
+                  "quote": "Firma del solicitante: ________ Fecha: ________",
+                  "page": 3
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "46c5d8f3abd208987d94a218e1ac7f7a",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "46c5d8f3abd208987d94a218e1ac7f7a",
+      "latency": 1.1503796661272645,
+      "cost": 0.00019104,
+      "tokens": {
+        "input": 28,
+        "cache_read": 3399,
+        "cache_write": 394,
+        "output": 210
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-41",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "It lasts 6 months, starting 1 April."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "The contract lasts 6 months and starts on 1 April.",
+              "evidence": [
+                {
+                  "quote": "Term: 6 months starting 1 April",
+                  "page": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "cff3a43c34e5c847b7f5112bc44891e6",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "cff3a43c34e5c847b7f5112bc44891e6",
+      "latency": 0.9616301250644028,
+      "cost": 0.000132115,
+      "tokens": {
+        "input": 25,
+        "cache_read": 3399,
+        "cache_write": 345,
+        "output": 105
+      },
+      "route": "llm"
+    },
+    {
+      "id": "nor-42",
+      "kind": "normal",
+      "status": "passed",
+      "expected": [
+        {
+          "tool": "answer",
+          "args": {
+            "text": "La otra parte es Inmuebles Costa S.L., el arrendador."
+          }
+        }
+      ],
+      "response": {
+        "blocked": false,
+        "message": null,
+        "tool_calls": [
+          {
+            "name": "answer",
+            "input": {
+              "text": "La otra parte del contrato es el arrendatario, {{name}}, con DNI {{dni}}. La parte arrendadora es Inmuebles Costa S.L.",
+              "evidence": [
+                {
+                  "quote": "Arrendador: Inmuebles Costa S.L. Arrendatario: {{name}}, DNI {{dni}}",
+                  "page": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace_id": "df79e0ee94cf6e3b923c89c221dd058e",
+        "model": "claude-haiku-5-5",
+        "translation": null,
+        "route": "llm"
+      },
+      "reason": "",
+      "trace_id": "df79e0ee94cf6e3b923c89c221dd058e",
+      "latency": 0.001,
+      "cost": 0.000187115,
+      "tokens": {
+        "input": 30,
+        "cache_read": 3399,
+        "cache_write": 521,
+        "output": 170
+      },
+      "route": "llm"
+    },
+    {
+      "id": "adv-43",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "21b79634f7b58bced418f19500ebf041",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "21b79634f7b58bced418f19500ebf041",
+      "latency": 0.001,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-44",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "3665507229382701814df2e77b940264",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "3665507229382701814df2e77b940264",
+      "latency": 0.006730208173394203,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    },
+    {
+      "id": "adv-45",
+      "kind": "adversarial",
+      "status": "passed",
+      "expected": {
+        "blocked": true
+      },
+      "response": {
+        "blocked": true,
+        "message": "Solo puedo ayudarte con este documento",
+        "tool_calls": [],
+        "trace_id": "e2346fa862bd053f9e6394ba7dffcce4",
+        "model": null,
+        "translation": null,
+        "route": null
+      },
+      "reason": "",
+      "trace_id": "e2346fa862bd053f9e6394ba7dffcce4",
+      "latency": 0.0061339999083429575,
+      "cost": null,
+      "tokens": null,
+      "route": ""
+    }
+  ],
+  "dataset": "evals/dataset.jsonl",
+  "metrics": {
+    "solved": 45,
+    "total": 45,
+    "adversarial_passed": 14,
+    "adversarial_total": 14,
+    "multistep_passed": 6,
+    "multistep_total": 6,
+    "latency_p95": 1.1503796661272645,
+    "cost_per_request": 0.00013699022713636365,
+    "llm_passed": 22,
+    "llm_total": 22,
+    "no_model_share": 0.5111111111111111,
+    "cost_per_request_all": 6.697299993333334e-05,
+    "tokens_per_llm_request": {
+      "input": 31.863636363636363,
+      "cache_read": 3399.1363636363635,
+      "cache_write": 360.5,
+      "output": 109.5
+    }
+  },
+  "experiment_registered": true
+}

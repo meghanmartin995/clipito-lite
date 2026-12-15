@@ -159,6 +159,26 @@ def test_command_with_pages_ignores_page_text_and_uses_composed_document():
     assert "1111" in command.page_text and "2222" in command.page_text
 
 
+def test_note_goes_after_the_document_with_or_without_pages():
+    # #129: el estado del envío va en `note`, detrás del documento.
+    with_pages = AskCommand.create(
+        "hola",
+        "ignorado",
+        2,
+        "c",
+        "ip",
+        pages=pages(1, 2),
+        current_page=2,
+        note="nota  del  envío",
+    )
+    assert "ignorado" not in with_pages.page_text
+    assert "1111" in with_pages.page_text and "2222" in with_pages.page_text
+    assert with_pages.page_text.endswith("\n\nnota del envío")
+    text_only = AskCommand.create("hola", "Texto", 1, "c", "ip", note="nota")
+    assert text_only.page_text == "Texto\n\nnota"
+    assert AskCommand.create("hola", "Texto", 1, "c", "ip").page_text == "Texto"
+
+
 def test_empty_pages_use_page_text():
     """CB-01."""
     command = AskCommand.create("hola", "texto", 2, "c", "ip", pages=[])

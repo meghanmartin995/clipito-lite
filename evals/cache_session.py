@@ -5,9 +5,11 @@ la API (solo reglas: Ollama apunta a un puerto cerrado) y sin Langfuse, sobre el
 10 páginas de `api/ask/tests/fixtures/alquiler-10-paginas.json`. Hace dos recorridos con las
 mismas preguntas:
 
-- `page_text`: el texto entero, como lo manda la web. El documento entero va en caché.
-- `pages`: las páginas sueltas con la actual. La API elige páginas: la actual y la primera
-  van en caché y las elegidas para cada pregunta, detrás.
+- `page_text`: el texto entero, como lo mandaba la web hasta #129. El documento entero va
+  en caché.
+- `pages`: las páginas sueltas con la actual, como las manda la web desde #129 (el contrato
+  cabe entero en su tope). La API elige páginas: la actual y la primera van en caché y las
+  elegidas para cada pregunta, detrás.
 
 Cada recorrido empieza la página 1 con una línea «Copia <id>-<recorrido>», así que su primera
 pregunta encuentra el documento sin caché, como la primera pregunta sobre un documento nuevo, y
@@ -165,7 +167,7 @@ def command(question: str, route: str, pages: list[PageText]) -> AskCommand:
             pages=pages,
             current_page=CURRENT_PAGE,
         )
-    # Como la web: todas las páginas en un texto, con la actual marcada.
+    # Como la web hasta #129: todas las páginas en un texto, con la actual marcada.
     text = compose_document(pages, CURRENT_PAGE)
     return AskCommand.create(question, text, len(pages), client_id, "127.0.0.1")
 
