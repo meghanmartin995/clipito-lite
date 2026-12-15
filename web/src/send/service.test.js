@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
-  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, signLink, signatureItem, tokenOf,
+  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, signLink, signatureItem, signerRule, tokenOf,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
 
@@ -114,6 +114,80 @@ describe('the signature image', () => {
     expect(wide.w).toBeCloseTo(0.35, 5);
     expect(wide.h).toBeCloseTo(0.035, 5);
     expect(signatureItem({ x: 1, y: 1 }, new Uint8Array(3))).toBeNull();
+  });
+
+  // the last page of the storage-unit sample as the signer gets it: the site of «Fdo. La arrendadora» and its line, A4 (595 x 842)
+  const A4 = { w: 595.28, h: 841.89 };
+  const tall = h => h * (A4.w / A4.h) * 100; // a height in page widths, in % of the page height
+  const text = (t, x, x1, y) => ({ page: 2, x, x1, y, y0: y - 1.3, y1: y + 0.4, text: t });
+  const trastero = [
+    text('En Valladolid, a ____ de ______________ de 2026.', 10.1, 50.8, 11.9),
+    text('Fdo. La arrendadora', 10.1, 26.2, 17.4), text('Fdo. El arrendatario', 43.8, 59.4, 17.4),
+    text('______________________', 10.1, 31.7, 22.9), text('______________________', 44.4, 66, 22.9),
+  ];
+  const site = { page: 3, x: 20.88, y: 20.17 };
+  const rule = trastero[3];
+  const boxOf = item => ({ x0: (item.x - item.w / 2) * 100, x1: (item.x + item.w / 2) * 100, y0: item.y * 100 - tall(item.h) / 2, y1: item.y * 100 + tall(item.h) / 2 });
+
+  test('the line of the signer\'s site: the underscores under it, in its column, on its page', () => {
+    expect(signerRule(site, trastero).line).toBe(rule);
+    expect(signerRule({ ...site, x: 55 }, trastero).line).toBe(trastero[4]);
+    expect(signerRule({ ...site, page: 2 }, trastero)).toBeNull();
+    expect(signerRule({ ...site, x: 38 }, trastero)).toBeNull(); // between the two columns
+    expect(signerRule({ ...site, y: 5 }, trastero)).toBeNull(); // more than 12 % above the line
+    // a label with its blanks on the same line: the underlined part after it
+    const own = { page: 0, x: 10, x1: 60, y: 50, y0: 49, y1: 50.5, text: 'Firma del titular: ______________' };
+    expect(signerRule({ page: 1, x: 50, y: 50 }, [own])).toMatchObject({ x: 10 + 50 * 19 / 33, x1: 60, line: own });
+    expect(signerRule({ page: 1, x: 20, y: 50 }, [own])).toBeNull();
+  });
+
+  test('the signer\'s signature fits its line: no wider, centred, its lower edge on it, clear of the label, inside the page', () => {
+    // the live retest: a wide drawing came out 208 x 34 pt from x 20 pt, wider than the 128 pt line and past the margin
+    for (const [w, h] of [[1040, 170], [600, 240], [300, 200]]) {
+      const item = signatureItem(site, png(w, h), { lines: trastero, size: A4 });
+      const box = boxOf(item);
+      const where = `${w}x${h}`;
+      expect(item.w * 100, where).toBeLessThanOrEqual(rule.x1 - rule.x + 1e-9);
+      expect(Math.abs(item.x * 100 - (rule.x + rule.x1) / 2), where).toBeLessThanOrEqual(1);
+      expect(box.x0, where).toBeGreaterThanOrEqual(rule.x - 1e-9);
+      expect(box.y1, where).toBeGreaterThanOrEqual(rule.y0);
+      expect(box.y1, where).toBeLessThanOrEqual(rule.y1 + tall(item.h) / 2 + 1e-9);
+      const label = trastero[1];
+      expect(box.y0 >= label.y1 || box.x0 >= label.x1, `${where} over the label`).toBe(true);
+      const start = signatureItem({ x: 50, y: 50 }, png(w, h));
+      expect(item.w / start.w, where).toBeLessThanOrEqual(2.5);
+      expect(item.w / start.w, where).toBeGreaterThanOrEqual(0.3);
+    }
+  });
+
+  test('a small signature grows to its line, never more than 2.5 times', () => {
+    const wide = [text('______________________________________________', 10, 90, 60)];
+    const at = { page: 3, x: 50, y: 57 };
+    const start = signatureItem(at, png(200, 100));
+    const item = signatureItem(at, png(200, 100), { lines: wide, size: A4 });
+    expect(item.w / start.w).toBeCloseTo(2.5, 5);
+    expect(item.w * 100).toBeLessThanOrEqual(80);
+    expect(item.x).toBeCloseTo(0.5, 5);
+    const short = [text('__________', 40, 60, 60)];
+    const fit = signatureItem(at, png(200, 100), { lines: short, size: A4 });
+    expect(fit.w * 100).toBeLessThanOrEqual(20 + 1e-9);
+    expect(fit.w * 100).toBeGreaterThan(19);
+  });
+
+  test('with no room above the line the signature is centred on it', () => {
+    const crowded = [text('Fdo. La arrendadora', 10, 40, 59.6), text('______________________', 10, 40, 60.5)];
+    const item = signatureItem({ page: 3, x: 25, y: 60 }, png(600, 200), { lines: crowded, size: A4 });
+    expect(item.y * 100).toBeCloseTo(60.5, 5);
+  });
+
+  test('without a line, or without the lines of the page, it keeps its size inside the page', () => {
+    const item = signatureItem({ page: 3, x: 1, y: 99 }, png(1000, 100), { lines: [], size: A4 });
+    expect(item.w).toBeCloseTo(0.35, 5);
+    expect(item.x - item.w / 2).toBeGreaterThanOrEqual(0);
+    expect(item.y * 100 + tall(item.h) / 2).toBeLessThanOrEqual(100);
+    const noSize = signatureItem(site, png(1000, 100), { lines: trastero });
+    expect(noSize.w).toBeCloseTo(0.35, 5);
+    expect(noSize.x - noSize.w / 2).toBeGreaterThanOrEqual(0);
   });
 });
 

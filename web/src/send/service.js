@@ -14,6 +14,13 @@ const BOX_HEIGHT = 1.2; // of the font size
 const SAME_SPOT = 2; // % of the page: two sites closer than this are the same one
 const SIGNATURE_HEIGHT = 0.09; // of the page width, as the signature the person draws is added
 const SIGNATURE_MAX_WIDTH = 0.35; // of the page width
+// The line of the signer's site, and the fit to it, as the sender's signature (sign/spots.js fitToLine):
+const MIN_FIT = 0.3; // smallest scale the signature shrinks to so it does not touch text, unless the line itself is narrower
+const MAX_FIT = 2.5; // largest scale it grows to on a wide line
+const RULE_BELOW = 12; // % of the page height under the site where its line can be
+const FIT_MARGIN = 0.4; // % of the page height kept free above the signature
+const RULE = /^(?:_{3,}|\.{6,})$/;
+const RULE_END = /(_{3,}|\.{6,})\s*$/;
 
 const round2 = value => Math.round(value * 100) / 100;
 const isBlank = value => value === undefined || value === null || String(value).trim() === '';
@@ -103,8 +110,31 @@ export function pngSize(bytes) {
   return { w: read(16), h: read(20) };
 }
 
-/* The signature image as pdf/overlay.js takes it: the centre in fractions of the page, the size in fractions of its width. */
-export function signatureItem({ x, y }, png) {
+const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+const floor2 = value => Math.floor(value * 100 + 1e-9) / 100;
+
+/* The line where the signer signs: on the page of at, a line of underscores or dots (or the underlined end of a line) that has at.x inside
+   and is at the height of at.y or up to 12 % of the page below it; the nearest one. at: { page (1-based), x, y } in % of the page;
+   lines: as pdf/ findSignSpots reads them (page 0-based, in % of the page). Returns { x, x1, y0, y1, y, line } or null. */
+export function signerRule(at, lines = []) {
+  const found = [];
+  for (const line of lines) {
+    if (line.page !== at.page - 1 || line.added) continue;
+    const text = String(line.text ?? '');
+    const end = RULE.test(text.trim()) ? null : RULE_END.exec(text);
+    if (!RULE.test(text.trim()) && !end) continue;
+    const x = end ? line.x + ((line.x1 - line.x) * end.index) / text.length : line.x;
+    if (x <= at.x && line.x1 >= at.x && line.x1 > x && line.y1 >= at.y && line.y0 - at.y <= RULE_BELOW) found.push({ x, x1: line.x1, y0: line.y0, y1: line.y1, y: line.y, line });
+  }
+  return found.sort((a, b) => a.y0 - b.y0)[0] ?? null;
+}
+
+/* The signature image as pdf/overlay.js takes it: the centre in fractions of the page, the size in fractions of its width.
+   It starts 0.09 of the page width high and at most 0.35 wide. fit: { lines, size }: the lines of the document and the size of the page of at
+   as it is seen ({ w, h }). With a line under at it fits that line as the sender's signature does: as wide as the line and never wider,
+   between 0.3 and 2.5 times its starting size, centred on it with its lower edge on it, smaller while it touches other text, and centred
+   on the line when it does not fit above it. Without a line it keeps its starting size, inside the page. */
+export function signatureItem(at, png, { lines = [], size } = {}) {
   const { w, h } = pngSize(png);
   if (!w || !h) return null;
   let height = SIGNATURE_HEIGHT;
@@ -113,7 +143,39 @@ export function signatureItem({ x, y }, png) {
     height = (height * SIGNATURE_MAX_WIDTH) / width;
     width = SIGNATURE_MAX_WIDTH;
   }
-  return { kind: 'image', x: x / 100, y: y / 100, w: width, h: height, png };
+  const ratio = size?.w > 0 && size?.h > 0 ? size.w / size.h : null; // of the page height, one page width
+  const rule = ratio ? signerRule(at, lines) : null;
+  if (!rule) {
+    const tall = ratio ? height * ratio : 0;
+    return {
+      kind: 'image', x: clamp(at.x / 100, width / 2 + 0.01, 0.99 - width / 2), y: ratio ? clamp(at.y / 100, tall / 2 + 0.01, 0.99 - tall / 2) : at.y / 100,
+      w: width, h: height, png,
+    };
+  }
+  const others = lines.filter(l => l.page === at.page - 1 && l !== rule.line);
+  const top = floor2(Math.min(MAX_FIT, (rule.x1 - rule.x) / (width * 100)));
+  const lowest = Math.min(top, MIN_FIT);
+  const cx = (rule.x + rule.x1) / 2;
+  const place = (s, centred) => {
+    const wide = width * s * 100;
+    const tall = height * s * 100 * ratio;
+    const x = clamp(cx, wide / 2 + 1, 99 - wide / 2);
+    const y = centred ? rule.y : rule.y1 - 0.1 - tall / 2;
+    return { s, x, y, box: { x0: x - wide / 2, x1: x + wide / 2, y0: y - tall / 2 - FIT_MARGIN / 2, y1: y + tall / 2 } };
+  };
+  const free = box => !others.some(l => l.x < box.x1 && (l.x1 ?? l.x) > box.x0 && l.y0 < box.y1 && l.y1 > box.y0);
+  let best = null;
+  for (const centred of [false, true]) {
+    for (let k = 0; !best; k++) {
+      const s = floor2(top - 0.05 * k);
+      if (s < lowest - 1e-9) break;
+      const candidate = place(s, centred);
+      if (free(candidate.box)) best = candidate;
+    }
+    if (best) break;
+  }
+  best ??= place(Math.min(top, 1), true);
+  return { kind: 'image', x: best.x / 100, y: best.y / 100, w: width * best.s, h: height * best.s, png };
 }
 
 /* What a person who sent a document sees: the text of Enviar in the top bar for the state of the send. */
