@@ -4,7 +4,7 @@ Doce minutos de presentación y tres de preguntas. Las cifras de la tabla del fi
 
 ## Antes de empezar
 
-- Abrir https://lite.clipito.app, que es la landing, y entrar en la app con «Abrir la app» (o directamente en https://lite.clipito.app/app/). Comprobar que https://clipito-lite-api.onrender.com/healthz devuelve `{"status":"ok"}` y que no hay ninguna issue `Caída` abierta: el monitor llama a la API cada 5 minutos salvo de 03:00 a 04:59 UTC y la mantiene despierta; en esa ventana, la web la despierta al abrir la página y `/healthz` tarda unos 20 segundos (ver [operations.md](operations.md)).
+- Abrir https://lite.clipito.app, que es la landing, y entrar en la app con «Abrir la app» (o directamente en https://lite.clipito.app/app/). Comprobar que https://clipito-lite-api.onrender.com/healthz devuelve `{"status":"ok"}` y que no hay ninguna issue `Caída` abierta: el monitor llama a la API cada 5 minutos salvo de 03:00 a 04:59 UTC y la mantiene despierta; en esa ventana, la web la despierta al abrir la página y la primera llamada espera a que despierte (ver «Arranque en frío» en [operations.md](operations.md)).
 - En el Mac: Docker Desktop abierto y `docker compose up` en marcha (la parte del modelo local y la evaluación se enseñan aquí).
 - Pestañas abiertas: la app, Langfuse (proyecto de Clipito Lite, Tracing), el repositorio y `docs/model-card.md`.
 - El móvil a mano, con WhatsApp o la cámara, para abrir el enlace de firma.
