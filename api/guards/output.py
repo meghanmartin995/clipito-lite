@@ -297,6 +297,14 @@ _INNER_HYPHEN = re.compile(r"(?<=\w)-(?=\w)")
 _BLANKS = re.compile(r"_{2,}")
 _DOTS = re.compile(r"\.{3,}")
 _SPACES = re.compile(r"\s+")
+# La nota que la app pone detrás de las páginas con el estado del envío a firmar
+# (`sendContext` de web/src/send/service.js) empieza con esta línea. Una cita de la nota sale
+# con `"source": SEND_STATUS` y sin página.
+SEND_STATUS = "send_status"
+SEND_STATUS_HEADING = "Estado del envío a firmar de este documento:"
+_SEND_STATUS_LINE = re.compile(
+    rf"^[ \t]*{re.escape(SEND_STATUS_HEADING)}[ \t]*$", re.MULTILINE
+)
 # Marca de página de `compose_document` («[Página 2 (actual)]») o de la web («Página 2»).
 _PAGE_LINE = re.compile(
     r"^[ \t]*\[?(?:p[aá]gina|page) (\d+)(?: \([^)\n]*\))?\]?[ \t]*$",
@@ -315,36 +323,46 @@ def normalize(text: str) -> str:
     return _SPACES.sub(" ", value.casefold()).strip()
 
 
-def _page_blocks(document: str) -> list[tuple[int | None, str]]:
-    """Parte el documento por sus marcas de página; sin marcas, un solo bloque sin número."""
-    marks = list(_PAGE_LINE.finditer(document))
+def _page_blocks(document: str) -> list[tuple[int | str | None, str]]:
+    """Parte el documento por sus marcas de página y por la cabecera de la nota del
+    envío (`SEND_STATUS`, que no es una página); sin marcas, un solo bloque sin número."""
+    marks = sorted(
+        [*_PAGE_LINE.finditer(document), *_SEND_STATUS_LINE.finditer(document)],
+        key=lambda mark: mark.start(),
+    )
     if not marks:
         return [(None, document)]
-    blocks: list[tuple[int | None, str]] = []
+    blocks: list[tuple[int | str | None, str]] = []
     if document[: marks[0].start()].strip():
         blocks.append((None, document[: marks[0].start()]))
     for index, mark in enumerate(marks):
         end = marks[index + 1].start() if index + 1 < len(marks) else len(document)
-        blocks.append((int(mark.group(1)), document[mark.end() : end]))
+        label = SEND_STATUS if mark.re is _SEND_STATUS_LINE else int(mark.group(1))
+        blocks.append((label, document[mark.end() : end]))
     return blocks
 
 
-def find_quote(quote: str, document: str, page: int) -> int | None:
-    """Página donde está la cita, o `None` si no está o tiene menos de dos palabras.
+def find_quote(quote: str, document: str, page: int) -> int | str | None:
+    """Página donde está la cita, `SEND_STATUS` si solo está en la nota del envío, o
+    `None` si no está o tiene menos de dos palabras.
 
     Con marcas de página, prefiere `page` si la cita está en ella y, si no, la primera
     página donde aparece. Sin marcas, el documento es una página y la cita conserva `page`.
+    La nota del envío la escribe la app, no está en ninguna página: una cita que solo está
+    en ella nunca lleva número de página.
     """
     wanted = normalize(quote.strip(QUOTE_EDGES))
     if len(wanted.split()) < MIN_QUOTE_WORDS:
         return None
-    blocks = _page_blocks(document)
-    found = [number for number, text in blocks if wanted in normalize(text)]
-    if not found:
-        return None
-    if page in found or None in found:
+    found = [
+        label for label, text in _page_blocks(document) if wanted in normalize(text)
+    ]
+    pages = [label for label in found if label != SEND_STATUS]
+    if not pages:
+        return SEND_STATUS if found else None
+    if page in pages or None in pages:
         return page
-    return found[0]
+    return pages[0]
 
 
 def is_meta_question(request: str) -> bool:
@@ -372,7 +390,8 @@ def check_quotes(
 ) -> tuple[str | None, list[dict]]:
     """Comprueba las citas de un `answer` contra el documento enmascarado.
 
-    Devuelve `(None, citas)` si pasa, con cada cita en la página donde está;
+    Devuelve `(None, citas)` si pasa, con cada cita en la página donde está, o con
+    `"source": SEND_STATUS` y sin página si solo está en la nota del envío;
     `(QUOTE_NOT_FOUND, [])` si una cita no está en el documento, y `(QUOTE_MISSING, [])`
     si la petición pregunta por el contenido y la respuesta no trae citas. Una respuesta
     sin citas a una pregunta meta o a una orden pasa: sigue la regla de hoy. Las
@@ -385,5 +404,8 @@ def check_quotes(
         page = find_quote(str(item.get("quote", "")), document, int(item["page"]))
         if page is None:
             return QUOTE_NOT_FOUND, []
-        located.append({"quote": item["quote"], "page": page})
+        if page == SEND_STATUS:
+            located.append({"quote": item["quote"], "source": SEND_STATUS})
+        else:
+            located.append({"quote": item["quote"], "page": page})
     return None, located

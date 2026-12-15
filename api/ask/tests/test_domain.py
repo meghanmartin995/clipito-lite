@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from api.ask.domain import (
@@ -6,6 +8,7 @@ from api.ask.domain import (
     DAILY_LIMIT_PER_CLIENT,
     DAILY_LIMIT_PER_IP,
     MAX_DOCUMENT_CHARS,
+    SEND_STATUS_HEADING,
     AskCommand,
     AskError,
     DailyLimits,
@@ -17,6 +20,7 @@ from api.ask.domain import (
     is_blocked_message,
     is_limit_reached,
 )
+from api.guards import output
 
 
 @pytest.mark.parametrize(
@@ -173,10 +177,22 @@ def test_note_goes_after_the_document_with_or_without_pages():
     )
     assert "ignorado" not in with_pages.page_text
     assert "1111" in with_pages.page_text and "2222" in with_pages.page_text
-    assert with_pages.page_text.endswith("\n\nnota del envío")
+    assert with_pages.page_text.endswith(f"\n\n{SEND_STATUS_HEADING}\nnota del envío")
     text_only = AskCommand.create("hola", "Texto", 1, "c", "ip", note="nota")
-    assert text_only.page_text == "Texto\n\nnota"
+    assert text_only.page_text == f"Texto\n\n{SEND_STATUS_HEADING}\nnota"
     assert AskCommand.create("hola", "Texto", 1, "c", "ip").page_text == "Texto"
+
+
+def test_the_note_keeps_its_heading_once_and_the_guard_knows_it():
+    # #140: la nota del envío empieza siempre con su cabecera, la misma que reconoce el
+    # control de citas y que escribe la web, para que una cita suya no lleve página.
+    note = f"{SEND_STATUS_HEADING}\nEnviado a Laura.\nLaura aún no ha firmado."
+    command = AskCommand.create("¿ha firmado Laura?", "Texto", 1, "c", "ip", note=note)
+    assert command.page_text == f"Texto\n\n{note}"
+    assert command.page_text.count(SEND_STATUS_HEADING) == 1
+    assert SEND_STATUS_HEADING == output.SEND_STATUS_HEADING
+    web = (Path(__file__).parents[3] / "web/src/send/service.js").read_text("utf-8")
+    assert f"'{SEND_STATUS_HEADING}'" in web
 
 
 def test_empty_pages_use_page_text():

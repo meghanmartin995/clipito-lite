@@ -54,36 +54,37 @@ test('Rellenar por mí asks for the details the first time and fills the second 
   });
 });
 
-test('a long address never covers the next line, on screen and in the PDF', async ({ page }) => {
+test('a long address fits whole and never covers the next line, on screen and in the PDF', async ({ page }) => {
   await openApp(page);
   await openPdf(page, STORAGE);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await fillDetails(page, { ...DETAILS, Domicilio: LONG_ADDRESS });
   await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  await expect(page.getByText('Rellenado. Un dato no cabe entero.')).toBeVisible();
+  await expect(page.getByText('Rellenado con tus datos')).toBeVisible();
 
-  // On screen: the address box stays between the line of «DNI/NIE» and the line of «Correo», and is marked as cut.
+  // On screen: the address box stays between the line of «DNI/NIE» and the line of «Correo», whole.
   const sheet = page.locator('#pages .sheet').first();
   const address = sheet.locator('.fillspot[data-k="address"]');
-  await expect(address).toHaveClass(/\bcut\b/);
+  await expect(address).not.toHaveClass(/\bcut\b/);
+  await expect(address).toHaveClass(/\bmulti\b/);
+  expect(await address.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   const box = await address.boundingBox();
   const above = await sheet.locator('.pdftext span', { hasText: /^DNI\/NIE:/ }).boundingBox();
   const below = await sheet.locator('.pdftext span', { hasText: /^Correo:/ }).boundingBox();
   expect(box.y).toBeGreaterThanOrEqual(above.y + above.height - 0.5);
   expect(box.y + box.height).toBeLessThanOrEqual(below.y + 0.5);
 
-  // In the PDF: the lines of the address, at 7 pt or more, never reach the text of those lines.
+  // In the PDF: the lines of the address, whole and at 5 pt or more, never reach the text of those lines.
   const { pdf } = await downloadPdf(page);
   const texts = drawnTexts(pdf, 0);
   const dni = texts.find(t => t.text.startsWith('DNI/NIE:'));
   const correo = texts.find(t => t.text.startsWith('Correo:'));
   const lines = texts.filter(t => t.x > 100 && t.y < dni.y && t.y > correo.y);
   expect(lines.length).toBeGreaterThan(0);
-  expect(lines.at(-1).text.endsWith('\u2026')).toBe(true);
+  expect(lines.map(line => line.text.trim()).join(' ')).toBe(LONG_ADDRESS);
   for (const line of lines) {
-    expect(LONG_ADDRESS.replace(/\s+/g, ' ')).toContain(line.text.replace(/\u2026$/, '').trim());
-    expect(line.size).toBeGreaterThanOrEqual(7);
+    expect(line.size).toBeGreaterThanOrEqual(5);
     expect(line.y + line.size).toBeLessThanOrEqual(dni.y - 0.2 * dni.size + 0.01);
     expect(line.y - 0.2 * line.size).toBeGreaterThanOrEqual(correo.y + correo.size - 0.01);
   }

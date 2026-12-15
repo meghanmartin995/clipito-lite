@@ -8,6 +8,8 @@ from api.guards.output import (
     META_QUESTIONS,
     QUOTE_MISSING,
     QUOTE_NOT_FOUND,
+    SEND_STATUS,
+    SEND_STATUS_HEADING,
     asks_about_content,
     check_quotes,
     find_quote,
@@ -214,3 +216,43 @@ def test_quotes_of_a_meta_answer_are_checked_too():
         QUOTE_NOT_FOUND,
         [],
     )
+
+
+# #140: la nota del envío que la app pone detrás de las páginas no es una página.
+SENT = (
+    f"{LEASE}\n\n{SEND_STATUS_HEADING}\n"
+    "Enviado a Laura el 15 de diciembre de 2026, a las 22:20.\n"
+    "Laura aún no ha firmado."
+)
+
+
+def test_a_quote_of_the_send_note_has_no_page():
+    assert find_quote("Laura aún no ha firmado.", SENT, 3) == SEND_STATUS
+    assert check_quotes(
+        "¿Ha firmado Laura?", [{"quote": "Laura aún no ha firmado.", "page": 3}], SENT
+    ) == (
+        None,
+        [{"quote": "Laura aún no ha firmado.", "source": SEND_STATUS}],
+    )
+
+
+def test_the_send_note_is_not_part_of_the_last_page():
+    assert find_quote("la vivienda. Estado del envío", SENT, 3) is None
+    assert find_quote("no podrá subarrendar la vivienda", SENT, 3) == 3
+
+
+def test_text_both_on_a_page_and_in_the_note_keeps_its_page():
+    text = f"[Página 1]\nFirma Laura aún no ha firmado nada.\n\n{SEND_STATUS_HEADING}\nLaura aún no ha firmado."
+    assert find_quote("Laura aún no ha firmado", text, 2) == 1
+
+
+def test_pages_chosen_after_the_note_keep_their_number():
+    text = f"[Página 1]\nObjeto.\n\n{SEND_STATUS_HEADING}\nLaura firmó.\n\n[Página 4]\nFianza de dos mensualidades."
+    assert find_quote("fianza de dos mensualidades", text, 1) == 4
+    assert find_quote("Laura firmó.", text, 4) == SEND_STATUS
+
+
+def test_the_note_without_page_marks_is_still_apart():
+    text = f"Texto del contrato.\n\n{SEND_STATUS_HEADING}\nLaura aún no ha firmado."
+    assert find_quote("Laura aún no ha firmado", text, 1) == SEND_STATUS
+    assert find_quote("Texto del contrato", text, 1) == 1

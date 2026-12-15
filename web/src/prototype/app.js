@@ -343,6 +343,7 @@ function i18n(root=document.body){
 D['Pide como mucho 8 pasos a la vez.']='Ask for at most 8 steps at a time.';
 D['No lo encuentro en el documento']="I can't find it in the document";
 D['No puedo mostrar datos personales de otra persona']="I can't show another person's personal data";
+D['Estado del envío']='Send status';
 P.push([/^pág\. (\d+)$/,'p. $1'],[/^Borrar \((\d+)\)$/,'Delete ($1)']);
 let i18nBusy=false;
 new MutationObserver(ms=>{ if(LANG!=='en'||i18nBusy) return; i18nBusy=true; ms.forEach(m=>{ if(m.type==='characterData'){ const n=m.target; if(n._es&&tr(n._es)!==n.nodeValue.trim()) delete n._es; i18n(n.parentElement||document.body); } else if(m.type==='attributes'){ const el=m.target; if(el._esA) delete el._esA[m.attributeName]; i18n(el.parentElement||el); } else m.addedNodes.forEach(a=>a.nodeType===1?i18n(a):a.parentElement&&i18n(a.parentElement)); }); i18nBusy=false; }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']});
@@ -759,7 +760,7 @@ $('#askForm .go').disabled=true;
 
 /* ---------- toast ---------- */
 /* a change to a document someone has already signed always says so */
-function chg(msg){ if(hasCert()) return toast('La firma digital ya no es válida',true); if(S.theirs==='signed') return toast(`${WHO} no ha visto este cambio`,true); toast(msg,true); }
+function chg(msg,action){ if(hasCert()) return toast('La firma digital ya no es válida',true); if(S.theirs==='signed') return toast(`${WHO} no ha visto este cambio`,true); toast(msg,true,action); }
 let tt;
 /* small joys: a confetti burst for the big moments, a check for good news. Off with reduced motion. */
 function celebrate(anchor){ if(mm('(prefers-reduced-motion: reduce)').matches) return; const r=(anchor||document.body).getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2, C=['#8a83ff','#ffd66b','#7ee0b5','#ff9bb3','#9fd3ff'];
@@ -887,7 +888,7 @@ window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) minis(); });
 show(location.hash.slice(1)||'start');
 setLang(LANG);
-fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render(); chg(message); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
+fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
   forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();

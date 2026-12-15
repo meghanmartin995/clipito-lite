@@ -92,3 +92,29 @@ describe('the date in the sample PDFs', () => {
     }
   });
 });
+
+describe('a 146-character address in the samples with underscore blanks', () => {
+  const LONG = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos Encantados número 123, bloque 4, escalera B, piso 5º puerta C, 47008 Valladolid';
+
+  test('fits whole, at 5 pt or more, and its lines cover no other text of the page', async () => {
+    expect(LONG).toHaveLength(146);
+    for (const name of ['funny/alquiler-trastero-gnomos.pdf', 'funny/autorizacion-excursion-jamon.pdf', 'funny/presupuesto-churreria-web.pdf']) {
+      const [{ items, spots }] = await read(name);
+      const spot = spots.find(s => s.key === 'address');
+      const fitted = service.fitFill({ ...spot, value: LONG }, api.textWidth);
+      expect(fitted.cut, name).toBe(false);
+      expect(fitted.size, name).toBeGreaterThanOrEqual(service.MIN_FILL_SIZE);
+      expect(fitted.lines.join(' '), name).toBe(LONG);
+      const others = items.filter(it => it.str.trim() && Math.abs(it.y - spot.base) > 0.5 * spot.size).map(service.itemBox);
+      fitted.lines.forEach((line, i) => {
+        const y = spot.base + fitted.lift - i * service.LINE_GAP * fitted.size;
+        const box = { x: spot.x + 1, y: y - 0.2 * fitted.size, w: api.textWidth(line, fitted.size), h: 1.2 * fitted.size };
+        expect(box.w, `${name} line ${i}`).toBeLessThanOrEqual(spot.w);
+        for (const o of others) {
+          const hit = box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h;
+          expect(hit, `${name} line ${i}`).toBe(false);
+        }
+      });
+    }
+  });
+});

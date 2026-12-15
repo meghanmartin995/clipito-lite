@@ -30,8 +30,10 @@ export const PURPOSE = ['para', 'for'];
 export const OTHERS_OK = ['solicitante', 'interesado/a', 'interesado', 'interesada', 'titular', 'declarante', 'firmante',
   'applicant', 'holder', 'account holder', 'signatory', 'signer', 'declarant'];
 
-/* The legible minimum of a value written in a blank, and the smallest size a form field shrinks to, as a viewer's automatic size does. */
-export const MIN_FILL_SIZE = 7;
+/* The legible minimum of a value written in a blank; the size a value shrinks to in one line before it takes the free lines
+   around its blank; and the smallest size a form field shrinks to, as a viewer's automatic size does. */
+export const MIN_FILL_SIZE = 5;
+export const ONE_LINE_SIZE = 7;
 export const MIN_FIELD_SIZE = 4;
 export const LINE_GAP = 1.2;
 const WRAP_STEP = 0.5;
@@ -82,19 +84,23 @@ function liftIn(room, base, n, size) {
 }
 
 /* { size, lines, lift, cut } for text in width. One line at the spot's size if it fits, else one line at the size that fits
-   (to 0.1 down, not under MIN_FILL_SIZE). Else, with a room ({ top, bottom } around base, in points), the largest size from the
-   spot's size down to MIN_FILL_SIZE (in steps of 0.5) whose lines fit in the room, lifted from base only as much as they need.
-   Else the lines that fit at MIN_FILL_SIZE, the last one ending in «…», with cut true. Without a room only one line fits. */
+   (to 0.1 down) when that is ONE_LINE_SIZE or more. Else, with a room ({ top, bottom } around base, in points), the largest
+   size from the spot's size down to MIN_FILL_SIZE (in steps of 0.5) at which the text fits: in one line, or in lines that fit
+   in the room, lifted from base only as much as they need. Without a room, one line down to MIN_FILL_SIZE. Else the lines that
+   fit at MIN_FILL_SIZE, the last one ending in «…», with cut true. */
 export function fitLines(text, size, width, measure, { room = null, base = 0 } = {}) {
   const fits = oneLineSize(text, size, width, measure);
-  if (fits >= MIN_FILL_SIZE) return { size: fits, lines: [text], lift: 0, cut: false };
+  const oneLine = { size: fits, lines: [text], lift: 0, cut: false };
+  if (fits >= ONE_LINE_SIZE) return oneLine;
   if (room) {
     for (let s = Math.floor(size / WRAP_STEP) * WRAP_STEP; s >= MIN_FILL_SIZE - 1e-6; s -= WRAP_STEP) {
+      if (fits >= s) return oneLine;
       const lines = wrapLines(text, s, width, measure);
       const lift = liftIn(room, base, lines.length, s);
       if (lift !== null) return { size: s, lines, lift, cut: false };
     }
   }
+  if (fits >= MIN_FILL_SIZE) return oneLine;
   const most = room ? Math.max(1, Math.floor((room.top - room.bottom) / (LINE_GAP * MIN_FILL_SIZE) + 1e-6)) : 1;
   const all = wrapLines(text, MIN_FILL_SIZE, width, measure);
   const lines = all.slice(0, most - 1);
@@ -104,6 +110,9 @@ export function fitLines(text, size, width, measure, { room = null, base = 0 } =
 
 /* Font size at which text fits in one line: the spot's size if it fits, else the size that fits, not under MIN_FILL_SIZE. */
 export const fitSize = (text, size, width, measure) => Math.max(MIN_FILL_SIZE, oneLineSize(text, size, width, measure));
+
+/* The first fill of these ({ [pageId]: [fill] }) whose value does not fit whole in its blank or field, or undefined. */
+export const firstCut = (fills, measure) => Object.values(fills ?? {}).flat().find(f => fitFill(f, measure).cut);
 
 /* A fill with the size and lines its value fits at: a gap within its room (see fitLines); a form field in one line, shrunk
    to fit down to MIN_FIELD_SIZE, with cut true when even that is too wide. Spots without a value and ticked boxes keep theirs. */
