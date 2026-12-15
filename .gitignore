@@ -19,3 +19,6 @@ opencode.json
 __pycache__/
 .venv/
 .pytest_cache/
+
+# OCR assets copied from node_modules at dev and build time
+web/public/ocr/

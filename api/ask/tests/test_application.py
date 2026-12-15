@@ -1,5 +1,6 @@
 import logging
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
@@ -412,3 +413,82 @@ def test_output_block_keeps_the_daily_count(harness):
     h.use_case.answer(command())
     usage = h.usage.find(h.clock.today(), "client-1", "10.0.0.1")
     assert usage.client == 1
+
+
+def _spend(spent: float = 0.0, exhausted: bool = False):
+    from api.ask.domain import month_of
+    from api.ask.infrastructure.memory_spend import MemorySpend
+
+    spend = MemorySpend()
+    month = month_of(date(2026, 12, 14))
+    spend.record(month, spent)
+    if exhausted:
+        spend.mark_exhausted(month)
+    return spend, month
+
+
+def test_budget_reached_rejects_before_guards_usage_and_model(harness):
+    spend, _ = _spend(10.0)
+    usage = FixedUsage(DailyUsage(0, 0, 0))
+    guards = FakeGuards()
+    h = harness(spend=spend, budget=10.0, usage=usage, guards=guards)
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "BUDGET_EXHAUSTED"
+    assert error.value.kind == "RATE_LIMITED"
+    assert h.model.calls == []
+    assert usage.recorded == []
+    assert h.metrics.outcomes == ["budget"]
+    assert h.tracer.traces[0].outcome == "budget"
+
+
+def test_cost_of_each_reply_is_added_to_the_month(harness):
+    spend, month = _spend()
+    h = harness(
+        spend=spend, budget=10.0, model=FakeModel(reply(("fill", {}), cost=0.25))
+    )
+    h.use_case.answer(command())
+    h.use_case.answer(command())
+    assert spend.find(month).spent == pytest.approx(0.5)
+
+
+def test_model_without_credit_marks_the_month_and_answers_budget(harness):
+    from api.ask.application import ModelBudgetExhausted
+
+    spend, month = _spend()
+    model = FakeModel(error=ModelBudgetExhausted("sin crédito"))
+    h = harness(spend=spend, budget=10.0, model=model)
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "BUDGET_EXHAUSTED"
+    assert isinstance(error.value.__cause__, ModelBudgetExhausted)
+    assert spend.find(month).exhausted is True
+    with pytest.raises(AskError):
+        h.use_case.answer(command())
+    assert len(model.calls) == 1
+
+
+def test_model_without_credit_without_spend_propagates(harness):
+    from api.ask.application import ModelBudgetExhausted
+
+    h = harness(model=FakeModel(error=ModelBudgetExhausted("sin crédito")))
+    with pytest.raises(ModelBudgetExhausted):
+        h.use_case.answer(command())
+    assert h.tracer.traces[0].outcome == "error"
+
+
+def test_without_spend_there_is_no_budget(harness):
+    h = harness(budget=0.01, model=FakeModel(reply(("fill", {}), cost=5.0)))
+    assert h.use_case.answer(command()).blocked is False
+
+
+def test_daily_limit_is_checked_before_budget(harness):
+    spend, _ = _spend(10.0)
+    h = harness(
+        spend=spend,
+        budget=10.0,
+        usage=FixedUsage(DailyUsage(10, 0, 0)),
+    )
+    with pytest.raises(AskError) as error:
+        h.use_case.answer(command())
+    assert error.value.code == "LIMIT_REACHED"

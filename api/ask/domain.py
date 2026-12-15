@@ -13,9 +13,11 @@ DAILY_LIMIT_PER_IP = 10
 DAILY_LIMIT_APP = 500
 MAX_DOCUMENT_CHARS = 24_000
 MAX_REQUEST_CHARS = 1_000
+MONTHLY_BUDGET_USD = 10.0
 
 BLOCKED_MESSAGE = "Solo puedo ayudarte con este documento"
 LIMIT_MESSAGE = "Límite de hoy alcanzado"
+BUDGET_MESSAGE = "La IA de la demo está en pausa"
 
 
 class AskError(Exception):
@@ -34,6 +36,10 @@ def invalid_request(message: str) -> AskError:
 
 def limit_reached() -> AskError:
     return AskError("LIMIT_REACHED", "RATE_LIMITED", LIMIT_MESSAGE)
+
+
+def budget_exhausted() -> AskError:
+    return AskError("BUDGET_EXHAUSTED", "RATE_LIMITED", BUDGET_MESSAGE)
 
 
 @dataclass(frozen=True)
@@ -163,3 +169,28 @@ def estimate_cost(
 ) -> float:
     """Coste en dólares; los precios son por millón de tokens."""
     return (input_tokens * price_in + output_tokens * price_out) / 1_000_000
+
+
+@dataclass(frozen=True)
+class MonthlySpend:
+    """Gasto en dólares del mes con la clave del servidor y si ya se dio por agotado."""
+
+    spent: float
+    exhausted: bool
+
+
+def month_of(day: date) -> date:
+    """Primer día del mes de `day`."""
+    return day.replace(day=1)
+
+
+def is_budget_exhausted(spend: MonthlySpend, budget: float) -> bool:
+    return spend.exhausted or spend.spent >= budget
+
+
+class SpendRepository(Protocol):
+    def find(self, month: date) -> MonthlySpend: ...
+
+    def record(self, month: date, cost: float) -> None: ...
+
+    def mark_exhausted(self, month: date) -> None: ...

@@ -1,24 +1,51 @@
 /* Client of POST /api/ask. Network failures and unexpected codes become results, never exceptions. */
 const UNAVAILABLE = { ok: false, reason: 'unavailable', counted: false };
+const ASLEEP = { ok: false, reason: 'asleep', counted: false };
+const SLEEPING_STATUSES = [502, 503, 504];
+
+/* The API always answers with JSON that carries a text detail or error; a proxy page or an empty body means it is asleep. */
+async function hasApiBody(response) {
+  try {
+    const body = await response.json();
+    return typeof body?.detail === 'string' || typeof body?.error === 'string';
+  } catch {
+    return false;
+  }
+}
 
 export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/api/ask`;
 
-  async function ask({ request, pageText, pageCount }) {
+  async function ask({ request, pageText, pageCount }, { timeoutMs } = {}) {
+    const controller = new AbortController();
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const key = ownKey();
       const headers = { 'Content-Type': 'application/json', 'X-Client-Id': clientId() };
       if (typeof key === 'string' && key !== '') headers['X-Api-Key'] = key;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ request, page_text: pageText, page_count: pageCount }),
-      });
+      let response;
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ request, page_text: pageText, page_count: pageCount }),
+          signal: controller.signal,
+        });
+      } catch {
+        return { ...ASLEEP }; // network failure or an attempt cut at its time limit
+      }
       if (response.status === 401 && headers['X-Api-Key']) return { ok: false, reason: 'key_rejected', counted: false };
-      if (response.status === 502) return { ok: false, reason: 'unavailable', counted: true };
+      if (SLEEPING_STATUSES.includes(response.status)) {
+        if (!(await hasApiBody(response))) return { ...ASLEEP };
+        return response.status === 502 ? { ok: false, reason: 'unavailable', counted: true } : { ...UNAVAILABLE };
+      }
       if (response.status !== 200 && response.status !== 429) return { ...UNAVAILABLE };
       const body = await response.json();
-      if (response.status === 429) return { ok: false, reason: 'limited', message: body.detail };
+      if (response.status === 429) {
+        return body.error === 'budget_exhausted'
+          ? { ok: false, reason: 'budget_exhausted', counted: false }
+          : { ok: false, reason: 'limited', message: body.detail };
+      }
       return {
         ok: true,
         blocked: body.blocked === true,
@@ -28,6 +55,8 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
       };
     } catch {
       return { ...UNAVAILABLE };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
