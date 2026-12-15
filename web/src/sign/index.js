@@ -282,3 +282,6 @@ export function textAttrs(item) {
   const f = textFormat(item);
   return ` data-align="${f.align}" data-color="${f.color}"${f.bold ? ' data-bold="1"' : ''}`;
 }
+
+/* Several added elements chosen together: the dragged box, the move and the removal of the group (see group.js). */
+export { keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany } from './group.js';

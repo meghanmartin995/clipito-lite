@@ -8,7 +8,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate, scrollBehavior } from '../motion/index.js';
@@ -182,6 +182,7 @@ function render(opts={}){
   setMain();
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) animate(t,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   if(selPl){ const k=selPl.dataset; selPl=null; const el=document.querySelector(`#pages .pl[data-p="${k.p}"][data-j="${k.j}"]`); if(el&&S.pages[+k.p]?.adds?.[+k.j]) select(el); }
+  if(GROUP.size) setGroup([...GROUP].filter(k=>plOf(k)));
   JUST=null; if(!opts.keepAns) $('#askOut').innerHTML='';
   paintSend(); refreshSend();
   $('#dlSplit').hidden=mainMode==='download';
@@ -342,7 +343,7 @@ function i18n(root=document.body){
 D['Pide como mucho 8 pasos a la vez.']='Ask for at most 8 steps at a time.';
 D['No lo encuentro en el documento']="I can't find it in the document";
 D['No puedo mostrar datos personales de otra persona']="I can't show another person's personal data";
-P.push([/^pág\. (\d+)$/,'p. $1']);
+P.push([/^pág\. (\d+)$/,'p. $1'],[/^Borrar \((\d+)\)$/,'Delete ($1)']);
 let i18nBusy=false;
 new MutationObserver(ms=>{ if(LANG!=='en'||i18nBusy) return; i18nBusy=true; ms.forEach(m=>{ if(m.type==='characterData'){ const n=m.target; if(n._es&&tr(n._es)!==n.nodeValue.trim()) delete n._es; i18n(n.parentElement||document.body); } else if(m.type==='attributes'){ const el=m.target; if(el._esA) delete el._esA[m.attributeName]; i18n(el.parentElement||el); } else m.addedNodes.forEach(a=>a.nodeType===1?i18n(a):a.parentElement&&i18n(a.parentElement)); }); i18nBusy=false; }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']});
 function setLang(l){ LANG=l; today=new Date().toLocaleDateString(l==='en'?'en-GB':'es-ES',{day:'numeric',month:'long',year:'numeric'}); document.documentElement.lang=l; i18nBusy=true; i18n(); i18nBusy=false; }
@@ -543,7 +544,7 @@ document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){
 const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
 function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); toast(`${TAPW} donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
 function cancelPlace(silent){ if(!placing) return; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
-let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||!!document.activeElement?.closest?.('[contenteditable]'); },true);
+let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||GROUP.size>0||!!document.activeElement?.closest?.('[contenteditable]'); },true);
 $('#pages').addEventListener('click',e=>{
   if(!placing&&!BUSY&&!editingText&&e.detail===1&&getSelection().isCollapsed&&!selPl&&isEmptySpot(e.target)) placing={t:'text'};
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
@@ -561,8 +562,54 @@ function localPct(c,X,Y){ const r=c.getBoundingClientRect(), dx=X-(r.left+r.widt
   const [lx,ly]=rot===90?[dy,-dx]:rot===180?[-dx,-dy]:rot===270?[-dy,dx]:[dx,dy]; return [(lx+W/2)/W*100,(ly+H/2)/H*100]; }
 /* focus with the caret at the end, so the next key already types in it */
 function focusEnd(t){ if(!t) return; t.focus(); const r=document.createRange(); r.selectNodeContents(t); r.collapse(false); const g=getSelection(); g.removeAllRanges(); g.addRange(r); }
-function select(el){ const ae=document.activeElement; if(el&&ae&&ae!==document.body&&ae.closest?.('input,textarea,select,[contenteditable]')&&!el.contains(ae)) ae.blur(); document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
-function removePl(el){ if(removePl.busy||!el?.isConnected) return; removePl.busy=true; const i=+el.dataset.p, j=+el.dataset.j; push(); animate(el,[{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'}); setTimeout(()=>{ removePl.busy=false; const [gone]=S.pages[i].adds.splice(j,1); selPl=null; if((gone.t==='sig'||gone.t==='cert')&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(gone.t==='cert'&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
+function select(el){ if(GROUP.size){ GROUP.clear(); groupTouch=false; showGroup(); } const ae=document.activeElement; if(el&&ae&&ae!==document.body&&ae.closest?.('input,textarea,select,[contenteditable]')&&!el.contains(ae)) ae.blur(); document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
+function removePl(el){ removePls([el]); }
+/* Removes the elements as one change: one Deshacer brings them all back. */
+function removePls(els){ els=els.filter(el=>el?.isConnected); if(removePls.busy||!els.length) return; removePls.busy=true; const keys=els.map(plKey); push(); els.forEach(el=>animate(el,[{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'})); setTimeout(()=>{ removePls.busy=false; const gone=removeMany(S.pages,keys); selPl=null; GROUP.clear(); groupTouch=false; showGroup(); const has=t=>gone.some(g=>g.t===t); if((has('sig')||has('cert'))&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(has('cert')&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
+/* Several elements chosen together (GROUP: their keys "page:index"). With the mouse: a box dragged over the page, or Shift + click; on a phone: a long press, then taps.
+   groupTouch: chosen by touch, so the bar shows Borrar (N) and a tap adds or takes out an element. One element chosen with the mouse is the usual selection (selPl). */
+let GROUP=new Set(), groupTouch=false;
+const plKey=el=>keyOf(+el.dataset.p,+el.dataset.j);
+const plOf=k=>{ const [p,j]=k.split(':'); return S.pages[+p]?.adds?.[+j]?document.querySelector(`#pages .pl[data-p="${p}"][data-j="${j}"]`):null; };
+const groupEls=()=>[...GROUP].map(plOf).filter(Boolean);
+const itemOf=el=>S.pages[+el.dataset.p].adds[+el.dataset.j];
+function showGroup(){
+  document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); groupEls().forEach(el=>el.classList.add('sel')); $('#pages').classList.toggle('grp',GROUP.size>0);
+  const bar=$('.toast.grpbar');
+  if(!groupTouch||!GROUP.size) return bar?.remove();
+  if(bar?.dataset.n===String(GROUP.size)) return;
+  toast('',false,{label:`Borrar (${GROUP.size})`,fn:()=>removePls(groupEls()),stay:true}); const t=$('.toast'); t.classList.add('grpbar'); t.dataset.n=GROUP.size;
+}
+function setGroup(keys,touch=groupTouch){
+  const ks=[...new Set(keys)].filter(k=>plOf(k));
+  if(ks.length<2&&!(touch&&ks.length)) return select(ks.length?plOf(ks[0]):null);
+  const ae=document.activeElement; if(ae&&ae!==document.body&&ae.closest?.('#pages [contenteditable]')) ae.blur();
+  selPl=null; GROUP=new Set(ks); groupTouch=touch; showGroup(); syncTextBar();
+}
+/* Drags the group by the element under the pointer; without a move, a tap takes it out (phone) or leaves it alone chosen (mouse). One Deshacer undoes the move. */
+function dragGroup(e,el){
+  const key=plKey(el), was=GROUP.has(key); if(!was) setGroup([...GROUP,key]);
+  const els=groupEls(), ce=el.parentElement, sx=e.clientX, sy=e.clientY, [x0,y0]=localPct(ce,sx,sy), from=els.map(g=>({x:parseFloat(g.style.left),y:parseFloat(g.style.top)})); let moved=false;
+  const mv=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<3) return; if(!moved){ moved=true; push(); els.forEach(g=>g.classList.add('dragging')); }
+    const [x1,y1]=localPct(ce,ev.clientX,ev.clientY); moveGroup(from,x1-x0,y1-y0).forEach((p,i)=>{ els[i].style.left=p.x+'%'; els[i].style.top=p.y+'%'; }); };
+  const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); removeEventListener('pointercancel',up); els.forEach(g=>g.classList.remove('dragging'));
+    if(moved) return els.forEach(g=>{ const a=itemOf(g); a.x=+parseFloat(g.style.left).toFixed(2); a.y=+parseFloat(g.style.top).toFixed(2); });
+    if(!was) return; if(groupTouch) setGroup([...GROUP].filter(k=>k!==key)); else select(el); };
+  addEventListener('pointermove',mv); addEventListener('pointerup',up); addEventListener('pointercancel',up);
+}
+/* The box dragged with the mouse from an empty spot of a page: every element it touches is chosen (with Shift, added to what was chosen). */
+function startMarquee(e,base){
+  const sx=e.clientX, sy=e.clientY; let box=null;
+  const mv=ev=>{ if(!box&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<4) return;
+    if(!box){ box=document.createElement('div'); box.className='marquee'; document.body.appendChild(box); document.body.classList.add('marqueeing'); getSelection()?.removeAllRanges(); }
+    const r=boxFrom(sx,sy,ev.clientX,ev.clientY); Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:(r.right-r.left)+'px',height:(r.bottom-r.top)+'px'});
+    const hit=[...document.querySelectorAll('#pages .pl')].filter(el=>touches(r,el.getBoundingClientRect())).map(plKey);
+    setGroup([...base,...hit.filter(k=>!base.includes(k))],false); };
+  const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); removeEventListener('pointercancel',up); if(!box) return;
+    box.remove(); document.body.classList.remove('marqueeing');
+    const eat=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click',eat,{capture:true,once:true}); setTimeout(()=>removeEventListener('click',eat,{capture:true}),0); };
+  addEventListener('pointermove',mv); addEventListener('pointerup',up); addEventListener('pointercancel',up);
+}
 document.addEventListener('pointerdown',e=>{
   const hz=e.target.closest?.('.plsize');
   if(hz){ e.preventDefault(); e.stopPropagation(); const el=hz.closest('.pl'), a=S.pages[+el.dataset.p].adds[+el.dataset.j], s0=a.s||1, sx=e.clientX; push();
@@ -571,18 +618,25 @@ document.addEventListener('pointerdown',e=>{
     addEventListener('pointermove',mv); addEventListener('pointerup',up); return; }
   if(e.target.closest?.('.pldel')) return;
   const el=e.target.closest?.('#pages .pl');
-  if(!el){ if(!e.target.closest?.('.toast')){ select(null); if(!e.target.closest?.('.pltext')) pruneEmpty(); } return; }
+  const chosen=GROUP.size?[...GROUP]:selPl?[plKey(selPl)]:[], mouse=e.pointerType!=='touch';
+  if(!el){ if(e.target.closest?.('.toast')) return; const box=mouse&&e.button===0&&!placing&&!editingText&&isEmptySpot(e.target);
+    if(!(box&&e.shiftKey)){ select(null); if(!e.target.closest?.('.pltext')) pruneEmpty(); }
+    if(box) startMarquee(e,e.shiftKey?chosen.filter(k=>plOf(k)):[]); return; }
   if(e.target.closest?.('.pltext')&&document.activeElement===e.target.closest?.('.pltext')) return;
+  if(e.shiftKey&&mouse){ e.preventDefault(); return setGroup(toggleKey(chosen,plKey(el)),false); }
+  if(GROUP.size&&(GROUP.has(plKey(el))||groupTouch)){ e.preventDefault(); return dragGroup(e,el); }
   e.preventDefault(); el.classList.toggle('was-sel',el.classList.contains('sel')); select(el);
-  const ce=el.parentElement, sx=e.clientX, sy=e.clientY, [x0,y0]=localPct(ce,sx,sy), ox=parseFloat(el.style.left), oy=parseFloat(el.style.top); let moved=false;
-  const mv=ev=>{ const dx=ev.clientX-sx, dy=ev.clientY-sy; if(!moved&&Math.hypot(dx,dy)<3) return; if(!moved){moved=true; push(); el.classList.add('dragging');}
+  const ce=el.parentElement, sx=e.clientX, sy=e.clientY, [x0,y0]=localPct(ce,sx,sy), ox=parseFloat(el.style.left), oy=parseFloat(el.style.top); let moved=false, long=false;
+  // on a phone, a long press without moving starts choosing several elements
+  const lp=e.pointerType==='touch'?setTimeout(()=>{ if(moved||!el.isConnected) return; long=true; setGroup([plKey(el)],true); },500):0;
+  const mv=ev=>{ const dx=ev.clientX-sx, dy=ev.clientY-sy; if(long||(!moved&&Math.hypot(dx,dy)<3)) return; if(!moved){moved=true; clearTimeout(lp); push(); el.classList.add('dragging');}
     const [x1,y1]=localPct(ce,ev.clientX,ev.clientY); el.style.left=Math.max(2,Math.min(98,ox+x1-x0))+'%'; el.style.top=Math.max(2,Math.min(98,oy+y1-y0))+'%'; };
-  const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); el.classList.remove('dragging');
+  const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); removeEventListener('pointercancel',up); clearTimeout(lp); el.classList.remove('dragging'); if(long) return;
     const a=S.pages[+el.dataset.p].adds[+el.dataset.j];
     if(moved){ a.x=+parseFloat(el.style.left).toFixed(2); a.y=+parseFloat(el.style.top).toFixed(2); }
     else if(a.t==='sig'&&el.classList.contains('was-sel')) changeSignature();
     else if(a.t==='check'&&el.classList.contains('was-sel')){ push(); a.cross=!a.cross; render(); toast(a.cross?'Cambiado a ✗':'Cambiado a ✓',true); } };
-  addEventListener('pointermove',mv); addEventListener('pointerup',up);
+  addEventListener('pointermove',mv); addEventListener('pointerup',up); addEventListener('pointercancel',up);
 });
 document.addEventListener('click',e=>{ const d=e.target.closest?.('.pldel'); if(d) removePl(d.closest('.pl')); });
 document.addEventListener('focusout',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t||t.textContent.trim()) return; const el=t.closest('.pl'); setTimeout(()=>{ if(!el.isConnected) return; S.pages[+el.dataset.p].adds.splice(+el.dataset.j,1); selPl=null; render(); },0); });
@@ -590,7 +644,9 @@ document.addEventListener('input',e=>{ const t=e.target.closest?.('#pages .pltex
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ cancelPlace(); setAddMenu(false); select(null); endEditText(); clearPicks(); }
   if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
+  if((e.key==='Backspace'||e.key==='Delete')&&GROUP.size&&!e.target.closest?.('[contenteditable],input,textarea')){ e.preventDefault(); removePls(groupEls()); }
   const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(arrows[e.key]&&GROUP.size&&!e.target.closest?.('[contenteditable],input,textarea')){ e.preventDefault(); const els=groupEls(), st=e.shiftKey?2:.4; push(); moveGroup(els.map(itemOf),arrows[e.key][0]*st,arrows[e.key][1]*st).forEach((p,i)=>{ const a=itemOf(els[i]); a.x=+p.x.toFixed(2); a.y=+p.y.toFixed(2); els[i].style.left=a.x+'%'; els[i].style.top=a.y+'%'; }); }
   if(arrows[e.key]&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); const a=S.pages[+selPl.dataset.p].adds[+selPl.dataset.j], st=e.shiftKey?2:.4; push(); a.x=Math.max(2,Math.min(98,a.x+arrows[e.key][0]*st)); a.y=Math.max(2,Math.min(98,a.y+arrows[e.key][1]*st)); selPl.style.left=a.x+'%'; selPl.style.top=a.y+'%'; }
   if(e.key==='Enter'&&!e.shiftKey&&e.target.closest?.('.pltext')){ e.preventDefault(); e.target.blur(); }
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'&&selPl&&!e.target.closest?.('[contenteditable],input,textarea')){ e.preventDefault(); const i=+selPl.dataset.p, a=S.pages[i].adds[+selPl.dataset.j]; push();
@@ -714,7 +770,7 @@ const GOOD=/^(Texto leído|¡?Listo|Firmado|Rellenado|Enlace copiado|Descargado|
 function toast(msg,canUndo,action){
   clearTimeout(tt); $('.toast')?.remove();
   const el=document.createElement('div'); el.className='toast'; el.setAttribute('role','status');
-  el.innerHTML='<span></span>'; el.firstChild.textContent=msg; if(GOOD.test(msg)) el.insertAdjacentHTML('afterbegin','<i class="ok" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></i>');
+  if(msg){ el.innerHTML='<span></span>'; el.firstChild.textContent=msg; } else el.classList.add('bare'); if(GOOD.test(msg)) el.insertAdjacentHTML('afterbegin','<i class="ok" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></i>');
   const b=action||(canUndo?{label:'Deshacer',fn:undo}:null);
   if(b){ el.classList.add('has-btn'); const x=document.createElement('button'); x.type='button'; x.textContent=b.label; x.onclick=()=>{el.remove();b.fn();}; el.appendChild(x); }
   ($('#doc').classList.contains('on')?$('#toastSlot'):document.body).appendChild(el); if(!action?.stay){ tt=setTimeout(()=>el.remove(),action?8000:5000); el.onmouseenter=()=>clearTimeout(tt); el.onmouseleave=()=>{ tt=setTimeout(()=>el.remove(),2500); }; }
