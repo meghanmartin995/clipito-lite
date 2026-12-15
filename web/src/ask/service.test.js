@@ -129,6 +129,38 @@ describe('runAsk', () => {
   });
 });
 
+describe('runAsk with undo groups', () => {
+  test('runs the steps inside one undo group', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }]));
+    const events = [];
+    deps.groupUndo = vi.fn(async task => { events.push('open'); const out = await task(); events.push('close'); return out; });
+    deps.run = vi.fn(async name => { events.push(name); return { ok: true }; });
+    await runAsk('x', deps);
+    expect(deps.groupUndo).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(['open', 'fill', 'sign', 'close']);
+  });
+
+  test('without a group it runs the steps as before', async () => {
+    const { deps, order } = setup(ok([{ name: 'fill', input: {} }]));
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 1 });
+    expect(order).toEqual(['fill']);
+  });
+
+  test('tells the actions it ran, in order, without the answer calls', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }, { name: 'answer', input: { text: 'hi' } }, { name: 'sign', input: {} }]));
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2, ran: ['fill', 'sign'] });
+  });
+
+  test('a stopped request still closes its group', async () => {
+    const { deps } = setup(ok([{ name: 'fill', input: {} }, { name: 'translate', input: {} }]),
+      name => (name === 'translate' ? { ok: false, reason: 'not_available', message: 'no' } : { ok: true }));
+    const closed = vi.fn();
+    deps.groupUndo = async task => { try { return await task(); } finally { closed(); } };
+    expect((await runAsk('x', deps)).kind).toBe('stopped');
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('rate', () => {
   const fresh = { traceId: 'a'.repeat(32), value: null };
 

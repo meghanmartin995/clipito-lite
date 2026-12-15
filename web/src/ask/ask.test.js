@@ -6,6 +6,7 @@ const indexHtml = readFileSync(resolve(__dirname, '../../app/index.html'), 'utf8
 
 let actions;
 const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
 const reply = (status, body) => ({ status, json: async () => body });
 const ok = toolCalls => reply(200, { blocked: false, message: '', tool_calls: toolCalls });
 const stubApi = (...responses) => {
@@ -77,7 +78,7 @@ describe('ask box with the real actions', () => {
     await vi.waitFor(() => expect(mainLabel()).toBe('Rellenar por mí'));
   });
 
-  test('runs three steps in order with the AI tag and undoes only the last', async () => {
+  test('runs three steps in order with the AI tag and undoes the whole request at once', async () => {
     const fetchFake = stubApi(ok([
       { name: 'fill', input: {} },
       { name: 'sign', input: {} },
@@ -97,12 +98,51 @@ describe('ask box with the real actions', () => {
     expect(labels.findIndex(l => l.includes('Paso 1 de 3'))).toBeLessThan(labels.findIndex(l => l.includes('Paso 2 de 3')));
     expect(labels.findIndex(l => l.includes('Paso 2 de 3'))).toBeLessThan(labels.findIndex(l => l.includes('Paso 3 de 3')));
     expect(fetchFake).toHaveBeenCalledTimes(1);
-    await actions.run('undo', {});
-    expect(mainLabel()).toBe(SIGNED_LABEL);
-    await actions.run('undo', {});
-    expect(mainLabel()).toBe('Firmar por mí');
+    // one line says what was done, with the AI tag, because the reply has no answer call
+    await vi.waitFor(() => expect(answerText()).toContain('rellenar los huecos'), { timeout: 3000 });
+    expect($('#askOut .answer .ai')).not.toBeNull();
+    expect($$('#askOut .answer')).toHaveLength(1);
     await actions.run('undo', {});
     expect(mainLabel()).toBe('Rellenar por mí');
+    await actions.run('redo', {});
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    await actions.run('undo', {});
+    expect(mainLabel()).toBe('Rellenar por mí');
+  });
+
+  test('a single step or a reply with an answer gets no summary line', async () => {
+    stubApi(ok([{ name: 'find_text', input: { text: 'zzz' } }]));
+    send('busca zzz');
+    await idle();
+    expect(answerText() ?? '').not.toContain('He hecho');
+    stubApi(ok([{ name: 'find_text', input: { text: 'a' } }, { name: 'find_text', input: { text: 'b' } }, { name: 'answer', input: { text: 'Listo.' } }]));
+    send('busca a y b');
+    await vi.waitFor(() => expect(answerText()).toBe('Listo.'), { timeout: 3000 });
+  });
+
+  test('a request stopped half way is one undo and shows no summary', async () => {
+    const count = () => $$('#pages .pl').length;
+    const before = count();
+    actions.register('remind', () => ({ ok: false, reason: 'not_available', message: 'Aún no sé hacer eso' }));
+    stubApi(ok([{ name: 'add_item', input: { type: 'date' } }, { name: 'add_item', input: { type: 'date' } }, { name: 'remind', input: {} }]));
+    send('pon dos fechas y recuérdaselo');
+    await vi.waitFor(() => expect(answerText()).toBe('Aún no sé hacer eso'), { timeout: 3000 });
+    expect(count()).toBe(before + 2);
+    expect($$('#askOut .answer')).toHaveLength(1);
+    await actions.run('undo', {});
+    expect(count()).toBe(before);
+  });
+
+  test('a request that changes nothing adds no undo entry', async () => {
+    await actions.run('add_item', { type: 'date' });
+    const count = () => $$('#pages .pl').length;
+    const withItem = count();
+    stubApi(ok([{ name: 'find_text', input: { text: 'zzz' } }, { name: 'find_text', input: { text: 'yyy' } }, { name: 'undo', input: {} }, { name: 'redo', input: {} }]));
+    send('busca y deshaz y rehaz');
+    await idle();
+    expect(count()).toBe(withItem);
+    await actions.run('undo', {});
+    expect(count()).toBe(withItem - 1);
   });
 
   test('sends saved details with their markers and runs add_item with the saved name', async () => {
