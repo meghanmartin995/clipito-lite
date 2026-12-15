@@ -75,7 +75,7 @@ def test_api_answers_with_the_fake_model():
     response = TestClient(app).post(
         "/api/ask",
         json={
-            "request": "Rellena este documento con mis datos",
+            "request": "Resalta renta y pon el nombre",
             "page_text": "Nombre: ______",
             "page_count": 1,
         },

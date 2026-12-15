@@ -85,7 +85,13 @@ class FakeModel:
         self.calls: list[tuple[str, str]] = []
         self.page_counts: list[int] = []
 
-    def plan(self, request: str, page_text: str, page_count: int = 1) -> ModelReply:
+    def plan(
+        self,
+        request: str,
+        page_text: str,
+        page_count: int = 1,
+        has_signature: bool | None = None,
+    ) -> ModelReply:
         self.calls.append((request, page_text))
         self.page_counts.append(page_count)
         if isinstance(self.error, Exception):
@@ -215,12 +221,13 @@ def harness():
 
 
 def command(
-    request: str = "rellénalo",
+    request: str = "resalta renta",
     page_text: str = "",
     page_count: int = 2,
     client_id: str = "client-1",
     ip: str = "10.0.0.1",
     translate_on_server: bool = False,
+    has_signature: bool | None = None,
 ) -> AskCommand:
     return AskCommand.create(
         request,
@@ -229,6 +236,7 @@ def command(
         client_id,
         ip,
         translate_on_server=translate_on_server,
+        has_signature=has_signature,
     )
 
 

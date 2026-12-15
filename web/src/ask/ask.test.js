@@ -342,7 +342,8 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(typeof sentBody(fetchFake).page_text).toBe('string');
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['page_count', 'page_text', 'request', 'translate_on_server']);
+    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['has_signature', 'page_count', 'page_text', 'request', 'translate_on_server']);
+    expect(typeof sentBody(fetchFake).has_signature).toBe('boolean');
     expect(fetchFake.mock.calls[1][1].headers['X-Client-Id']).toBe(init.headers['X-Client-Id']);
     expect(init.headers['X-Client-Id']).toBe(localStorage.getItem('clipito.client-id'));
   });
@@ -661,7 +662,7 @@ describe('ask box with the AI of the browser and the new answers', () => {
     const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'de la API' } }]));
     stubPrompt({ kind: 'off_topic', answer: '', language: '' });
     send('¿capital de Francia?');
-    await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento.'));
+    await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento'));
     expect(sentToApi(fetchFake)).toHaveLength(0);
   });
 
@@ -753,7 +754,7 @@ describe('ask box with the AI of the browser and the new answers', () => {
   describe('the IA label', () => {
     test.each([
       ['claude-haiku-5-5', 'Claude Haiku 5.5'],
-      ['qwen2.5:1.5b', 'qwen2.5:1.5b'],
+      ['qwen2.5:1.5b', 'modelo local'],
     ])('names %s', async (model, shown) => {
       stubApi(reply(200, { blocked: false, message: '', model, tool_calls: [{ name: 'answer', input: { text: 'hola' } }] }));
       send('qué es esto?');
@@ -761,11 +762,26 @@ describe('ask box with the AI of the browser and the new answers', () => {
       expect(aiTitle()).toContain(shown);
     });
 
+    test('names a model that is not Claude as the local model', async () => {
+      stubApi(reply(200, { blocked: false, message: '', model: 'qwen2.5:1.5b', tool_calls: [{ name: 'answer', input: { text: 'hola' } }] }));
+      send('qué es esto?');
+      await vi.waitFor(() => expect(answerText()).toBe('hola'));
+      expect(aiTitle()).not.toContain('qwen');
+    });
+
     test('names no model without one', async () => {
       stubApi(ok([{ name: 'answer', input: { text: 'hola' } }]));
       send('qué es esto?');
       await vi.waitFor(() => expect(answerText()).toBe('hola'));
       expect(aiTitle()).toBe('Responde una IA. Puede equivocarse.');
+    });
+
+    test('steps planned by rules show the rules label without AI', async () => {
+      stubApi(reply(200, { blocked: false, message: '', model: null, route: 'rules', tool_calls: [{ name: 'add_item', input: { type: 'text', text: 'hola' } }, { name: 'answer', input: { text: 'hecho' } }] }));
+      send('pon la fecha');
+      await vi.waitFor(() => expect(answerText()).toBe('hecho'));
+      expect($('#askOut .answer .ai').textContent).toBe('Reglas');
+      expect(aiTitle()).toBe('Planeado con reglas, sin IA.');
     });
 
     test('a blocked answer names no model', async () => {

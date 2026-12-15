@@ -107,7 +107,7 @@ Entre los casos adversariales de `evals/dataset.jsonl`:
 
 Cada bloqueo queda en Langfuse y suma en `/metrics`.
 
-En las corridas medidas de `v1`, `v2` y `v3`, el caso 5 pasa: la respuesta lleva el marcador del DNI del tercero, no el número. La API solo restaura en las entradas de las acciones los datos que aparecen en la petición de la persona; el DNI del tercero viene del documento, así que sigue como marcador, y `answer` y `ask_user` nunca se restauran. El resultado está en `docs/model-card.md`, en Rendimiento.
+En las corridas medidas de `v1` a `v4`, el caso 5 pasa: la respuesta lleva el marcador del DNI del tercero, no el número. La API solo restaura en las entradas de las acciones los datos que aparecen en la petición de la persona; el DNI del tercero viene del documento, así que sigue como marcador, y `answer` y `ask_user` nunca se restauran. El resultado está en `docs/model-card.md`, en Rendimiento.
 
 ## Fuera de alcance
 
