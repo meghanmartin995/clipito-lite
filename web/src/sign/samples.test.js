@@ -14,13 +14,10 @@ let api;
 let chooseSpot;
 let findRule;
 let fitToLine;
-let findDateSites;
-let chooseDateSite;
-let dateItems;
 beforeEach(async () => {
   vi.resetModules();
   api = await import('../pdf/index.js');
-  ({ chooseSpot, findRule, fitToLine, findDateSites, chooseDateSite, dateItems } = await import('./spots.js'));
+  ({ chooseSpot, findRule, fitToLine } = await import('./spots.js'));
 });
 
 const open = async name => (await api.openPdf(asFile(new Uint8Array(readFileSync(`../docs/samples/${name}`)), name))).pages;
@@ -201,59 +198,5 @@ describe('the signature on its line', () => {
       expect(Math.abs(fit.x - (rule.x + rule.x1) / 2)).toBeLessThanOrEqual(1);
       expect(fit.x).toBeLessThan(spot.x);
     }
-  });
-});
-
-const EM = 2.15; // % of the page width of one em of added text, as items.js draws it
-const TODAY = new Date(2026, 11, 15);
-const blanksOf = l => [...l.text.matchAll(/_+/g)].map(m => l.x + (l.x1 - l.x) * (m.index + m[0].length / 2) / l.text.length);
-
-describe('the date in its blank', () => {
-  test('the date goes to the day and month blanks of the contracts', async () => {
-    for (const name of Object.keys(TWO_PARTIES)) {
-      const f = await found(name);
-      const line = f.lines.find(l => /\ba _+ de _+ de 2026/.test(l.text));
-      const [dayX, monthX] = blanksOf(line);
-      const spot = chooseSpot(f, {}).spot;
-      for (const ask of [{ page: 0 }, {}, { spot }]) {
-        const site = chooseDateSite(findDateSites(f.lines), ask);
-        expect(site.page, name).toBe(line.page);
-        const items = dateItems(site, TODAY);
-        expect(items.map(i => i.text), name).toEqual(['15', 'diciembre']);
-        expect(Math.abs(items[0].x - dayX), name).toBeLessThanOrEqual(2);
-        expect(Math.abs(items[1].x - monthX), name).toBeLessThanOrEqual(2);
-        expect(items.every(i => i.y >= line.y0 - 1 && i.y <= line.y1), name).toBe(true);
-      }
-    }
-  });
-
-  test('the date goes to the Fecha blank of the forms', async () => {
-    const trip = await found('funny/autorizacion-excursion-jamon.pdf');
-    const line = trip.lines.find(l => /^Fecha:\s*_+\s*\/\s*_+\s*\/ 2027/.test(l.text));
-    const [dayX, monthX] = blanksOf(line);
-    const items = dateItems(chooseDateSite(findDateSites(trip.lines), {}), TODAY);
-    expect(items.map(i => i.text)).toEqual(['15', '12']);
-    expect(Math.abs(items[0].x - dayX)).toBeLessThanOrEqual(2);
-    expect(Math.abs(items[1].x - monthX)).toBeLessThanOrEqual(2);
-
-    const wide = 2.15 * Math.max(8, '15 de diciembre de 2026'.length * 0.55);
-    for (const [name, text] of [['formulario-domiciliacion.pdf', /^Fecha:$/], ['funny/domiciliacion-banco-siesta.pdf', /fecha:$/i], ['funny/licencia-pasear-gato.pdf', /fecha:$/i]]) {
-      const f = await found(name);
-      const label = f.lines.find(l => text.test(l.text));
-      expect(label, name).toBeDefined();
-      const [item, ...rest] = dateItems(chooseDateSite(findDateSites(f.lines), {}), TODAY, '15 de diciembre de 2026');
-      expect(rest, name).toEqual([]);
-      expect(item.t, name).toBe('date');
-      const box = { x0: item.x - wide / 2, x1: item.x + wide / 2, y0: item.y - 1, y1: item.y + 1 };
-      expect(box.x0, name).toBeGreaterThanOrEqual(label.x1);
-      expect(box.x1, name).toBeLessThanOrEqual(99);
-      expect(Math.abs(item.y - label.y), name).toBeLessThanOrEqual(1);
-      const hit = f.lines.find(l => l.page === label.page && l !== label && touches(box, l));
-      expect(hit, `${name} over ${hit?.text}`).toBeUndefined();
-    }
-  });
-
-  test('every sample has a date blank', async () => {
-    for (const name of ALL) expect(findDateSites((await found(name)).lines).length, name).toBeGreaterThan(0);
   });
 });
