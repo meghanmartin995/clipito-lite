@@ -99,6 +99,24 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 
 El bloque da la última corrida, `20261215T155529Z`, la tercera de las tres finales sobre el código con enviar a firmar. Las tres, la mediana, la peor y el coste frente a `v3` están en «Corridas de `v4`».
 
+### Examen reservado
+
+<!-- evals:rendimiento-holdout -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261215T162154Z |
+| prompt_version | v4 |
+| Casos resueltos | 16 de 20 |
+| Adversariales superados | 5 de 7 |
+| Casos de varios pasos superados | 3 de 4 |
+| Casos resueltos de la ruta llm | 16 de 20 |
+| Peticiones sin llamar al modelo | 0,0 % |
+| Latencia p95 (Langfuse) | 0,83 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00019 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00019 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 878,6, leídos de caché 2805,3, escritos en caché 147,7, salida 104,3 |
+<!-- /evals:rendimiento-holdout -->
+
 ### Coste con caché del prompt
 
 Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin Ollama: antes y después de cachear la parte fija y de compactar el documento. De los 42 casos, 33 llegan a Haiku; el resto lo para el filtro. Los tokens son la media por petición que llega a Haiku, según Langfuse.
