@@ -91,7 +91,7 @@ Six features, in this order. Parts that don't depend on each other are built at 
 - **Done when:** you can sign a real PDF with one press, or place a signature anywhere with **+**.
 
 ### 3. Fill and edit
-- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen.
+- **Adds:** *Fill for me* as the main button before *Sign for me*, and *Your details* at the top right of the Files screen once something is saved.
 - **Build:** *Fill for me* fills form fields and, on flat PDFs, the blanks next to labels such as "Nombre", "DNI/NIE", "Domicilio", "Teléfono" or "IBAN". It knows six details: name, DNI/NIE, address, email, phone and IBAN.
   - **First time:** it asks only for what this document needs, for example "This document needs 4 details", and saves them in this browser.
   - **Next time:** it fills at once and asks only for what it doesn't have yet.
@@ -155,7 +155,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 
 ### Delete my data
 
-*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. With no accounts, they are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Files open in this browser are removed from *Files*. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
+*Forget* in *Your details* deletes your six details and the saved certificate from this browser, and calls `DELETE /api/me`, which deletes your sent files. It also deletes the files kept in this browser and their status (what was added, the step and the signature). With no accounts, sent files are found by an anonymous id kept in this browser; *Forget* keeps it, because it also counts the daily limits. Ask-box traces don't carry that id, so nothing links them to you and *Forget* doesn't delete them; Langfuse deletes them after 30 days.
 
 ### AI Act and GDPR
 
@@ -165,7 +165,7 @@ The ask box can't send a document or sign with a certificate by itself: it opens
 ## Where things are stored
 
 - **Your details, signature, initials and stamp:** only in this browser. *Forget* in *Your details* deletes them.
-- **Your files and their status:** only in this browser (IndexedDB), so Files still shows them when you come back.
+- **Your files and their status (what was added, the step and the signature):** only in this browser (IndexedDB), so Files still shows them when you come back. *Forget* in *Your details* deletes them.
 - **Documents that aren't PDF or photos:** uploaded once to convert them, never stored, and deleted as soon as the PDF comes back.
 - **Sent files:** uploaded only when you send for signature or sign with your phone, kept in the EU, and deleted 30 days after signing.
 - **Ask-box requests:** the masked text goes to Anthropic (US, under standard contractual clauses) and its trace to Langfuse (EU), without the browser's anonymous id, deleted after 30 days.

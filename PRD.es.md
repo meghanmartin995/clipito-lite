@@ -91,7 +91,7 @@ Seis funciones, en este orden. Las partes que no dependen unas de otras las hace
 - **Terminada cuando:** puedes firmar un PDF real con un solo toque, o colocar una firma en cualquier sitio con **+**.
 
 ### 3. Rellenar y editar
-- **Añade:** *Rellenar por mí* como botón principal antes de *Firmar por mí*, y *Tus datos* arriba a la derecha en Archivos.
+- **Añade:** *Rellenar por mí* como botón principal antes de *Firmar por mí*, y *Tus datos* arriba a la derecha en Archivos cuando hay algo guardado.
 - **Hacer:** *Rellenar por mí* rellena los campos de formulario y, en PDF planos, los huecos junto a etiquetas como "Nombre", "DNI/NIE", "Domicilio", "Teléfono" o "IBAN". Conoce seis datos: nombre, DNI/NIE, domicilio, correo, teléfono e IBAN.
   - **La primera vez:** pide solo lo que necesita ese documento, por ejemplo "Este documento pide 4 datos", y lo guarda en este navegador.
   - **Las siguientes veces:** rellena al momento y solo pregunta lo que aún no tiene.
@@ -155,7 +155,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 
 ### Borrar mis datos
 
-*Olvidar* en *Tus datos* borra de este navegador tus seis datos y el certificado guardado, y llama a `DELETE /api/me`, que borra tus archivos enviados. Como no hay cuentas, se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Los archivos abiertos en este navegador se quitan desde *Archivos*. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
+*Olvidar* en *Tus datos* borra de este navegador tus seis datos y el certificado guardado, y llama a `DELETE /api/me`, que borra tus archivos enviados. También borra los archivos guardados en este navegador y su estado (lo añadido, la etapa y la firma). Como no hay cuentas, los archivos enviados se encuentran con un id anónimo guardado en este navegador; *Olvidar* lo conserva, porque también cuenta los límites diarios. Las trazas de la caja no llevan ese id, así que nada las une a ti y *Olvidar* no las borra; Langfuse las borra a los 30 días.
 
 ### AI Act y RGPD
 
@@ -165,7 +165,7 @@ La caja no puede enviar un documento ni firmar con certificado por su cuenta: ab
 ## Dónde se guarda cada cosa
 
 - **Tus datos, tu firma, tus iniciales y tu sello:** solo en este navegador. *Olvidar* en *Tus datos* los borra.
-- **Tus archivos y su estado:** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves.
+- **Tus archivos y su estado (lo añadido, la etapa y la firma):** solo en este navegador (IndexedDB), para que Archivos los siga mostrando cuando vuelves. *Olvidar* en *Tus datos* los borra.
 - **Documentos que no son PDF ni fotos:** se suben una vez para convertirlos, no se guardan y se borran en cuanto vuelve el PDF.
 - **Archivos enviados:** se suben solo al enviar a firmar o al firmar con el móvil, se guardan en la UE y se borran 30 días después de la firma.
 - **Peticiones de la caja:** el texto enmascarado va a Anthropic (EE. UU., con cláusulas contractuales tipo) y su traza a Langfuse (UE), sin el id anónimo del navegador; Langfuse la borra a los 30 días.

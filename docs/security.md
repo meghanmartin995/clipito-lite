@@ -37,7 +37,7 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 ## Fotos y escaneos
 
 - El OCR corre en el navegador con tesseract.js. El worker, el núcleo WebAssembly y los datos de idioma se sirven desde `/ocr/` del propio origen. La foto y el texto leído no salen del navegador; el texto leído llega a la caja de peticiones solo si la persona la usa, igual que el de cualquier PDF.
-- La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar el WebAssembly del OCR, y no admite `'unsafe-eval'` ni `'unsafe-inline'`. Por eso las fotos .heic las decodifica el propio navegador, sin librería: si no puede, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
+- La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar WebAssembly: el del OCR y el de heic-to (libheif), que decodifica una .heic cuando el navegador no puede. No admite `'unsafe-eval'` ni `'unsafe-inline'`; heic-to se carga desde su entrada `heic-to/csp`, compilada sin `eval` de JavaScript, con su worker como URL `blob:`. La foto no sale del navegador. Si no hay WebAssembly o la librería no carga, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
 
 ## Si alguien saca el prompt del sistema
 
