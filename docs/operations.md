@@ -1,6 +1,6 @@
 # Operación
 
-Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg como segundo servicio (`https://clipito-lite-gotenberg.onrender.com`).
+Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg como servicio aparte en un segundo workspace de Render (ver «Conversor en Render»).
 
 ## Monitor
 
@@ -122,32 +122,34 @@ Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella,
 
 ### Conversor en Render
 
-El servicio `clipito-lite-gotenberg` convierte a PDF los documentos que recibe `/api/convert`. Está declarado en [`render.yaml`](../render.yaml) y no se construye desde el repositorio: Render descarga la imagen fijada.
+El servicio `clipito-lite-gotenberg` convierte a PDF los documentos que recibe `/api/convert`. Vive en un segundo workspace de Render, con plan Hobby (gratis), aparte del de la API: cada workspace tiene sus propias 750 horas gratis, así que el conversor no gasta las de la API ni puede hacer que Render la suspenda. No está en [`render.yaml`](../render.yaml) y ningún Blueprint lo crea: se crea a mano con los valores de la tabla. Render descarga la imagen fijada, sin construir nada desde el repositorio, así que el segundo workspace no se conecta a GitHub.
 
 | Ajuste | Valor |
 |---|---|
+| Workspace | El segundo, con plan Hobby; no el de `clipito-lite-api` |
 | Nombre | `clipito-lite-gotenberg` |
 | Origen | Imagen ya construida (**Existing Image**): `docker.io/gotenberg/gotenberg:8.15.3`, la misma versión que `docker-compose.yml` |
 | Plan y región | Free, Frankfurt |
 | Puerto | Variable `PORT` = `3000`, el puerto en el que escucha Gotenberg |
 | Docker Command | `gotenberg --api-enable-basic-auth --chromium-disable-routes=true`: pide autenticación básica en todas las rutas salvo `/health` y apaga las rutas de Chromium, que la API no usa |
 | Health Check Path | `/health` |
-| Variables | `GOTENBERG_API_BASIC_AUTH_USERNAME` y `GOTENBERG_API_BASIC_AUTH_PASSWORD` (secretos) |
+| Variables | `PORT`, `GOTENBERG_API_BASIC_AUTH_USERNAME` y `GOTENBERG_API_BASIC_AUTH_PASSWORD` (las dos últimas, secretos) |
 
-1. **Crear el servicio.** Con el Blueprint ya creado, Render lo sincroniza al llegar a `staging` el `render.yaml` con el servicio y crea `clipito-lite-gotenberg`; si **Auto Sync** está apagado, se pulsa **Manual sync** en la página del Blueprint. Desde cero, **New > Blueprint** crea los dos servicios, como en «Deploy» del [README](../README.md#deploy). Sin Blueprint, **New > Web Service > Existing Image** con los valores de la tabla; el comando va en **Advanced > Docker Command**.
-2. **Credenciales del conversor.** Al actualizar un Blueprint, Render no pide las variables `sync: false`: se añaden a mano. En **Environment** de `clipito-lite-gotenberg`, `GOTENBERG_API_BASIC_AUTH_USERNAME` con un usuario y `GOTENBERG_API_BASIC_AUTH_PASSWORD` con una contraseña larga y aleatoria (por ejemplo, la salida de `openssl rand -base64 32`). Al guardar, Render vuelve a desplegar el servicio.
-3. **Variables de la API.** En **Environment** de `clipito-lite-api`: `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, y `GOTENBERG_USERNAME` y `GOTENBERG_PASSWORD` con los mismos valores del paso 2. La API llama a la URL pública porque un servicio gratis de Render no recibe tráfico de la red privada. Sin usuario o sin contraseña, la API llama sin autenticación y Gotenberg responde 401. Al guardar, Render vuelve a desplegar la API.
+1. **Crear el workspace.** En el selector de workspaces del panel de Render, crear uno nuevo con el plan Hobby. No hace falta darle acceso a GitHub.
+2. **Crear el servicio.** En ese workspace, **New > Web Service > Existing Image**, con la imagen `docker.io/gotenberg/gotenberg:8.15.3`, el nombre `clipito-lite-gotenberg`, la región Frankfurt y el plan Free. En **Environment Variables**: `PORT` = `3000`, `GOTENBERG_API_BASIC_AUTH_USERNAME` con un usuario y `GOTENBERG_API_BASIC_AUTH_PASSWORD` con una contraseña larga y aleatoria (por ejemplo, la salida de `openssl rand -base64 32`). En **Advanced**: **Docker Command** con el comando de la tabla y **Health Check Path** = `/health`. Al crearlo, Render descarga la imagen y arranca el servicio.
+3. **Variables de la API.** Copiar la URL `onrender.com` que Render muestra en la página del servicio: `https://clipito-lite-gotenberg.onrender.com`, o el mismo nombre con un sufijo si ese ya estaba ocupado. En adelante, `<conversor>` es su subdominio. En el workspace de la API, en **Environment** de `clipito-lite-api`: `GOTENBERG_URL` = esa URL, y `GOTENBERG_USERNAME` y `GOTENBERG_PASSWORD` con los valores del paso 2. La API llama a la URL pública porque un servicio gratis de Render no recibe tráfico de la red privada, y los dos servicios están en workspaces distintos. Sin usuario o sin contraseña, la API llama sin autenticación y Gotenberg responde 401. Al guardar, Render vuelve a desplegar la API.
 4. **Comprobarlo**, desde la raíz del repositorio y con el `<usuario>` del paso 2 (la primera llamada puede tardar un minuto si el servicio dormía):
-   - `curl https://clipito-lite-gotenberg.onrender.com/health` devuelve 200 sin credenciales.
-   - `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://clipito-lite-gotenberg.onrender.com/forms/libreoffice/convert` devuelve `401`.
-   - `curl --user <usuario> -F files=@docs/samples/carta-ejemplo.docx https://clipito-lite-gotenberg.onrender.com/forms/libreoffice/convert -o carta.pdf` pide la contraseña y deja un PDF.
+   - `curl https://<conversor>.onrender.com/health` devuelve 200 sin credenciales.
+   - `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<conversor>.onrender.com/forms/libreoffice/convert` devuelve `401`.
+   - `curl --user <usuario> -F files=@docs/samples/carta-ejemplo.docx https://<conversor>.onrender.com/forms/libreoffice/convert -o carta.pdf` pide la contraseña y deja un PDF.
    - De punta a punta, por la API: `curl -H 'X-Client-Id: prueba-despliegue' -F file=@docs/samples/carta-ejemplo.docx https://clipito-lite-api.onrender.com/api/convert -o carta.pdf` deja un PDF. Cuenta como una de las 20 conversiones del día de ese cliente y de esa IP.
+5. **Borrar el conversor del workspace de la API.** Si ese workspace tiene todavía un servicio `clipito-lite-gotenberg`, creado por una versión anterior del Blueprint, se borra en **Settings > Delete Web Service** después de comprobar el nuevo. Sincronizar el Blueprint no lo borra, y mientras exista gasta horas gratis del workspace de la API.
 
-**Cambiar de versión.** Push a `staging` no vuelve a desplegar el conversor. Para cambiar de versión se cambia la etiqueta de la imagen en `render.yaml` y en `docker-compose.yml`, a la vez; la sincronización del Blueprint despliega la nueva.
+**Cambiar de versión.** Push a `staging` no vuelve a desplegar el conversor. Para cambiar de versión se cambia la etiqueta de la imagen en `docker-compose.yml` y, a la vez, en la URL de la imagen de **Settings** de `clipito-lite-gotenberg`, en el segundo workspace; al guardar, Render despliega la nueva.
 
 ## Volver atrás
 
-**API en Render.** En **Deploys**, elegir el último deploy bueno y pulsar **Rollback**. Desde el panel, el rollback desactiva los deploys automáticos, para que el siguiente push no vuelva a meter el fallo. Con el fallo corregido, se reactivan en **Settings** del servicio. Otra vía: **Manual Deploy > Deploy a specific commit**, que también los desactiva. El conversor se vuelve atrás igual, en **Deploys** de `clipito-lite-gotenberg`.
+**API en Render.** En **Deploys**, elegir el último deploy bueno y pulsar **Rollback**. Desde el panel, el rollback desactiva los deploys automáticos, para que el siguiente push no vuelva a meter el fallo. Con el fallo corregido, se reactivan en **Settings** del servicio. Otra vía: **Manual Deploy > Deploy a specific commit**, que también los desactiva. El conversor se vuelve atrás igual, en **Deploys** de `clipito-lite-gotenberg`, dentro de su workspace.
 
 **Web en Netlify.** En **Deploys** del sitio `clipito-lite-demo`, abrir el último deploy bueno y pulsar **Publish deploy**. Netlify lo sirve al momento, sin construir. Otra vía: construir y desplegar con la CLI desde el commit bueno, como en «Desplegar».
 
@@ -156,7 +158,7 @@ El servicio `clipito-lite-gotenberg` convierte a PDF los documentos que recibe `
 ### Qué hay que respaldar
 
 - **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones y de conversiones viven en la memoria de la API y empiezan de cero cuando se reinicia. Los documentos que se convierten no se guardan.
-- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
+- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia. El conversor no tiene fichero de configuración: sus ajustes están en «Conversor en Render».
 - **Variables y secretos:** viven en Render, Netlify y los secretos de Actions, no en el repositorio. Se apuntan dónde está cada uno (tabla de abajo) y se regeneran si se pierden; no se copian a ningún sitio.
 - **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 23 días (ver «Exportación semanal de Langfuse»).
 - **Errores:** Sentry los guarda 30 días y no se respaldan.
@@ -166,15 +168,15 @@ El servicio `clipito-lite-gotenberg` convierte a PDF los documentos que recibe `
 | Variable | Dónde vive | Cómo se recupera |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Render (secreto) | Crear una clave nueva en el workspace de Clipito Lite de la Claude Console, revocar la anterior y pegarla en Render |
-| `ANTHROPIC_MODEL`, `PORT` | `render.yaml` | Están en el repositorio |
+| `ANTHROPIC_MODEL` y `PORT` de la API | `render.yaml` | Están en el repositorio |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Render y secretos de Actions (`ai-usage.yml`, `langfuse-export.yml`) | Crear un par nuevo en los ajustes del proyecto de Langfuse, borrar el anterior y pegarlo en los dos sitios |
 | `LANGFUSE_HOST` | Render y secretos de Actions | Es la dirección de Langfuse Cloud en la UE, la misma de `.env.example` |
 | `SENTRY_DSN` | Render | El DSN del proyecto `api` en los ajustes de Sentry |
 | `VITE_SENTRY_DSN` | Netlify | El DSN del proyecto `web` en los ajustes de Sentry |
 | `VITE_API_URL` | Netlify | La URL del servicio en Render |
 | `ALLOWED_ORIGINS` | Render | `https://lite.clipito.app` y la URL `*.netlify.app` del sitio, separadas por comas |
-| `GOTENBERG_API_BASIC_AUTH_USERNAME`, `GOTENBERG_API_BASIC_AUTH_PASSWORD` | Render, servicio `clipito-lite-gotenberg` (secretos) | Elegir un usuario y una contraseña nueva, ponerlos aquí y en `GOTENBERG_USERNAME` y `GOTENBERG_PASSWORD` de la API (ver «Conversor en Render») |
-| `GOTENBERG_URL` | Render, servicio `clipito-lite-api` | `https://clipito-lite-gotenberg.onrender.com` |
+| `GOTENBERG_API_BASIC_AUTH_USERNAME`, `GOTENBERG_API_BASIC_AUTH_PASSWORD` | Render, servicio `clipito-lite-gotenberg` del segundo workspace (secretos) | Elegir un usuario y una contraseña nueva, ponerlos aquí y en `GOTENBERG_USERNAME` y `GOTENBERG_PASSWORD` de la API (ver «Conversor en Render») |
+| `GOTENBERG_URL` | Render, servicio `clipito-lite-api` | La URL `onrender.com` de `clipito-lite-gotenberg`, en la página del servicio en el segundo workspace |
 | `GOTENBERG_USERNAME`, `GOTENBERG_PASSWORD` | Render, servicio `clipito-lite-api` (secretos) | Los mismos valores que las dos variables de `clipito-lite-gotenberg` |
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
 
@@ -185,7 +187,7 @@ El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tam
 Si se pierde un servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo: a medir. Se cronometra el primer redespliegue desde cero, con los pasos de abajo en su orden, y el resultado se anota en este párrafo con su fecha.
 
 1. **API:** crear el servicio en Render desde `render.yaml` y rellenar sus secretos, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
-2. **Conversor:** el mismo Blueprint crea `clipito-lite-gotenberg`. Poner sus dos credenciales y las tres variables `GOTENBERG_*` de la API, y comprobarlo, como en «Conversor en Render».
+2. **Conversor:** se crea a mano en el segundo workspace, no con el Blueprint, y se ponen las tres variables `GOTENBERG_*` de la API, como en «Conversor en Render». Si solo se perdió la API, el conversor sigue en su workspace: basta con volver a poner esas tres variables.
 3. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».
 4. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de Netlify y volver a construir la web, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
 5. **Si cambia la URL de la web:** ponerla en `ALLOWED_ORIGINS` de Render y en las dos URL de la web de `.github/workflows/monitor.yml`.
@@ -215,20 +217,20 @@ El conversor se duerme tras 15 minutos sin conversiones. El monitor no lo llama,
 
 Cómo responde la API:
 
-- **502 `converter_unavailable`:** Gotenberg no responde en 90 segundos, rechaza la conexión, responde 401, 403 o 5xx, o no devuelve un PDF. La web dice que el conversor no responde y que se pruebe en un minuto. No cuenta en el límite del día.
+- **502 `converter_unavailable`:** Gotenberg no responde en 90 segundos, rechaza la conexión, responde 401, 403 o 5xx, o no devuelve un PDF. También si la API no tiene `GOTENBERG_URL`: entonces llama a `http://localhost:3000`, que en Render no responde. La web dice que el conversor no responde y que se pruebe en un minuto. No cuenta en el límite del día.
 - **422:** el archivo pasa de 20 MB (`file_too_large`), no es de un tipo que se convierte (`unsupported_type`), llega vacío (`empty_file`) o Gotenberg lo rechaza (`conversion_failed`).
 - **429 `limit_reached`:** ese cliente o esa IP ya convirtieron 20 documentos hoy.
 
 Límites del plan gratis:
 
 - **Memoria:** el servicio tiene 512 MB y 0,1 CPU. Un documento grande puede tardar o pasar de la memoria; entonces Render reinicia el servicio y la API responde 502.
-- **Horas gratis:** Render da 750 horas al mes por workspace, y la API, despierta todo el mes, gasta 720 en un mes de 30 días y 744 en uno de 31. El conversor gasta horas solo mientras está despierto, al menos 15 minutos por cada conversión tras una pausa. Si se acaban, Render suspende todos los servicios gratis del workspace, la API incluida, hasta el mes siguiente. El consumo se mira en Render, en las *Free instance hours* del workspace.
+- **Horas gratis:** Render da 750 horas al mes por workspace, y cada servicio tiene el suyo. La API, despierta todo el mes, gasta 720 en un mes de 30 días y 744 en uno de 31. El conversor gasta las de su workspace solo mientras está despierto, al menos 15 minutos por cada conversión tras una pausa. Si se acaban las de un workspace, Render suspende sus servicios gratis hasta el mes siguiente: el conversor no puede suspender la API, y sin conversor la API responde 502 `converter_unavailable`. El consumo se mira en las *Free instance hours* de cada workspace.
 
 Por orden:
 
-1. **Conversor vivo:** `https://clipito-lite-gotenberg.onrender.com/health` devuelve 200. Si tarda un minuto, dormía; si falla, los **Logs** y los **Events** de `clipito-lite-gotenberg` dicen por qué, también si se reinició por memoria.
-2. **Credenciales:** si la conversión directa con `curl --user` (ver «Conversor en Render») funciona y la de la API da 502, `GOTENBERG_USERNAME` y `GOTENBERG_PASSWORD` de la API no coinciden con las del conversor, o `GOTENBERG_URL` no es la del servicio.
-3. **Horas gratis:** si los dos servicios están suspendidos, se acabaron las horas del mes.
+1. **Conversor vivo:** `https://<conversor>.onrender.com/health` devuelve 200. Si tarda un minuto, dormía; si falla, los **Logs** y los **Events** de `clipito-lite-gotenberg` dicen por qué, también si se reinició por memoria.
+2. **Credenciales:** si la conversión directa con `curl --user` (ver «Conversor en Render») funciona y la de la API da 502, `GOTENBERG_USERNAME` y `GOTENBERG_PASSWORD` de la API no coinciden con las del conversor, o `GOTENBERG_URL` falta o no es la del servicio.
+3. **Horas gratis:** si `clipito-lite-gotenberg` está suspendido, se acabaron las horas del mes de su workspace; la API sigue respondiendo.
 
 ## Si llega una issue `Caída`
 
