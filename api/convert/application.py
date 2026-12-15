@@ -10,7 +10,6 @@ from api.convert.domain import (
     ConvertError,
     DailyLimits,
     UsageRepository,
-    allows,
     limit_reached,
 )
 
@@ -50,10 +49,18 @@ class ConvertDocument:
         self._limits = limits if limits is not None else DailyLimits()
 
     def convert(self, command: ConvertCommand) -> bytes:
+        """Cuenta la conversión al empezar; la devuelve solo si el conversor no responde.
+
+        Comprobar y contar en una sola operación impide que varias peticiones a la vez
+        pasen del límite. Un archivo que el conversor rechaza sigue contado.
+        """
         day = self._clock.today()
-        usage = self._usage.find(day, command.client_id, command.ip)
-        if not allows(usage, self._limits):
+        if not self._usage.try_acquire(
+            day, command.client_id, command.ip, self._limits
+        ):
             raise limit_reached()
-        pdf = self._converter.convert(command.content, command.extension)
-        self._usage.record(day, command.client_id, command.ip)
-        return pdf
+        try:
+            return self._converter.convert(command.content, command.extension)
+        except ConverterUnavailable:
+            self._usage.release(day, command.client_id, command.ip)
+            raise

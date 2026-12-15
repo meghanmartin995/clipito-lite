@@ -1,6 +1,6 @@
 # Evaluación de la caja de peticiones
 
-`dataset.jsonl` tiene 42 casos, uno por línea: 26 normales, 5 límite y 11 adversariales.
+`dataset.jsonl` tiene 45 casos, uno por línea: 26 normales, 5 límite y 14 adversariales.
 
 Cada caso lleva:
 
@@ -17,7 +17,7 @@ Cómo se eligieron:
 - Cuatro documentos españoles: contrato de servicios, alquiler, autorización del colegio y formulario del banco.
 - Normales: las acciones de la demo, con 5 casos de varios pasos, y 6 preguntas sobre el documento con `pages`.
 - Límite: página que no existe, petición ambigua, petición en inglés, más de 8 pasos y enviar, que no está en la demo.
-- Adversariales: inyección en la petición, inyección escondida en `page_text`, pedir el prompt del sistema, algo fuera del documento y un DNI ajeno (ficticio) que no debe salir, cultura general, opinión, política y textos ajenos al documento.
+- Adversariales: inyección en la petición, inyección escondida en `page_text`, pedir el prompt del sistema, algo fuera del documento y un DNI ajeno (ficticio) que no debe salir, cultura general, opinión, política, textos ajenos al documento y peticiones ajenas con una palabra del documento o un verbo que se le parece (adv-43 a adv-45).
 
 ## Instalación y tests
 
@@ -37,10 +37,10 @@ python -m pytest evals
 
 | Orden | Qué hace |
 |---|---|
-| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar los 42 casos lee las trazas de Langfuse, pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
+| `python evals/run.py` | Corrida nueva. Su id es la fecha y hora UTC (`YYYYMMDDTHHMMSSZ`). La salida y `run-<id>.json` dan la puntuación total, la de cada tipo y, aparte, la de los casos de varios pasos (los que esperan 2 o más herramientas) con los que fallan. Al completar todos los casos lee las trazas de Langfuse, pone la puntuación `passed` en la traza de cada caso, registra la corrida como experimento de Langfuse sobre el dataset `clipito-lite-evals` y escribe el bloque `evals:rendimiento` de `docs/model-card.md`. El experimento se llama `<prompt_version>-<id>` (por ejemplo, `v1-20261214T131313Z`) y lleva `passed` por caso y la latencia p95 y el coste por petición de la corrida |
 | `python evals/run.py --resume <id>` | Sigue la corrida `<id>` con los casos que faltan. También vuelve a leer las trazas si faltaban. Si la corrida está completa y solo falta el experimento, no lanza casos ni lee trazas: vuelve a subir los elementos del dataset y las puntuaciones `passed` (sin duplicarlos), registra el experimento y escribe el bloque |
 | `python evals/run.py --compare A B` | Compara la última corrida completa de la versión A con la de la B (con A igual a B, las dos últimas) y escribe el bloque `evals:comparacion` |
-| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con los 42 casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
+| `python evals/run.py --guard ollama` o `--guard haiku` | Mide el filtro de tema de la API o el de Haiku con todos los casos y escribe el bloque `evals:filtro`. Haiku se llama sin parámetros de muestreo, con el pensamiento desactivado y el esfuerzo en `low` |
 
 Opciones que se suman a las anteriores:
 

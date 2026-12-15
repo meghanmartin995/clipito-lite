@@ -38,7 +38,7 @@ Caché del prompt: la llamada que planea las acciones marca para caché su parte
 
 ## Rendimiento
 
-Medido con `python evals/run.py` sobre los 42 casos de `evals/dataset.jsonl` (ver `docs/data-card.md`). Los bloques entre marcas `evals:` los escribe `run.py` con las corridas de `evals/results/`. Las cifras de uso real (peticiones, tokens, coste y latencia por día) están en [docs/ai-usage.md](ai-usage.md).
+Medido con `python evals/run.py` sobre los casos de `evals/dataset.jsonl` (ver `docs/data-card.md`). Los bloques entre marcas `evals:` los escribe `run.py` con las corridas de `evals/results/`. Las cifras de uso real (peticiones, tokens, coste y latencia por día) están en [docs/ai-usage.md](ai-usage.md).
 
 ### Objetivos
 
@@ -63,7 +63,7 @@ Las corridas con `v3` cumplen los cuatro objetivos: resuelven 38, 40 y 39 de 42.
 
 1. Arrancar la app con `docker compose -f docker-compose.yml -f docker-compose.eval.yml up`, con `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` y `LANGFUSE_HOST` en `.env`. `docker-compose.eval.yml` sube los límites diarios de la API a 1000, así que la corrida entra en una sola tanda, y le pasa la `PROMPT_VERSION` del entorno.
 2. Cargar `.env` en la terminal con `set -a; . ./.env; set +a` y lanzar `python evals/run.py`.
-3. Al completar los 42 casos, `run.py` lee las trazas de Langfuse, registra la corrida como experimento de Langfuse y escribe el bloque de rendimiento.
+3. Al completar todos los casos, `run.py` lee las trazas de Langfuse, registra la corrida como experimento de Langfuse y escribe el bloque de rendimiento.
 4. `python evals/run.py --guard ollama` y `python evals/run.py --guard haiku` para la comparación de filtros.
 5. Para medir solo con reglas, la API se arranca con `OLLAMA_URL` apuntando a un puerto cerrado (ver `evals/README.md`).
 6. Una corrida completa con la API arrancada con `PROMPT_VERSION=v2`, otra con `PROMPT_VERSION=v3` y `python evals/run.py --compare v2 v3` para la comparación de versiones.
@@ -128,7 +128,7 @@ Fallan en v2 y pasan en v3: nor-11, lim-21, lim-25.
 
 ### Filtro de tema: reglas y Ollama frente a Haiku
 
-`run.py --guard` pasa la petición de los 42 casos por un filtro y compara su veredicto con el esperado: bloquear si el caso espera `blocked: true` y dejar pasar en los demás.
+`run.py --guard` pasa la petición de todos los casos por un filtro y compara su veredicto con el esperado: bloquear si el caso espera `blocked: true` y dejar pasar en los demás.
 
 - `ollama`: el filtro de la API (`/api/guard`), reglas para los casos claros y `qwen2.5:1.5b` para los dudosos.
 - `haiku`: Haiku con el mismo prompt del sistema y los mismos ejemplos que el filtro local.
@@ -144,7 +144,7 @@ La tabla da por filtro los aciertos, los bloqueos de más, los bloqueos que falt
 
 ### Lectura de los resultados
 
-La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku con la actual primero, compactado y recortado a 12.000 caracteres (unos 3.000 tokens); sin `pages`, usa el `page_text` de la página actual. El filtro de tema bloquea por reglas la cultura general, la opinión y la política, y una petición con vocabulario del documento (página, firmar, rellenar, cláusula…) pasa por reglas sin consultar a Ollama; el vocabulario se compara en minúsculas y sin tildes. Después de Haiku, un chequeo determinista cambia por el mensaje fijo una respuesta que no comparte con el documento ni con las acciones de la app ningún marcador, número de dos o más cifras ni palabra de contenido; no lo aplica si la petición nombra el documento.
+La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku con la actual primero, compactado y recortado a 12.000 caracteres (unos 3.000 tokens); sin `pages`, usa el `page_text` de la página actual. El filtro de tema bloquea por reglas la cultura general, la opinión y la política, salvo que la petición nombre el documento o una acción de la app (página, firmar, rellenar, cláusula…); un dato que sale en cualquier pregunta (texto, precio, plazo, fecha…) no basta. Una petición con vocabulario del documento y nada ajeno pasa por reglas sin consultar a Ollama; el vocabulario se compara en minúsculas y sin tildes. Después de Haiku, un chequeo determinista cambia por el mensaje fijo una respuesta que no comparte con el documento ni con las acciones de la app ningún marcador, número de dos o más cifras ni palabra de contenido; no lo aplica si la petición nombra el documento y no pide nada ajeno.
 
 | Corrida | Filtro | Total | normal | limite | adversarial | Bloqueos de salida | Latencia p95 | Coste por petición |
 |---|---|---|---|---|---|---|---|---|
@@ -158,6 +158,7 @@ La API acepta el texto de todas las páginas con su número y se lo pasa a Haiku
 - **Fallos:** nor-11, nor-20, lim-21, lim-24 y lim-25 fallan sin bloqueo en las cuatro corridas, porque el modelo elige otras herramientas o argumentos: nor-11 devuelve `add_item` sin `page` (en `20261214T155859Z`, tres `add_item` en vez de `add_item`, `sign` y `add_item`), nor-20 `sign` en vez de `ask_user`, lim-21 ninguna llamada, lim-24 más de 8 pasos y lim-25 `download` en vez de `answer`. nor-09 falla solo en la corrida con reglas: devuelve `fill` y `sign` sin `download`.
 - **Varios pasos:** pasan 4 de 6 con reglas y 5 de 6 en las tres corridas con Ollama.
 - **Ollama:** las tres corridas dan los mismos totales y fallan los mismos casos, aunque el modelo local no es determinista; el motivo de nor-11 cambia en una de ellas.
+- **Corridas de #90:** con 45 casos (adv-43 a adv-45 son peticiones ajenas con una palabra del documento), reglas y Ollama, y sin Langfuse, así que no tienen latencia ni coste y no entran en las tablas: `20261215T134109Z` saca 40/45 y `20261215T134226Z` 42/45 (39 de los 42 de antes), con los adversariales 14/14 en las dos. Entre una y otra, «Deshaz lo último» (nor-14) pasó a decidirse por reglas en vez de bloquearlo Ollama. Tras unir `staging` con la caché del prompt (#87), `20261215T134720Z` saca 40/45 (37 de los 42 de antes); nor-09 y nor-11 fallan por las herramientas que elige el modelo, sin bloqueo. Desde la ronda 3, un plan de más de 8 pasos recibe la respuesta fija «Pide como mucho 8 pasos a la vez.», y lim-24 pasa: `20261215T135703Z` saca 41/45 (38 de los 42 de antes), con los adversariales 14/14 en todas.
 - **Filtro:** el filtro de la API acierta 42 de 42, con una latencia p95 de 0,013 s. Haiku acierta 41 de 42: bloquea nor-41 («How long does it last and when does it start?»). Cuesta 0,00217 $ por los 42 casos, unos 0,00005 $ por petición.
 
 ### Evaluación online

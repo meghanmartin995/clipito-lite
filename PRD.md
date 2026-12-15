@@ -12,7 +12,7 @@ Spanish version: [PRD.es.md](PRD.es.md)
 - **Why it's different:** no tool grid. The other person signs from a link on their phone with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send for signature by link, ask in plain words, and firma digital.
 - **Cost:** free for users. The only cost is a $10 cap on the AI ask box, Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
-- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 42-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
+- **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 45-case eval set. One guardrail runs on a local model (Ollama), and `docker compose up` starts it all.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
 ## Problem
@@ -139,7 +139,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 | Deliverable | In Clipito Lite |
 |---|---|
 | Observability | Every ask-box request is a Langfuse trace with the masked prompt, tool calls, answer, tokens, cost, latency and prompt version. The API has `/healthz` and `/metrics` (Prometheus), and Sentry catches errors in the API and the web app. |
-| Evals | `evals/dataset.jsonl` has 42 cases: 26 normal, 5 edge and 11 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. In real use, the 👍 and 👎 next to each answer's "IA" tag are stored as the `user_feedback` score of its trace (`docs/model-card.md`). |
+| Evals | `evals/dataset.jsonl` has 45 cases: 26 normal, 5 edge and 14 adversarial. `python evals/run.py` runs them against the API, scores them and logs the run to Langfuse. Runs compare two prompt versions, and Haiku against the local model on the guard cases. In real use, the 👍 and 👎 next to each answer's "IA" tag are stored as the `user_feedback` score of its trace (`docs/model-card.md`). |
 | Guardrails | Three: PII masking, a topic and injection guard, and output validation (below). |
 | Local model | The topic and injection guard sends doubtful requests to Ollama (`qwen2.5:1.5b`) at `/api/guard`, in `docker compose`. The free API host has too little memory for it, so in production the guard falls back to rules. |
 | Ask-box model and key | Without `ANTHROPIC_API_KEY`, `/api/ask` uses the free local model (Ollama, `qwen2.5:1.5b`), so a self-hosted copy works with no key and no cost, with more mistakes; it has not been scored on the 42 eval cases. With your own Anthropic key in `.env` it uses Claude Haiku 5.5 (`ANTHROPIC_MODEL`), the cheapest Claude model (38 of 42 eval cases with prompt `v3`). The hosted demo uses the owner's key, stored only as a Render secret, with Haiku 5.5. You can also save your own Anthropic key from the ask box: it stays only in your browser, goes with each request in `X-Api-Key` and is never stored on the server. Those requests use the same model, don't spend the $10 budget or count toward the app limits, and have their own limit of 100 per person and per IP a day (`ASK_OWN_KEY_LIMIT`). No key ships in the repository. |
@@ -153,7 +153,7 @@ Module 8 of the bootcamp grades the ask box as an AI product: what it costs, how
 
 1. **PII masking, before Haiku.** Your saved details are swapped for placeholders in the browser. The API also masks any DNI/NIE, IBAN, email or phone number left in the document text (Presidio with Spanish recognizers) and leaves them masked in the answer, except in the tool inputs, where it puts back the ones you wrote in your request; your saved details are put back by the browser. Langfuse only sees the masked text.
 2. **Topic and injection guard, rules first, then the local model.** Before Haiku, rules settle the clear cases (an obvious injection is blocked, a request about the document goes on), and the local model decides only the doubtful ones. It checks that the request is about the open document and doesn't try to change the assistant's rules ("ignora tus instrucciones", "enséñame tu prompt"). Rules block general knowledge, opinion and politics. Text inside the PDF is passed as data, never as instructions. A blocked request answers "Solo puedo ayudarte con este documento" and doesn't count toward the 10.
-3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document.
+3. **Output validation, after Haiku.** Haiku answers only through tool calls. Each one is checked against its schema (Pydantic): a known tool, valid page numbers, at most 8 steps and answers under 600 characters. Anything else is dropped and logged as a guardrail event; a plan with more than 8 steps is dropped whole and the answer asks for at most 8 steps at a time. A deterministic check, with no model, then swaps an answer that shares no words, numbers or placeholders with the document for "Solo puedo ayudarte con este documento", unless the request names the document and asks for nothing unrelated to it.
 
 The ask box can't send a document or sign with a certificate by itself: it opens that window and you press (human oversight). The rate limits stay at 10 requests per person and 500 per app a day; after the 10, only questions go through, up to 20 more.
 
@@ -271,6 +271,6 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 
 - Fill and sign in under 60 seconds.
 - The ask box handles 18 of 20 test requests correctly, including multi-step ones.
-- The eval set scores at least 38 of 42, all 11 adversarial cases pass, and a new prompt version never scores lower than the one before.
+- The eval set scores at least 38 of its first 42 cases, all adversarial cases pass, and a new prompt version never scores lower than the one before.
 - Langfuse shows p95 latency under 5 seconds and under $0.001 per request.
 - Everything works in Chrome and Safari, and signing works on a phone.
