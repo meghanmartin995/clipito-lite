@@ -36,7 +36,7 @@ Dónde está cada requisito del curso en este repositorio.
 In build order. The [PRD](PRD.md) lists what each one must do now and what waits.
 
 1. **Open, edit pages, download.** Open a PDF, a Word or other document, or a photo (.jpg, .png, .webp or .heic, which becomes a PDF page in the browser; a .heic opens only if the browser can decode it, as Safari does, and otherwise the app asks you to open it as JPG or PNG), and sign it like any PDF. Reorder, rotate and delete pages, add more files, and download as PDF or images.
-2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
+2. **Sign and add.** *Sign for me* finds the signature spots and signs on yours: the one with your details when the document shows them, and otherwise the side of whoever receives the document (tenant, client, buyer…) when the labels name the roles. When neither decides, it asks you to choose, showing all the spots. It scales the signature to fit the width of its line and centres it there. The **+** button adds a signature, initials, a company stamp, text, a date or a checkmark where you click. A date asked for in the ask box goes into the document's date blank ("a ___ de ___", "Fecha:", "this ___ day of ___"), or to the middle of the page when there is none. Everything you add goes into the downloaded PDF. Your signature, initials and stamp stay in this browser until *Forget* in *Your details* deletes them.
 3. **Fill and edit.** *Fill for me* asks once for your details (name, DNI/NIE, address, email, phone, IBAN), keeps them in this browser and fills your form fields and the blanks next to a label in PDFs with text. *Your details* changes them, and *Forget* deletes them. Click any text to edit it. On scans and phone photos, the text is read in the browser (OCR) first, so *Fill for me* works the same; if a photo is too blurry to read, the app says so and you type in the blanks.
 4. **Send for signature by link.** Copy the link and send it on WhatsApp, by email or anywhere. The signer signs with a finger on their phone, with no account. *Sign with your phone* uses the same link. Not in the app yet: the send button and the phone tab are hidden, and the ask box answers that sending is not available.
 5. **Ask box.** "Say what you need" in plain words. The web app sends it through `/api/ask` to the planner (the local Ollama model without a key, or Claude Haiku 5.5 with the server key or your own; see [Choose the AI model](#choose-the-ai-model)) with the text of the whole document, page by page with the current page marked, and your saved details masked. It shows each step as it runs, and lets you undo the steps one by one. Every answer and the step bar carry an "IA" tag that names the model that answered. When Chrome has its built-in AI, questions and summaries are answered on the device and the document is translated there, without sending it; actions, and whatever the browser cannot do, go to `/api/ask`. A translation is a reading copy and leaves the document unchanged: Chrome's Translator and Language Detector make it on the device, and without them the API makes it with the planner model. After the 10 daily requests, the box keeps answering questions, up to 20 more a day (`ASK_QUESTION_LIMIT`); only actions stay limited.
@@ -45,7 +45,7 @@ In build order. The [PRD](PRD.md) lists what each one must do now and what waits
 ## Tech
 
 - Vite and plain JavaScript:
-  - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them with the filled fields and the added items drawn on the pages, and fflate zips PNG downloads;
+  - `web/src/pdf/` opens real PDFs: pdf.js reads and draws pages and thumbnails, `@cantoo/pdf-lib` (a pdf-lib fork that also opens password-protected PDFs) writes them with the filled fields and the added items drawn on the pages, and fflate zips PNG downloads. PDFs open in Chrome and Edge 120+, Safari 16.4+ and Firefox ESR 115 and 128: `compat.js` runs before pdf.js in the page and in the pdf.js worker and adds the JavaScript methods pdf.js uses that the browser lacks, never over a native one. A page that fails to draw shows a notice in its place and the error goes to Sentry;
   - `web/src/files/` keeps open files and their originals in the browser's IndexedDB;
   - `web/src/fill/` finds the blanks, fills them with *Your details* (kept in the browser's localStorage) and edits text; the rest of the app imports only `fill/index.js`;
   - `web/src/sign/` finds signature spots, keeps your signature, initials and stamp in the browser's localStorage, and turns added items into what `web/src/pdf/` draws;
@@ -146,6 +146,13 @@ npm run deps
 ```
 
 `npm run deps` checks the web app's module boundaries with dependency-cruiser. It needs Node 24, the version in `web/Dockerfile`; dependency-cruiser does not support Node 25.
+
+`npm test` skips the check that opens a PDF in real browsers against the production build and its CSP. To run it, build first, point `CHROMIUM_PATH` at a Chromium 143 executable (a browser without the new methods, so the polyfills are exercised in the page and the worker) and install Playwright's WebKit (`npx playwright-core install webkit`):
+
+```sh
+npm run build
+PDF_BROWSERS=1 CHROMIUM_PATH=/path/to/chromium-143 npx vitest run src/pdf/render.browser.test.js
+```
 
 The API on its own, its tests, the linter (`ruff`) and the layer check (`lint-imports`), from the repository root (the code is imported as the `api` package):
 
