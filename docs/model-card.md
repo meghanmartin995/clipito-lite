@@ -27,7 +27,9 @@ Versión del prompt y ruta: cada traza de Langfuse lleva `prompt_version` y, si 
 
 Ruta de reglas: después del filtro de tema y de los límites diarios, la API intenta planear la petición sin modelo. Resuelve, en español y en inglés, solas o unidas por comas, punto y coma, «y», «and» o «then», estas órdenes: rellenar con los datos guardados (`fill`), firmar (`sign`), poner la fecha y marcar una casilla (`add_item` de tipo `date` y `check`), descargar en PDF (`download`), borrar la página N (`delete_pages`) y girar la página N (`rotate_pages`; sin grados, 90). Si la web dice que no hay firma guardada, firmar es `ask_user` con la ventana `signature`. Cualquier duda va al modelo: una negación, una condición, una pregunta, un marcador de dato personal, una página fuera del documento, más de 8 pasos, dos pasos iguales o un paso que no encaja en ninguna orden. Su plan pasa la misma validación de salida que el del modelo, cuenta como una acción en los límites diarios y responde con `model` vacío y `route` `rules`. No llama a Haiku, así que cuesta 0 $. En la web, sus pasos llevan la etiqueta «Reglas» («Rules») en vez de «IA», que dice que los planearon reglas sin IA, y no dejan en el PDF la marca de IA (`ClipitoAIAssisted` en Info y `clipito:aiAssisted` en XMP). En el dataset toma 11 de los 45 casos.
 
-Caché del prompt: la llamada que planea las acciones marca para caché su parte fija, las herramientas y el prompt del sistema (3.399 tokens con `v5` y el campo `evidence` de `answer`, 2.953 con `v4` desde que `send` y `remind` están en la demo, 2.748 antes, y 2.778 con `v3`, por encima del mínimo de 512 que admite la caché; las corridas de las dos versiones leen esos tokens de caché, así que entran en la práctica); el documento y la petición van fuera de la caché. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios.
+Caché del prompt: la llamada que planea las acciones lleva dos puntos de caché. El primero cierra la parte fija, las herramientas y el prompt del sistema (3.399 tokens con `v5` y el campo `evidence` de `answer`, 2.953 con `v4` desde que `send` y `remind` están en la demo, 2.748 antes, y 2.778 con `v3`). El segundo cierra el documento, en su propio bloque: las peticiones siguientes sobre el mismo documento en menos de 5 minutos lo leen de caché, junto con unos 180 tokens que la API de Anthropic pone delante del mensaje en cada petición (unos 120 por `tool_choice: any`, según `count_tokens`) y que antes iban sin caché. La petición va detrás, fuera de la caché. El mínimo de 512 tokens de Haiku 5.5 cuenta desde el principio del prompt, así que hasta un documento de una línea entra en caché; `HaikuModel` lo comprueba con una estimación por lo bajo (4 caracteres por token) y, si no llegara, manda la petición de antes, sin el segundo punto. El documento se enmascara antes que la petición, para que sus marcadores no cambien con lo que se pide. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios; `/metrics` los suma en `ask_tokens_total` con las direcciones `cache_read` y `cache_write`.
+
+Páginas que ve el modelo: si la petición trae `pages` (la API admite la lista de páginas con su número; la web manda hoy `page_text`, el texto entero), la API elige qué páginas manda (`choose_pages` en `api/ask/domain.py`). Siempre van la actual y la primera, que son la parte que se repite entre preguntas y la que lleva el punto de caché. Detrás, sin caché, las páginas que coinciden con la petición: «página N», frases entre comillas, números de dos o más cifras, palabras de contenido que no están en más de la mitad de las páginas y, en las acciones, las etiquetas que buscan (firmar: «Firma:», «Fdo.»; fecha: «Fecha:», «a ___ de ___»; rellenar: «Nombre», «DNI», «IBAN», «Domicilio», líneas en blanco; marcar: casillas). Cada pista elige las páginas donde puntúa al menos la mitad que en la mejor, con un tope de 4 páginas y de 12.000 caracteres. Van todas, como antes, al traducir, resumir, preguntar de qué trata o revisar el documento, si tiene 4 páginas o menos o cabe en 3.000 caracteres, y si una pregunta no coincide con ninguna página. `<document pages="N">` sigue diciendo el total de páginas. Las citas y el chequeo de tema de la salida se comprueban contra el texto que vio el modelo, y la traducción en el servidor usa siempre el documento entero. La traza de Langfuse guarda las páginas enviadas en `pages_sent`.
 
 ## Uso previsto
 
@@ -87,17 +89,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T173140Z |
+| Corrida | 20261215T174457Z |
 | prompt_version | v5 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
 | Casos resueltos de la ruta llm | 22 de 22 |
 | Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,80 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00013 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 373,8, leídos de caché 3399,0, escritos en caché 0,0, salida 108,7 |
+| Latencia p95 (Langfuse) | 0,88 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00009 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00005 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 31,9, leídos de caché 3740,9, escritos en caché 0,0, salida 107,2 |
 <!-- /evals:rendimiento -->
 
 El bloque da la última corrida, `20261215T165604Z`, la de verificación de `v5` tras fusionar el enmascarado de nombres y direcciones; su primera llamada escribe la caché, por eso sale más cara. Las tres finales, la mediana, la peor y el coste frente a `v4` están en «Corridas de `v5`».
