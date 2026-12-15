@@ -23,6 +23,7 @@
     "@tesseract.js-data/spa": "1.0.0",
     "buffer": "6.0.3",
     "fflate": "0.8.4",
+    "heic-to": "1.6.7",
     "node-forge": "1.4.5",
     "pdfjs-dist": "6.5.438",
     "tesseract.js": "7.0.0",

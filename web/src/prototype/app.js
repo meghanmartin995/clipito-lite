@@ -8,7 +8,7 @@ import { findPageText, findPageReading, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, ad
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate } from '../motion/index.js';
@@ -490,7 +490,9 @@ document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){
 const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
 function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); toast(`${TAPW} donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()}); }
 function cancelPlace(silent){ if(!placing) return; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
+let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||!!document.activeElement?.closest?.('[contenteditable]'); },true);
 $('#pages').addEventListener('click',e=>{
+  if(!placing&&!BUSY&&!editingText&&!SIGNER&&e.detail===1&&getSelection().isCollapsed&&!selPl&&isEmptySpot(e.target)) placing={t:'text'};
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [px,py]=localPct(c,e.clientX,e.clientY);
   const x=Math.max(4,Math.min(96,px)), y=Math.max(3,Math.min(97,py));

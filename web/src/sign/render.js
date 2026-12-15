@@ -74,3 +74,17 @@ export function readPngDataUrl(src) {
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
   return { bytes, w: isPng ? view.getUint32(16) : 0, h: isPng ? view.getUint32(20) : 0 };
 }
+
+/* Parts of a page that are not an empty spot: the document text, what was added, fill spots, signature sites and controls. */
+const NOT_EMPTY = [
+  '.pl', '.pdftext span[data-item]', '.filllayer', '.blank', '.signerfill', '.pg > h1', '.pg > h2', '.pg > p',
+  '.sigrow', '.sigbox', '.sig', '.stamp-box', '.cert', '.tsig', '.signprev', '.addpdf',
+  'button', 'a', 'input', 'textarea', 'select', '[contenteditable]',
+].join(', ');
+
+/* True when target is inside a page of the document and not on anything in NOT_EMPTY. Presentation (reads the DOM). */
+export function isEmptySpot(target) {
+  const el = target?.closest ? target : target?.parentElement;
+  if (!el?.closest('#pages .sheet .content')) return false;
+  return !el.closest(NOT_EMPTY);
+}
