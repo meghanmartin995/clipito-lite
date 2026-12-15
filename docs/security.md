@@ -9,6 +9,7 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 - La clave de Anthropic que la persona guarda en su navegador (clave propia).
 - Que el documento firmado sea el que la persona ha visto.
 - Los documentos enviados a firmar, los nombres de quien envía y de quien firma, y lo que esta escribe.
+- Los documentos que se suben para convertirlos a PDF, y el conversor.
 
 ## OWASP Top 10 para LLM
 
@@ -18,7 +19,7 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 | LLM02 Salida insegura | Las acciones que devuelve Haiku | Validación con Pydantic contra `shared/tools.json`; un chequeo determinista cambia por el mensaje fijo una respuesta que no se apoya en el documento; las respuestas se pintan como texto, nunca como HTML |
 | LLM03 Envenenamiento de datos de entrenamiento | No entrenamos modelos | No aplica; los modelos son de Anthropic y de Qwen |
 | LLM04 Denegación de servicio del modelo | Muchas peticiones o páginas enormes | 10 por persona y por IP y 500 por app al día por defecto (`ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP` los cambian; un valor no válido deja el de por defecto); pasadas las 10, hasta 20 preguntas más por persona y por IP al día (`ASK_QUESTION_LIMIT`), dentro del límite de la app, sin acciones; con clave propia, 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`), aparte de los de la app; texto del documento recortado a 24.000 caracteres (unos 6.000 tokens); 10 $ de saldo sin recarga |
-| LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml`; Dependabot propone cada semana actualizaciones de npm, pip y GitHub Actions (`.github/dependabot.yml`); el repositorio tiene activados secret scanning y push protection |
+| LLM05 Cadena de suministro | Dependencias de Python y JS, imagen de Ollama | Versiones fijadas en los ficheros de dependencias; imágenes con etiqueta fija en `docker-compose.yml` y la de Gotenberg también en `render.yaml`, que se cambia a la vez (`docs/operations.md`); Dependabot propone cada semana actualizaciones de npm, pip y GitHub Actions (`.github/dependabot.yml`); el repositorio tiene activados secret scanning y push protection |
 | LLM06 Divulgación de información sensible | DNI, IBAN y demás en el texto | Marcadores en el navegador y Presidio en la API; la API no vuelve a poner en la respuesta lo que enmascara; Langfuse solo ve texto enmascarado y las trazas no llevan el id del navegador |
 | LLM07 Diseño inseguro de plugins | Las herramientas | Esquemas cerrados (`additionalProperties: false`), números de página comprobados, máximo 8 pasos |
 | LLM08 Exceso de autonomía | Enviar y firmar | Enviar y firmar con certificado abren su ventana y esperan a la persona; cada paso se ve y se deshace por separado, y *Deshacer todo* quita la petición entera |
@@ -53,6 +54,20 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 - **Una sola respuesta:** firmar o rechazar cambia el envío solo si sigue esperando. Si llegan dos respuestas a la vez, la segunda recibe 409 `already_answered`.
 - **Plazos:** un envío sin respuesta se borra a los 30 días y uno respondido a los 7; una firma por móvil, al recogerla o a los 15 minutos. Cada creación y cada lectura borran lo vencido.
 - **Contenido del PDF firmado:** la API comprueba que es un PDF y su tamaño, no lo que lleva dentro. El registro de firma que se añade a la copia de quien envió lleva la huella SHA-256 del documento enviado y la del firmado, para que se puedan comparar.
+
+## Conversión de documentos
+
+`POST /api/convert` es la única ruta que recibe un archivo para devolverlo convertido. La API lo manda a Gotenberg, un servicio de Render en el mismo Blueprint y el mismo workspace que la API.
+
+- **Límites:** solo Word, Pages, OpenDocument, RTF, texto, Excel, Numbers, CSV, PowerPoint y Keynote, por la extensión; hasta 20 MB; 20 conversiones por persona (`X-Client-Id`, de 1 a 100 caracteres) y 20 por IP al día, contadas solo cuando sale un PDF. La API rechaza un cuerpo que declara más de 20 MB y 64 KB antes de leerlo, y corta la lectura si pasa de ese tope. Fuera de límites responde 422 o 429 con un código fijo.
+- **Sin disco:** la API lee el multipart en memoria con `python_multipart`, sin `UploadFile` ni `request.form()`, que pueden escribir ficheros temporales. Gotenberg recibe un nombre fijo, `document.<extensión>`, no el original. Ni el documento ni su nombre van a los logs, las trazas ni las métricas, y el PDF sale con `Cache-Control: no-store`.
+- **Gotenberg:** su URL es pública en `onrender.com`, porque un servicio gratis de Render no recibe tráfico de la red privada. Por eso arranca con `--api-enable-basic-auth`: todas sus rutas piden usuario y contraseña, salvo `/health`, y sin ellos responde 401. Las rutas de Chromium están apagadas (`--chromium-disable-routes=true`), así que no convierte URL ni HTML. El usuario es un valor fijo y no secreto de `render.yaml`. La contraseña la genera Render (`generateValue`) y la API la toma del conversor (`fromService`): nadie la escribe y no está en el repositorio; solo vive en las variables de Render de los dos servicios. La API solo acepta una respuesta que empieza por `%PDF-`, y cualquier fallo del conversor sale como 502 `converter_unavailable` con un mensaje genérico.
+
+## IP del cliente
+
+Render pone un proxy delante de la API, así que la conexión llega desde la dirección del proxy y no desde la de la persona. La API arranca con `--proxy-headers --forwarded-allow-ips=*` (`api/Dockerfile`): uvicorn toma la IP del cliente de la primera dirección de `X-Forwarded-For`, y con ella cuentan los límites por IP de `/api/ask`, `/api/convert` y `/api/sign-requests`.
+
+Riesgo que queda: el cliente puede mandar su propia cabecera `X-Forwarded-For` y elegir esa primera dirección, así que quien la cambia en cada petición esquiva el límite por IP. Ese límite es un respaldo del de `X-Client-Id`, que también elige el cliente. En `/api/ask`, lo que no depende del cliente es el tope de 500 peticiones por app al día y los 10 $ de saldo. En `/api/convert` no hay tope por app: quedan el tamaño máximo de 20 MB y la memoria del conversor en el plan gratis. En `/api/sign-requests` tampoco: quedan los tamaños máximos y el plazo de borrado de cada envío.
 
 ## Si alguien saca el prompt del sistema
 

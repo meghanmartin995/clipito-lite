@@ -6,6 +6,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs'
 const pdfsIn = folder => readdirSync(folder).filter(name => name.endsWith('.pdf')).sort().map(name => join(folder, name));
 
 export const CONTRACT = join(root, 'contrato-servicios.pdf');
+export const DOCX = join(root, 'carta-ejemplo.docx');
 export const FORM = join(root, 'formulario-domiciliacion.pdf');
 export const FUNNY = pdfsIn(join(root, 'funny'));
 export const ALL_SAMPLES = [CONTRACT, FORM, ...FUNNY];

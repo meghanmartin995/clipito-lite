@@ -157,6 +157,7 @@ Salen de `api/requirements.txt`. La API se ejecuta en un servidor; no se envía 
 | [pydantic_core](https://github.com/pydantic) | 2.50.5 | MIT |
 | [Pygments](https://pygments.org) | 2.21.0 | BSD-2-Clause |
 | [python-dotenv](https://github.com/theskumar/python-dotenv) | 1.2.4 | BSD-3-Clause |
+| [python-multipart](https://github.com/Kludex/python-multipart) | 0.0.34 | Apache-2.0 |
 | [PyYAML](https://pyyaml.org/) | 6.0.5 | MIT; MIT License |
 | [regex](https://github.com/mrabarnett/mrab-regex) | 2026.12.10 | Apache-2.0 AND CNRI-Python |
 | [requests](https://github.com/psf/requests) | 2.34.2 | Apache Software License; Apache-2.0 |
@@ -2039,7 +2040,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### googleapis-common-protos 1.76.0, opentelemetry-api 1.46.1, opentelemetry-exporter-http-transport 0.67b1, opentelemetry-exporter-otlp-common 0.67b1, opentelemetry-exporter-otlp-proto-common 1.46.1, opentelemetry-exporter-otlp-proto-http 1.46.1, opentelemetry-proto 1.46.1, opentelemetry-sdk 1.46.1, opentelemetry-semantic-conventions 0.67b1
+### googleapis-common-protos 1.76.0, opentelemetry-api 1.46.1, opentelemetry-exporter-http-transport 0.67b1, opentelemetry-exporter-otlp-common 0.67b1, opentelemetry-exporter-otlp-proto-common 1.46.1, opentelemetry-exporter-otlp-proto-http 1.46.1, opentelemetry-proto 1.46.1, opentelemetry-sdk 1.46.1, opentelemetry-semantic-conventions 0.67b1, python-multipart 0.0.34
 
 ```text
 Apache License
