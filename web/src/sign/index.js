@@ -2,7 +2,7 @@
    The prototype gives a host (see setupSigning); this module never imports prototype/. */
 import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { findSignSpots } from '../pdf/index.js';
+import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { allSpots, chooseSpot, fitToLine } from './spots.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
@@ -19,7 +19,7 @@ let signing = 0;
 const ok = () => ({ ok: true });
 
 /* host: {
-     state(): the document ({ pages: [{ src, n, rot, adds }] }), isReal(), details(): { name, dni },
+     state(): the document ({ pages: [{ id, src, n, rot, adds }], fills: { [page id]: [what Rellenar por mí wrote] } }), isReal(), details(): { name, dni },
      currentPage(): index of the page in view, putItem(page, item): an element on that page, selected,
      addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
      hasSignature(), canSign(): Firmar por mí is on screen, signatureHtml(): the signature as markup, fillDate(page): today's date in the date blanks (true when there are),
@@ -65,11 +65,31 @@ export function forgetSigning() {
 
 const textsAdded = state => state.pages.flatMap((p, k) => (p.adds || []).filter(a => a.t === 'text' && a.text).map(a => ({ page: k, x: a.x, x1: a.x, y: a.y, y0: a.y, y1: a.y, text: a.text, added: true })));
 
+/* What Rellenar por mí wrote over the blanks (state.fills by page id: boxes in points of the unturned page, y from its bottom),
+   as added lines in % of the page as it is seen, turned as the page is. */
+function filledLines(state) {
+  return state.pages.flatMap((p, k) => {
+    const written = ((p.src && state.fills?.[p.id]) || []).filter(f => typeof f.value === 'string' && f.value.trim() && Number.isFinite(f.x) && Number.isFinite(f.y));
+    if (!written.length) return [];
+    const { w: W, h: H, rot } = pageGeometry(p);
+    const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+    return written.map(f => {
+      const w = f.w || 0;
+      const h = f.h || 0;
+      const cx = f.x + w / 2;
+      const cy = H - (f.y + h / 2);
+      const [px, py] = rot === 90 ? [H - cy, cx] : rot === 180 ? [W - cx, H - cy] : rot === 270 ? [cy, W - cx] : [cx, cy];
+      const [hw, hh] = rot % 180 ? [h / 2, w / 2] : [w / 2, h / 2];
+      return { page: k, x: ((px - hw) / sw) * 100, x1: ((px + hw) / sw) * 100, y: (py / sh) * 100, y0: ((py - hh) / sh) * 100, y1: ((py + hh) / sh) * 100, text: f.value.trim(), added: true };
+    });
+  });
+}
+
 /* The choice for the open document: { spot } | { ask } | { none }. Kept while the pages, the added texts and the details stay the same. */
 async function choose() {
   const state = host.state();
   const details = host.details();
-  const added = textsAdded(state);
+  const added = [...textsAdded(state), ...filledLines(state)];
   const key = JSON.stringify([state.pages.map(p => [p.id, p.rot || 0]), added.map(l => [l.page, l.text]), details.name, details.dni]);
   if (cache?.key === key) return cache.value;
   let value;

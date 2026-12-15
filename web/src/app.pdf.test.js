@@ -540,7 +540,7 @@ describe('real pdf in the app', () => {
       localStorage.removeItem('clipito.details');
     }
   });
-  test('Firmar por mí firma en la columna del cliente del contrato de ejemplo', async () => {
+  test('Firmar por mí firma en la columna del profesional del contrato de ejemplo, cuyos huecos rellena', async () => {
     const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
     const pdf = await import('./pdf/index.js');
     const { pages } = await pdf.openPdf(asFile(contract, 'contrato-referencia.pdf'));
@@ -548,10 +548,10 @@ describe('real pdf in the app', () => {
     const client = spots.find(s => s.label === 'Fdo. El cliente');
     const pro = spots.find(s => s.label === 'Fdo. El profesional');
     expect(pro.x).toBeGreaterThan(client.x);
-    // the client receives the contract: the signature goes on the client's line, centred on it
-    const rule = lines.find(l => l.page === client.page && /^_{3,}$/.test(l.text) && l.x < client.x && l.x1 > client.x && l.y0 > client.box.y1);
-    expect(client.y).toBeGreaterThan(client.box.y1);
-    expect(client.y).toBeLessThan(rule.y0);
+    // the client is already written in the contract and Rellenar por mí fills the professional's blanks: the signature goes on the professional's line, centred on it
+    const rule = lines.find(l => l.page === pro.page && /^_{3,}$/.test(l.text) && l.x < pro.x && l.x1 > pro.x && l.y0 > pro.box.y1);
+    expect(pro.y).toBeGreaterThan(pro.box.y1);
+    expect(pro.y).toBeLessThan(rule.y0);
 
     const details = { name: 'Ana García López', dni: '00000000T', address: 'Calle de la Princesa de Éboli, número 123, 4.º B, 28050 Madrid, España', email: 'ana@example.com', phone: '600123123', iban: 'ES9121000418450200051332' };
     for (const [k, v] of Object.entries(details)) expect(await actions.run('set_detail', { key: k, value: v })).toEqual({ ok: true });
@@ -577,9 +577,44 @@ describe('real pdf in the app', () => {
       const left = parseFloat(placedEl.style.left);
       const top = parseFloat(placedEl.style.top);
       expect(left).toBeCloseTo((rule.x + rule.x1) / 2, 0);
-      expect(left).toBeLessThan(pro.x - 10);
-      expect(top).toBeGreaterThan(client.box.y1);
+      expect(left).toBeGreaterThan(client.x + 10);
+      expect(top).toBeGreaterThan(pro.box.y1);
       expect(top).toBeLessThan(rule.y1);
+    } finally {
+      localStorage.removeItem('clipito.details');
+      document.querySelector('#layer').innerHTML = '';
+    }
+  }, 20000);
+  test('con el DNI de la otra parte en el contrato, Firmar por mí sigue en los huecos que rellenó', async () => {
+    // 12345678Z is the client's DNI in the sample; the person has the same one and Rellenar por mí writes it over the professional's blanks
+    const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
+    const pdf = await import('./pdf/index.js');
+    const { spots } = await pdf.findSignSpots((await pdf.openPdf(asFile(contract, 'contrato-dni.pdf'))).pages);
+    const client = spots.find(s => s.label === 'Fdo. El cliente');
+    const pro = spots.find(s => s.label === 'Fdo. El profesional');
+    for (const [k, v] of Object.entries({ name: 'Laura Martín Ruiz', dni: '12345678Z', address: 'Calle del Pez 14, 28004 Madrid', email: 'laura@example.com', phone: '600000000', iban: 'ES9121000418450200051332' })) {
+      expect(await actions.run('set_detail', { key: k, value: v })).toEqual({ ok: true });
+    }
+    try {
+      await openPdfFile(contract, 'contrato-mismo-dni.pdf', 3);
+      await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Rellenar por mí'));
+      await new Promise(r => setTimeout(r, 500));
+      document.querySelector('#main').click();
+      await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });
+      await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
+      await new Promise(r => setTimeout(r, 500));
+      const sheet = () => document.querySelectorAll('#pages .sheet')[2];
+      document.querySelector('#main').click();
+      // the signature window opens unless a signature is already saved from an earlier test
+      await vi.waitFor(() => expect(document.querySelector('#sigTxt') ?? sheet().querySelector('.pl')).not.toBeNull(), { timeout: 4000 });
+      if (document.querySelector('#sigTxt')) {
+        document.querySelector('#sigTxt').value = 'Laura Martín Ruiz';
+        document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
+        document.querySelector('#ps').click();
+      }
+      await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
+      const left = parseFloat(sheet().querySelector('.pl').style.left);
+      expect(Math.abs(left - pro.x)).toBeLessThan(Math.abs(left - client.x));
     } finally {
       localStorage.removeItem('clipito.details');
       document.querySelector('#layer').innerHTML = '';
