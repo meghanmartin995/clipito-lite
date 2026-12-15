@@ -25,10 +25,12 @@ from api.ask.domain import (
     is_answer_only,
     is_blocked_message,
     is_budget_exhausted,
+    is_fixed_answer,
     is_limit_reached,
     is_question_limit_reached,
     limit_reached,
     month_of,
+    not_found_answer,
     plan_by_rules,
     too_many_steps_answer,
     unmask_tool_inputs,
@@ -142,6 +144,10 @@ class Guards(Protocol):
     ) -> tuple[list[dict], list[dict]]: ...
 
     def check_answer(self, request: str, text: str, document: str) -> str | None: ...
+
+    def check_quotes(
+        self, request: str, evidence: list[dict] | None, document: str
+    ) -> tuple[str | None, list[dict]]: ...
 
 
 class ActionModel(Protocol):
@@ -333,6 +339,9 @@ class AnswerAsk:
                     route=trace.route,
                 )
 
+        valid = self._check_quotes(masked, valid, trace)
+        trace.valid_tool_calls = valid
+
         translation = None
         language = self._translate_language(valid)
         if command.translate_on_server and self._translator and language:
@@ -437,6 +446,36 @@ class AnswerAsk:
             self._guards.check_answer(masked.request, text, masked.page_text)
             is not None
         )
+
+    def _check_quotes(
+        self, masked: AskCommand, calls: list[dict[str, Any]], trace: AskTrace
+    ) -> list[dict[str, Any]]:
+        """Guardrail 3 con citas: cambia por «No lo encuentro en el documento» cada `answer`
+        cuya cita no está en el documento o que responde sin cita a una pregunta sobre el
+        contenido. Una respuesta fija sale sin citas; las demás llamadas no cambian."""
+        checked: list[dict[str, Any]] = []
+        for index, call in enumerate(calls):
+            if call.get("name") != "answer":
+                checked.append(call)
+                continue
+            inputs = call.get("input", {})
+            others = {key: value for key, value in inputs.items() if key != "evidence"}
+            if is_fixed_answer(str(inputs.get("text", ""))):
+                checked.append({**call, "input": others})
+                continue
+            reason, evidence = self._guards.check_quotes(
+                masked.request, inputs.get("evidence"), masked.page_text
+            )
+            if reason is None:
+                kept = {**others, **({"evidence": evidence} if evidence else {})}
+                checked.append({**call, "input": kept})
+                continue
+            trace.events.append(
+                {"guard": "output", "reason": reason, "index": index, "name": "answer"}
+            )
+            self._metrics.guard_event("output", reason)
+            checked.append(not_found_answer())
+        return checked
 
     def _record_trace(self, trace: AskTrace) -> str | None:
         try:

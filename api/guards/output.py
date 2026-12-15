@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -25,6 +26,8 @@ def _field_type(schema: dict[str, Any]) -> Any:
     kind = schema.get("type")
     if kind == "array":
         return list[_field_type(schema.get("items", {}))]
+    if kind == "object":
+        return _object_model(schema, "Item")
     return _SCALARS.get(kind, Any)
 
 
@@ -47,23 +50,29 @@ def _annotated(schema: dict[str, Any]) -> Any:
         inner = Any
         if "enum" in item or item.get("type") in _SCALARS:
             inner = Annotated[_field_type(item), Field(**_constraints(item))]
+        elif item.get("type") == "object":
+            inner = _field_type(item)
         return list[inner]
     return _field_type(schema)
 
 
-def _build_model(tool: dict[str, Any]) -> type[BaseModel]:
-    schema = tool["input_schema"]
+def _object_model(schema: dict[str, Any], name: str) -> type[BaseModel]:
+    """Modelo estricto de un objeto del esquema; sirve para la entrada y para sus objetos anidados."""
     required = set(schema.get("required", []))
     fields: dict[str, Any] = {}
-    for name, prop in schema.get("properties", {}).items():
-        default = ... if name in required else None
-        fields[name] = (
-            _annotated(prop) if name in required else _annotated(prop) | None,
+    for key, prop in schema.get("properties", {}).items():
+        default = ... if key in required else None
+        fields[key] = (
+            _annotated(prop) if key in required else _annotated(prop) | None,
             Field(default, **_constraints(prop)),
         )
     forbid = schema.get("additionalProperties") is False
     config = ConfigDict(extra="forbid" if forbid else "ignore", strict=True)
-    return create_model(f"Input_{tool['name']}", __config__=config, **fields)
+    return create_model(name, __config__=config, **fields)
+
+
+def _build_model(tool: dict[str, Any]) -> type[BaseModel]:
+    return _object_model(tool["input_schema"], f"Input_{tool['name']}")
 
 
 @lru_cache(maxsize=1)
@@ -83,6 +92,10 @@ def _pages(inputs: dict[str, Any]) -> list[int]:
             found.extend(v for v in value if isinstance(v, int))
         elif isinstance(value, int) and not isinstance(value, bool):
             found.append(value)
+    # La página de cada cita de `answer` también tiene que existir.
+    for item in inputs.get("evidence") or []:
+        if isinstance(item, dict) and isinstance(item.get("page"), int):
+            found.append(item["page"])
     return found
 
 
@@ -220,3 +233,156 @@ def check_answer(request: str, text: str, document: str) -> str | None:
     if _content_words(text) & _content_words(corpus):
         return None
     return "off_topic"
+
+
+# Guardrail 3 con citas: cada `answer` sobre el contenido trae en `evidence` una o dos
+# citas literales, y la API comprueba que están en el texto del documento enmascarado,
+# el mismo que vio el modelo.
+QUOTE_NOT_FOUND = "quote_not_found"
+QUOTE_MISSING = "quote_missing"
+MIN_QUOTE_WORDS = 2
+
+# Preguntas meta: no tratan del contenido del documento, así que se responden sin cita
+# y siguen la regla de hoy (`check_answer`). Se comparan en minúsculas y sin tildes.
+META_QUESTIONS: dict[str, re.Pattern[str]] = {
+    # «¿Cuántas páginas tiene?», «número de páginas», "how many pages".
+    "page_count": re.compile(
+        r"\b(cuant[ao]s (paginas|hojas)|numero de (paginas|hojas)"
+        r"|how many pages|number of pages|page count)\b"
+    ),
+    # «¿Qué puedes hacer?», «¿en qué me ayudas?», «ayuda», "what can you do", "help".
+    "capabilities": re.compile(
+        r"\b(que (puedes|sabes|podes) hacer|que haces|en que (me )?(puedes )?ayuda\w*"
+        r"|como (te uso|funciona(s)?|se usa)|para que sirves"
+        r"|what can you do|what do you do|how (do i use (you|this)|does (this|it) work)"
+        r"|what are you for)\b"
+        r"|^(ayuda|help|menu)$"
+    ),
+}
+
+# Forma de pregunta: signos de interrogación, o una palabra interrogativa o un verbo de
+# explicar al principio de la petición.
+_QUESTION_START = re.compile(
+    r"^(que|cual|cuales|cuanto|cuanta|cuantos|cuantas|quien|quienes|cuando|donde|como"
+    r"|por que|para que|hay|existe|puedo|debo|tengo que|se puede"
+    r"|explica\w*|resum\w+|dime|dinos|cuentame|describe\w*|aclara\w*"
+    r"|what|which|who|whom|whose|when|where|why|how|explain|summari[sz]e|tell me"
+    r"|describe|is (it|there|the|this)|are (there|the|these)|does (it|the|this)"
+    r"|do (i|we|you)|did (i|we|you|they)|can i|must i|should i)\b"
+)
+_EDGE = "\"'«»“”„‘’‚‹›…. "
+_TYPOGRAPHY = str.maketrans(
+    {
+        "“": '"',
+        "”": '"',
+        "„": '"',
+        "«": '"',
+        "»": '"',
+        "‘": "'",
+        "’": "'",
+        "‚": "'",
+        "‹": "'",
+        "›": "'",
+        "–": "-",
+        "—": "-",
+        "‐": "-",
+        "‑": "-",
+        "−": "-",
+        "…": "...",
+    }
+)
+_LINE_BREAK_HYPHEN = re.compile(r"(?<=\w)-[ \t]*\n\s*(?=\w)")
+_INNER_HYPHEN = re.compile(r"(?<=\w)-(?=\w)")
+_BLANKS = re.compile(r"_{2,}")
+_DOTS = re.compile(r"\.{3,}")
+_SPACES = re.compile(r"\s+")
+# Marca de página de `compose_document` («[Página 2 (actual)]») o de la web («Página 2»).
+_PAGE_LINE = re.compile(
+    r"^[ \t]*\[?(?:p[aá]gina|page) (\d+)(?: \([^)\n]*\))?\]?[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def normalize(text: str) -> str:
+    """Texto para comparar citas: NFKC, sin guiones blandos ni de final de línea,
+    comillas y rayas simples, huecos y puntos suspensivos unidos, minúsculas y un
+    solo espacio entre palabras."""
+    value = unicodedata.normalize("NFKC", text).replace("­", "")
+    value = _LINE_BREAK_HYPHEN.sub("", value.translate(_TYPOGRAPHY))
+    value = _INNER_HYPHEN.sub("", value)
+    value = _DOTS.sub("...", _BLANKS.sub("__", value))
+    return _SPACES.sub(" ", value.casefold()).strip()
+
+
+def _page_blocks(document: str) -> list[tuple[int | None, str]]:
+    """Parte el documento por sus marcas de página; sin marcas, un solo bloque sin número."""
+    marks = list(_PAGE_LINE.finditer(document))
+    if not marks:
+        return [(None, document)]
+    blocks: list[tuple[int | None, str]] = []
+    if document[: marks[0].start()].strip():
+        blocks.append((None, document[: marks[0].start()]))
+    for index, mark in enumerate(marks):
+        end = marks[index + 1].start() if index + 1 < len(marks) else len(document)
+        blocks.append((int(mark.group(1)), document[mark.end() : end]))
+    return blocks
+
+
+def find_quote(quote: str, document: str, page: int) -> int | None:
+    """Página donde está la cita, o `None` si no está o tiene menos de dos palabras.
+
+    Con marcas de página, prefiere `page` si la cita está en ella y, si no, la primera
+    página donde aparece. Sin marcas, el documento es una página y la cita conserva `page`.
+    """
+    wanted = normalize(quote.strip(_EDGE))
+    if len(wanted.split()) < MIN_QUOTE_WORDS:
+        return None
+    blocks = _page_blocks(document)
+    found = [number for number, text in blocks if wanted in normalize(text)]
+    if not found:
+        return None
+    if page in found or None in found:
+        return page
+    return found[0]
+
+
+def is_meta_question(request: str) -> bool:
+    """Dice si la petición pregunta algo que no está en el contenido (`META_QUESTIONS`)."""
+    text = topic.plain(request).strip(" ¿?¡!.")
+    return any(pattern.search(text) for pattern in META_QUESTIONS.values())
+
+
+def asks_about_content(request: str) -> bool:
+    """Dice si la petición es una pregunta sobre el contenido del documento.
+
+    Tiene forma de pregunta (signos de interrogación, o una palabra interrogativa o un
+    verbo como «explica», «resume» o «dime» al principio) y no es una pregunta meta.
+    Una orden («Borra la página 7», «Arregla esto») no lo es aunque se responda con texto.
+    """
+    text = topic.plain(request).strip()
+    is_question = (
+        "?" in text or "¿" in text or bool(_QUESTION_START.search(text.strip(" ¡!.,")))
+    )
+    return is_question and not is_meta_question(request)
+
+
+def check_quotes(
+    request: str, evidence: list[dict] | None, document: str
+) -> tuple[str | None, list[dict]]:
+    """Comprueba las citas de un `answer` contra el documento enmascarado.
+
+    Devuelve `(None, citas)` si pasa, con cada cita en la página donde está;
+    `(QUOTE_NOT_FOUND, [])` si una cita no está en el documento, y `(QUOTE_MISSING, [])`
+    si la petición pregunta por el contenido y la respuesta no trae citas. Una respuesta
+    sin citas a una pregunta meta o a una orden pasa: sigue la regla de hoy. Las
+    respuestas fijas («No lo encuentro en el documento»…) las aparta antes quien llama.
+    """
+    if not evidence:
+        return (QUOTE_MISSING, []) if asks_about_content(request) else (None, [])
+    located: list[dict] = []
+    for item in evidence:
+        page = find_quote(str(item.get("quote", "")), document, int(item["page"]))
+        if page is None:
+            return QUOTE_NOT_FOUND, []
+        located.append({"quote": item["quote"], "page": page})
+    return None, located
