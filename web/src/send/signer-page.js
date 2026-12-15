@@ -3,7 +3,7 @@ import '../styles.css';
 import '../pdf/pdf.css';
 import './send.css';
 import { initSentry, captureError } from '../sentry.js';
-import { openPdf, buildPdfBytes, downloadPdfBytes, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
+import { openPdf, buildPdfBytes, downloadPdfBytes, findSignSpots, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
 import { removeUnusedSources } from '../files/index.js';
 import { createSignRequestsClient, toBase64 } from './sign-requests-client.js';
 import { createSignerView } from './signer-view.js';
@@ -19,8 +19,9 @@ const pageLogo = () => globalThis.document?.querySelector('link[rel="icon"]')?.h
 
 const stemOf = name => String(name || 'document').replace(/\.pdf$/i, '');
 
-/* The marks pdf/ writes for what she filled and drew: blanks as text or form values, the signature as an image on its page. */
-export function marksOfSigning({ pages, srcId, blanks, values, png, at, measure }) {
+/* The marks pdf/ writes for what she filled and drew: blanks as text or form values, the signature as an image on its page.
+   lines and size (optional): the lines of the page where she signs and its size, so the signature fits the line of the site. */
+export function marksOfSigning({ pages, srcId, blanks, values, png, at, measure, lines = [], size }) {
   const written = marksOfBlanks(blanks, values, measure);
   const marks = { fields: {}, pages: {}, items: pages.map(() => []) };
   if (Object.keys(written.fields).length) marks.fields[srcId] = written.fields;
@@ -28,9 +29,23 @@ export function marksOfSigning({ pages, srcId, blanks, values, png, at, measure 
     const page = pages[m.page - 1];
     if (page) (marks.pages[page.id] ||= []).push({ kind: 'text', x: m.x, y: m.y, size: m.size, text: m.text });
   }
-  const item = signatureItem(at, png);
+  const item = signatureItem(at, png, { lines, size });
   if (item && marks.items[at.page - 1]) marks.items[at.page - 1].push(item);
   return marks;
+}
+
+/* The lines of the page of the sender's site and its size as it is seen, for the signature to fit that line; {} when they cannot be read.
+   Only that page is read; its lines take the index of the page in the document. */
+export async function lineOfSite(pages, at) {
+  const page = at ? pages[at.page - 1] : null;
+  if (!page) return {};
+  try {
+    const { lines } = await findSignSpots([page]);
+    return { lines: lines.map(line => ({ ...line, page: at.page - 1 })), size: pageSize(page) };
+  } catch (error) {
+    captureError(error);
+    return {};
+  }
 }
 
 /* options: { root, hash, lang, client }; the defaults are those of the page. */
@@ -83,7 +98,9 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
       blanks: info.blanks,
       spot: info.spot,
       async onSign({ values, png, at }) {
-        const marks = marksOfSigning({ pages, srcId: opened.srcId, blanks: info.blanks, values, png, at, measure: textWidth });
+        // the sender's site has its line; a place she tapped keeps the signature's starting size
+        const fit = info.spot ? await lineOfSite(pages, at) : {};
+        const marks = marksOfSigning({ pages, srcId: opened.srcId, blanks: info.blanks, values, png, at, measure: textWidth, ...fit });
         let built;
         try {
           built = await buildPdfBytes(pages, marks);

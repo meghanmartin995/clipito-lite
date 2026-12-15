@@ -24,9 +24,9 @@ const open = async name => (await api.openPdf(asFile(new Uint8Array(readFileSync
 
 describe('the sample contract', () => {
   test('without details the site is the professional\'s', async () => {
-    // the client receives the contract: the role words pick "Fdo. El cliente"
+    // the client is already written in the contract; the professional is the only party with blanks
     const found = await api.findSignSpots(await open('contrato-servicios.pdf'));
-    expect(chooseSpot(found, {}).spot.label).toBe('Fdo. El cliente');
+    expect(chooseSpot(found, {}).spot.label).toBe('Fdo. El profesional');
   });
 
   test('the client\'s DNI picks the client', async () => {
@@ -88,12 +88,19 @@ describe('where the signature goes in the sample PDFs', () => {
 });
 
 const ALL = ['contrato-servicios.pdf', 'formulario-domiciliacion.pdf', 'funny/alquiler-trastero-gnomos.pdf', 'funny/autorizacion-excursion-jamon.pdf', 'funny/domiciliacion-banco-siesta.pdf', 'funny/licencia-pasear-gato.pdf', 'funny/presupuesto-churreria-web.pdf'];
-const TWO_PARTIES = { 'contrato-servicios.pdf': 'Fdo. El cliente', 'funny/presupuesto-churreria-web.pdf': 'Fdo. El cliente', 'funny/alquiler-trastero-gnomos.pdf': 'Fdo. El arrendatario' };
+// the party whose blanks are still open: the other party is already written in the document
+const TWO_PARTIES = { 'contrato-servicios.pdf': 'Fdo. El profesional', 'funny/presupuesto-churreria-web.pdf': 'Fdo. El profesional', 'funny/alquiler-trastero-gnomos.pdf': 'Fdo. El arrendatario' };
+// the DNI written for the other party in each two-party sample
+const OTHER_DNI = { 'contrato-servicios.pdf': '12345678Z', 'funny/presupuesto-churreria-web.pdf': '87654321X', 'funny/alquiler-trastero-gnomos.pdf': '12345678Z' };
 const ONE_SITE = { 'formulario-domiciliacion.pdf': 'Firma del titular:', 'funny/autorizacion-excursion-jamon.pdf': 'Firma del padre, madre o tutor:', 'funny/domiciliacion-banco-siesta.pdf': 'Firma del deudor:', 'funny/licencia-pasear-gato.pdf': 'Firma de la persona solicitante:' };
 const found = async name => api.findSignSpots(await open(name));
 
-describe('the recipient\'s side', () => {
-  test('each sample signs on the recipient\'s side without details', async () => {
+/* What Rellenar por mí leaves: the name and the DNI over the blanks of the party that has them. */
+const filledIn = (f, details) => f.lines.filter(l => /^(Nombre|DNI\/NIE):\s*_{3,}/.test(l.text))
+  .map(l => ({ ...l, x: l.x + 10, x1: l.x + 25, text: /^Nombre/.test(l.text) ? details.name : details.dni, added: true }));
+
+describe('the side of the person who signs', () => {
+  test('each sample signs on the side with blanks without details', async () => {
     for (const [name, label] of Object.entries(TWO_PARTIES)) {
       const f = await found(name);
       expect(f.spots, name).toHaveLength(2);
@@ -106,15 +113,22 @@ describe('the recipient\'s side', () => {
     }
   });
 
-  test('after filling, the two-party samples still sign on the recipient\'s side', async () => {
+  test('after filling, the two-party samples sign on the side whose blanks were filled', async () => {
     const details = { name: 'Ana García López', dni: '00000000T' };
     for (const name of Object.keys(TWO_PARTIES)) {
       const f = await found(name);
-      // what Rellenar por mí leaves: the name and the DNI over the blanks of the party that has them
-      const added = f.lines.filter(l => /^(Nombre|DNI\/NIE):\s*_{3,}/.test(l.text))
-        .map(l => ({ ...l, x: l.x + 10, x1: l.x + 25, text: /^Nombre/.test(l.text) ? details.name : details.dni, added: true }));
+      const added = filledIn(f, details);
       expect(added, name).toHaveLength(2);
       expect(chooseSpot({ spots: f.spots, lines: [...f.lines, ...added] }, details).spot?.label, name).toBe(TWO_PARTIES[name]);
+    }
+  });
+
+  test('a DNI of the other party does not turn the side once the blanks are filled', async () => {
+    for (const name of Object.keys(TWO_PARTIES)) {
+      const f = await found(name);
+      const details = { name: 'Laura Martín Ruiz', dni: OTHER_DNI[name] };
+      expect(f.lines.some(l => !l.added && l.text.includes(OTHER_DNI[name])), name).toBe(true);
+      expect(chooseSpot({ spots: f.spots, lines: [...f.lines, ...filledIn(f, details)] }, details).spot?.label, name).toBe(TWO_PARTIES[name]);
     }
   });
 
