@@ -142,6 +142,18 @@ describe('ask client with the new fields', () => {
       .toEqual({ ok: false, reason: 'actions_limited', message: 'Hoy ya no quedan acciones' });
   });
 
+  test('sends has_signature only when it is a boolean', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    const client = make(fetch);
+    await client.ask({ ...input, hasSignature: false });
+    await client.ask({ ...input, hasSignature: true });
+    await client.ask({ ...input, hasSignature: undefined });
+    const bodies = fetch.mock.calls.map(call => JSON.parse(call[1].body));
+    expect(bodies[0].has_signature).toBe(false);
+    expect(bodies[1].has_signature).toBe(true);
+    expect('has_signature' in bodies[2]).toBe(false);
+  });
+
   test('sends translate_on_server only when asked', async () => {
     const fetch = reply(200, { blocked: false, tool_calls: [] });
     await make(fetch).ask({ ...input, translateOnServer: true });

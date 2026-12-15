@@ -503,7 +503,7 @@ def test_sends_each_case_with_page_count_and_unique_client_id(paths):
             "page_text": case["page_text"],
             "page_count": case["page_count"],
         }
-        for key in ("pages", "current_page"):
+        for key in ("pages", "current_page", "has_signature"):
             if key in case:
                 expected[key] = case[key]
         assert payload == expected
@@ -528,6 +528,18 @@ def test_cases_with_pages_send_pages_and_current_page(paths):
     for case in without:
         payload = sent[case["request"] + case["page_text"]]
         assert "pages" not in payload and "current_page" not in payload
+
+
+def test_has_signature_is_sent_only_when_the_case_has_it(paths):
+    api = FakeApi()
+    invoke(paths, "--no-langfuse", api=api)
+    sent = {p["request"] + p["page_text"]: p for p, _ in api.asks}
+    for case in CASES:
+        payload = sent[case["request"] + case["page_text"]]
+        if "has_signature" in case:
+            assert payload["has_signature"] is case["has_signature"]
+        else:
+            assert "has_signature" not in payload
 
 
 def test_langfuse_dataset_items_carry_pages_and_current_page(paths):

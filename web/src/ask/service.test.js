@@ -76,6 +76,13 @@ describe('runAsk', () => {
     expect(out).toMatchObject({ kind: 'done', steps: 2 });
   });
 
+  test('sends the saved signature state when the dependency exists', async () => {
+    const { deps } = setup(ok([]));
+    deps.hasSignature = () => false;
+    await runAsk('x', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith({ request: 'x', pageText: '{{name}} vive aquí', pageCount: 2, hasSignature: false });
+  });
+
   test('waits until nothing is open', async () => {
     const { deps } = setup(ok([{ name: 'fill', input: {} }]));
     let busy = 2;

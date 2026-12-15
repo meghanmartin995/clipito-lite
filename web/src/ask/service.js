@@ -130,6 +130,7 @@ export async function runAsk(request, deps) {
     request,
     pageText: maskDetails(await pageText(), details()),
     pageCount: pageCount(),
+    ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
   });
   if (!result.ok) {

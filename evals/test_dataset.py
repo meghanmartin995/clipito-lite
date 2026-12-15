@@ -46,6 +46,15 @@ def test_counts_and_fields():
         assert type(c["page_count"]) is int and c["page_count"] >= 1, c["id"]
 
 
+def test_has_signature_is_boolean():
+    cases = load()
+    for c in cases:
+        if "has_signature" in c:
+            assert type(c["has_signature"]) is bool, c["id"]
+    nor_20 = next(c for c in cases if c["id"] == "nor-20")
+    assert nor_20["has_signature"] is False
+
+
 def test_pages_are_valid():
     with_pages = 0
     for c in load():

@@ -21,7 +21,7 @@ function readTranslation(value) {
 export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/api/ask`;
 
-  async function ask({ request, pageText, pageCount, translateOnServer = false }, { timeoutMs } = {}) {
+  async function ask({ request, pageText, pageCount, hasSignature, translateOnServer = false }, { timeoutMs } = {}) {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -37,6 +37,7 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
             request,
             page_text: pageText,
             page_count: pageCount,
+            ...(typeof hasSignature === 'boolean' ? { has_signature: hasSignature } : {}),
             ...(translateOnServer ? { translate_on_server: true } : {}),
           }),
           signal: controller.signal,

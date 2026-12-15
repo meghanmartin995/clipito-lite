@@ -329,7 +329,8 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(typeof sentBody(fetchFake).page_text).toBe('string');
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['page_count', 'page_text', 'request', 'translate_on_server']);
+    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['has_signature', 'page_count', 'page_text', 'request', 'translate_on_server']);
+    expect(typeof sentBody(fetchFake).has_signature).toBe('boolean');
     expect(fetchFake.mock.calls[1][1].headers['X-Client-Id']).toBe(init.headers['X-Client-Id']);
     expect(init.headers['X-Client-Id']).toBe(localStorage.getItem('clipito.client-id'));
   });

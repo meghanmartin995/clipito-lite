@@ -30,7 +30,7 @@ export async function translateDocument(language, input = {}) {
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
-export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, isIdle, toast, remember }) {
+export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, hasSignature, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -97,7 +97,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, i
     },
   };
   const device = createOnDeviceClient(globalThis);
-  const deps = { client: countingClient, run, details, pageText, pageCount, isIdle, wait, onStep: view.showSteps, captureError };
+  const deps = { client: countingClient, run, details, pageText, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
