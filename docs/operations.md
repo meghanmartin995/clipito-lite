@@ -41,7 +41,7 @@ Sin dormir nunca, ni de 03:00 a 04:59 UTC, la API necesita una instancia de pago
 
 ### Solo desde `main`
 
-La programación y el lanzamiento a mano corren solo desde la rama por defecto (`main`). El monitor, el aviso de caducidad de la base y la comprobación de producción empiezan a funcionar cuando `staging` se fusiona en `main`. Hasta entonces nada mantiene despierta la API: el 15 de diciembre de 2026, sin monitor en `main`, la primera llamada a `/healthz` tardó 47,4 segundos.
+La programación y el lanzamiento a mano corren solo desde la rama por defecto (`main`). `staging` se fusionó en `main` el 15 de diciembre de 2026 a las 16:30 UTC, y desde entonces el monitor corre con la programación que tenga `main`. Los cambios de este monitor (cada 5 minutos, 22 horas al día), el aviso de caducidad de la base y la comprobación de producción corren cuando llegan a `main` con la fusión siguiente de `staging`; el aviso tiene que estar en `main` antes del 7 de enero de 2027. Antes del monitor nada mantenía despierta la API: el 15 de diciembre de 2026 a las 15:55 UTC, la primera llamada a `/healthz` tardó 47,4 segundos.
 
 ### Lanzarlo a mano
 
