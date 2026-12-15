@@ -25,7 +25,7 @@ ask_latency_seconds = Histogram(
 )
 ask_tokens_total = Counter(
     "ask_tokens_total",
-    "Tokens de la caja por dirección",
+    "Tokens de la caja por dirección: input, output, cache_read y cache_write",
     ["direction"],
     registry=registry,
 )
@@ -47,8 +47,16 @@ class PrometheusAskMetrics:
         ask_latency_seconds.observe(seconds)
 
     def tokens_and_cost(
-        self, input_tokens: int, output_tokens: int, cost: float
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        cost: float,
+        cache_read_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> None:
+        # `input` son los tokens de entrada sin caché; los leídos y escritos en caché van aparte.
         ask_tokens_total.labels("input").inc(input_tokens)
         ask_tokens_total.labels("output").inc(output_tokens)
+        ask_tokens_total.labels("cache_read").inc(cache_read_tokens)
+        ask_tokens_total.labels("cache_write").inc(cache_write_tokens)
         ask_cost_dollars_total.inc(cost)
