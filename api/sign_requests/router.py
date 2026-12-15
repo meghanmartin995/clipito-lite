@@ -133,6 +133,16 @@ def _iso(value) -> str | None:
     return value.isoformat() if value else None
 
 
+def _stamp_body(stamp) -> dict[str, str] | None:
+    if stamp is None:
+        return None
+    return {
+        "token": base64.b64encode(stamp.token).decode("ascii"),
+        "time": _iso(stamp.time),
+        "authority": stamp.authority,
+    }
+
+
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
@@ -227,6 +237,7 @@ def sign_document(body: SignBody, cases: Cases, x_sign_token: Token = "") -> Any
         "signed_at": _iso(signed.signed_at),
         "document_sha256": signed.document_sha256,
         "signed_sha256": signed.signed_sha256,
+        "timestamp": _stamp_body(signed.stamp),
     }
 
 
@@ -273,6 +284,7 @@ def find_for_sender(cases: Cases, x_sign_token: Token = "") -> Any:
             "signed_at": _iso(record.signed_at),
             "document_sha256": record.document_sha256,
             "signed_sha256": record.signed_sha256,
+            "timestamp": _stamp_body(record.stamp),
         }
         if record
         else None,

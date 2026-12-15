@@ -23,6 +23,12 @@ describe('send strings', () => {
     expect(en('Un texto que no está')).toBe('Un texto que no está');
   });
 
+  test('the time stamp lines of the record are translated', () => {
+    const en = translate('en');
+    expect(en('Sello de tiempo RFC 3161 (no cualificado)')).toBe('RFC 3161 time stamp (non-qualified)');
+    expect(en('Sin sello: la autoridad de tiempo no respondió')).toBe('No stamp: the time authority did not respond');
+  });
+
   test('every text has a translation that is not the Spanish', () => {
     for (const [es, en] of Object.entries(SEND_EN)) {
       expect(en.length, es).toBeGreaterThan(0);

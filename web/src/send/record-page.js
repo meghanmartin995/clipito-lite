@@ -8,11 +8,13 @@ const TEXT = {
   es: {
     title: 'Registro de firma', signer: 'Firmado por', when: 'Cuándo (hora del servidor)', sent: 'Huella SHA-256 del documento enviado',
     signed: 'Huella SHA-256 del documento firmado', kind: 'Firma electrónica simple.',
+    stamp: 'Sello de tiempo RFC 3161 (no cualificado)', noStamp: 'Sin sello: la autoridad de tiempo no respondió.',
     note: 'La huella del documento firmado es la del archivo que subió quien firma, antes de añadir esta página.',
   },
   en: {
     title: 'Signature record', signer: 'Signed by', when: 'When (server time)', sent: 'SHA-256 of the document sent',
     signed: 'SHA-256 of the signed document', kind: 'Simple electronic signature.',
+    stamp: 'RFC 3161 time stamp (non-qualified)', noStamp: 'No stamp: the time authority did not respond.',
     note: 'The signed document hash is that of the file the signer uploaded, before this page was added.',
   },
 };
@@ -44,7 +46,7 @@ function wrap(font, text, size, width) {
   return lines;
 }
 
-/* bytes: the signed PDF; record: { signerName, signedAt, documentSha256, signedSha256 }. Returns the bytes of the PDF with the record page last. */
+/* bytes: the signed PDF; record: { signerName, signedAt, documentSha256, signedSha256, timestamp: { time, authority } | null }. Returns the bytes of the PDF with the record page last. */
 export async function addRecordPage(bytes, record, { lang = 'es' } = {}) {
   const t = TEXT[lang === 'en' ? 'en' : 'es'];
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -71,7 +73,9 @@ export async function addRecordPage(bytes, record, { lang = 'es' } = {}) {
   put(t.sent, { font: bold, size: 9, color: rgb(0.4, 0.4, 0.45), gap: 0 });
   put(record.documentSha256, { font: mono, size: 9, gap: 12 });
   put(t.signed, { font: bold, size: 9, color: rgb(0.4, 0.4, 0.45), gap: 0 });
-  put(record.signedSha256, { font: mono, size: 9, gap: 18 });
+  put(record.signedSha256, { font: mono, size: 9, gap: 12 });
+  put(t.stamp, { font: bold, size: 9, color: rgb(0.4, 0.4, 0.45), gap: 0 });
+  put(record.timestamp ? `${whenText(record.timestamp.time, lang)}, ${record.timestamp.authority}` : t.noStamp, { size: 12, gap: 18 });
   put(t.kind, { font: bold, size: 11, gap: 4 });
   put(t.note, { size: 9, color: rgb(0.4, 0.4, 0.45) });
   return doc.save();

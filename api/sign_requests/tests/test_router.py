@@ -5,7 +5,15 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.sign_requests.router import router
-from api.sign_requests.tests.conftest import PDF, PNG, SIGNED_PDF, b64
+from api.sign_requests.tests.conftest import (
+    PDF,
+    PNG,
+    SIGNED_PDF,
+    STAMP,
+    Cases,
+    FakeTimestamper,
+    b64,
+)
 from api.sign_requests.wiring import UseCases, build_use_cases, get_use_cases
 
 CLIENT = {"X-Client-Id": "cliente-1"}
@@ -22,6 +30,13 @@ def body(**changes):
     }
     values.update(changes)
     return values
+
+
+def make_client(cases: Cases) -> TestClient:
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_use_cases] = lambda: cases.use_cases
+    return TestClient(app)
 
 
 def token(value: str) -> dict:
@@ -65,11 +80,13 @@ def test_full_signing_flow(client):
         "/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF)}, headers=signer
     )
     assert signed.status_code == 200
-    assert set(signed.json()) == {"signed_at", "document_sha256", "signed_sha256"}
+    assert set(signed.json()) == {"signed_at", "document_sha256", "signed_sha256", "timestamp"}
+    assert signed.json()["timestamp"] is None
     state = client.get("/api/sign-requests/sender", headers=sender).json()
     assert state["status"] == "signed"
     assert state["record"]["signer_name"] == "Laura"
     assert state["record"]["signed_sha256"] == signed.json()["signed_sha256"]
+    assert state["record"]["timestamp"] is None
     pdf = client.get("/api/sign-requests/sender/document", headers=sender)
     assert pdf.content == SIGNED_PDF
 
@@ -286,3 +303,37 @@ def test_not_configured_answers_503(not_configured_client):
         assert response.status_code == 503, response.text
         assert response.json()["error"] == "not_configured"
         assert "DATABASE_URL" not in response.text
+
+
+def test_signing_returns_the_timestamp_to_signer_and_sender():
+    stamped = Cases(timestamper=FakeTimestamper())
+    client = make_client(stamped)
+    created = create(client)
+    signed = client.post(
+        "/api/sign-requests/signer/sign",
+        json={"document": b64(SIGNED_PDF)},
+        headers=token(created["signer_token"]),
+    ).json()
+    expected = {
+        "token": b64(STAMP.token),
+        "time": STAMP.time.isoformat(),
+        "authority": "tsa.example.test",
+    }
+    assert signed["timestamp"] == expected
+    state = client.get("/api/sign-requests/sender", headers=token(created["sender_token"])).json()
+    assert state["record"]["timestamp"] == expected
+
+
+def test_signing_without_authority_answers_200_with_null_timestamp():
+    failing = Cases(timestamper=FakeTimestamper(error=TimeoutError()))
+    client = make_client(failing)
+    created = create(client)
+    signed = client.post(
+        "/api/sign-requests/signer/sign",
+        json={"document": b64(SIGNED_PDF)},
+        headers=token(created["signer_token"]),
+    )
+    assert signed.status_code == 200
+    assert signed.json()["timestamp"] is None
+    state = client.get("/api/sign-requests/sender", headers=token(created["sender_token"])).json()
+    assert (state["status"], state["record"]["timestamp"]) == ("signed", None)

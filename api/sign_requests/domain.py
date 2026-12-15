@@ -35,6 +35,7 @@ SEALED_FIELDS = (
     "blanks",
     "reason",
     "png",
+    "stamp",
 )
 
 _PDF_MAGIC = b"%PDF-"

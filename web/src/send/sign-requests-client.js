@@ -22,9 +22,13 @@ async function reasonOf(response) {
   return BY_STATUS[response.status] ?? 'unavailable';
 }
 
+/* The time stamp of a signature as the page shows it: when and by which authority (the token stays on the server), or null. */
+const stampOf = stamp => (stamp ? { time: stamp.time, authority: stamp.authority } : null);
+
 /* The record of a signature as the page uses it. */
 const recordOf = record => (record ? {
   signerName: record.signer_name, signedAt: record.signed_at, documentSha256: record.document_sha256, signedSha256: record.signed_sha256,
+  timestamp: stampOf(record.timestamp),
 } : null);
 
 export function createSignRequestsClient({ baseUrl, fetch, clientId }) {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
-  phoneSignatureUrl, placeBlank, pngSize, sendAction, signLink, signatureItem, tokenOf,
+  phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, signLink, signatureItem, tokenOf,
+  NO_STAMP, STAMP_LABEL,
 } from './service.js';
 
 const png = (w, h) => {
@@ -181,5 +182,23 @@ describe('the certificate goes last', () => {
     expect(blocksSend({ hasCert: false, entry: null })).toBe(false);
     expect(blocksSend({ hasCert: true, entry: { status: 'waiting' } })).toBe(false);
     expect(blocksSend({ hasCert: true, entry: { status: 'signed' } })).toBe(false);
+  });
+});
+
+describe('the record rows', () => {
+  const record = { signerName: 'Laura', signedAt: '2026-12-15T10:00:00Z', documentSha256: 'a', signedSha256: 'b' };
+
+  test('with a stamp, the last row carries the time and the authority', () => {
+    const rows = recordRows({ ...record, timestamp: { time: '2026-12-15T10:00:01Z', authority: 'tsa.example.test' } });
+    expect(rows.map(r => r.label)).toEqual(['Firmado por', 'Cuándo', 'Huella del documento enviado', 'Huella del documento firmado', 'Sello de tiempo RFC 3161 (no cualificado)']);
+    expect(rows.at(-1)).toEqual({ label: STAMP_LABEL, value: '2026-12-15T10:00:01Z, tsa.example.test', time: '2026-12-15T10:00:01Z', authority: 'tsa.example.test' });
+  });
+
+  test('without a stamp, the row says there is none', () => {
+    for (const timestamp of [null, undefined]) {
+      const last = recordRows({ ...record, timestamp }).at(-1);
+      expect(last).toEqual({ label: STAMP_LABEL, value: NO_STAMP });
+      expect(last.time).toBeUndefined();
+    }
   });
 });

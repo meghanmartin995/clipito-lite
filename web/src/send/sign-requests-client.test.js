@@ -43,12 +43,25 @@ describe('sign requests client', () => {
   test('reads the state for who sent, with the record', async () => {
     const { client } = make(json(200, {
       kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'a', answered_at: 'b', reason: '', expires_at: 'c',
-      record: { signer_name: 'Laura', signed_at: 'b', document_sha256: 'h1', signed_sha256: 'h2' },
+      record: { signer_name: 'Laura', signed_at: 'b', document_sha256: 'h1', signed_sha256: 'h2', timestamp: { token: 'VE9L', time: 't', authority: 'tsa.example.test' } },
     }));
     expect(await client.findForSender('t')).toEqual({
       ok: true, kind: 'document', status: 'signed', signerName: 'Laura', sentAt: 'a', answeredAt: 'b', reason: '', expiresAt: 'c',
-      record: { signerName: 'Laura', signedAt: 'b', documentSha256: 'h1', signedSha256: 'h2' },
+      record: { signerName: 'Laura', signedAt: 'b', documentSha256: 'h1', signedSha256: 'h2', timestamp: { time: 't', authority: 'tsa.example.test' } },
     });
+  });
+
+  test('the record without a stamp has timestamp null, and the token never reaches the page', async () => {
+    const { client } = make(json(200, {
+      kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'a', answered_at: 'b', reason: '', expires_at: 'c',
+      record: { signer_name: 'Laura', signed_at: 'b', document_sha256: 'h1', signed_sha256: 'h2', timestamp: null },
+    }));
+    expect((await client.findForSender('t')).record.timestamp).toBeNull();
+    const stamped = make(json(200, {
+      kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'a', answered_at: 'b', reason: '', expires_at: 'c',
+      record: { signer_name: 'Laura', signed_at: 'b', document_sha256: 'h1', signed_sha256: 'h2', timestamp: { token: 'VE9L', time: 't', authority: 'a' } },
+    }));
+    expect(JSON.stringify(await stamped.client.findForSender('t'))).not.toContain('VE9L');
   });
 
   test('downloads the documents as bytes', async () => {

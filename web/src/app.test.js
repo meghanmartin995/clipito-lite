@@ -342,3 +342,53 @@ describe('forgetting', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('the focus of the windows', () => {
+  const frames = n => new Promise(done => { const tick = left => (left ? requestAnimationFrame(() => tick(left - 1)) : done()); tick(n); });
+  const open = async () => {
+    localStorage.setItem('clipito.details', JSON.stringify({ name: '', dni: '', address: '', email: '', phone: '', iban: '' }));
+    $('#myData').click();
+    await vi.waitFor(() => expect($('#d_name')).not.toBeNull());
+  };
+  const close = () => { $('#dx')?.click(); };
+
+  test('the modal focuses its first field once and never after the person types', async () => {
+    await open();
+    await vi.waitFor(() => expect(document.activeElement.id).toBe('d_name'));
+    // the person moves to the DNI and types while the window is drawn again
+    $('#d_dni').focus();
+    $('#d_dni').value = '12345678Z';
+    $('#d_dni').dispatchEvent(new Event('input', { bubbles: true }));
+    await frames(3);
+    expect(document.activeElement.id).toBe('d_dni');
+    expect($('#d_name').value).toBe('');
+    expect($('#d_dni').value).toBe('12345678Z');
+    close();
+  });
+
+  // the shortcuts window has no field and nothing focused by its own view: only modal() decides its focus
+  const shortcuts = () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })); return $('#kx'); };
+
+  test('untouched, the modal focuses its main button once, a frame after opening', async () => {
+    const button = shortcuts();
+    expect(document.activeElement).not.toBe(button);
+    await vi.waitFor(() => expect(document.activeElement).toBe(button));
+    button.click();
+  });
+
+  test.each(['pointerdown', 'focusin', 'input'])('a %s before the first frame cancels the initial focus', async type => {
+    const button = shortcuts();
+    button.dispatchEvent(new Event(type, { bubbles: true }));
+    await frames(3);
+    expect(document.activeElement).not.toBe(button);
+    button.click();
+  });
+
+  test('the initial focus does not move a field that already has it', async () => {
+    await open();
+    $('#d_address').focus();
+    await frames(3);
+    expect(document.activeElement.id).toBe('d_address');
+    close();
+  });
+});

@@ -153,13 +153,19 @@ export function sendAction(entry) {
   return 'window';
 }
 
-/* The record page of a signed copy: the lines it shows, in order, as { label, value }. */
+export const STAMP_LABEL = 'Sello de tiempo RFC 3161 (no cualificado)';
+export const NO_STAMP = 'Sin sello: la autoridad de tiempo no respondió';
+
+/* The record page of a signed copy: the lines it shows, in order, as { label, value }; a line with a moment also has { time, authority }. */
 export function recordRows(record) {
   return [
     { label: 'Firmado por', value: record.signerName },
     { label: 'Cuándo', value: record.signedAt },
     { label: 'Huella del documento enviado', value: record.documentSha256 },
     { label: 'Huella del documento firmado', value: record.signedSha256 },
+    record.timestamp
+      ? { label: STAMP_LABEL, value: `${record.timestamp.time}, ${record.timestamp.authority}`, time: record.timestamp.time, authority: record.timestamp.authority }
+      : { label: STAMP_LABEL, value: NO_STAMP },
   ];
 }
 

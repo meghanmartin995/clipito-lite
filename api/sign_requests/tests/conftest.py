@@ -20,6 +20,7 @@ from api.sign_requests.application import (
     SendCommand,
     SendForSignature,
     SignDocument,
+    Stamp,
 )
 from api.sign_requests.infrastructure.fernet_cipher import FernetCipher
 from api.sign_requests.infrastructure.memory_limit import MemoryCreationLimit
@@ -53,6 +54,23 @@ class CountingTokens:
         return f"token-{self.count}"
 
 
+STAMP = Stamp(b"token-der", datetime(2026, 12, 15, 10, 0, 1, tzinfo=UTC), "tsa.example.test")
+
+
+class FakeTimestamper:
+    """Sellador falso: guarda las huellas que recibe y devuelve `STAMP` o lanza `error`."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls: list[bytes] = []
+
+    def seal(self, digest: bytes) -> Stamp:
+        self.calls.append(digest)
+        if self.error is not None:
+            raise self.error
+        return STAMP
+
+
 def make_command(**changes) -> SendCommand:
     values = {
         "client_id": "cliente-1",
@@ -75,18 +93,19 @@ def b64(content: bytes) -> str:
 class Cases:
     """Casos de uso con dobles; `store`, `clock` y `cipher` quedan a mano para inspeccionar."""
 
-    def __init__(self, limit: int = 20) -> None:
+    def __init__(self, limit: int = 20, timestamper: FakeTimestamper | None = None) -> None:
         self.store = MemoryStore()
         self.clock = FakeClock()
         self.cipher = FernetCipher(FernetCipher.generate_key())
         self.tokens = CountingTokens()
         self.limit = MemoryCreationLimit(limit)
+        self.timestamper = timestamper
         args = (self.store, self.clock, self.cipher)
         self.use_cases = UseCases(
             send=SendForSignature(*args, self.tokens, self.limit),
             request_phone=RequestPhoneSignature(*args, self.tokens, self.limit),
             find_for_signer=FindForSigner(*args),
-            sign=SignDocument(*args),
+            sign=SignDocument(*args, timestamper),
             give_phone=GivePhoneSignature(*args),
             decline=DeclineToSign(*args),
             find_for_sender=FindForSender(*args),
@@ -98,6 +117,11 @@ class Cases:
 @pytest.fixture
 def cases() -> Cases:
     return Cases()
+
+
+@pytest.fixture
+def stamped_cases() -> Cases:
+    return Cases(timestamper=FakeTimestamper())
 
 
 @pytest.fixture

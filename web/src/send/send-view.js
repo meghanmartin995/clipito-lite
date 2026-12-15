@@ -1,5 +1,5 @@
 /* The windows of the side that sends: Enviar, the signature record, and the text of the button in the top bar. Presentation. */
-import { buttonText, recordRows } from './service.js';
+import { NO_STAMP, buttonText, recordRows } from './service.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -98,9 +98,8 @@ export function createSendView(host) {
   /* The record of a signature in a window. */
   function showRecord(entry) {
     const rows = recordRows({ ...entry.record, signerName: entry.record?.signerName ?? entry.signer });
-    const when = rows.find(r => r.label === 'Cuándo');
     const root = host.modal(`<h2>Registro de firma</h2>
-      <dl class="sd-record">${rows.map(r => `<dt>${esc(r.label)}</dt><dd class="a-noi18n${r.label.startsWith('Huella') ? ' sd-hash' : ''}">${esc(r === when ? dateText(r.value, host.lang()) : r.value)}</dd>`).join('')}</dl>
+      <dl class="sd-record">${rows.map(r => `<dt>${esc(r.label)}</dt><dd class="${r.value === NO_STAMP ? '' : 'a-noi18n'}${r.label.startsWith('Huella') ? ' sd-hash' : ''}">${esc(r.label === 'Cuándo' ? dateText(r.value, host.lang()) : r.time ? `${dateText(r.time, host.lang())}, ${r.authority}` : r.value)}</dd>`).join('')}</dl>
       <p class="muted sd-note">Firma electrónica simple. La última página del documento lleva este registro.</p>
       <div class="actions"><button class="btn primary" type="button" id="recordClose">Cerrar</button></div>`);
     root.querySelector('#recordClose').onclick = host.close;

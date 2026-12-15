@@ -6,7 +6,15 @@ import pytest
 from api.sign_requests.application import SignRequestError
 from api.sign_requests.cleanup import ExpiredCleanup
 from api.sign_requests.domain import digest, digest_bytes
-from api.sign_requests.tests.conftest import PDF, PNG, SIGNED_PDF, Cases, make_command
+from api.sign_requests.tests.conftest import (
+    PDF,
+    PNG,
+    SIGNED_PDF,
+    STAMP,
+    Cases,
+    FakeTimestamper,
+    make_command,
+)
 
 
 def code_of(call) -> str:
@@ -284,3 +292,48 @@ def test_a_not_configured_store_is_not_logged_again_by_the_cleanup(cases, caplog
     with caplog.at_level(logging.WARNING):
         assert ExpiredCleanup(not_configured, cases.clock.now).run_now() is None
     assert caplog.text == ""
+
+
+def test_sign_adds_the_timestamp_to_the_record(stamped_cases):
+    created = send(stamped_cases)
+    signed = stamped_cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)
+    assert signed.stamp == STAMP
+    assert stamped_cases.timestamper.calls == [bytes.fromhex(digest_bytes(SIGNED_PDF))]
+    view = stamped_cases.use_cases.find_for_sender.find(created.sender_token)
+    assert view.record.stamp == STAMP
+
+
+def test_the_stamp_is_stored_sealed(stamped_cases):
+    created = send(stamped_cases)
+    stamped_cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)
+    stored = stamped_cases.store.find_by_signer(digest(created.signer_token))
+    assert b"tsa.example.test" not in b"".join(stored.sealed.values())
+    assert b"token-der" not in b"".join(stored.sealed.values())
+
+
+def test_sign_without_timestamp_when_the_authority_fails(caplog):
+    cases = Cases(timestamper=FakeTimestamper(error=RuntimeError("detalle de la autoridad")))
+    created = send(cases)
+    with caplog.at_level(logging.WARNING):
+        signed = cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF)
+    assert signed.stamp is None
+    assert signed.signed_sha256 == digest_bytes(SIGNED_PDF)
+    view = cases.use_cases.find_for_sender.find(created.sender_token)
+    assert (view.status, view.record.stamp) == ("signed", None)
+    assert cases.use_cases.find_for_sender.find_signed_document(created.sender_token) == SIGNED_PDF
+    assert "RuntimeError" in caplog.text
+    assert "detalle de la autoridad" not in caplog.text
+
+
+def test_sign_without_a_timestamper_has_no_stamp(cases):
+    created = send(cases)
+    assert cases.use_cases.sign.sign(created.signer_token, SIGNED_PDF).stamp is None
+    assert cases.use_cases.find_for_sender.find(created.sender_token).record.stamp is None
+
+
+def test_a_rejected_document_is_not_sent_to_the_authority(stamped_cases):
+    created = send(stamped_cases)
+    assert code_of(lambda: stamped_cases.use_cases.sign.sign(created.signer_token, b"hola")) == (
+        "BAD_DOCUMENT"
+    )
+    assert stamped_cases.timestamper.calls == []

@@ -196,3 +196,32 @@ source_modules =
 forbidden_modules =
     api.ask
     api.convert
+
+[importlinter:contract:sign-requests-uses-timestamp-application]
+name = api.sign_requests no importa el router de api.timestamp
+type = forbidden
+source_modules =
+    api.sign_requests
+forbidden_modules =
+    api.timestamp.router
+
+[importlinter:contract:sign-requests-core-without-timestamp]
+name = api.sign_requests.application y .domain no importan api.timestamp
+type = forbidden
+source_modules =
+    api.sign_requests.application
+    api.sign_requests.domain
+forbidden_modules =
+    api.timestamp
+
+[importlinter:contract:timestamp-not-sign-requests]
+name = api.timestamp no importa api.sign_requests
+type = forbidden
+source_modules =
+    api.timestamp.application
+    api.timestamp.domain
+    api.timestamp.infrastructure
+    api.timestamp.router
+    api.timestamp.wiring
+forbidden_modules =
+    api.sign_requests

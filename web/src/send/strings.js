@@ -21,6 +21,8 @@ export const SEND_EN = {
   'Huella del documento enviado': 'Hash of the document sent',
   'Huella del documento firmado': 'Hash of the signed document',
   'Firma electrónica simple. La última página del documento lleva este registro.': 'Simple electronic signature. The last page of the document carries this record.',
+  'Sello de tiempo RFC 3161 (no cualificado)': 'RFC 3161 time stamp (non-qualified)',
+  'Sin sello: la autoridad de tiempo no respondió': 'No stamp: the time authority did not respond',
   'No firmado': 'Not signed',
   'Firmado': 'Signed',
   'Abre un PDF para enviarlo a firmar': 'Open a PDF to send it for signature',

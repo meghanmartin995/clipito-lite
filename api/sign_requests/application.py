@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -49,8 +51,12 @@ __all__ = [
     "SignStoreUnavailable",
     "Signed",
     "SignerView",
+    "Stamp",
+    "Timestamper",
     "TokenSource",
 ]
+
+logger = logging.getLogger(__name__)
 
 
 class SignStoreUnavailable(Exception):
@@ -81,6 +87,12 @@ class SignRequestStore(Protocol):
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
+
+
+class Timestamper(Protocol):
+    def seal(self, digest: bytes) -> Stamp:
+        """Sella la huella SHA-256 con una autoridad de tiempo; lanza si no puede."""
+        ...
 
 
 class TokenSource(Protocol):
@@ -131,10 +143,20 @@ class SignerView:
 
 
 @dataclass(frozen=True)
+class Stamp:
+    """Sello de tiempo RFC 3161 de la huella del documento firmado."""
+
+    token: bytes
+    time: datetime
+    authority: str
+
+
+@dataclass(frozen=True)
 class Signed:
     signed_at: datetime
     document_sha256: str
     signed_sha256: str
+    stamp: Stamp | None = None
 
 
 @dataclass(frozen=True)
@@ -143,6 +165,7 @@ class SignRecord:
     signed_at: datetime
     document_sha256: str
     signed_sha256: str
+    stamp: Stamp | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +182,27 @@ class SenderView:
 
 def _text(value: str) -> bytes:
     return value.encode("utf-8")
+
+
+def _stamp_to_text(stamp: Stamp) -> str:
+    return json.dumps(
+        {
+            "token": base64.b64encode(stamp.token).decode("ascii"),
+            "time": stamp.time.isoformat(),
+            "authority": stamp.authority,
+        }
+    )
+
+
+def _stamp_from_text(text: str) -> Stamp | None:
+    if not text:
+        return None
+    data = json.loads(text)
+    return Stamp(
+        base64.b64decode(data["token"]),
+        datetime.fromisoformat(data["time"]),
+        data["authority"],
+    )
 
 
 def _alive(request: SignRequest | None, now: datetime, kind: str | None) -> SignRequest:
@@ -292,6 +336,16 @@ class FindForSigner(_Base):
 
 
 class SignDocument(_Base):
+    def __init__(
+        self,
+        store: SignRequestStore,
+        clock: Clock,
+        cipher: Cipher,
+        timestamper: Timestamper | None = None,
+    ) -> None:
+        super().__init__(store, clock, cipher)
+        self._timestamper = timestamper
+
     def sign(self, token: str, document: bytes) -> Signed:
         now = self._now()
         request = self._of_signer(token, now, KIND_DOCUMENT)
@@ -299,11 +353,23 @@ class SignDocument(_Base):
             raise already_answered()
         check_pdf(document, MAX_SIGNED_BYTES)
         signed_sha256 = digest_bytes(document)
-        answered = request.answer_with_signature(
-            now, {"signed": self._cipher.seal(document)}, signed_sha256
-        )
-        self._answer(answered)
-        return Signed(now, request.document_sha256, signed_sha256)
+        stamp = self._stamp(signed_sha256)
+        sealed = {"signed": self._cipher.seal(document)}
+        if stamp:
+            sealed["stamp"] = self._cipher.seal(_text(_stamp_to_text(stamp)))
+        self._answer(request.answer_with_signature(now, sealed, signed_sha256))
+        return Signed(now, request.document_sha256, signed_sha256, stamp)
+
+    def _stamp(self, signed_sha256: str) -> Stamp | None:
+        """Sello de la huella, o `None` si no hay sellador o la autoridad falla (la firma sale igual)."""
+        if self._timestamper is None:
+            return None
+        try:
+            return self._timestamper.seal(bytes.fromhex(signed_sha256))
+        except Exception as error:  # noqa: BLE001 - la firma no depende del sello
+            # Solo el tipo: el detalle podría repetir datos de la autoridad.
+            logger.warning("Firma sin sello de tiempo (%s)", type(error).__name__)
+            return None
 
 
 class GivePhoneSignature(_Base):
@@ -339,6 +405,7 @@ class FindForSender(_Base):
                 request.answered_at,
                 request.document_sha256,
                 request.signed_sha256,
+                _stamp_from_text(self._text_of(request, "stamp")),
             )
         return SenderView(
             kind=request.kind,

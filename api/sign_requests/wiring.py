@@ -30,6 +30,7 @@ from api.sign_requests.infrastructure.memory_store import MemoryStore
 from api.sign_requests.infrastructure.not_configured_store import NotConfiguredStore
 from api.sign_requests.infrastructure.postgres_store import PostgresStore
 from api.sign_requests.infrastructure.system import SecretTokens, SystemClock
+from api.sign_requests.infrastructure.timestamp_seal import TimestampSeal
 from api.sign_requests.infrastructure.unavailable_store import UnavailableStore
 
 logger = logging.getLogger(__name__)
@@ -104,7 +105,7 @@ def build_use_cases(environ: Mapping[str, str]) -> UseCases:
         send=SendForSignature(store, clock, cipher, tokens, limit),
         request_phone=RequestPhoneSignature(store, clock, cipher, tokens, limit),
         find_for_signer=FindForSigner(store, clock, cipher),
-        sign=SignDocument(store, clock, cipher),
+        sign=SignDocument(store, clock, cipher, TimestampSeal()),
         give_phone=GivePhoneSignature(store, clock, cipher),
         decline=DeclineToSign(store, clock, cipher),
         find_for_sender=FindForSender(store, clock, cipher),

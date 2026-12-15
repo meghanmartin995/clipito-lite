@@ -319,6 +319,23 @@ describe('the answer', () => {
     expect(layer.textContent).toContain('b'.repeat(64));
     expect(layer.textContent).toContain('Firma electrónica simple');
   });
+
+  test('the record window shows the time stamp with its time and authority', () => {
+    const { send, store } = setup();
+    store.save('file-1', { ...sent, status: 'signed', record: { ...record, timestamp: { time: '2026-12-15T10:00:01Z', authority: 'tsa.example.test' } } });
+    send.open();
+    expect(layer.textContent).toContain('Sello de tiempo RFC 3161 (no cualificado)');
+    expect(layer.textContent).toContain('tsa.example.test');
+    expect(layer.textContent).not.toContain('Sin sello');
+  });
+
+  test('the record window says there is no time stamp', () => {
+    const { send, store } = setup();
+    store.save('file-1', { ...sent, status: 'signed', record: { ...record, timestamp: null } });
+    send.open();
+    expect(layer.textContent).toContain('Sello de tiempo RFC 3161 (no cualificado)');
+    expect(layer.textContent).toContain('Sin sello: la autoridad de tiempo no respondió');
+  });
 });
 
 describe('the main button', () => {

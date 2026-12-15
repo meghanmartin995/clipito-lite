@@ -1,7 +1,22 @@
-import { describe, expect, test } from 'vitest';
+import '../test-support/test-env.js';
+import { describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
 import { addRecordPage } from './record-page.js';
+
+vi.mock('../pdf/pdf.worker.js?worker&url', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  return { default: pathToFileURL(resolve(process.cwd(), 'src/pdf/pdf.worker.js')).href };
+});
+
+/* The text of the last page of a PDF, with the spaces collapsed. */
+async function lastPageText(bytes) {
+  const { loadPdf } = await import('../pdf/reader.js');
+  const { pdf } = await loadPdf(bytes.slice());
+  const page = await pdf.getPage(pdf.numPages);
+  return (await page.getTextContent()).items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
+}
 
 const record = { signerName: 'Laura Martín', signedAt: '2026-12-15T10:30:00Z', documentSha256: 'a'.repeat(64), signedSha256: 'b'.repeat(64) };
 
@@ -18,5 +33,32 @@ describe('record page', () => {
     const bytes = await makePdf({ pages: 1 });
     const out = await PDFDocument.load(await addRecordPage(bytes, { ...record, signerName: 'Łukasz 李' }, { lang: 'en' }));
     expect(out.getPageCount()).toBe(2);
+  });
+
+  test('shows the rfc 3161 timestamp', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const stamped = { ...record, timestamp: { time: '2026-12-15T10:30:01Z', authority: 'tsa.example.test' } };
+    const es = await lastPageText(await addRecordPage(bytes, stamped));
+    expect(es).toContain('Sello de tiempo RFC 3161 (no cualificado)');
+    expect(es).toContain('15 de diciembre de 2026');
+    expect(es).toContain('10:30:01 UTC, tsa.example.test');
+    expect(es).not.toContain('Sin sello');
+    const en = await lastPageText(await addRecordPage(bytes, stamped, { lang: 'en' }));
+    expect(en).toContain('RFC 3161 time stamp (non-qualified)');
+    expect(en).toContain('15 December 2026');
+    expect(en).toContain('10:30:01 UTC, tsa.example.test');
+    expect(en).not.toContain('No stamp');
+  });
+
+  test('says there is no timestamp', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    for (const timestamp of [null, undefined]) {
+      const es = await lastPageText(await addRecordPage(bytes, { ...record, timestamp }));
+      expect(es).toContain('Sello de tiempo RFC 3161 (no cualificado)');
+      expect(es).toContain('Sin sello: la autoridad de tiempo no respondió.');
+      const en = await lastPageText(await addRecordPage(bytes, { ...record, timestamp }, { lang: 'en' }));
+      expect(en).toContain('RFC 3161 time stamp (non-qualified)');
+      expect(en).toContain('No stamp: the time authority did not respond.');
+    }
   });
 });
