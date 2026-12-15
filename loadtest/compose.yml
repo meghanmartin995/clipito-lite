@@ -1,0 +1,25 @@
+# Solo la API con el modelo simulado: `docker compose -f loadtest/compose.yml up --build`.
+# Sin claves, sin env_file y sin Ollama: la prueba de carga no gasta.
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      ASK_MODEL: fake
+      ASK_LIMIT_PER_CLIENT: "1000000"
+      ASK_LIMIT_PER_IP: "1000000"
+      ASK_LIMIT_APP: "1000000"
+      OLLAMA_URL: http://127.0.0.1:1
+      ALLOWED_ORIGINS: http://localhost:5173
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
