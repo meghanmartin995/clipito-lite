@@ -28,7 +28,7 @@
 <p>Un documento que no es PDF ni foto (Word, Excel, PowerPoint y similares) se sube una vez a la API para convertirlo a PDF y no se guarda: la API lo lee y devuelve el PDF solo en memoria, y ni ella ni sus registros guardan el nombre, el contenido, el id del navegador ni la IP. La API lo envía a un conversor de documentos, que corre en Render (Fráncfort) y tampoco lo guarda. Los PDF y las fotos no se suben. Para evitar abusos se cuenta cuántas conversiones hace cada navegador y cada IP al día, solo como números y en memoria.</p>
 <p>Finalidad: convertir el documento que abres. Base legal: contrato (RGPD 6.1.b).</p>
 <h2>Sello de tiempo de la firma</h2>
-<p>Al firmar con certificado, la web manda a la API solo la huella SHA-256 de la firma, y la API la manda a DigiCert, una autoridad pública de sellado de tiempo, para fechar la firma. No salen el documento, el certificado ni la contraseña, y la API no guarda la huella ni el sello. Cuando alguien firma un envío, la API manda a DigiCert solo la huella SHA-256 del documento firmado, y guarda el sello cifrado con el envío para el registro de firma. Finalidad: añadir a la firma un sello de tiempo.</p>
+<p>Al firmar con certificado, la web manda a la API solo la huella SHA-256 de la firma, y la API la manda a DigiCert, una autoridad pública de sellado de tiempo, para fechar la firma. No salen el documento, el certificado ni la contraseña, y la API no guarda la huella ni el sello. Cuando alguien firma un envío, la API manda a DigiCert solo la huella SHA-256 del documento firmado, y guarda el sello cifrado con el envío para el registro de firma. Finalidad: añadir a la firma un sello de tiempo. En el registro de firma, el sello sirve para poder probar cuándo existía el documento firmado, a quien envía y a quien firma; base legal: interés legítimo (RGPD 6.1.f).</p>
 <h2>Trazas de la caja</h2>
 <p>Langfuse (UE) guarda lo mismo, enmascarado, más tokens, coste y latencia, y el 👍 o 👎 si lo das. No llevan el id anónimo ni nada que enlace la traza con tu navegador. Se borran a los 30 días.</p>
 <p>Finalidad: medir calidad y coste. Base legal: interés legítimo (RGPD 6.1.f). <i>Olvidar</i> no las borra, porque no se pueden asociar a nadie.</p>
@@ -55,7 +55,7 @@
 <h2>Transferencias internacionales</h2>
 <p>Anthropic (EE. UU.): cláusulas contractuales tipo. Netlify: garantía [pendiente] (marco de privacidad de datos, Decisión 2023/1795, o cláusulas contractuales tipo, Decisión 2021/914).</p>
 <h2>Tus derechos</h2>
-<p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad. <i>Tus datos</i> muestra y cambia lo guardado. <i>Olvidar</i> borra del navegador los datos, la firma, las iniciales, el sello, el certificado, los archivos guardados y tus envíos, y del servidor los documentos que enviaste a firmar. Para lo demás, escribe a meghanxmartin@gmail.com. Puedes reclamar ante la AEPD (aepd.es).</p>
+<p>Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad. <i>Tus datos</i> muestra y cambia lo guardado. <i>Olvidar</i> borra del navegador los datos, la firma, las iniciales, el sello, el certificado, los archivos guardados, tus envíos y tu clave propia de Anthropic, y del servidor los documentos que enviaste a firmar. Para lo demás, escribe a meghanxmartin@gmail.com. Puedes reclamar ante la AEPD (aepd.es).</p>
 <h2>Decisiones automatizadas</h2>
 <p>La IA no toma decisiones sobre ti (RGPD 22): propone pasos que se ven y se deshacen.</p>
 </article>
@@ -73,7 +73,7 @@
 <p>A document that is not a PDF or a photo (Word, Excel, PowerPoint and similar) is uploaded once to the API to convert it to PDF and is not stored: the API reads it and returns the PDF in memory only, and neither it nor its logs keep the name, the content, the browser id or the IP. The API sends it to a document converter, which runs on Render (Frankfurt) and does not store it either. PDFs and photos are not uploaded. To prevent abuse, conversions per browser and per IP are counted daily, as numbers only and in memory.</p>
 <p>Purpose: convert the document you open. Legal basis: contract (GDPR 6.1.b).</p>
 <h2>Signature timestamp</h2>
-<p>When you sign with a certificate, the web app sends the API only the SHA-256 hash of the signature, and the API sends it to DigiCert, a public timestamping authority, to date the signature. The document, the certificate and the password are not sent, and the API does not store the hash or the timestamp. When someone signs a send, the API sends DigiCert only the SHA-256 hash of the signed document, and keeps the timestamp encrypted with the send for the signing record. Purpose: adding a timestamp to the signature.</p>
+<p>When you sign with a certificate, the web app sends the API only the SHA-256 hash of the signature, and the API sends it to DigiCert, a public timestamping authority, to date the signature. The document, the certificate and the password are not sent, and the API does not store the hash or the timestamp. When someone signs a send, the API sends DigiCert only the SHA-256 hash of the signed document, and keeps the timestamp encrypted with the send for the signing record. Purpose: adding a timestamp to the signature. In the signing record, the timestamp lets the sender and the signer prove when the signed document existed; legal basis: legitimate interest (GDPR 6.1.f).</p>
 <h2>Request box traces</h2>
 <p>Langfuse (EU) stores the same, masked, plus tokens, cost and latency, and the 👍 or 👎 if you give one. Traces carry no anonymous id and nothing that links them to your browser. They are deleted after 30 days.</p>
 <p>Purpose: measure quality and cost. Legal basis: legitimate interest (GDPR 6.1.f). <i>Forget</i> does not delete them, because they cannot be tied to anyone.</p>
@@ -100,7 +100,7 @@
 <h2>International transfers</h2>
 <p>Anthropic (US): standard contractual clauses. Netlify: safeguard [pendiente] (Data Privacy Framework, Decision 2023/1795, or standard contractual clauses, Decision 2021/914).</p>
 <h2>Your rights</h2>
-<p>You can ask for access, rectification, erasure, objection, restriction and portability. <i>Your details</i> shows and changes what is stored. <i>Forget</i> deletes your details, signature, initials, stamp, certificate, saved files and sends from the browser, and the documents you sent for signature from the server. For anything else, write to meghanxmartin@gmail.com. You can complain to the AEPD (aepd.es).</p>
+<p>You can ask for access, rectification, erasure, objection, restriction and portability. <i>Your details</i> shows and changes what is stored. <i>Forget</i> deletes your details, signature, initials, stamp, certificate, saved files, sends and your own Anthropic key from the browser, and the documents you sent for signature from the server. For anything else, write to meghanxmartin@gmail.com. You can complain to the AEPD (aepd.es).</p>
 <h2>Automated decisions</h2>
 <p>The AI makes no decisions about you (GDPR 22): it proposes steps you can see and undo.</p>
 </article>
