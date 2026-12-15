@@ -568,3 +568,230 @@ def test_summary_sums_cache_tokens_and_missing_keys_count_zero():
     assert summary.total.cache_read_tokens == 350
     assert summary.total.cache_write_tokens == 20
     assert summary.total.input_tokens == 17
+
+
+# --- Origen de cada traza (issue 104) -----------------------------------------------------
+
+
+def traced(name, trace, start="2026-12-15T10:00:00.000Z", **extra):
+    return {
+        "id": f"{trace}-{name}",
+        "traceId": trace,
+        "startTime": start,
+        "name": name,
+        **extra,
+    }
+
+
+def process(instance, service="unknown_service:python3.12", **metadata):
+    return {
+        "resourceAttributes.service.instance.id": instance,
+        "resourceAttributes.service.name": service,
+        **metadata,
+    }
+
+
+def origin_observations():
+    ok = {"outcome": "ok", "latency_seconds": 1.0}
+    blocked = {"outcome": "blocked", "latency_seconds": 0.01}
+    return [
+        # Etiquetadas por la API desde la issue 104.
+        traced("ask", "t-prod", environment="production", metadata=ok),
+        traced("haiku", "t-prod", environment="production", totalCost=0.5),
+        traced("ask", "t-dev", environment="development", metadata=ok),
+        traced("ask", "t-staging", environment="staging", metadata=ok),
+        traced(
+            "ask",
+            "t-load",
+            environment="loadtest",
+            userId="loadtest-1",
+            metadata=blocked,
+        ),
+        # Anteriores: `default`.
+        traced(
+            "ask",
+            "t-eval",
+            environment="default",
+            userId="eval-r1-n01",
+            metadata=process("proc-eval") | ok,
+        ),
+        traced("haiku", "t-eval", environment="default", totalCost=0.25),
+        traced(
+            "ask",
+            "t-eval-proc",
+            environment="default",
+            metadata=process("proc-eval") | ok,
+        ),
+        traced(
+            "ask",
+            "t-py314",
+            environment="default",
+            metadata=process("proc-x", "unknown_service:python3.14") | ok,
+        ),
+        traced(
+            "ask",
+            "t-window",
+            start="2026-12-15T16:07:30.000Z",
+            environment="default",
+            metadata=process("proc-render") | ok,
+        ),
+        traced(
+            "ask",
+            "t-old-load",
+            environment="default",
+            userId="loadtest-probe-1",
+            metadata=ok,
+        ),
+        traced(
+            "ask",
+            "t-unknown",
+            environment="default",
+            metadata=process("proc-render") | blocked,
+        ),
+        traced(
+            "experiment-item-run",
+            "t-experiment",
+            environment="sdk-experiment",
+        ),
+    ]
+
+
+WINDOW = [
+    (
+        datetime(2026, 12, 15, 16, 7, 20, tzinfo=UTC),
+        datetime(2026, 12, 15, 16, 7, 40, tzinfo=UTC),
+    )
+]
+
+
+def test_traces_are_split_by_origin():
+    origins = report.classify_traces(origin_observations(), WINDOW)
+    assert origins == {
+        "t-prod": "demo",
+        "t-dev": "development",
+        "t-staging": "development",
+        "t-load": "loadtest",
+        "t-eval": "eval",
+        "t-eval-proc": "development",
+        "t-py314": "development",
+        "t-window": "loadtest",
+        "t-old-load": "loadtest",
+        "t-unknown": "unknown",
+        "t-experiment": "unknown",
+    }
+
+
+def test_eval_process_found_after_its_other_traces():
+    observations = list(reversed(origin_observations()))
+    origins = report.classify_traces(observations, WINDOW)
+    assert origins["t-eval-proc"] == "development"
+    assert origins["t-eval"] == "eval"
+
+
+def test_origin_table_has_counts_cost_latency_block_rate_and_days():
+    summary = report.summarize(
+        origin_observations(),
+        report.ScoresResult(),
+        date(2026, 12, 9),
+        date(2026, 12, 15),
+        WINDOW,
+    )
+    assert list(summary.origins) == [
+        "demo",
+        "development",
+        "eval",
+        "loadtest",
+        "unknown",
+    ]
+    assert summary.origins["demo"].asks == 1
+    assert summary.origins["demo"].cost == 0.5
+    assert summary.origins["eval"].cost == 0.25
+    assert summary.origins["development"].asks == 4
+    assert summary.origins["loadtest"].asks == 3
+    assert summary.origins["loadtest"].blocked == 1
+    assert summary.origins["unknown"].asks == 1
+    assert summary.origins["unknown"].blocked == 1
+    assert summary.origins["unknown"].latencies == []
+    assert summary.origin_days["2026-12-15"]["development"] == 4
+    assert sum(s.asks for s in summary.origins.values()) == summary.total.asks
+    text = report.render_report(summary, None, NOW)
+    assert "### Por origen" in text
+    demo_row = next(line for line in text.splitlines() if line.startswith("| Demo en"))
+    assert "| 1 | 0 (0%) |" in demo_row and "0.5000 $" in demo_row
+    assert "| 2026-12-15 | 2026-12-15 |" in demo_row
+    load_row = next(line for line in text.splitlines() if line.startswith("| Pruebas"))
+    assert "| 3 | 1 (33%) |" in load_row
+    assert "| 2026-12-15 | 1 | 4 | 1 | 3 | 1 |" in text
+    assert "como mucho 2 de 10 peticiones (20%)" in text
+    assert text.count("De todos los orígenes.") == 3
+    assert "loadtest-1" not in text and "eval-r1" not in text
+
+
+def test_load_test_windows_come_from_real_runs_and_probes(tmp_path):
+    results = tmp_path / "results"
+    results.mkdir()
+    (results / "2026-12-14.json").write_text(
+        json.dumps({"started_at": "2026-12-14T16:53:09+00:00", "duration_seconds": 60})
+    )
+    (results / "probe-1.json").write_text(
+        json.dumps(
+            {
+                "mode": "probe",
+                "started_at": "2026-12-15T16:07:24+00:00",
+                "finished_at": "2026-12-15T16:07:32+00:00",
+            }
+        )
+    )
+    (results / "real-1.json").write_text(
+        json.dumps(
+            {
+                "mode": "real",
+                "started_at": "2026-12-15T17:00:00+00:00",
+                "duration_seconds": 60,
+            }
+        )
+    )
+    (results / "probe-0.json").write_text(
+        json.dumps(
+            {
+                "mode": "probe",
+                "asks": 0,
+                "started_at": "2026-12-15T16:43:01+00:00",
+                "finished_at": "2026-12-15T16:43:02+00:00",
+            }
+        )
+    )
+    (results / "real-spend.json").write_text(json.dumps({"runs": []}))
+    (results / "broken.json").write_text("{no")
+    windows = report.load_test_windows(results)
+    margin = report.WINDOW_MARGIN
+    assert windows == [
+        (
+            datetime(2026, 12, 15, 16, 7, 24, tzinfo=UTC) - margin,
+            datetime(2026, 12, 15, 16, 7, 32, tzinfo=UTC) + margin,
+        ),
+        (
+            datetime(2026, 12, 15, 17, 0, 0, tzinfo=UTC) - margin,
+            datetime(2026, 12, 15, 17, 1, 0, tzinfo=UTC) + margin,
+        ),
+    ]
+    assert report.load_test_windows(tmp_path / "missing") == []
+
+
+def test_main_reads_windows_from_the_repository_results(env, tmp_path):
+    results = tmp_path / "loadtest" / "results"
+    results.mkdir(parents=True)
+    (results / "probe-1.json").write_text(
+        json.dumps(
+            {
+                "mode": "probe",
+                "started_at": "2026-12-15T16:07:24+00:00",
+                "finished_at": "2026-12-15T16:07:32+00:00",
+            }
+        )
+    )
+    fake = Fake(paged([origin_observations()]))
+    code, output = run(env, fake, tmp_path)
+    text = output.read_text(encoding="utf-8")
+    assert code == 0
+    assert "| 2026-12-15 | 1 | 4 | 1 | 3 | 1 |" in text

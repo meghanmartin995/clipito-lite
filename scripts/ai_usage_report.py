@@ -8,7 +8,8 @@ Uso, desde la raíz del repositorio:
 
 Lee Langfuse por su API pública con `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`
 y `LANGFUSE_HOST`, del entorno o del `.env` de la raíz. El informe solo lleva
-agregados.
+agregados, también por origen (demo, desarrollo, evaluación y pruebas de carga);
+las ventanas de las pruebas de carga salen de `loadtest/results/`.
 
 Códigos de salida: 0 informe escrito; 1 Langfuse falló; 2 faltan claves o el
 periodo no es válido.
@@ -61,6 +62,57 @@ BUILD_PENDING = (
     "Pendiente de rellenar con las cifras de los agentes que construyeron el proyecto."
 )
 NO_MODEL_OUTCOMES = ("blocked", "limited")
+
+# Origen de cada traza. Desde la issue 104 la API pone el `environment` de Langfuse:
+# `production` en Render, `eval` y `loadtest` por el prefijo del `X-Client-Id` y
+# `development` (o el de `LANGFUSE_TRACING_ENVIRONMENT`) en local. Las trazas anteriores
+# llevan `default` y se separan por `userId`, por las ventanas de `loadtest/results/` y por
+# el proceso de la API (`service.instance.id`): uno que atendió la evaluación era local.
+ORIGIN_DEMO = "demo"
+ORIGIN_DEVELOPMENT = "development"
+ORIGIN_EVAL = "eval"
+ORIGIN_LOADTEST = "loadtest"
+ORIGIN_UNKNOWN = "unknown"
+ORIGINS = (
+    ORIGIN_DEMO,
+    ORIGIN_DEVELOPMENT,
+    ORIGIN_EVAL,
+    ORIGIN_LOADTEST,
+    ORIGIN_UNKNOWN,
+)
+ORIGIN_LABELS = {
+    ORIGIN_DEMO: "Demo en Render (`production`)",
+    ORIGIN_DEVELOPMENT: "Desarrollo local",
+    ORIGIN_EVAL: "Evaluación (`evals/run.py`)",
+    ORIGIN_LOADTEST: "Pruebas de carga (`loadtest/run.py`)",
+    ORIGIN_UNKNOWN: "Sin etiqueta: posible demo (o local con el Python de Render)",
+}
+DAY_LABELS = {
+    ORIGIN_DEMO: "Demo",
+    ORIGIN_DEVELOPMENT: "Desarrollo",
+    ORIGIN_EVAL: "Evaluación",
+    ORIGIN_LOADTEST: "Carga",
+    ORIGIN_UNKNOWN: "Sin etiqueta",
+}
+ENVIRONMENT_ORIGINS = {
+    "production": ORIGIN_DEMO,
+    "eval": ORIGIN_EVAL,
+    "loadtest": ORIGIN_LOADTEST,
+}
+# Entornos sin origen propio: el de antes de la issue 104 y el de los experimentos del SDK.
+UNTAGGED_ENVIRONMENTS = ("", "default", "sdk-experiment")
+USER_PREFIX_ORIGINS = {"eval-": ORIGIN_EVAL, "loadtest-": ORIGIN_LOADTEST}
+INSTANCE_KEY = "resourceAttributes.service.instance.id"
+SERVICE_KEY = "resourceAttributes.service.name"
+# Nombre de servicio de OpenTelemetry de la API en Render: la imagen de `api/Dockerfile`
+# (python:3.12.8-slim) arranca uvicorn con python3.12. Una traza anterior a la etiqueta cuyo
+# proceso dice otro Python no viene de Render.
+RENDER_SERVICE_NAME = "unknown_service:python3.12"
+# Solo las corridas reales y las sondas dejan trazas sin etiqueta: la sonda contra la API de
+# Render anterior a la etiqueta. Las simuladas se lanzan sin claves de Langfuse.
+WINDOW_MODES = ("real", "probe")
+# Margen de las ventanas de carga: los relojes de quien lanza y de la API no van iguales.
+WINDOW_MARGIN = timedelta(seconds=10)
 UNKNOWN_VERSION = "desconocida"
 UNAVAILABLE = "no disponible"
 REGENERATE_COMMAND = "python scripts/ai_usage_report.py"
@@ -102,6 +154,9 @@ class DayStats:
     versions: Counter = field(default_factory=Counter)
     feedback_up: int = 0
     feedback_total: int = 0
+    blocked: int = 0
+    first_day: str | None = None
+    last_day: str | None = None
 
 
 @dataclass
@@ -112,6 +167,8 @@ class Report:
     total: DayStats
     reasons: Counter
     feedback: ScoresResult
+    origins: dict[str, DayStats] = field(default_factory=dict)
+    origin_days: dict[str, Counter] = field(default_factory=dict)
 
 
 def load_env(path: Path, environ: MutableMapping[str, str]) -> None:
@@ -321,15 +378,102 @@ def percentile(values: list[float], p: float) -> float | None:
     return ordered[min(rank, len(ordered)) - 1]
 
 
+Window = tuple[datetime, datetime]
+
+
+def load_test_windows(results_dir: Path) -> list[Window]:
+    """Inicio y fin de cada corrida guardada en `loadtest/results/`, con margen."""
+    windows: list[Window] = []
+    for path in sorted(results_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("mode") not in WINDOW_MODES:
+            continue
+        # Una sonda sin peticiones a /api/ask no deja trazas.
+        if data.get("mode") == "probe" and data.get("asks") == 0:
+            continue
+        start = _parse_time(data.get("started_at"))
+        if start is None:
+            continue
+        end = _parse_time(data.get("finished_at"))
+        if end is None:
+            seconds = _number(data.get("duration_seconds"))
+            end = start + timedelta(seconds=seconds)
+        windows.append((start - WINDOW_MARGIN, end + WINDOW_MARGIN))
+    return windows
+
+
+def _environment_origin(environment: str) -> str | None:
+    if environment in UNTAGGED_ENVIRONMENTS:
+        return None
+    return ENVIRONMENT_ORIGINS.get(environment, ORIGIN_DEVELOPMENT)
+
+
+def _user_origin(user_id: Any) -> str | None:
+    if not isinstance(user_id, str):
+        return None
+    for prefix, origin in USER_PREFIX_ORIGINS.items():
+        if user_id.startswith(prefix):
+            return origin
+    return None
+
+
+def classify_traces(
+    observations: list[dict[str, Any]], windows: list[Window] | tuple = ()
+) -> dict[str, str]:
+    """Origen de cada traza por su id: entorno, `userId`, ventana de carga o proceso."""
+    found: dict[str, str] = {}
+    pending: dict[str, tuple[datetime | None, str | None, str | None]] = {}
+    eval_instances: set[str] = set()
+    for observation in observations:
+        trace_id = observation.get("traceId")
+        if not isinstance(trace_id, str) or trace_id in found:
+            continue
+        metadata = _metadata(observation)
+        instance = metadata.get(INSTANCE_KEY)
+        instance = instance if isinstance(instance, str) and instance else None
+        service = metadata.get(SERVICE_KEY)
+        service = service if isinstance(service, str) and service else None
+        origin = _environment_origin(
+            str(observation.get("environment") or "")
+        ) or _user_origin(observation.get("userId"))
+        if origin:
+            found[trace_id] = origin
+            pending.pop(trace_id, None)
+            if origin == ORIGIN_EVAL and instance:
+                eval_instances.add(instance)
+            continue
+        start = _parse_time(observation.get("startTime"))
+        previous = pending.get(trace_id)
+        if previous is None or (previous[1] is None and instance):
+            pending[trace_id] = (start, instance, service)
+    for trace_id, (start, instance, service) in pending.items():
+        if start is not None and any(a <= start <= b for a, b in windows):
+            found[trace_id] = ORIGIN_LOADTEST
+        elif instance in eval_instances or (
+            service is not None and service != RENDER_SERVICE_NAME
+        ):
+            found[trace_id] = ORIGIN_DEVELOPMENT
+        else:
+            found[trace_id] = ORIGIN_UNKNOWN
+    return found
+
+
 def summarize(
     observations: list[dict[str, Any]],
     feedback: ScoresResult,
     since: date,
     until: date,
+    windows: list[Window] | tuple = (),
 ) -> Report:
     days: dict[str, DayStats] = {}
     total = DayStats()
     reasons: Counter = Counter()
+    origin_of = classify_traces(observations, windows)
+    origins: dict[str, DayStats] = {}
+    origin_days: dict[str, Counter] = {}
 
     def day_of(moment: datetime | None) -> date | None:
         if moment is None:
@@ -337,7 +481,7 @@ def summarize(
         day = moment.astimezone(UTC).date()
         return day if since <= day <= until else None
 
-    def stats_for(day: date) -> tuple[DayStats, DayStats]:
+    def stats_for(day: date) -> tuple[DayStats, ...]:
         return days.setdefault(day.isoformat(), DayStats()), total
 
     for observation in observations:
@@ -346,9 +490,20 @@ def summarize(
             continue
         name = observation.get("name")
         metadata = _metadata(observation)
-        for stats in stats_for(day):
+        origin = origin_of.get(str(observation.get("traceId")), ORIGIN_UNKNOWN)
+        origin_stats = origins.setdefault(origin, DayStats())
+        if name == "ask":
+            origin_days.setdefault(day.isoformat(), Counter())[origin] += 1
+            key = day.isoformat()
+            if origin_stats.first_day is None or key < origin_stats.first_day:
+                origin_stats.first_day = key
+            if origin_stats.last_day is None or key > origin_stats.last_day:
+                origin_stats.last_day = key
+        for stats in (*stats_for(day), origin_stats):
             if name == "ask":
                 stats.asks += 1
+                if metadata.get("outcome") == "blocked":
+                    stats.blocked += 1
                 stats.versions[
                     str(metadata.get("prompt_version") or UNKNOWN_VERSION)
                 ] += 1
@@ -384,7 +539,19 @@ def summarize(
 
     # Una fila por día con alguna petición.
     days = {key: stats for key, stats in days.items() if stats.asks}
-    return Report(since, until, dict(sorted(days.items())), total, reasons, feedback)
+    origins = {
+        key: origins[key] for key in ORIGINS if key in origins and origins[key].asks
+    }
+    return Report(
+        since,
+        until,
+        dict(sorted(days.items())),
+        total,
+        reasons,
+        feedback,
+        origins,
+        dict(sorted(origin_days.items())),
+    )
 
 
 def _money(value: float) -> str:
@@ -426,7 +593,10 @@ def render_report(
         "",
         "## Caja de peticiones",
         "",
+        *_origin_lines(report),
         "### Total",
+        "",
+        "Todas las trazas del periodo, de todos los orígenes.",
         "",
         "| Métrica | Valor |",
         "| --- | --- |",
@@ -453,6 +623,8 @@ def render_report(
         "",
         "### Bloqueos por motivo",
         "",
+        "De todos los orígenes.",
+        "",
     ]
     if report.reasons:
         lines += ["| Guardrail | Motivo | Eventos |", "| --- | --- | --- |"]
@@ -460,14 +632,20 @@ def render_report(
             lines.append(f"| `{guard}` | `{reason}` | {count} |")
     else:
         lines.append("Sin bloqueos en el periodo.")
-    lines += ["", "### Peticiones por versión del prompt", ""]
+    lines += [
+        "",
+        "### Peticiones por versión del prompt",
+        "",
+        "De todos los orígenes.",
+        "",
+    ]
     if total.versions:
         lines += ["| Versión | Peticiones |", "| --- | --- |"]
         for version, count in sorted(total.versions.items()):
             lines.append(f"| `{version}` | {count} |")
     else:
         lines.append("Sin peticiones en el periodo.")
-    lines += ["", "### Por día", ""]
+    lines += ["", "### Por día", "", "De todos los orígenes.", ""]
     if report.days:
         lines += [
             (
@@ -504,6 +682,81 @@ def render_report(
         "",
     ]
     return "\n".join(lines)
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{part / whole:.0%}" if whole else "—"
+
+
+def _origin_lines(report: Report) -> list[str]:
+    """Sección «Por origen»: tabla por origen, reglas y peticiones por día y origen."""
+    lines = ["### Por origen", ""]
+    if not report.origins:
+        return [*lines, "Sin peticiones en el periodo.", ""]
+    lines += [
+        (
+            "| Origen | Peticiones | Bloqueadas | Entrada sin caché | Entrada de caché "
+            "| Salida | Coste | p50 | p95 | Primer día | Último día |"
+        ),
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for origin, stats in report.origins.items():
+        lines.append(
+            f"| {ORIGIN_LABELS[origin]} | {stats.asks} "
+            f"| {stats.blocked} ({_share(stats.blocked, stats.asks)}) "
+            f"| {stats.input_tokens} | {stats.cache_read_tokens + stats.cache_write_tokens} "
+            f"| {stats.output_tokens} | {_money(stats.cost)} "
+            f"| {_seconds(percentile(stats.latencies, 0.5))} "
+            f"| {_seconds(percentile(stats.latencies, 0.95))} "
+            f"| {stats.first_day} | {stats.last_day} |"
+        )
+    total = sum(stats.asks for stats in report.origins.values())
+    demo = sum(
+        report.origins[origin].asks
+        for origin in (ORIGIN_DEMO, ORIGIN_UNKNOWN)
+        if origin in report.origins
+    )
+    lines += [
+        "",
+        (
+            f"Tráfico real de la demo: como mucho {demo} de {total} peticiones "
+            f"({_share(demo, total)}), las de Render y las sin etiqueta. El resto son "
+            "evaluaciones, pruebas de carga y pruebas en local."
+        ),
+        "",
+        (
+            "Bloqueadas son las peticiones que paró el filtro de tema (`outcome` `blocked`). "
+            "La entrada de caché suma la leída y la escrita. p50 y p95 cuentan solo las "
+            "peticiones que llegaron al modelo."
+        ),
+        "",
+        (
+            "Cómo se sabe el origen: la API pone a cada traza el `environment` de Langfuse "
+            "(`production` en Render, `eval` y `loadtest` según el prefijo del `X-Client-Id` y "
+            "`development` en local). Las trazas anteriores llevan `default` y se separan así: "
+            "`userId` `eval-…` es evaluación y `loadtest-…`, prueba de carga; una traza que "
+            "empieza dentro de la ventana de una corrida real o una sonda de "
+            "`loadtest/results/` es prueba de carga; una del mismo proceso de la API "
+            "(`service.instance.id`) que atendió una evaluación, que solo corre en local, o "
+            "de un proceso con otro Python que el de Render (`service.name` distinto de "
+            f"`{RENDER_SERVICE_NAME}`) es desarrollo local. Lo que queda es la demo o una "
+            "prueba local con Python 3.12, y sale como «sin etiqueta»: es el máximo de "
+            "tráfico real de la demo antes de la etiqueta. El prefijo del `X-Client-Id` lo "
+            "pone quien llama: la web manda un UUID, así que nunca sale como evaluación ni "
+            "como prueba de carga; quien llame a la API a mano con `eval-…` sí."
+        ),
+        "",
+        "#### Peticiones por día y origen",
+        "",
+        "| Día | " + " | ".join(DAY_LABELS[o] for o in ORIGINS) + " |",
+        "| --- | " + " | ".join("---" for _ in ORIGINS) + " |",
+    ]
+    for day, counts in report.origin_days.items():
+        lines.append(
+            f"| {day} | " + " | ".join(str(counts.get(o, 0)) for o in ORIGINS) + " |"
+        )
+    lines.append("")
+    return lines
 
 
 def _feedback_text(report: Report) -> str:
@@ -601,7 +854,8 @@ def main(
         return EXIT_LANGFUSE
     feedback = reader.find_feedback_scores(start, end)
 
-    report = summarize(observations, feedback, since, until)
+    windows = load_test_windows(ROOT / "loadtest" / "results")
+    report = summarize(observations, feedback, since, until, windows)
     output = Path(args.output)
     previous = None
     previous_cost = None
