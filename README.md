@@ -223,9 +223,13 @@ npx netlify-cli deploy --dir web/dist
 
 The project uses the [delivery workflow](https://github.com/venturars/delivery-workflow) in team mode. Each issue gets its own branch and a pull request against `staging`. The issues in one round of the [build plan](docs/build-plan.md) run in parallel, each in its own worktree. Claude merges into `staging` with a merge commit once the tests pass, and a person merges `staging` into `main`. See [AGENTS.md](AGENTS.md).
 
-## Open source
+## Licencia
 
-Everything in this repository is open source under the [MIT License](LICENSE): the app, the landing page, the prototype and the documents. Contributions are welcome through pull requests to `staging`.
+El código de este repositorio (la app, la landing, el prototipo y los documentos) es software libre bajo la [licencia MIT](LICENSE). Las contribuciones llegan con pull requests a `staging`; cómo, en [CONTRIBUTING.md](CONTRIBUTING.md). La conducta de la comunidad sigue el [código de conducta](CODE_OF_CONDUCT.md).
+
+La licencia MIT cubre el código. El nombre Clipito y sus logotipos son de la autora y no se licencian con él.
+
+Las licencias del software y de los datos de terceros que se distribuyen (entre ellos heic-to, bajo LGPL-3.0) están en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Se genera con `python scripts/third_party_notices.py`.
 
 ## Costs
 
