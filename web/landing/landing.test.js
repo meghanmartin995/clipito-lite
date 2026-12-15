@@ -375,9 +375,10 @@ describe('fuentes y entradas', () => {
       expect(pkg.dependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/);
       expect(pkg.devDependencies?.[name], name).toBeUndefined();
     }
-    // Y la app sigue pidiendo Allura a Google Fonts: no cambia.
+    // La app tampoco: sirve Allura desde el propio origen con @fontsource/allura.
     const app = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
-    expect(app).toMatch(/fonts\.googleapis\.com/);
+    expect(app).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/);
+    expect(pkg.dependencies['@fontsource/allura']).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it('el CSS declara Inter 400, 500 y 600 y Caveat 400 en latin y latin-ext desde @fontsource, con swap', () => {
@@ -611,8 +612,8 @@ describe('CSP y capas', () => {
     const dirs = csp();
     expect(dirs['script-src']).not.toContain("'unsafe-inline'");
     expect(dirs['script-src']).toContain("'self'");
-    expect(dirs['font-src']).toContain('https://fonts.gstatic.com');
-    expect(dirs['style-src']).toContain('https://fonts.googleapis.com');
+    expect(dirs['font-src']).toEqual(["'self'"]);
+    expect(dirs['style-src']).not.toContain('https://fonts.googleapis.com');
     expect(dirs['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:']));
   });
 

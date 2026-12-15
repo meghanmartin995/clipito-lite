@@ -28,6 +28,12 @@ export async function translateDocument(language, input = {}) {
   return active.translateDocument(language, input);
 }
 
+/* Forget: removes the saved own key and leaves its panel empty. */
+export function forgetOwnKey() {
+  if (active) active.forgetOwnKey();
+  else createOwnKeyStore().remove();
+}
+
 const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
@@ -131,7 +137,12 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
     if (!made.ok) return { ...made, message: view.translationFailure(made.reason) };
     return { ...made, ...view.translationLabels(made.language, { partial: made.partial }), aiTitle: view.aiTitle(made.model) };
   }
-  active = { translateDocument };
+  function forgetOwnKey() {
+    ownKeys.remove();
+    keyView.refresh();
+    showRemaining();
+  }
+  active = { translateDocument, forgetOwnKey };
 
   async function answerOnDevice(local) {
     armFeedback(null);
@@ -169,7 +180,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pageCount, h
       }
       view.showAnswerFeedback();
       const end = undoDepth();
-      if (outcome.kind === 'done') view.finishSteps(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {});
+      if (outcome.kind === 'done') view.finishSteps({ done: outcome.ran, ...(end - start >= 2 ? { onUndoAll: () => undoAll(start, end) } : {}) });
       else view.hideSteps();
     } catch (error) {
       captureError(error);

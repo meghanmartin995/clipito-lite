@@ -1,6 +1,6 @@
 # Operación
 
-Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg (`clipito-lite-gotenberg`) en el mismo Blueprint y el mismo workspace de Render (ver «Conversor en Render»).
+Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg (`clipito-lite-gotenberg`) y la base de los envíos (`clipito-lite-db`) en el mismo Blueprint y el mismo workspace de Render (ver «Desplegar»).
 
 ## Monitor
 
@@ -63,11 +63,13 @@ En local, con las claves de Langfuse en el `.env` y el entorno de `scripts/` de 
 
 | Cabecera | Qué hace |
 |---|---|
-| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), Google Fonts, el worker de pdf.js y las URL `blob:` y `data:`. `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR y el del decodificador de .heic. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
+| `Content-Security-Policy` | Limita lo que carga la web al propio origen, la API de Render, la ingesta de Sentry en la UE (`*.ingest.de.sentry.io`), el worker de pdf.js y las URL `blob:` y `data:`. Las fuentes y las hojas de estilo solo pueden venir del propio origen (`font-src` y `style-src`). `script-src` admite `'wasm-unsafe-eval'` para compilar el WebAssembly del OCR y el del decodificador de .heic. Prohíbe meter la web en un marco (`frame-ancestors 'none'`) y los objetos incrustados |
 | `Strict-Transport-Security` | Solo HTTPS durante un año, también en los subdominios |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | Niega cámara, micrófono, geolocalización, pago y USB; deja escribir en el portapapeles al propio origen, porque la app copia el enlace de firma |
+
+A `/firmar/*`, la pantalla de quien firma, añade además `X-Robots-Tag: noindex, nofollow`.
 
 ### Ajustar la CSP
 
@@ -107,7 +109,13 @@ Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una
 
 ## Desplegar
 
+**Blueprint de Render.** [`render.yaml`](../render.yaml) declara todo lo que corre en Render, en un solo workspace y en Fráncfort: dos servicios web gratis, la API `clipito-lite-api` y el conversor `clipito-lite-gotenberg`, y la base `clipito-lite-db`. Los dos servicios comparten las 750 horas gratis al mes del workspace: con el monitor solo de día, la API gasta unas 500 y deja unas 250 al conversor (ver «Si el conversor duerme o falla»). La Postgres gratis tiene 1 GB, es la única gratis del workspace y caduca 30 días después de crearse, con 14 días de gracia antes de que Render la borre (ver «Base de los envíos»). Render genera tres valores con `generateValue`: en la API, `SIGN_STORE_KEY`, de la que la API deriva con HKDF la clave que cifra los envíos, y `METRICS_TOKEN`, y en el conversor, `GOTENBERG_API_BASIC_AUTH_PASSWORD`. Y da a la API otros dos: `DATABASE_URL`, tomada de la base, y `GOTENBERG_PASSWORD`, copiada del conversor. Nadie escribe ninguno de los cinco.
+
 **API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`.
+
+**Métricas y documentación de la API.** El Blueprint genera `METRICS_TOKEN` (`generateValue: true`) al sincronizarlo. Con ese token definido, `/metrics` pide la cabecera `Authorization: Bearer <METRICS_TOKEN>`; sin esa cabecera o con otro token responde 401. Sin `METRICS_TOKEN` (local, Docker Compose y tests), `/metrics` queda abierta. Para leerla, se copia el valor de **clipito-lite-api > Environment** y se llama `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://clipito-lite-api.onrender.com/metrics`. En producción nadie llama a `/metrics`: el monitor usa `/healthz`. `/docs`, `/redoc` y `/openapi.json` no existen en Render, porque `render.yaml` no declara `API_DOCS`; solo se activan en local, con `API_DOCS=true` de `.env.example`.
+
+**Base de los envíos.** [`render.yaml`](../render.yaml) declara la base `clipito-lite-db` (Postgres gratis de Render, Fráncfort) y da a la API `DATABASE_URL`, tomada de la base con `fromDatabase`, y `SIGN_STORE_KEY`, que Render genera (`generateValue: true`). Las crea el Blueprint al sincronizarlo: **Blueprints > clipito-lite > Manual sync**, o su despliegue automático cuando cambia `render.yaml` en la rama enlazada. Ninguna de las dos se escribe a mano. La tabla `sign_requests` se crea sola con la primera petición.
 
 **Web en Netlify.** Con la [Netlify CLI](https://docs.netlify.com/cli/get-started/), desde la raíz del repositorio:
 
@@ -161,8 +169,9 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 
 ### Qué hay que respaldar
 
-- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones y de conversiones viven en la memoria de la API y empiezan de cero cuando se reinicia. Los documentos que se convierten no se guardan.
-- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml) (la API y el conversor), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
+- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones, de envíos y de conversiones viven en la memoria de la API y empiezan de cero cuando se reinicia. Los documentos que se convierten no se guardan.
+- **Envíos a firmar:** viven cifrados en `clipito-lite-db` y se borran a los 30 días como mucho. No se respaldan (ver «Base de los envíos»).
+- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml) (la API, el conversor y la base), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
 - **Variables y secretos:** viven en Render, Netlify y los secretos de Actions, no en el repositorio. Se apuntan dónde está cada uno (tabla de abajo) y se regeneran si se pierden; no se copian a ningún sitio.
 - **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 23 días (ver «Exportación semanal de Langfuse»).
 - **Errores:** Sentry los guarda 30 días y no se respaldan.
@@ -185,14 +194,27 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | `GOTENBERG_URL` | `render.yaml`, en la API | Está en el repositorio; si Render añade un sufijo al nombre del conversor, ver «Conversor en Render» |
 | `TIMESTAMP_URL` | Opcional; no está en `render.yaml` ni en Render | Sin valor, la API usa la autoridad pública y gratuita de DigiCert, `http://timestamp.digicert.com`, como en `.env.example`. Se define en Render solo para cambiar de autoridad RFC 3161 |
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
+| `DATABASE_URL` | Render, desde `render.yaml` (`fromDatabase` de `clipito-lite-db`) | La pone el Blueprint al sincronizarlo |
+| `SIGN_STORE_KEY` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio. Si se borra o cambia, los envíos guardados dejan de poder leerse (ver «Base de los envíos») |
+| `METRICS_TOKEN` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio; se lee en el panel de Render para llamar a `/metrics` (ver «Métricas y documentación de la API») |
+| `APP_ENV` | Opcional; no está en `render.yaml` ni en Render | En Render no hace falta: la API sabe que está en producción porque Render pone `RENDER`. Fuera de Render, `APP_ENV=production` hace lo mismo (ver «Base de los envíos») |
 
-El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tampoco: activa el modelo simulado y es solo para la [prueba de carga](load-test.md).
+El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tampoco: activa el modelo simulado y es solo para la [prueba de carga](load-test.md). Sin `SIGN_LIMIT_PER_CLIENT`, la API admite 20 envíos y firmas por móvil al día por id anónimo y por IP.
+
+### Base de los envíos
+
+- **Caducidad:** la Postgres gratis de Render caduca 30 días después de crearse. Render avisa por correo; tras caducar hay 14 días para pasarla a un plan de pago, y después Render la borra con sus datos. Para seguir gratis, borrar la base caducada y sincronizar el Blueprint: crea otra y vuelve a dar `DATABASE_URL` al servicio. Los envíos pendientes se pierden y quien esperaba una firma tiene que enviar de nuevo.
+- **Límites del plan free:** 1 GB fijo, una sola Postgres gratis activa por workspace y sin copias de seguridad. Render puede reiniciarla o pararla por mantenimiento en cualquier momento.
+- **Si cambia `SIGN_STORE_KEY`:** lo guardado con la clave anterior deja de poder abrirse. Las rutas de esos envíos responden 502 hasta que caducan, en 30 días como mucho; los nuevos funcionan con la clave nueva.
+- **Borrado de lo vencido:** la API borra los envíos y las firmas por móvil vencidos al arrancar, en cada creación y lectura de `/api/sign-requests` y, como mucho una vez por hora, en segundo plano tras una llamada a `/healthz`. El monitor llama a `/healthz` de 06:00 a 21:50 UTC (ver «Monitor»), así que de noche lo vencido puede esperar a la primera petición. La limpieza no retrasa la respuesta, y un fallo del almacén se registra en el log sin cambiar el 200 de `/healthz`.
+- **Si falta `DATABASE_URL` en producción:** la API está en producción si existe `RENDER` o si `APP_ENV=production`. Sin `DATABASE_URL`, arranca igual (la caja de peticiones, la conversión y el sello siguen), registra el error en el log, manda un evento a Sentry y `/api/sign-requests` responde 503 `not_configured` sin guardar nada en memoria. Se arregla sincronizando el Blueprint, que vuelve a dar `DATABASE_URL` al servicio.
+- **Si falta `SIGN_STORE_KEY`:** con `DATABASE_URL` y sin clave, `/api/sign-requests` y `DELETE /api/me` responden 502 sin guardar ni borrar nada, y el log de Render dice que falta la clave, sin su valor. Se arregla sincronizando el Blueprint.
 
 ### Volver a desplegar desde cero
 
 Si se pierde un servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo: a medir. Se cronometra el primer redespliegue desde cero, con los pasos de abajo en su orden, y el resultado se anota en este párrafo con su fecha.
 
-1. **API y conversor:** crear los dos servicios en Render desde `render.yaml` y rellenar los secretos de la API, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
+1. **API, conversor y base:** crear el Blueprint en Render desde `render.yaml`, que crea los dos servicios, la base `clipito-lite-db`, `DATABASE_URL` y `SIGN_STORE_KEY`, y rellenar los secretos de la API marcados `sync: false`, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
 2. **Conversor:** lo crea el mismo Blueprint, con una contraseña nueva que Render genera y copia en la API; no se escribe ningún valor. Se comprueba como en «Conversor en Render».
 3. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».
 4. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de Netlify y volver a construir la web, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
@@ -250,6 +272,8 @@ Cómo responde la API:
 - **429 `limit_reached`:** ese cliente o esa IP ya pidieron 50 sellos hoy.
 
 La web corta la petición a los 20 segundos. Ante cualquier fallo firma sin sello y lo avisa («Firmado, pero sin sello de tiempo»); no manda el error a Sentry, porque es un caso esperado. Los fallos se ven en los **Logs** de `clipito-lite-api` como respuestas 502 de `POST /api/timestamp`. Si duran, se comprueba que la autoridad responde y, si hay que cambiarla, se define `TIMESTAMP_URL` en Render con otra autoridad RFC 3161 que use SHA-256.
+
+Al firmar un envío, la API sella también el SHA-256 del documento firmado con la misma autoridad, sin pasar por `POST /api/timestamp` ni gastar su cupo diario, y guarda el sello cifrado con el envío. Si la autoridad no responde en 10 segundos o falla, la firma se guarda igual, sin sello: el registro de firma dice que no hay sello y el log de `clipito-lite-api` muestra «Firma sin sello de tiempo», sin aviso a Sentry.
 
 ## Si llega una issue `Caída`
 

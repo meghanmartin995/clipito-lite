@@ -26,6 +26,22 @@ test('Firmar por mí puts the signature on the page', async ({ page }) => {
   await expect(page.getByText('Firmado', { exact: true })).toBeVisible();
 });
 
+test('the typed signature is drawn with Allura served from the own origin', async ({ page }) => {
+  const hosts = new Set();
+  page.on('request', request => { hosts.add(new URL(request.url()).hostname); });
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  await fillFirstTime(page);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(page.locator('#pages .pl-sig').getByText(DETAILS.Nombre)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.fonts.load('16px Allura').then(faces => faces.length > 0))).toBe(true);
+  expect(await page.evaluate(() => document.fonts.check('16px Allura'))).toBe(true);
+  expect(await page.evaluate(() => [...document.fonts].some(face => face.family.replace(/"/g, '') === 'Allura' && face.status === 'loaded'))).toBe(true);
+  expect([...hosts]).not.toContain('fonts.gstatic.com');
+});
+
 test('the + menu adds a date to the page where the person clicks', async ({ page }) => {
   await openApp(page);
   await openPdf(page, CONTRACT);

@@ -96,8 +96,8 @@ describe('netlify', () => {
     expect(directive(csp, 'connect-src')).toEqual(
       expect.arrayContaining(["'self'", 'https://clipito-lite-api.onrender.com', 'https://*.ingest.de.sentry.io']),
     );
-    expect(directive(csp, 'style-src')).toEqual(expect.arrayContaining(["'self'", 'https://fonts.googleapis.com']));
-    expect(directive(csp, 'font-src')).toContain('https://fonts.gstatic.com');
+    expect(directive(csp, 'style-src')).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(directive(csp, 'font-src')).toEqual(["'self'"]);
     expect(directive(csp, 'img-src')).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:']));
     expect(directive(csp, 'worker-src')).toEqual(expect.arrayContaining(["'self'", 'blob:']));
     expect(directive(csp, 'frame-ancestors')).toEqual(["'none'"]);
@@ -110,6 +110,11 @@ describe('netlify', () => {
     expect(script).not.toContain("'unsafe-eval'");
     expect(script).not.toContain("'unsafe-inline'");
     expect(csp).not.toContain("'unsafe-eval'");
+  });
+
+  it('la CSP no nombra a Google', () => {
+    const csp = header('Content-Security-Policy');
+    expect(csp).not.toMatch(/google|gstatic/i);
   });
 
   it('las redirecciones de /app siguen igual', () => {

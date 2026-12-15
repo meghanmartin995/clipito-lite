@@ -1,10 +1,10 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
-import { startAsk, pageLines, documentText, translateDocument } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, sourceIds, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -15,7 +15,9 @@ import { sweepPage, fillIn, drawSignature, glow, animate } from '../motion/index
 import '../motion/motion.css';
 import { setupCertificate, openCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
-import { listFiles, saveFile, renameFile, removeFile, restoreFile, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
+import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
+import { startSend, forgetSends, SEND_EN, SEND_PATTERNS } from '../send/index.js';
+import '../send/send.css';
 
 /* The prototype script, moved as is into one module. The state and the functions stay in this closure;
    what changed: the main button and the ask box run their actions through run(), and the actions are registered at the end. */
@@ -39,7 +41,7 @@ let depth=0;
 const push=()=>{ past.push(snap()); future=[]; depth++; if(past.length>40) past.shift();};
 /* Changes done and not undone; unlike past.length it keeps counting after past drops its oldest entries. */
 const undoDepth=()=>depth;
-const EXT=['theirs','theirSig','theirAt','sentAt','declineReason','news','who','theirFields'];
+const EXT=['theirs','theirSig','theirAt','sentAt','declineReason','news','who','theirFields','record'];
 const restoreS=h=>{ const keep={}; if(S.theirs&&S.theirs!=='none') EXT.forEach(k=>keep[k]=S[k]); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h,keep); if(S.theirFields) S.fields={...S.fields,...S.theirFields}; WHO=S.who||'Juan'; render(); };
 const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); depth--; future.push(snap()); restoreS(h); toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
 const redo=()=>{ const h=future.pop(); if(!h) return toast('Nada que rehacer'); past.push(snap()); depth++; restoreS(h); toast('Rehecho',true); };
@@ -48,19 +50,16 @@ const undoSteps=n=>{ if(n<=0||!past.length) return toast('Nada que deshacer'); l
 
 /* ---------- page content ---------- */
 const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let EDIT=false, SIGNER=false, JUST=null;
-function ago(){ if(!S.sentAt) return ''; const m=Math.floor((Date.now()-S.sentAt)/60000); return m<1?' · ahora':` · hace ${m} min`; }
-setInterval(()=>{ if(S.theirs==='waiting') document.querySelectorAll('#pages .chip.wait').forEach(c=>{ const t=`Esperando a ${WHO}${ago()}`; if(c.dataset.t!==t){ c.dataset.t=t; c.textContent=t; } }); },30000);
+let EDIT=false, JUST=null;
 const blank=k=>EDIT&&!S.fields[k]&&S.filledOnce&&NEED.some(([n])=>n===k)?`<span class="blank missing" data-k="${k}" contenteditable="plaintext-only" spellcheck="false" title="${LANG==='en'?'Missing detail':'Falta este dato'}"></span>`:EDIT?`<span class="blank" data-k="${k}" contenteditable="plaintext-only" spellcheck="false">${S.fields[k]?esc(S.fields[k]):''}</span>`:`<span class="blank" data-k="${k}">${S.fields[k]?esc(S.fields[k]):'&nbsp;'}</span>`;
 const IMGP={};
-const blankC=k=>SIGNER&&!S.fields[k]?`<span class="blank signerfill" data-ph="${LANG==='en'?'Your ID':'Tu DNI'}" data-c="${k}" contenteditable="plaintext-only" spellcheck="false"></span>`:blank(k);
 function pageHTML(id){
   if(String(id).includes(':')) return '<div class="pg"></div>'; // a real PDF page: view.js draws it
   if(String(id).startsWith('imgp')) return `<div class="pg imgpg"><img src="${IMGP[id]}" alt=""></div>`;
   if(id===1) return `<div class="pg">
     <h1>CONTRATO DE PRESTACIÓN DE SERVICIOS</h1>
     <h2>REUNIDOS</h2>
-    <p>De una parte, <b>EL CLIENTE</b>: Estudio Pérez, S.L., con CIF B87654321, representada por D. Juan Pérez Gómez, con DNI ${blankC('cdni')}.</p>
+    <p>De una parte, <b>EL CLIENTE</b>: Estudio Pérez, S.L., con CIF B87654321, representada por D. Juan Pérez Gómez, con DNI ${blank('cdni')}.</p>
     <p>De otra parte, <b>EL PROFESIONAL</b>:</p>
     <p>Nombre: ${blank('name')}</p>
     <p>DNI/NIE: ${blank('dni')}</p>
@@ -74,15 +73,10 @@ function pageHTML(id){
     <h2>CUARTA. PROPIEDAD</h2><p>Una vez pagado el precio, los derechos de explotación del diseño pasan al cliente.</p></div>`;
   if(id===3){
     let mine='';
-    if(S.mine==='ghost'&&!SIGNER) mine=sigInner('ghost');
+    if(S.mine==='ghost') mine=sigInner('ghost');
     if(S.mine==='sig') mine=sigInner(JUST==='mine'?'write':'');
     if(S.mine==='cert'&&!hasPlacedCert()) mine=`<div class="cert ${JUST==='mine'?'stamp':''}"><b>Firmado digitalmente por</b>${certWho()}<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')} 10:42:07 +01'00'</div>`;
     let theirs='';
-    if(S.theirs==='none') theirs=S.noChip?'':`<span class="chipwrap"><button class="chip" data-act="send" type="button" title="Enviar a ${WHO} para que firme">Enviar a ${WHO}</button><button class="chipx" data-act="nochip" type="button" aria-label="Ocultar"><svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>`;
-    if(SIGNER) theirs=`<span class="chip">Firma aquí</span>`;
-    else if(S.theirs==='waiting') theirs=`<button class="chip wait" data-act="remind" type="button" title="Recordar a ${WHO} que firme">Esperando a ${WHO}${ago()}</button>`;
-    else if(S.theirs==='declined') theirs=`<button class="chip no" data-act="send" type="button" title="Enviar de nuevo">No firmado · Enviar de nuevo</button>`;
-    if(!LATER.send&&!SIGNER) theirs='';
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Firma de ${esc(WHO)}"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
     return `<div class="pg">
       <h2>QUINTA. CONFIDENCIALIDAD</h2><p>Las partes guardarán reserva sobre la información que conozcan por razón de este contrato.</p>
@@ -90,7 +84,7 @@ function pageHTML(id){
       <p style="margin-top:2em">En Madrid, a ${blank('date')}</p>
       <div class="sigrow">
         <div class="sigbox">${theirs}<span class="lbl">Fdo. El cliente</span></div>
-        <div class="sigbox" ${S.mine==='ghost'&&!SIGNER?(LANG==='en'?'data-act="sign" title="Press to sign here"':'data-act="sign" title="Pulsa para firmar aquí"'):(S.mine==='sig'||S.mine==='cert')&&!SIGNER&&EDIT?(LANG==='en'?'data-act="resign" title="Change your signature"':'data-act="resign" title="Cambiar tu firma"'):''}>${mine}<span class="lbl">Fdo. El profesional</span></div>
+        <div class="sigbox" ${S.mine==='ghost'?(LANG==='en'?'data-act="sign" title="Press to sign here"':'data-act="sign" title="Pulsa para firmar aquí"'):(S.mine==='sig'||S.mine==='cert')&&EDIT?(LANG==='en'?'data-act="resign" title="Change your signature"':'data-act="resign" title="Cambiar tu firma"'):''}>${mine}<span class="lbl">Fdo. El profesional</span></div>
       </div></div>`;
   }
   if(id===4||String(id).startsWith('annex')) return `<div class="pg"><h1>ANEXO I</h1><h2>Calendario de entregas</h2>
@@ -102,7 +96,7 @@ function sigInner(cls){ return mySig?`<span class="sig ${cls}"><img src="${mySig
 
 /* ---------- render ---------- */
 /* Functions that come later: change a value to true to show one again. */
-const LATER={send:false,phone:false,cert:true};
+const LATER={send:true,phone:true,cert:true};
 let mainMode='fill';
 const IC={send:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',pen:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',spark:'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>',send:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',dl:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 11l6 6 6-6M4 20h16"/></svg>'};
 let io;
@@ -119,14 +113,20 @@ const ico={
   rot:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
   del:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'
 };
-let lastLabel='';
+let lastLabel='', send=null; // send: the send module, started at the end
+/* Enviar in the top bar: shown with a real PDF, with the state of its send; the main button takes over when sending is the next step */
+function paintSend(){ const b=$('#sendBtn'); b.hidden=!LATER.send||!isReal()||mainMode==='send'; if(!b.hidden) send?.paintButton(b); }
+/* whether the document has a site for the other person can only be read asynchronously: when the answer changes the buttons are drawn again */
+function refreshSend(){ send?.refresh().then(changed=>{ if(changed&&isReal()){ setMain(); paintSend(); $('#dlSplit').hidden=mainMode==='download'; } },()=>{}); }
 function needNow(){ return isReal()?(fx?fx.needed(S):[]):curDoc!=='nda'&&pageOf(1)?NEED:[]; }
 function missingN(){ return S.photo?0:isReal()?(fx?fx.missing(S).length:0):needNow().filter(([k])=>!S.fields[k]).length; }
 function setMain(){
   const done=S.stage==='done', n=missingN();
   mainMode=S.photo?'download':done?'download':S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
   if(!LATER.send&&mainMode==='send') mainMode='download';
-  const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[`Enviar a ${WHO}`,IC.send],download:['Descargar',IC.dl]}[mainMode];
+  if(mainMode==='download'&&!S.photo&&send?.offersSend()) mainMode='send'; // I signed and the document has another site: sending is the next step
+  const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[send?send.mainText():'Enviar',IC.send],download:['Descargar',IC.dl]}[mainMode];
+  $('#signToo').hidden=mainMode!=='missing'; // details missing: Firmar por mí stays at hand next to Faltan N datos
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pon tu firma donde toca',missing:'Ir al primer hueco vacío',send:'Enviar para que firme',download:'Elige cómo descargarlo'}[mainMode];
   if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
@@ -172,12 +172,14 @@ function render(opts={}){
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) animate(t,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   if(selPl){ const k=selPl.dataset; selPl=null; const el=document.querySelector(`#pages .pl[data-p="${k.p}"][data-j="${k.j}"]`); if(el&&S.pages[+k.p]?.adds?.[+k.j]) select(el); }
   JUST=null; if(!opts.keepAns) $('#askOut').innerHTML='';
-  $('#sendBtn').hidden=!LATER.send||S.theirs==='signed'||mainMode==='send';
+  paintSend(); refreshSend();
   $('#dlSplit').hidden=mainMode==='download';
   $('#split').classList.add('solo');
   watchPages(); saveReal(); showSignPreview(); if(isReal()) noticeChange(docKey(),curDoc);
 }
-function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('.files').hidden=!vis.length; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0); });
+function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('.files').hidden=!vis.length; document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0);
+    const st=FILES[c.dataset.open]&&send?send.statusOf(FILES[c.dataset.open]):'', tag=c.querySelector(':scope > .fst'); // the state of its send, if it was sent
+    if(!st) tag?.remove(); else if(tag) tag.textContent=st; else c.querySelector('.frm').insertAdjacentHTML('beforebegin',`<small class="fst">${esc(st)}</small>`); });
   document.querySelectorAll('[data-mini]').forEach(el=>{ const rp=(el.dataset.mini===curDoc?S:DOCS[el.dataset.mini])?.pages?.[0]; if(rp?.src){ if(hasSource(rp.src)) mountMini(el,rp); return; } const key=el.dataset.mini==='1'?'contrato':el.dataset.mini, id=key==='nda'?'nda':1; const st=key===curDoc?null:(DOCS[key]||{pages:[{id,rot:0}],fields:{}}); let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
 function bindDrag(){
   let from=null;
@@ -197,13 +199,10 @@ document.addEventListener('click',e=>{
   if(r) return manyOf(+r.dataset.rot)?rotIdx(pickedIdx()):rotate(+r.dataset.rot);
   if(d) return manyOf(+d.dataset.del)?delIdx(pickedIdx()):del(+d.dataset.del);
   const a=e.target.closest?.('[data-act]');
-  if(a?.dataset.act==='send') openSend();
-  if(a?.dataset.act==='remind') toast(`Recordatorio enviado a ${WHO}`,false,{label:'Ver su móvil',fn:()=>go('signer')});
-  if(a?.dataset.act==='nochip'){ push(); S.noChip=true; render(); toast('Oculto',true); }
   if(a?.dataset.act==='sign') signMine(false);
   if(a?.dataset.act==='resign') openSigPad({then:()=>signMine(false)});
   const g=e.target.closest?.('[data-go]'); if(g) go(g.dataset.go);
-  const rm=e.target.closest?.('.frm'); if(rm){ e.stopPropagation(); const k=rm.closest('[data-open]').dataset.open; REMOVED.add(k); dropReal(k); RECENT.push(k); clearTimeout(RECENT.t); RECENT.t=setTimeout(()=>RECENT.length=0,8000); minis(); toast(RECENT.length>1?`${RECENT.length} archivos quitados`:'Quitado de tus archivos',false,{label:'Deshacer',fn:()=>{ RECENT.forEach(x=>{ REMOVED.delete(x); backReal(x); }); RECENT.length=0; minis(); }}); return; }
+  const rm=e.target.closest?.('.frm'); if(rm){ e.stopPropagation(); const k=rm.closest('[data-open]').dataset.open; REMOVED.add(k); dropReal(k); if(FILES[k]) SENDS[k]=send?.drop(FILES[k]); RECENT.push(k); clearTimeout(RECENT.t); RECENT.t=setTimeout(()=>RECENT.length=0,8000); minis(); toast(RECENT.length>1?`${RECENT.length} archivos quitados`:'Quitado de tus archivos',false,{label:'Deshacer',fn:()=>{ RECENT.forEach(x=>{ REMOVED.delete(x); backReal(x); if(SENDS[x]) send?.restore(FILES[x],SENDS[x]); delete SENDS[x]; }); RECENT.length=0; minis(); }}); return; }
   const od=e.target.closest?.('[data-open]'); if(od) openCard(od.dataset.open);
 });
 const EO='cubic-bezier(.16,1,.3,1)';
@@ -245,6 +244,7 @@ function signMine(withCert){
   toast(S.theirs==='signed'?'¡Listo! Ya están las dos firmas.':withCert?'Firmado con certificado':'Firmado',true); if(S.theirs==='signed') setTimeout(()=>celebrate($('#pages .sigrow')),450);
 }
 let mainClickAt=0;
+$('#signToo').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return act('sign',{}); };
 $('#main').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return ({missing:toMissing,fill:()=>act('fill',{}),sign:()=>act('sign',{}),send:()=>act('send',{}),download:()=>act('download',{format:dl.lastFormat()==='png'?'images':'pdf'})})[mainMode](); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(!b) return; if(!b._pushed){ b._pushed=true; push(); if(S.theirs==='signed'||hasCert()) chg(''); } const k=b.dataset.k, v=b.textContent.trim(); S.fields[k]=v; if(v) b.classList.remove('missing'); setMain(); });
@@ -302,11 +302,11 @@ document.addEventListener('keydown',e=>{ if(e.key==='?'&&!e.target.closest?.('in
 // Spanish by default; English with ?lang=en (no switch in the interface)
 let LANG=/[?&]lang=en\b/.test(location.search)?'en':'es';
 const D={"Aún no sé hacer eso":"I can't do that yet","Algo ha fallado. Inténtalo de nuevo.":"Something went wrong. Try again.","Hecho":"Done","IA":"AI","Responde una IA (Claude Haiku 5.5). Puede equivocarse.":"An AI (Claude Haiku 5.5) answers. It can be wrong.","Solo puedo ayudarte con este documento.":"I can only help with this document.","Solo puedo ayudarte con este documento":"I can only help with this document","Límite de hoy alcanzado":"Today's limit reached","Hoy ya solo preguntas":"Only questions for today","Has usado las 10 peticiones de hoy. Las preguntas siguen funcionando.":"You've used today's 10 requests. Questions still work.","Leyendo el texto…":"Reading the text…","Texto leído. Ya se puede rellenar.":"Text read. Ready to fill in.","Traducción al inglés":"English translation","Copia para leer. El documento no cambia.":"A copy to read. The document doesn't change.","En el prototipo solo está el inglés.":"The prototype only has English.","¡Firmado!":"Signed!","Documento de Word":"Word document",".docx, para seguir editándolo":".docx, to keep editing it","Formato":"Format","Este archivo no se puede abrir. Prueba con un documento, un PDF o una foto.":"This file can't be opened. Try a document, a PDF or a photo.","Este archivo no se puede añadir. Prueba con un documento, un PDF o una foto.":"This file can't be added. Try a document, a PDF or a photo.","Convertido a PDF":"Converted to PDF","Añadir archivo":"Add file","Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.":"Send it on WhatsApp or by email. They sign on their phone, no account needed.","Elige tu certificado":"Choose your certificate","Archivo .p12 o .pfx":"A .p12 or .pfx file","¿Dónde está mi certificado?":"Where is my certificate?","Contraseña del certificado":"Certificate password","Guardado en este navegador":"Saved in this browser","Se guardará en este navegador":"Will be saved in this browser","Cambiar":"Change","Móvil":"Phone","En Windows: busca «Administrar certificados de usuario», abre Personal → Certificados, clic derecho en el tuyo → Todas las tareas → Exportar, con la clave privada. Se guarda como .pfx.":"On Windows: search for “Manage user certificates”, open Personal → Certificates, right-click yours → All Tasks → Export, with the private key. It saves as .pfx.","En el Mac: abre Acceso a Llaveros, ve a Mis certificados, clic derecho en el tuyo → Exportar, y guárdalo como .p12.":"On a Mac: open Keychain Access, go to My Certificates, right-click yours → Export, and save it as .p12.","Certificado":"Certificate","Sello":"Stamp","Haz clic o suelta aquí un PDF":"Click or drop a PDF here","No hay nada que rellenar":"Nothing to fill in","Firmado con certificado":"Signed with certificate","Enviar para que firme":"Send to sign","Cambiado a ✓":"Changed to ✓","Cambiado a ✗":"Changed to ✗","Tu nombre y apellido":"Your full name","Usa un archivo .p12 o .pfx":"Use a .p12 or .pfx file","Haz clic en lo que quieras quitar, o usa Deshacer.":"Click what you want to remove, or use Undo.","Un acuerdo de confidencialidad de dos años. Ya lo habéis firmado los dos.":"A two-year confidentiality agreement. You have both signed it already.","Firma cambiada":"Signature changed","Abre un documento":"Open a document","o suéltalo aquí":"or drop it here","Tus archivos":"Your files","Aquí aparecerán los documentos que abras.":"Documents you open will show up here.","Archivos":"Files","Enviar":"Send","Descargar":"Download","Rellenar por mí":"Fill for me","Firmar por mí":"Sign for me","Rellenar y firmar":"Fill & sign","Mostrar sugerencia":"Show suggestion","Tus datos":"Your details","Firmar con el móvil":"Sign with your phone","Firmar con certificado":"Sign with certificate","Dibujar una firma nueva":"Draw a new signature","Añadir PDF":"Add PDF","Di lo que necesitas":"Say what you need","Firma":"Signature","Iniciales":"Initials","Firma digital":"Digital signature","Sello de empresa":"Company stamp","Texto":"Text","Fecha":"Date","Marca":"Checkmark","Imagen":"Image","Cancelar":"Cancel","Guardar":"Save","Listo":"Done","Firmar":"Sign","Rellenar":"Fill","Cerrar":"Close","Volver":"Back","Olvidar":"Forget","Nombre":"Name","Domicilio":"Address","Correo":"Email","DNI / NIE":"DNI / NIE","Recordar en este navegador":"Remember in this browser","Tu firma":"Your signature","Escribir":"Type","Dibujar":"Draw","Con el móvil":"With your phone","Tu nombre":"Your name","Tinta":"Ink","Azul":"Blue","Negro":"Black","Dibuja aquí":"Draw here","Borrar":"Clear","Escanéalo con la cámara del móvil":"Scan it with your phone camera","Esperando a tu móvil":"Waiting for your phone","En tu móvil":"On your phone","Firma con el dedo":"Sign with your finger","Firmar con certificado":"Sign with certificate","Suelta aquí tu .p12 o .pfx":"Drop your .p12 or .pfx here","o haz clic para elegirlo":"or click to choose it","Contraseña":"Password","El certificado y la contraseña no salen de tu navegador.":"The certificate and password never leave your browser.","Enviar a firmar":"Send for signature","Quién firma":"Who signs","Número de WhatsApp":"WhatsApp number","Enlace para firmar":"Signing link","Copiar enlace":"Copy link","Copiado":"Copied","Abrir WhatsApp":"Open WhatsApp","Sello de empresa":"Company stamp","Nombre de la empresa":"Company name","Ciudad":"City","Subir imagen":"Upload image","Colocar sello":"Place stamp","Atajos de teclado":"Keyboard shortcuts","Deshacer":"Undo","Rehacer":"Redo","Escribir en la caja":"Type in the box","Girar la página elegida":"Rotate the chosen page","Borrar lo elegido":"Delete the selection","Mover lo elegido":"Move the selection","Cancelar":"Cancel","Zoom":"Zoom","Flechas":"Arrows","Supr":"Del","Firma aquí":"Sign here","Firma aquí con el dedo":"Sign here with your finger","No firmar":"Don't sign","¿Por qué no lo firmas?":"Why aren't you signing?","Opcional. Laura lo verá.":"Optional. Laura will see it.","Enviar respuesta":"Send reply","Respuesta enviada":"Reply sent","Laura sabrá que no lo has firmado.":"Laura will know you didn't sign.","Firmado":"Signed","Laura recibe el PDF firmado.":"Laura gets the signed PDF.","Descargar tu copia":"Download your copy","Laura Martín te pide que firmes":"Laura Martín asks you to sign","Volver a la pantalla de Laura":"Back to Laura's screen","No firmado · Enviar de nuevo":"Not signed · Send again","Enviar de nuevo":"Send again","Rellenado con tus datos":"Filled with your details","Deshecho":"Undone","Rehecho":"Redone","Nada que deshacer":"Nothing to undo","Nada que rehacer":"Nothing to redo","Añadido":"Added","Quitado":"Removed","Oculto":"Hidden","Texto cambiado":"Text changed","Nombre cambiado":"Name changed","Enlace copiado":"Link copied","Firma guardada":"Signature saved","Firma del móvil guardada":"Signature from your phone saved","Un PDF necesita al menos una página":"A PDF needs at least one page","Solo se pueden añadir PDF":"Only PDFs can be added","Eso no es un PDF. Abre un archivo .pdf":"That isn't a PDF. Open a .pdf file","Quitado de tus archivos":"Removed from your files","Quitar de tus archivos":"Remove from your files","Datos olvidados en este navegador":"Details forgotten in this browser","Datos guardados en este navegador":"Details saved in this browser","Datos sin guardar":"Details not saved","Revisa el DNI/NIE: la letra no coincide.":"Check the DNI/NIE: the letter doesn't match.","Sugerencia oculta. Rellenar y firmar siguen en Rellenar y firmar.":"Suggestion hidden. Fill and sign are under Fill & sign.","La firma digital ya no es válida":"You changed a digitally signed document. The signature is no longer valid.","Has usado las 10 peticiones de hoy.":"You've reached today's limit (10 requests). Everything else still works.","Eso aún no sé hacerlo. Prueba con \"quita la página 2\", \"añade la fecha de hoy\" o una pregunta sobre el documento.":"I can't do that yet. Try \"delete page 2\", \"add today's date\" or a question about the document.","Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1.800 € + IVA. Tú firmas como profesional en la página 3 y Juan Pérez como cliente.":"A 3-month contract to design Estudio Pérez's website for €1,800 + VAT. You sign as the professional on page 3 and Juan Pérez as the client.","1.800 € + IVA: 50 % al firmar y 50 % a la entrega (página 2).":"€1,800 + VAT: 50% on signing and 50% on delivery (page 2).","Añadido. Arrástralo a su sitio.":"Added. Drag it into place.","Ocultar sugerencia":"Hide suggestion","Más formas de firmar":"More ways to sign","Añadir a la página":"Add to page","Girar":"Rotate","Quitar":"Remove","Cambiar tamaño":"Resize","Pulsa para firmar aquí":"Click to sign here","Ocultar":"Hide","Enviar petición":"Send request","Rellena los huecos con tus datos":"Fills the blanks with your details","Pon tu firma donde toca":"Puts your signature where it goes","Rellenar, firmar y más":"Fill, sign and more","Elige cómo descargarlo":"Choose how to download it","Código QR":"QR code","En el prototipo, haz clic para firmar como si fuera tu móvil":"In the prototype, click to sign as if on your phone","Recordar a Juan que firme":"Remind Juan to sign","Ya está firmado":"Already signed","Vuelve mañana para pedir más":"Come back tomorrow for more","Preparando…":"Preparing…","No aparece en el documento":"Not found in the document","Opcional":"Optional","Guardados en este navegador":"Saved in this browser","Aún no hay nada guardado":"Nothing saved yet","El documento ya está firmado por los dos. Este cambio no lo ha visto la otra persona.":"Both of you have signed. The other person hasn't seen this change.","Falta este dato":"This detail is missing","Falta tu firma":"Your signature is missing","Falta 1 dato":"1 detail missing","Rellenado":"Filled","Envía antes de firmar con certificado":"Send it before signing with a certificate","Aún no sé hacer eso. Prueba \"quita la página 2\".":"I can't do that yet. Try \"delete page 2\".","Has usado las 10 peticiones de hoy.":"You've used today's 10 requests.","La firma digital ya no es válida":"The digital signature is no longer valid","Sugerencia oculta":"Suggestion hidden","Ya has firmado con certificado. Si otra persona firma ahora, tu firma deja de valer, así que envíalo antes de firmar con certificado.":"You've signed with a certificate. If someone else signs now, your signature stops being valid, so send it before signing with a certificate.","Teléfono":"Phone","Este documento pide 1 dato":"This document needs 1 detail","Se guardan solo en este navegador":"Saved only in this browser","Abre un PDF o una foto":"Open a PDF or a photo","Foto abierta como PDF":"Photo opened as a PDF","Ya puedes devolver el dispositivo.":"You can hand the device back now.","Firmado por los dos":"Signed by both","Que firme aquí, en persona":"Sign here, in person","En la página 3, sobre \"Fdo. El profesional\".":"On page 3, above \"Fdo. El profesional\".","Tres meses desde la fecha de firma (cláusula tercera).":"Three months from the signing date (clause three).","Tus iniciales":"Your initials","Te piden que firmes":"You're asked to sign","Volver a tu documento":"Back to your document","Ir al primer hueco vacío":"Go to the first empty gap","Rellenado. Falta 1 dato.":"Filled. 1 detail missing.","Datos cambiados también en este documento":"Details also changed in this document","Mensaje":"Message","Duplicado":"Duplicated","Sello cambiado":"Stamp changed","Imagen añadida":"Image added","Ya está firmado.":"It's already signed.","Ya está firmado. Si quieres otra firma, usa +.":"It's already signed. For another signature, use +.","Solo se pueden añadir PDF o imágenes":"Only PDFs or images can be added","Haz clic o suelta aquí un PDF o una imagen":"Click or drop a PDF or an image here","Duplicar lo elegido":"Duplicate the selection","Pegar una imagen":"Paste an image","Elegir varias páginas":"Select several pages","Peticiones anteriores":"Previous requests","⇧ / ⌘ clic":"⇧ / ⌘ click","1 cambio":"1 change","Colocar sello":"Place stamp"};
-Object.assign(D,PDF_EN,SIGN_EN,FILL_EN,DOWNLOAD_EN,CERT_EN);
+Object.assign(D,PDF_EN,SIGN_EN,FILL_EN,DOWNLOAD_EN,CERT_EN,SEND_EN);
 D['Avisos de terceros']='Third-party notices';
 const PLACE_EN={'el sello':'the stamp','tu firma':'your signature','tus iniciales':'your initials','la firma digital':'the digital signature','el texto':'the text','la fecha':'the date','la marca':'the checkmark','la imagen':'the image'};
 const P=[[/^Paso (\d+) de (\d+)$/,'Step $1 of $2'],[/^Ahora se llama (.+)$/,'Now called $1'],[/^Página (\d+) en PNG$/,'Page $1 as PNG'],[/^Certificado: (.+)$/,'Certificate: $1'],[/^Firmado por ti con certificado$/,'Signed by you with certificate'],[/^Firmado por ti$/,'Signed by you'],[/^Guardada la página (\d+) como (.+)$/,'Saved page $1 as $2'],[/^(.+) ya ha firmado$/,'$1 has already signed'],[/^Sí, (.+) ya ha firmado\.$/,'Yes, $1 has already signed.'],[/^Aún no\. Pulsa "Esperando a (.+)" para recordárselo\.$/,'Not yet. Press "Waiting for $1" to remind them.'],[/^Aún no se lo has enviado a (.+)\.$/,"You haven't sent it to $1 yet."],[/^(.+) firma en la página (\d+|de la firma), sobre "Fdo\. El cliente"\.$/,(m,a,b)=>`${a} signs on ${/\d/.test(b)?'page '+b:'the signature page'}, above "Fdo. El cliente".`],[/^Deshecho · (.+) no ha visto este cambio$/,"Undone · $1 hasn't seen this change"],[/^En la página (\d+), sobre "Fdo\. El profesional"\.$/,'On page $1, above "Fdo. El profesional".'],[/^Ya has firmado, en la página (\d+)\.$/,"You've already signed, on page $1."],[/^1\.800 € \+ IVA: 50 % al firmar y 50 % a la entrega \(página (\d+)\)\.$/,'€1,800 + VAT: 50% on signing and 50% on delivery (page $1).'],[/^Un contrato de 3 meses para diseñar la web de Estudio Pérez por 1\.800 € \+ IVA\. Tú firmas como profesional(?: en la página (\d+))? y Juan Pérez como cliente\.$/,(m,n)=>`A 3-month contract to design Estudio Pérez's website for €1,800 + VAT. You sign as the professional${n?' on page '+n:''} and Juan Pérez as the client.`],[/^Quitaste la página de la firma\. Deshaz para recuperarla\.$/,'You removed the signature page. Undo to get it back.'],[/^El precio estaba en una página que quitaste\.$/,'The price was on a page you removed.'],[/^Guardado (.+)\. (.+) aún no ha firmado\.$/,"Saved $1. $2 hasn't signed yet."],[/^Esperando a (.+) · ahora$/,'Waiting for $1 · just now'],[/^Esperando a (.+) · hace (\d+) min$/,'Waiting for $1 · $2 min ago'],[/^Esperando a (.+)$/,'Waiting for $1'],[/^Enviar a (.+) para que firme$/,'Send to $1 to sign'],[/^Enviar a (.+)$/,'Send to $1'],[/^Recordatorio enviado a (.+)$/,'Reminder sent to $1'],[/^Recordar a (.+) que firme$/,'Remind $1 to sign'],[/^Ver el móvil de (.+)$/,"See $1's phone"],[/^Ver su móvil$/,'See their phone'],[/^Enviado a (.+)$/,'Sent to $1'],[/^(.+) ha firmado\. Ya están las dos firmas\.$/,'$1 has signed. Both signatures are in.'],[/^(.+) ha firmado\. Te toca a ti\.$/,'$1 has signed. Your turn.'],[/^Listo\. Ya están las dos firmas\.$/,'Done. Both signatures are in.'],[/^¡Listo! Ya están las dos firmas\.$/,'All done! Both signatures are in.'],[/^(.+) no va a firmar: «(.+)»$/,"$1 won't sign: “$2”"],[/^(.+) no va a firmar$/,"$1 won't sign"],[/^Página (\d+) girada$/,'Page $1 rotated'],[/^Página (\d+) borrada$/,'Page $1 deleted'],[/^Página (\d+) movida a (\d+)$/,'Moved page $1 to $2'],[/^Página (\d+) movida$/,'Page $1 moved'],[/^No hay página (\d+)$/,"There's no page $1"],[/^Girar página (\d+)$/,'Rotate page $1'],[/^Borrar página (\d+)$/,'Delete page $1'],[/^Página (\d+)$/,'Page $1'],[/^Faltan (\d+) datos$/,'$1 details missing'],[/^Rellenado\. Faltan (\d+) datos\.$/,'Filled. $1 details missing.'],[/^(\d+) páginas giradas$/,'$1 pages rotated'],[/^(\d+) páginas borradas$/,'$1 pages deleted'],[/^(\d+) páginas elegidas$/,'$1 pages selected'],[/^(\d+) cambios$/,'$1 changes'],[/^Páginas (.+)$/,(m,a)=>'Pages '+a.replace(' y ',' and ')],[/^Guardadas las páginas (.+) en (.+) \(extracto\)\.pdf$/,(m,a,b)=>`Saved pages ${a.replace(' y ',' and ')} to ${b} (extract).pdf`],[/^Firmado por (.+) con certificado$/,'Signed by $1 with certificate'],[/^Firmado por (.+)$/,'Signed by $1'],[/^(.+\.pdf) añadido$/,'$1 added'],[/^Añadido (.+)$/,'Added $1'],[/^Zoom (\d+) %$/,'Zoom $1%'],[/^Guardado (.+)$/,(m,a)=>'Saved '+a.replace('(imágenes)','(images)').replace('(firmado)','(signed)').replace('(pequeño)','(small)').replace('(bloqueado)','(locked)')],[/^(Haz clic|Toca) donde va (.+)$/,(m,a,b)=>`${a==='Toca'?'Tap':'Click'} where ${PLACE_EN[b]||b} goes`],[/^Este documento pide (\d+) datos$/,'This document needs $1 details'],[/^Di lo que necesitas · te quedan (\d+)$/,'Say what you need · $1 left'],[/^(.+) · el enlace caduca en 30 días$/,'$1 · the link expires in 30 days'],[/^(\d+) resultados?$/,'$1 found'],[/^Firmáis tú(?: \((.+)\))? y (.+)\.$/,(m,a,b)=>`You${a?' ('+a+')':''} and ${b} sign.`],[/^(.+) recibe el PDF firmado\.$/,(m,a)=>`${a==='Quien te lo envió'?'The sender':a} gets the signed PDF.`],[/^Opcional\. (.+) lo verá\.$/,(m,a)=>`Optional. ${a==='Quien te lo envió'?'The sender':a} will see it.`],[/^(.+) sabrá que no lo has firmado\.$/,(m,a)=>`${a==='Quien te lo envió'?'The sender':a} will know you didn't sign.`],[/^(.+) te pide que firmes$/,'$1 asks you to sign'],[/^(\d+) archivos quitados$/,'$1 files removed'],[/^Guardado · falta la firma de (.+)$/,"Saved · $1 hasn't signed yet"],[/^Firma con certificado cuando firme (.+)$/,'Sign with the certificate after $1 signs'],[/^(.+) no ha visto este cambio$/,"$1 hasn't seen this change"],[/^(.+) aún tiene que firmar\. Firma con el certificado cuando lo haya hecho\.$/,'$1 still has to sign. Sign with the certificate after they do.'],[/^(.+) firmó la versión anterior\. Este cambio no lo ha visto\.$/,"$1 signed the previous version and hasn't seen this change."],[/^(\d+) fotos en un PDF$/,'$1 photos in one PDF'],[/^Iniciales en (\d+) páginas$/,'Initials on $1 pages'],[/^(.+) ha firmado · falta tu firma$/,'$1 has signed · your signature is missing'],[/^(.+) no firma$/,"$1 won't sign"],[/^Cambiar nombre: (.+)$/,'Rename: $1'],[/^(.+\.(?:png|jpe?g|gif|webp|heic)) añadido$/i,'$1 added']];
-P.push(...DOWNLOAD_PATTERNS);
+P.push(...DOWNLOAD_PATTERNS,...SEND_PATTERNS);
 const SKIP='.pg,.sig,.stamp-box,.cert,.pltext,.tsig,#fname,.fcard > b,script,style,kbd,.a-noi18n';
 function tr(t){ if(D[t]) return D[t]; for(const [re,rp] of P){ if(re.test(t)) return t.replace(re,rp); } return null; }
 function i18n(root=document.body){
@@ -353,7 +353,9 @@ $('#fname').addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key==='Escape'
 $('#fname').addEventListener('blur',saveName);
 
 /* ---------- real PDFs: the logic lives in ../pdf and ../files; these are the calls ---------- */
-const FILES={}, SAVET={}, GONE={};
+const FILES={}, SAVET={}, GONE={}, SENDS={};
+/* the id of the open file in Archivos; a file that could not be saved has only this visit's key */
+const fileIdOf=k=>FILES[k]||'session:'+k;
 const isReal=()=>S.pages.some(p=>p.src);
 function realSheet(sh,p){ const {w,h}=pageSize(p); sh.style.aspectRatio=`${w} / ${h}`; const c=document.createElement('div'); c.style.cssText='position:absolute;inset:0'; sh.firstElementChild.prepend(c); mountPage(c,p,600); }
 /* the password window: resolves with the text, or null when it is cancelled or closed */
@@ -396,8 +398,8 @@ async function openCard(k){
   openDoc(k);
 }
 /* every render of a real document saves its page list; the original never changes */
-function saveReal(){ const k=curDoc, id=FILES[k]; if(!id||!isReal()) return;
-  const rec={id,...recordOf(S)};
+function realRecord(){ const id=FILES[curDoc]; if(!id||!isReal()) return null; return {id,...recordOf(S)}; }
+function saveReal(){ const k=curDoc, rec=realRecord(); if(!rec) return;
   clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile({...rec,name:NAMES[k]}).catch(()=>toast('No se ha podido guardar en este navegador')); },400); }
 function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
@@ -471,7 +473,7 @@ function addKind(t){
   startPlace(t);
 }
 const EDITSEL='.pg > h1, .pg > h2, .pg > p';
-const BLANKS='.blank,.signerfill';
+const BLANKS='.blank';
 /* text edits keep {{bN}} where a blank sits, so blanks stay live after a replace */
 function applyEdits(root,pid){ const ed=S.textEdits?.[pid]; if(!ed) return; root.querySelectorAll(EDITSEL).forEach((el,n)=>{ if(ed[n]===undefined) return; const bl=[...el.querySelectorAll(BLANKS)].map(x=>x.outerHTML); el.innerHTML=ed[n].replace(/\{\{b(\d+)\}\}/g,(_,j)=>bl[j]||''); }); }
 let editingText=false;
@@ -512,7 +514,7 @@ function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeL
 function cancelPlace(silent){ if(!placing) return; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); if(!silent) $('.toast')?.remove(); }
 let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||!!document.activeElement?.closest?.('[contenteditable]'); },true);
 $('#pages').addEventListener('click',e=>{
-  if(!placing&&!BUSY&&!editingText&&!SIGNER&&e.detail===1&&getSelection().isCollapsed&&!selPl&&isEmptySpot(e.target)) placing={t:'text'};
+  if(!placing&&!BUSY&&!editingText&&e.detail===1&&getSelection().isCollapsed&&!selPl&&isEmptySpot(e.target)) placing={t:'text'};
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [px,py]=localPct(c,e.clientX,e.clientY);
   const x=Math.max(4,Math.min(96,px)), y=Math.max(3,Math.min(97,py));
@@ -611,7 +613,7 @@ register('undo',()=>{ undo(); return done(); });
 register('redo',()=>{ redo(); return done(); });
 setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
   state:()=>S, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
-  hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign', signatureHtml:()=>sigInner('ghost'),
+  hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign'||mainMode==='missing', signatureHtml:()=>sigInner('ghost'), fillDate:p=>fx?fx.putDate(p):false,
   openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false),
   placeSignature:({page,x,y,align})=>putSignature(page,x,y,align), startPlace,
   currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,
@@ -624,12 +626,12 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
 // ask_user: fill registers it last and takes 'details'; the rest comes here. The signature window behaves as sign/ wants.
 const askUserOther=({window})=>{
   if(window==='signature') openSigPad(S.stage==='done'?{}:{then:()=>signForMe()});
-  else if(window==='signer') go('signer');
+  else if(window==='signer') openSend();
   else if(window==='certificate') openCert();
 };
 if(LATER.send){
 register('send',({signer}={})=>{ openSend(signer); return done(); });
-register('remind',()=>{ S.theirs==='waiting'?toast(`Recordatorio enviado a ${WHO}`):answer(`Aún no se lo has enviado a ${WHO}.`); return done(); });
+register('remind',()=>{ if(!isReal()) openSend(); else send.remind(); return done(); });
 }
 $('[data-add="cert"]').hidden=!LATER.cert;
 register('translate',async input=>{ await openTranslation(input); return done(); });
@@ -687,7 +689,9 @@ function toast(msg,canUndo,action){
 function modal(html){
   const l=$('#layer'); l.innerHTML=`<div class="scrim"><div class="modal glass" role="dialog" aria-modal="true">${html}</div></div>`;
   const s=l.firstChild, t0=Date.now(); s.onclick=e=>{if(e.target===s&&Date.now()-t0>400) close()};
-  requestAnimationFrame(()=>{ const f=s.querySelector('input:not([type=checkbox]):not([type=file]):not([readonly])')||s.querySelector('.btn.primary'); f?.focus(); });
+  /* the initial focus is set once, a frame after opening, and never takes the focus from a field the person already touched or from one that has it */
+  let touched=false; for(const n of ['pointerdown','focusin','input']) s.addEventListener(n,()=>{ touched=true; });
+  requestAnimationFrame(()=>{ if(touched||!s.isConnected||s.contains(document.activeElement)) return; const f=s.querySelector('input:not([type=checkbox]):not([type=file]):not([readonly])')||s.querySelector('.btn.primary'); f?.focus(); });
   s.addEventListener('keydown',e=>{ if(e.key==='Tab'){ const f=[...s.querySelectorAll('button,input,textarea,[tabindex]')].filter(x=>!x.disabled&&!x.hidden&&x.offsetParent!==null); if(!f.length) return; const a=f[0], z=f[f.length-1]; if(e.shiftKey&&document.activeElement===a){ e.preventDefault(); z.focus(); } else if(!e.shiftKey&&document.activeElement===z){ e.preventDefault(); a.focus(); } } });
   s.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.target.closest('button,textarea')){ const b=[...s.querySelectorAll('.btn.primary')].find(b=>!b.hidden&&!b.disabled); if(b){ e.preventDefault(); b.click(); } } });
   return s;
@@ -700,54 +704,61 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#askOut'
    and kept in this browser (IndexedDB in the real app). The password is asked every time. */
 const certWhy=()=>S.theirs==='waiting'?`Firma con certificado cuando firme ${WHO}`:'';
 function openCert(file,fromMenu){ openCertificate({file,fromMenu}); }
-const ANON=()=>LANG==='en'?'the other person':'la otra persona';
+/* Enviar: the send module opens its window, or copies the link again, or shows the record; here only what the prototype decides */
 function openSend(prefWho){
-  if(S.theirs==='signed') return toast(`${WHO} ya ha firmado`);
-  if(hasCert()) return toast('Envía antes de firmar con certificado');
-  const link='lite.clipito.app/s/'+[...curDoc].reduce((h,c)=>(h*31+c.charCodeAt(0))%2147483647,97531).toString(36).slice(0,6);
-  const s=modal(`<h2>Enviar a firmar</h2>
-    <div class="field"><label for="who">Quién firma</label><input id="who" value="${esc(prefWho||WHO)}"></div>
-    <div class="field"><label for="lnk">Enlace para firmar</label><input id="lnk" value="${link}" readonly></div>
-    <p class="muted" style="margin:-4px 0 0;font-size:12px">Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.</p>
-    <div class="actions"><button class="btn g" type="button" id="sx">Cancelar</button><button class="btn primary" type="button" id="cp">Copiar enlace</button></div>`);
-  const sent=(msg)=>{ push(); WHO=s.querySelector('#who').value.trim()||ANON(); S.who=WHO; S.inPerson=false; S.theirs='waiting'; S.sentAt=Date.now(); S.declineReason=''; render();
-    toast(msg,false,{label:`Ver el móvil de ${WHO}`,fn:()=>go('signer')}); };
-  s.querySelector('#sx').onclick=close;
-  s.querySelector('#lnk').onfocus=e=>e.target.select();
-  s.querySelector('#cp').onclick=()=>{
-    const done=()=>{ const b=s.querySelector('#cp'); b.disabled=true; b.innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="animation:stamp .35s cubic-bezier(.34,1.56,.64,1)"><path d="M5 12l5 5L20 7"/></svg>Copiado'; setTimeout(()=>{ close(); sent('Enlace copiado'); },650); };
-    try{ navigator.clipboard.writeText('https://'+link).then(done,()=>{ s.querySelector('#lnk').select(); done(); }); }catch(e){ s.querySelector('#lnk').select(); done(); }
-  };
+  if(!isReal()) return toast('Abre un PDF para enviarlo a firmar');
+  if(send.blockedByCertificate()) return modal(`<h2>Firmado con certificado</h2><p class="muted" style="margin:-8px 0 0">Ya has firmado con certificado. Si otra persona firma ahora, tu firma deja de valer, así que envíalo antes de firmar con certificado.</p><div class="actions"><button class="btn primary" type="button" id="cwx">Cerrar</button></div>`).querySelector('#cwx').onclick=close;
+  send.open(prefWho);
 }
-function qrSVG(){
-  let seed=7; const rnd=()=>(seed=(seed*9301+49297)%233280)/233280; const n=25, c=[];
-  const finder=(x,y)=>c.push(`<rect x="${x}" y="${y}" width="7" height="7" fill="#1c1b22"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#1c1b22"/>`);
-  for(let y=0;y<n;y++) for(let x=0;x<n;x++){ const inF=(x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16); if(!inF&&rnd()>.52) c.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="#1c1b22"/>`); }
-  finder(0,0); finder(18,0); finder(0,18);
-  return `<svg viewBox="-2 -2 29 29" width="168" height="168" shape-rendering="crispEdges" aria-label="Código QR"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/>${c.join('')}</svg>`;
+/* what the send module needs from the prototype */
+/* the state of this file's send (waiting, signed, declined, or none) as the document shows it */
+function setTheirs(p){
+  const t=p?.status||'none';
+  if(S.theirs===t&&(S.who||'Juan')===(p?.name||'Juan')&&(S.declineReason||'')===(p?.reason||'')) return;
+  S.theirs=t; S.who=p?.name||'Juan'; WHO=S.who; S.sentAt=p?.sentAt; S.declineReason=p?.reason||''; S.record=p?.record||null;
+  if(t==='none'){ delete S.theirAt; delete S.sentAt; }
+  if($('#doc').classList.contains('on')) render();
 }
+/* the signed copy came with its own original: the file is saved with it now, and only then are the originals it replaced deleted from IndexedDB */
+async function dropReplaced(k,old){ const rec=realRecord(); if(!rec||REMOVED.has(k)||!old.length) return; clearTimeout(SAVET[k]);
+  try{ await saveFile({...rec,name:NAMES[k]}); await removeUnusedSources(old); }catch{ toast('No se ha podido guardar en este navegador'); } }
+/* the signed copy arrives: it becomes the content of the file. What was filled in and added is already written in it. */
+async function applySigned({bytes,name,record,changed}){
+  const k=curDoc, mine=S.stage==='done', replaced=sourceIds(S.pages);
+  let opened; try{ opened=await openPdf(new File([bytes],`${NAMES[k]}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ pdfFail(e); throw e; }
+  if(k!==curDoc) return false;
+  S.pages=opened.pages; S.fills={}; S.pdfEdits={}; S.textEdits={};
+  S.theirs='signed'; S.who=name; WHO=name; S.theirAt=Date.now(); S.declineReason=''; S.record=record;
+  past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; // Deshacer never takes the signature away
+  render({enter:true});
+  dropReplaced(k,replaced);
+  fx?.scan(S.pages).then(()=>{ if(isReal()) setMain(); });
+  setTimeout(()=>{ toast(mine?`${name} ha firmado. Ya están las dos firmas.`:`${name} ha firmado. Te toca a ti.`); if(mine) setTimeout(()=>celebrate($('#pages .sheet')),400);
+    if(changed) setTimeout(()=>toast('Los cambios hechos después de enviar no están en la copia firmada'),5200); },250);
+  return true;
+}
+/* the tab Móvil is for a computer: a phone can open the camera itself, and it needs a pointer to sit beside a phone */
+const phoneTabOffered=()=>LATER.phone&&Boolean(window.matchMedia?.('(pointer: fine)').matches);
 function openSigPad(opts={}){
   const s=modal(`<h2>Tu firma</h2>
-    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button>${LATER.phone?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
+    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
     <div class="actions"><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
-  let mode='write', p=null, ink=INK, certP=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
-  const finish=(msg)=>{ INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
-  const show=m=>{ mode=m; s.querySelectorAll('.seg3 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); s.querySelector('#inks').hidden=m==='phone'||m==='cert'; ps.hidden=false; ps.textContent=opts.label||(opts.then?'Firmar':'Guardar');
+  let mode='write', p=null, ink=INK, certP=null, phoneH=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
+  const finish=(msg)=>{ phoneH?.stop(); INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
+  const show=m=>{ phoneH?.stop(); phoneH=null; mode=m; s.querySelectorAll('.seg3 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); s.querySelector('#inks').hidden=m==='phone'||m==='cert'; ps.hidden=false; ps.textContent=opts.label||(opts.then?'Firmar':'Guardar');
     if(m==='cert'){ if(S.theirs==='waiting'){ body.innerHTML=`<p class="muted" style="margin:4px 0">Firma con certificado cuando firme ${esc(WHO)}</p>`; ps.hidden=true; return; }
       certP=certificatePanel(body,ps,null); return; }
     if(m==='write'){ body.innerHTML=`<div class="field"><label for="sigTxt">Tu nombre</label><input id="sigTxt" value="${esc(SIGTXT||ME.name||S.fields.name||'')}" placeholder="Tu nombre y apellido"></div><div class="sigprev" id="sigPrev"></div>`; const i=body.querySelector('#sigTxt'), pv=body.querySelector('#sigPrev'); const up=()=>{ pv.textContent=i.value||' '; pv.style.color=ink; ps.disabled=!i.value.trim(); }; up(); i.oninput=up; i.focus(); }
     if(m==='draw'){ body.innerHTML=`<div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div>`; p=pad(body.querySelector('#mp'),()=>{ body.querySelector('#mp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true,ink); requestAnimationFrame(p.size); ps.disabled=true; }
-    if(m==='phone'){ ps.hidden=true; body.innerHTML=`<div class="qrbox"><button type="button" class="qr" id="qr" title="En el prototipo, haz clic para firmar como si fuera tu móvil">${qrSVG()}</button><b>Escanéalo con la cámara del móvil</b><span class="muted"><i class="live"></i>Esperando a tu móvil</span></div>`;
-      body.querySelector('#qr').onclick=()=>{ body.innerHTML=`<div class="minphone"><small class="muted">En tu móvil</small><div class="pad" id="pp" style="height:150px"><canvas></canvas><div class="hint">Firma con el dedo</div></div></div>`; ps.hidden=false; ps.textContent='Listo'; ps.disabled=true;
-        p=pad(body.querySelector('#pp'),()=>{ body.querySelector('#pp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true,ink); requestAnimationFrame(p.size); mode='phonepad'; }; }
+    if(m==='phone'){ ps.hidden=true; phoneH=send.phoneTab(body,url=>{ phoneH=null; mySig=url; finish('Firma del móvil guardada'); }); } // the phone draws it; it arrives as the signature drawn here
   };
   s.querySelectorAll('.seg3 button').forEach(b=>b.onclick=()=>show(b.dataset.m));
   s.querySelectorAll('.ink').forEach(b=>b.onclick=()=>{ ink=b.dataset.c; s.querySelectorAll('.ink').forEach(x=>x.classList.toggle('on',x===b)); if(mode==='write') s.querySelector('#sigPrev').style.color=ink; if(p&&(mode==='draw')) p.setColor(ink); });
-  s.querySelector('#px').onclick=close;
+  s.querySelector('#px').onclick=()=>{ phoneH?.stop(); close(); };
   ps.onclick=()=>{ if(mode==='cert') return certP?.submit(); if(mode==='write'){ const v=s.querySelector('#sigTxt').value.trim(); if(!v) return; SIGTXT=v; mySig=null; finish('Firma guardada'); }
-    else if(p?.inked){ mySig=p.data(); finish(mode==='phonepad'?'Firma del móvil guardada':'Firma guardada'); } };
+    else if(p?.inked){ mySig=p.data(); finish('Firma guardada'); } };
   show('write');
 }
 
@@ -765,59 +776,34 @@ function pad(root,onInk,onClear,color){
   clr.onclick=e=>{ e.stopPropagation(); api.clear(); onClear&&onClear(); };
   return api;
 }
-const juanPad=pad($('#juanPad'),()=>{ $('#juanPad .hint').hidden=true; $('#juanDone').disabled=false; },()=>$('#juanDone').disabled=true);
-$('#juanDone').onclick=()=>{
-  const empty=[...document.querySelectorAll('#signerScroll .signerfill')].find(b=>!b.textContent.trim()); if(empty){ empty.scrollIntoView({behavior:'smooth',block:'center'}); empty.focus(); animate(empty,[{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
-  if(!juanPad.inked){ animate($('#juanPad'),[{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:200}); return; }
-  document.querySelectorAll('#signerScroll [data-c]').forEach(b=>{ const v=b.textContent.trim(); if(v){ S.fields[b.dataset.c]=v; (S.theirFields||={})[b.dataset.c]=v; } });
-  S.theirSig=juanPad.data(); S.theirs='signed'; S.theirAt=Date.now(); S.news='signed';
-  $('#signerScroll').innerHTML='<div class="signed-ok"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>¡Firmado!</b><span class="muted">'+(S.inPerson?'Ya puedes devolver el dispositivo.':esc(sender().first)+' recibe el PDF firmado.')+'</span><button class="btn g" type="button" id="juanCopy" style="margin-top:10px">Descargar tu copia</button></div>';
-  $('#signerFoot').hidden=true; setTimeout(()=>celebrate($('#signerScroll .tick')),200);
-  $('#juanCopy').onclick=()=>toast(`Guardado ${NAMES[curDoc]} (firmado).pdf`);
-};
-
-/* the signer can decline, with a reason */
-$('#juanNo').onclick=()=>{
-  $('#signerScroll').innerHTML='<div class="decline"><b>¿Por qué no lo firmas?</b><textarea id="whyNo" rows="3" placeholder="Opcional. '+esc(sender().first)+' lo verá."></textarea><div class="actions"><button class="btn g" type="button" id="noBack">Volver</button><button class="btn primary" type="button" id="noSend">Enviar respuesta</button></div></div>';
-  $('#signerFoot').hidden=true;
-  $('#noBack').onclick=renderSigner;
-  $('#noSend').onclick=()=>{ S.theirs='declined'; S.declineReason=$('#whyNo').value.trim(); S.news='declined';
-    $('#signerScroll').innerHTML='<div class="signed-ok"><b>Respuesta enviada</b><span class="muted">'+esc(sender().first)+' sabrá que no lo has firmado.</span></div>'; };
-};
-function sender(){ const n=(S.fields?.name||ME.name||'').trim(); return {full:n,first:n.split(/\s+/)[0]||'Quien te lo envió'}; }
-function renderSigner(){
-  $('#signerHead div').innerHTML=`<b>${sender().full?esc(sender().full)+' te pide que firmes':'Te piden que firmes'}</b><small>${esc(NAMES[curDoc])}${S.inPerson?'':' · el enlace caduca en 30 días'}</small>`;
-  $('#signerFoot').hidden=S.theirs==='signed';
-  if(S.theirs==='signed') return;
-  juanPad.clear(); $('#juanDone').disabled=true;
-  SIGNER=true; $('#signerScroll').innerHTML=S.pages.map((p,i)=>`<div class="sheet${p.rot?' r'+p.rot:''}" data-pid="${p.id}"><div class="content">${pageHTML(p.id)}${addsHTML(p,i)}</div></div>`).join(''); SIGNER=false;
-  document.querySelectorAll('#signerScroll .plsize,#signerScroll .pldel').forEach(x=>x.remove()); document.querySelectorAll('#signerScroll .pltext').forEach(x=>x.removeAttribute('contenteditable')); // the signer sees what you added, read-only document.querySelectorAll('#signerScroll .sheet').forEach(sh=>applyEdits(sh,isNaN(sh.dataset.pid)?sh.dataset.pid:+sh.dataset.pid));
-  requestAnimationFrame(()=>{juanPad.size(); const sc=$('#signerScroll'), f=sc.querySelector('.signerfill:empty'); if(f){ sc.scrollTop=f.closest('.sheet').offsetTop+f.offsetTop-80; } else { const l=sc.lastElementChild; if(l) sc.scrollTop=l.offsetTop; } });
-}
-
 /* ---------- routing ---------- */
 $('#drop').onclick=()=>{ $('#fileIn').value=''; $('#fileIn').click(); };
 ['dragover','dragenter'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.add('over')}));
 ['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ openFiles(e.dataTransfer.files); }}));
-const views=['start','doc','signer'];
+const views=['start','doc'];
 function go(v){ show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
 const sweepFirst=()=>sweepPage(document.querySelector('#pages .sheet'));
 function show(v){
-  if(!views.includes(v)) v='start';
+  if(!views.includes(v)||(v==='doc'&&!isReal())){ v='start'; try{ if(location.hash!=='#start') window.history.replaceState(null,'','#start'); }catch(e){} } // the sample is never shown: no real PDF, no #doc
   close(); cancelPlace(true); setAddMenu(false); endEditText();
+  if(v==='doc'&&isReal()) send?.sync(); // the state of this file's send, kept in this browser
   views.forEach(x=>$('#'+x).classList.toggle('on',x===v));
   if(v==='start'){ minis(); if(fx) $('#myData').hidden=!fx.hasSavedData(); }
-  if(v==='doc'&&S.news==='declined'){ S.news=false; render({enter:true}); sweepFirst(); setTimeout(()=>toast(`${WHO} no va a firmar${S.declineReason?': «'+S.declineReason+'»':''}`,false,{label:'Enviar de nuevo',fn:openSend}),250); return; }
-  if(v==='doc'){ if(S.news) JUST='theirs'; render({enter:true}); sweepFirst(); if(S.news){ S.news=false; setTimeout(()=>{toSig(); toast(S.stage==='done'?`${WHO} ha firmado. Ya están las dos firmas.`:`${WHO} ha firmado. Te toca a ti.`); if(S.stage==='done') setTimeout(()=>celebrate($('#pages .sigrow')),500);},250);} }
-  if(v==='signer') renderSigner();
+  if(v==='doc'){ render({enter:true}); sweepFirst(); }
+  send?.watch(v==='doc'&&isReal()?fileIdOf(curDoc):null); // while the document is open, ask for the answer of a send that is waiting
 }
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) minis(); });
 show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message)=>{ push(); mutate(S); render(); chg(message); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
-  certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; }); RECENT.length=0; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; }); RECENT.length=0; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
+send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, signed:()=>S.stage==='done', docName:()=>NAMES[curDoc], senderName:()=>ME.name||'', lang:()=>LANG,
+  sentPdf:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return bytes; },
+  signSites:async()=>{ const all=S.pages.filter(p=>p.src), [found,mine]=await Promise.all([findSignSpots(all),findSignSite()]); return {spots:found.spots,mine}; },
+  blanks:()=>({pages:S.pages.filter(p=>p.src),fills:S.fills||{}}), pagesKey:()=>JSON.stringify(S.pages.map(p=>[p.src,p.n,p.rot])), contentKey:docKey,
+  applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur); }, pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, isIdle:()=>!$('#layer .modal')&&!placing, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }

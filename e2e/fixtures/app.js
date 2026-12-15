@@ -44,17 +44,8 @@ export async function pressMain(page, name, reached) {
 
 export async function fillDetails(page, details = DETAILS) {
   const dialog = page.getByRole('dialog');
-  // The window can redraw while it is being filled on a slow machine, so each value is filled again until it holds.
-  for (const [label, value] of Object.entries(details)) {
-    const input = dialog.getByLabel(label, { exact: true });
-    await expect(async () => {
-      await input.fill(value);
-      await expect(input).toHaveValue(value, { timeout: 500 });
-    }).toPass({ timeout: 10_000 });
-  }
-  for (const [label, value] of Object.entries(details)) {
-    await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
-  }
+  for (const [label, value] of Object.entries(details)) await dialog.getByLabel(label, { exact: true }).fill(value);
+  for (const [label, value] of Object.entries(details)) await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
 }
 
 /* Fills the details window that Rellenar por mí opens and confirms it. */

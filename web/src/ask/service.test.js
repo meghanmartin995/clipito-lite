@@ -224,7 +224,7 @@ describe('runAsk steps', () => {
 
   test('tells the actions it ran, in order, without the answer calls', async () => {
     const { deps } = setup(ok([{ name: 'fill', input: {} }, { name: 'answer', input: { text: 'hi' } }, { name: 'sign', input: {} }]));
-    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2, ran: ['fill', 'sign'] });
+    expect(await runAsk('x', deps)).toMatchObject({ kind: 'done', steps: 2, ran: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] });
   });
 });
 

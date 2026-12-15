@@ -33,11 +33,14 @@ const TEXTS = {
     undoAll: 'Deshacer todo',
     nothingToUndo: 'Nada que deshacer',
     did: 'He hecho:',
+    done: 'Hecho',
     actions: {
       open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
-      fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar', add_item: 'añadir un elemento',
-      replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer',
-      redo: 'rehacer', ask_user: 'pedirte un dato', send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+      fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
+      add_item: { date: 'poner la fecha', signature: 'añadir una firma', initials: 'poner las iniciales', stamp: 'poner el sello', text: 'añadir un texto', check: 'poner una marca', other: 'añadir un elemento' },
+      replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer', redo: 'rehacer',
+      ask_user: { details: 'pedirte tus datos', signature: 'pedirte la firma', signer: 'preguntar quién firma', certificate: 'pedirte el certificado', other: 'pedirte un dato' },
+      send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
     },
   },
   en: {
@@ -61,11 +64,14 @@ const TEXTS = {
     undoAll: 'Undo all',
     nothingToUndo: 'Nothing to undo',
     did: 'Done:',
+    done: 'Done',
     actions: {
       open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
-      fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed', add_item: 'added an item',
-      replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid',
-      redo: 'redid', ask_user: 'asked you for a detail', send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+      fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
+      add_item: { date: 'added the date', signature: 'added a signature', initials: 'added initials', stamp: 'added the stamp', text: 'added a text', check: 'added a mark', other: 'added an item' },
+      replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
+      ask_user: { details: 'asked for your details', signature: 'asked for your signature', signer: 'asked who signs', certificate: 'asked for your certificate', other: 'asked you for a detail' },
+      send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
     },
   },
 };
@@ -240,17 +246,41 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     bar.replaceChildren(tag, ...(onRate ? [feedbackIcons()] : []), label);
   }
 
-  /* Ends the bar. With onUndoAll it adds the «Undo all» button and stays like a notice with a button:
-     8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
-  function finishSteps({ onUndoAll } = {}) {
+  /* The name of each step done, once each and in order: «Rellenar los huecos», «Firmar», «Poner la fecha». steps: [{ name, input }] or names. */
+  function stepNames(steps = []) {
+    const names = steps.map(step => (typeof step === 'string' ? { name: step } : step)).map(({ name, input }) => {
+      const words = texts.actions[name];
+      return words && typeof words === 'object' ? words[input?.type ?? input?.window] ?? words.other : words;
+    });
+    return [...new Set(names.filter(Boolean))];
+  }
+
+  /* The list of what was done, each with its ✓. */
+  function doneList(steps) {
+    return stepNames(steps).map(name => {
+      const item = root.createElement('span');
+      item.className = 'did';
+      const tick = root.createElement('i');
+      tick.setAttribute('aria-hidden', 'true');
+      tick.textContent = '✓';
+      item.append(tick, `${name[0].toUpperCase()}${name.slice(1)}`);
+      return item;
+    });
+  }
+
+  /* Ends the bar with «Hecho» and the list of the steps done (done: [{ name, input }]). With onUndoAll it adds the «Undo all» button
+     and stays like a notice with a button: 8 s, paused while the mouse is over it, 2.5 s more after it leaves. */
+  function finishSteps({ onUndoAll, done: steps = [] } = {}) {
     if (!bar) return;
     const done = root.createElement('b');
-    done.textContent = 'Hecho';
+    done.textContent = texts.done;
+    const list = doneList(steps);
     const finished = bar;
     bar = null;
+    finished.classList.toggle('list', list.length > 0);
     if (!onUndoAll) {
-      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done);
-      removeTimer = setTimeout(() => finished.remove(), 1400);
+      finished.replaceChildren(...(onRate ? [aiTag(), feedbackIcons()] : []), done, ...list);
+      removeTimer = setTimeout(() => finished.remove(), 1400 + 600 * list.length);
       return;
     }
     const button = root.createElement('button');
@@ -261,7 +291,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
       hideFinished();
       onUndoAll();
     });
-    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), done, button);
+    finished.replaceChildren(aiTag(), ...(onRate ? [feedbackIcons()] : []), done, ...list, button);
     const leave = delay => { clearTimeout(removeTimer); removeTimer = setTimeout(hideFinished, delay); };
     finished.addEventListener('mouseenter', () => clearTimeout(removeTimer));
     finished.addEventListener('mouseleave', () => leave(UNDO_ALL_AFTER_LEAVE_MS));
@@ -292,11 +322,10 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     syncSend();
   }
 
-  /* One line that says what the steps did, from the names of the actions. */
-  function summary(names) {
-    const parts = names.map(name => texts.actions[name]).filter(Boolean);
-    return `${texts.did} ${[...new Set(parts)].join(', ')}.`;
+  /* One line that says what the steps did, with the same names as the list of the bar. steps: [{ name, input }] or names. */
+  function summary(steps) {
+    return `${texts.did} ${stepNames(steps).join(', ')}.`;
   }
 
-  return { input, texts, summary, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
 }

@@ -1,0 +1,178 @@
+/* Rules of sending a document to be signed by link. Pure: no DOM, no network, imports nothing. */
+
+export const MAX_NAME = 80;
+export const MAX_REASON = 500;
+export const MAX_BLANKS = 20;
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+export const SIGN_PATH = '/firmar/';
+export const PHONE_POLL_MS = 2000; // how often the computer asks whether the phone has sent the signature
+export const PHONE_MAX_BYTES = 300 * 1024;
+const PNG_BASE64_START = 'iVBORw0KGgo'; // the 8 bytes every PNG starts with, in base64
+
+const DESCENT = 0.2; // of the font size, below the baseline: the box of a blank starts there (as fill/ draws it)
+const BOX_HEIGHT = 1.2; // of the font size
+const SAME_SPOT = 2; // % of the page: two sites closer than this are the same one
+const SIGNATURE_HEIGHT = 0.09; // of the page width, as the signature the person draws is added
+const SIGNATURE_MAX_WIDTH = 0.35; // of the page width
+
+const round2 = value => Math.round(value * 100) / 100;
+const isBlank = value => value === undefined || value === null || String(value).trim() === '';
+
+/* The link of a request: the token goes after the #, so it never reaches the server hosting the page. */
+export const signLink = (origin, token) => `${String(origin).replace(/\/+$/, '')}${SIGN_PATH}#${token}`;
+
+/* The token of a link opened by the person who signs: what follows the #. */
+export const tokenOf = hash => String(hash ?? '').replace(/^#/, '').trim();
+
+/* The name of who signs as it is sent: trimmed, spaces collapsed, at most 80 characters. '' when there is none. */
+export const cleanName = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+
+/* The reason for not signing as it is sent: trimmed, at most 500 characters. */
+export const cleanReason = value => String(value ?? '').trim().slice(0, MAX_REASON);
+
+/* The site where the other person signs: the first site of the document that is not mine.
+   sites: { spots, mine } with spots as pdf/ finds them (page 0-based, x and y in % of the page) and mine as findSignSite gives it.
+   Returns { page (1-based), x, y } with the centre of the signature, or null: without my own site there is no way to tell which one is the other's. */
+export function pickSignerSpot({ spots, mine } = {}) {
+  if (!mine) return null;
+  const other = (spots ?? []).find(s => !(s.page === mine.page && Math.abs(s.x - mine.x) < SAME_SPOT && Math.abs(s.y - mine.y) < SAME_SPOT));
+  if (!other) return null;
+  const x = other.align === 'start' ? other.x + (other.w ?? 0) / 2 : other.x;
+  return { page: other.page + 1, x: round2(x), y: round2(other.y) };
+}
+
+/* The blanks left empty for the signer, as the API takes them: page 1-based, x and the baseline y, the width and the size in PDF points.
+   pages: the pages of the PDF that is sent, in order; fills: the fills of the document by page id. */
+export function blanksOf(pages, fills) {
+  const out = [];
+  pages.forEach((page, index) => {
+    for (const fill of fills?.[page.id] ?? []) {
+      if (!isBlank(fill.value)) continue;
+      out.push({
+        page: index + 1, kind: String(fill.kind), key: fill.key, ...(fill.name === undefined ? {} : { name: fill.name }),
+        x: round2(fill.x), y: round2(fill.base), w: round2(fill.w), size: round2(fill.size),
+      });
+    }
+  });
+  return out.slice(0, MAX_BLANKS);
+}
+
+/* Where a blank shows over the sheet, in % of the sheet, given the page as pdf/ measures it: { w, h, rot } unrotated and the total turn. */
+export function placeBlank(blank, geo) {
+  const { w: W, h: H, rot = 0 } = geo;
+  const rect = { x: blank.x, y: blank.y - DESCENT * blank.size, w: blank.w, h: BOX_HEIGHT * blank.size };
+  const cx = rect.x + rect.w / 2;
+  const cyTop = H - (rect.y + rect.h / 2);
+  const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+  const [px, py] = rot === 90 ? [H - cyTop, cx] : rot === 180 ? [W - cx, H - cyTop] : rot === 270 ? [cyTop, W - cx] : [cx, cyTop];
+  return {
+    left: ((px - rect.w / 2) / sw) * 100, top: ((py - rect.h / 2) / sh) * 100,
+    width: (rect.w / sw) * 100, height: (rect.h / sh) * 100, rotate: rot, size: (blank.size / sw) * 100,
+  };
+}
+
+/* The size a text takes to fit the width of its blank: the blank's own size, smaller if it does not fit, never under 6. */
+export function fitSize(text, blank, measure) {
+  const room = Math.max(1, blank.w - 2);
+  const width = measure(text, blank.size);
+  return width <= room ? blank.size : Math.max(6, round2((blank.size * room) / width));
+}
+
+/* What the signer's browser writes in the PDF for the blanks she filled: { fields: { name: value }, texts: [{ page, x, y, size, text }] }.
+   values[i] is the text of blanks[i]; an empty one writes nothing. */
+export function marksOfBlanks(blanks, values, measure) {
+  const fields = {};
+  const texts = [];
+  blanks.forEach((blank, i) => {
+    const text = String(values[i] ?? '').trim();
+    if (!text) return;
+    if (blank.kind === 'field' && blank.name !== undefined) fields[blank.name] = text;
+    else texts.push({ page: blank.page, x: blank.x + 1, y: blank.y, size: fitSize(text, blank, measure), text });
+  });
+  return { fields, texts };
+}
+
+/* The index of the first blank without text, or -1. */
+export const firstEmptyBlank = (blanks, values) => blanks.findIndex((_, i) => isBlank(values[i]));
+
+/* Width and height of a PNG, read from its header; { w: 0, h: 0 } if it is not a PNG. */
+export function pngSize(bytes) {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (!bytes || bytes.length < 24 || signature.some((b, i) => bytes[i] !== b)) return { w: 0, h: 0 };
+  const read = at => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+  return { w: read(16), h: read(20) };
+}
+
+/* The signature image as pdf/overlay.js takes it: the centre in fractions of the page, the size in fractions of its width. */
+export function signatureItem({ x, y }, png) {
+  const { w, h } = pngSize(png);
+  if (!w || !h) return null;
+  let height = SIGNATURE_HEIGHT;
+  let width = height * (w / h);
+  if (width > SIGNATURE_MAX_WIDTH) {
+    height = (height * SIGNATURE_MAX_WIDTH) / width;
+    width = SIGNATURE_MAX_WIDTH;
+  }
+  return { kind: 'image', x: x / 100, y: y / 100, w: width, h: height, png };
+}
+
+/* What a person who sent a document sees: the text of Enviar in the top bar for the state of the send. */
+export function buttonText(entry) {
+  if (!entry) return 'Enviar';
+  if (entry.status === 'waiting') return `Esperando a ${entry.signer}`;
+  if (entry.status === 'signed') return `Firmado por ${entry.signer}`;
+  if (entry.status === 'declined') return 'No firmado · Enviar de nuevo';
+  return 'Enviar';
+}
+
+/* The main button when sending is the next step: «Enviar a Laura» when the name is known; after a refusal, the same text as Enviar. */
+export const mainText = entry => (entry?.status === 'declined' ? buttonText(entry) : entry?.signer ? `Enviar a ${entry.signer}` : 'Enviar');
+
+/* The state of the send on the card of a file; '' when it was not sent. */
+export function cardText(entry) {
+  if (!entry) return '';
+  if (entry.status === 'waiting') return `Esperando a ${entry.signer}`;
+  if (entry.status === 'signed') return 'Firmado';
+  if (entry.status === 'declined') return 'No firmado';
+  return '';
+}
+
+/* The main button is Enviar when I signed, the document has a site that is not mine and it was not sent (or was refused). */
+export function offersSend({ isReal, hasCert, signed, hasSite, entry }) {
+  return Boolean(isReal && !hasCert && signed && hasSite && (!entry || entry.status === 'declined'));
+}
+
+/* The certificate goes last: a document signed with a certificate is not sent, because the other signature would make mine invalid.
+   Once it is waiting or signed there is nothing to block: the link is copied again or the record is shown. */
+export const blocksSend = ({ hasCert, entry }) => Boolean(hasCert && entry?.status !== 'waiting' && entry?.status !== 'signed');
+
+/* What the window Enviar does for the state of the send. */
+export function sendAction(entry) {
+  if (entry?.status === 'signed') return 'record';
+  if (entry?.status === 'waiting') return 'copy';
+  return 'window';
+}
+
+export const STAMP_LABEL = 'Sello de tiempo RFC 3161 (no cualificado)';
+export const NO_STAMP = 'Sin sello: la autoridad de tiempo no respondió';
+
+/* The record page of a signed copy: the lines it shows, in order, as { label, value }; a line with a moment also has { time, authority }. */
+export function recordRows(record) {
+  return [
+    { label: 'Firmado por', value: record.signerName },
+    { label: 'Cuándo', value: record.signedAt },
+    { label: 'Huella del documento enviado', value: record.documentSha256 },
+    { label: 'Huella del documento firmado', value: record.signedSha256 },
+    record.timestamp
+      ? { label: STAMP_LABEL, value: `${record.timestamp.time}, ${record.timestamp.authority}`, time: record.timestamp.time, authority: record.timestamp.authority }
+      : { label: STAMP_LABEL, value: NO_STAMP },
+  ];
+}
+
+/* The signature that came from the phone as an image address, or null when it is not a PNG of a size the API would have accepted. */
+export function phoneSignatureUrl(base64) {
+  const text = String(base64 ?? '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || !text.startsWith(PNG_BASE64_START)) return null;
+  if (Math.floor((text.length * 3) / 4) > PHONE_MAX_BYTES) return null;
+  return `data:image/png;base64,${text}`;
+}

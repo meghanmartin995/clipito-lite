@@ -1,6 +1,6 @@
 # Modelo de amenazas
 
-Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para aplicaciones con LLM. El flujo está en `docs/system-card.md`.
+Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para aplicaciones con LLM, y sobre el envío a firmar por enlace. El flujo está en `docs/system-card.md`.
 
 ## Qué se protege
 
@@ -8,6 +8,7 @@ Sobre la caja de peticiones de Clipito Lite, siguiendo el OWASP Top 10 para apli
 - El saldo de la API (10 $ como máximo).
 - La clave de Anthropic que la persona guarda en su navegador (clave propia).
 - Que el documento firmado sea el que la persona ha visto.
+- Los documentos enviados a firmar, los nombres de quien envía y de quien firma, y lo que esta escribe.
 - Los documentos que se suben para convertirlos a PDF, y el conversor.
 
 ## OWASP Top 10 para LLM
@@ -31,7 +32,7 @@ Límite diario: la API lo comprueba antes de Presidio. Una petición que lo pasa
 
 La persona puede guardar su clave de Anthropic desde la caja de peticiones para que el planificador use su cuenta.
 
-- La clave queda en `localStorage` de ese navegador y solo ahí. Se quita desde el mismo panel. Si otra pestaña la quita, esta deja de enviarla sin recargar.
+- La clave queda en `localStorage` de ese navegador (`clipito.own-key`) y solo ahí. Se quita desde el mismo panel o con *Olvidar*, que la borra junto con el resto de lo guardado en el navegador. Si otra pestaña la quita, esta deja de enviarla sin recargar.
 - Viaja en la cabecera `X-Api-Key` de cada petición a `/api/ask`. La API la usa para crear el cliente de Anthropic de esa petición y lo cierra al terminar; no la guarda.
 - No llega a Langfuse, a los logs, a las métricas ni a las respuestas. Una clave de más de 256 caracteres o con caracteres fuera del ASCII visible da 422 sin repetir el valor; una clave que Anthropic rechaza da 401 con un mensaje fijo.
 - Con `send_default_pii=False`, `sentry-sdk` quita `X-Api-Key` de las cabeceras del evento, porque la tiene entre sus cabeceras sensibles, y su `EventScrubber` la tiene también en la lista de claves que borra (`x_api_key`). Además, la API no le envía variables locales (`include_local_variables=False` en `api/sentry.py`), porque los frames de Starlette y FastAPI llevan las cabeceras.
@@ -41,6 +42,20 @@ La persona puede guardar su clave de Anthropic desde la caja de peticiones para 
 
 - El OCR corre en el navegador con tesseract.js. El worker, el núcleo WebAssembly y los datos de idioma se sirven desde `/ocr/` del propio origen. La foto y el texto leído no salen del navegador; el texto leído llega a la caja de peticiones solo si la persona la usa, igual que el de cualquier PDF.
 - La CSP de producción admite `'wasm-unsafe-eval'` en `script-src` solo para compilar WebAssembly: el del OCR y el de heic-to (libheif), que decodifica una .heic cuando el navegador no puede. No admite `'unsafe-eval'` ni `'unsafe-inline'`; heic-to se carga desde su entrada `heic-to/csp`, compilada sin `eval` de JavaScript, con su worker como URL `blob:`. La foto no sale del navegador. Si no hay WebAssembly o la librería no carga, la app avisa y no abre el archivo. La CSP completa está en [`docs/operations.md`](operations.md#cabeceras-de-la-web).
+
+## Enviar a firmar
+
+`/api/sign-requests` guarda lo enviado hasta que vence su plazo. Quien tiene el enlace de quien firma puede leer el documento y responder una vez; el resto queda cerrado:
+
+- **Tokens:** cada envío tiene dos, uno para quien firma y otro para quien envía, de 32 bytes aleatorios (`secrets.token_urlsafe(32)`). La base guarda solo su SHA-256. No hay ruta que liste envíos.
+- **Fuera de la URL:** el enlace lleva el token tras `#` (`/firmar/#…`), así que no llega a Netlify ni a sus registros. La web lo manda a la API en la cabecera `X-Sign-Token`, nunca en la ruta ni en la consulta. `/firmar/` lleva `<meta name="referrer" content="no-referrer">` y Netlify le añade `X-Robots-Tag: noindex, nofollow`.
+- **Sin pistas:** un token erróneo, vencido o de un envío borrado responde 404 `not_found`, igual en los tres casos.
+- **Sentry:** `api/sentry.py` quita `X-Sign-Token` y `X-Client-Id` de las cabeceras de cada evento (`before_send`), y la web manda a Sentry las direcciones sin lo que va tras `#`. Ni los registros ni las respuestas de error llevan tokens, nombres, motivos ni documentos.
+- **Cifrado en reposo:** el documento original y el firmado, la firma por móvil, los nombres, los huecos, el sitio de la firma, el motivo y el sello de tiempo del documento firmado se guardan cifrados con Fernet. La clave Fernet se deriva de `SIGN_STORE_KEY` con HKDF-SHA256; Render genera esa variable desde el Blueprint y no se escribe en ninguna parte. Sin clave, con `DATABASE_URL`, la API responde 502 y no guarda nada. En producción (`RENDER` o `APP_ENV=production`) y sin `DATABASE_URL`, `/api/sign-requests` responde 503 `not_configured` y no guarda nada en memoria; la API lo registra y avisa a Sentry. Sin cifrar quedan solo el estado, las fechas, las huellas SHA-256 de los documentos y de los tokens y el SHA-256 del id anónimo.
+- **Límites:** el PDF enviado hasta 10 MB, el firmado hasta 12 MB, la firma por móvil un PNG de hasta 300 KB y hasta 20 huecos por envío. El cuerpo de cada ruta admite el archivo en base64 y 64 KB más, y el de rechazar, 16 KB; uno mayor recibe 413 antes de leerse entero. Hasta 20 envíos y firmas por móvil al día por id anónimo y por IP (`SIGN_LIMIT_PER_CLIENT`), contados en memoria; al pasarse, 429 `rate_limited`.
+- **Una sola respuesta:** firmar o rechazar cambia el envío solo si sigue esperando. Si llegan dos respuestas a la vez, la segunda recibe 409 `already_answered`.
+- **Plazos:** un envío sin respuesta se borra a los 30 días y uno respondido a los 7; una firma por móvil, al recogerla o a los 15 minutos. Pasado el plazo, la API responde como si no existiera. Lo vencido se borra en cada creación y cada lectura, al arrancar la API y, como mucho una vez por hora, tras `/healthz` (detalle en «Base de los envíos» de [operations.md](operations.md#base-de-los-envíos)).
+- **Contenido del PDF firmado:** la API comprueba que es un PDF y su tamaño, no lo que lleva dentro. El registro de firma que se añade a la copia de quien envió lleva la huella SHA-256 del documento enviado y la del firmado, para que se puedan comparar.
 
 ## Conversión de documentos
 
@@ -57,13 +72,23 @@ La firma con certificado lleva un sello de tiempo RFC 3161 (PAdES-B-T). La web p
 - **Qué sale del navegador:** solo la huella SHA-256 del valor de la firma, en hexadecimal. Ni el documento, ni el certificado, ni su clave, ni la contraseña salen del navegador. La API no registra la huella ni el token, y responde con `Cache-Control: no-store`.
 - **Límites:** 50 sellos por persona (`X-Client-Id`, de 1 a 100 caracteres) y 50 por IP al día, contados solo cuando la autoridad devuelve un sello. La API rechaza un cuerpo de más de 1 KB, por la cabecera o al leerlo. Fuera de límites responde 422 `invalid_hash` o 429 `limit_reached`, y un fallo de la autoridad sale como 502 `timestamp_unavailable` con un mensaje genérico.
 - **Autoridad:** la API habla con DigiCert por HTTP. El token va firmado por la autoridad, y la API solo lo acepta si el estado es de concesión, la huella es SHA-256 y coincide con la pedida, y el nonce aleatorio de 64 bits coincide con el de la petición. Si no, lo descarta y la web firma sin sello y lo avisa.
+- **Sello del registro de firma:** al firmar un envío, la API manda a la autoridad de `TIMESTAMP_URL` solo la huella SHA-256 del documento firmado, sin pasar por `POST /api/timestamp` ni gastar su cupo, con las mismas comprobaciones del token. Guarda el sello cifrado con el envío, y el registro de firma lo muestra como «Sello de tiempo RFC 3161 (no cualificado)» con su hora y su autoridad. Si la autoridad no responde en 10 segundos o falla, la firma se guarda igual y el registro dice que no lleva sello.
 - **Valor del sello:** el de DigiCert no es un sello cualificado según eIDAS. Prueba que la firma existía en esa fecha, sin la presunción legal de un sello cualificado.
+
+## Recursos de la web
+
+La web sirve desde su propio origen sus scripts, sus hojas de estilo y sus fuentes (Inter, Caveat y Allura, empaquetadas desde `@fontsource`): ninguna página carga recursos de Google. La CSP de `netlify.toml` no admite otros orígenes en `style-src` ni en `font-src`; cómo se ajusta, en [operations.md](operations.md#ajustar-la-csp).
 
 ## IP del cliente
 
-Render pone un proxy delante de la API, y Cloudflare delante de Render, así que la conexión llega desde la red privada del proxy y no desde la dirección de la persona. Cada proxy añade al final de `X-Forwarded-For` la dirección que le abrió la conexión; lo que va antes lo escribe el cliente. La API arranca como `api.proxy:app` con `--no-proxy-headers` (`api/Dockerfile`): si la conexión llega de una red privada, `api/proxy.py` toma el último salto, el que añade Render, y si ese salto es una dirección de Cloudflare (sus rangos publicados), el anterior, el que añade Cloudflare. Con esa IP cuentan los límites por IP de `/api/ask`, `/api/convert` y `/api/timestamp`. Una conexión que no llega de una red privada se queda con su propia dirección.
+Render pone un proxy delante de la API, y Cloudflare delante de Render, así que la conexión llega desde la red privada del proxy y no desde la dirección de la persona. Cada proxy añade al final de `X-Forwarded-For` la dirección que le abrió la conexión; lo que va antes lo escribe el cliente. La API arranca como `api.proxy:app` con `--no-proxy-headers` (`api/Dockerfile`): si la conexión llega de una red privada, `api/proxy.py` toma el último salto, el que añade Render, y si ese salto es una dirección de Cloudflare (sus rangos publicados), el anterior, el que añade Cloudflare. Con esa IP cuentan los límites por IP de `/api/ask`, `/api/convert`, `/api/sign-requests` y `/api/timestamp`. Una conexión que no llega de una red privada se queda con su propia dirección.
 
-Riesgo que queda: si Render dejara de pasar por Cloudflare, quien llamara desde una dirección de Cloudflare (un Worker, por ejemplo) podría elegir el salto anterior; con Cloudflare delante, todo lo que llega desde Workers cuenta como una sola IP. Si el proxy de Render dejara de llegar desde una red privada, la API se quedaría con la dirección del proxy y todas las personas compartirían el límite por IP. El límite por IP es un respaldo del de `X-Client-Id`, que elige el cliente. En `/api/ask`, lo que no depende del cliente es el tope de 500 peticiones por app al día y los 10 $ de saldo. En `/api/convert` no hay tope por app: quedan el tamaño máximo de 20 MB y la memoria del conversor en el plan gratis. En `/api/timestamp` tampoco: queda el cuerpo de 1 KB, y quien abuse puede hacer que DigiCert limite las peticiones de la API; entonces la web firma sin sello.
+Riesgo que queda: si Render dejara de pasar por Cloudflare, quien llamara desde una dirección de Cloudflare (un Worker, por ejemplo) podría elegir el salto anterior; con Cloudflare delante, todo lo que llega desde Workers cuenta como una sola IP. Si el proxy de Render dejara de llegar desde una red privada, la API se quedaría con la dirección del proxy y todas las personas compartirían el límite por IP. El límite por IP es un respaldo del de `X-Client-Id`, que elige el cliente. En `/api/ask`, lo que no depende del cliente es el tope de 500 peticiones por app al día y los 10 $ de saldo. En `/api/convert` no hay tope por app: quedan el tamaño máximo de 20 MB y la memoria del conversor en el plan gratis. En `/api/sign-requests` tampoco: quedan los tamaños máximos y el plazo de borrado de cada envío. En `/api/timestamp` tampoco: queda el cuerpo de 1 KB, y quien abuse puede hacer que DigiCert limite las peticiones de la API; entonces la web firma sin sello.
+
+## Documentación y métricas de la API
+
+- **Documentación:** `/docs`, `/redoc` y `/openapi.json` solo existen con `API_DOCS=true`. `.env.example` la pone para el entorno local; `render.yaml` no la declara, así que en Render esas rutas responden 404 y nadie ve el esquema de la API.
+- **Métricas:** con `METRICS_TOKEN`, `/metrics` pide `Authorization: Bearer <token>` y responde 401 si falta o no coincide; la API compara con `hmac.compare_digest`. El Blueprint genera el token (`generateValue`). Qué pasa sin token y cómo leer las métricas, en [operations.md](operations.md#desplegar) («Métricas y documentación de la API»).
 
 ## Si alguien saca el prompt del sistema
 

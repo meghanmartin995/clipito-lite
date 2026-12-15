@@ -10,4 +10,6 @@ spacy==3.8.21
 es_core_news_sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl
 anthropic==2.20.0
 langfuse==5.3.0
+cryptography==51.0.1
+psycopg[binary]==3.3.10
 python-multipart==0.0.34

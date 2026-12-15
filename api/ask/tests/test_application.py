@@ -184,7 +184,7 @@ def test_trace_has_usage_cost_latency_and_prompt_version(harness):
 def test_dropped_calls_become_output_events(harness):
     dropped = [
         {"index": 1, "name": "rotate_pages", "reason": "page_out_of_range"},
-        {"index": 2, "name": "send", "reason": "not_in_demo"},
+        {"index": 2, "name": "translate", "reason": "not_in_demo"},
     ]
     h = harness(
         guards=FakeGuards(dropped=dropped),
@@ -192,7 +192,7 @@ def test_dropped_calls_become_output_events(harness):
             reply(
                 ("fill", {}),
                 ("rotate_pages", {"pages": [9], "degrees": 90}),
-                ("send", {}),
+                ("translate", {}),
             )
         ),
     )

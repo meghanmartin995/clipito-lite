@@ -32,3 +32,12 @@ describe('rutas', () => {
     expect(toml).toMatch(/NODE_VERSION\s*=\s*"24"/);
   });
 });
+
+describe('fuentes', () => {
+  const entries = ['index.html', 'app/index.html', 'firmar/index.html', 'legal.html', 'privacidad.html', 'cookies.html', 'condiciones.html'];
+
+  it.each(entries)('%s no cita fonts.googleapis.com ni fonts.gstatic.com', (file) => {
+    const html = readFileSync(resolve(root, 'web', file), 'utf8');
+    expect(html).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  });
+});

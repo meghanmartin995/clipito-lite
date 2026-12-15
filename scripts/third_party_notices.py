@@ -59,11 +59,11 @@ Las listas de paquetes salen de `scripts/third_party_notices.py` (`license-check
 
 ### Fuentes (SIL OFL 1.1)
 
-La landing y las páginas legales sirven Inter y Caveat desde la propia web, empaquetadas por Vite desde `@fontsource/inter` y `@fontsource/caveat`. La app pide Allura a Google Fonts al abrirse.
+La web sirve sus fuentes desde su propio origen, empaquetadas por Vite desde `@fontsource/inter`, `@fontsource/caveat` y `@fontsource/allura`: Inter y Caveat en la landing y las páginas legales, y Allura en la app y en la pantalla de quien firma (`/firmar/`). Ninguna página las pide a Google Fonts.
 
 - **Inter**, de Rasmus Andersson y el proyecto Inter, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Landing y páginas legales, por `@fontsource/inter`, desde la propia web.
 - **Caveat**, de Impallari Type, bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Nota adhesiva de la landing, por `@fontsource/caveat`, desde la propia web.
-- **Allura**, de TypeSETit (Robert Leuschke), bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Firma manuscrita de la app, que la pide a Google Fonts.
+- **Allura**, de TypeSETit (Robert Leuschke), bajo la [SIL Open Font License 1.1](https://openfontlicense.org/). Firma manuscrita de la app y de `/firmar/`, por `@fontsource/allura`, desde la propia web.
 
 El resto del texto usa las fuentes del sistema (San Francisco, Helvetica, Arial).
 

@@ -254,8 +254,8 @@ def test_metrics_count_tokens_and_cost(setup):
     assert "ask_cost_dollars_total" in text
 
 
-def test_invalid_output_calls_are_dropped_and_counted(setup):
-    s = setup([tool_use("delete_pages", {"pages": [9]}), tool_use("send", {})])
+def test_invalid_output_calls_are_dropped_and_counted(setup, tools_out_of_demo):
+    s = setup([tool_use("delete_pages", {"pages": [9]}), tool_use("translate", {})])
     before = sample(
         "ask_guard_events_total", guard="output", reason="page_out_of_range"
     )

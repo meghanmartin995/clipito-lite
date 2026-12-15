@@ -16,7 +16,7 @@ def _transport(reply: dict, seen: list):
     return httpx.MockTransport(handler)
 
 
-def test_request_shape_and_tool_calls():
+def test_request_shape_and_tool_calls(tools_out_of_demo):
     seen: list[httpx.Request] = []
     reply = {
         "message": {
@@ -30,7 +30,11 @@ def test_request_shape_and_tool_calls():
         "prompt_eval_count": 120,
         "eval_count": 15,
     }
-    model = OllamaModel("http://ollama:11434/", transport=_transport(reply, seen))
+    model = OllamaModel(
+        "http://ollama:11434/",
+        tools_path=tools_out_of_demo,
+        transport=_transport(reply, seen),
+    )
     result = model.plan("gira la página 2", "Texto", 1)
 
     (request,) = seen
@@ -44,7 +48,7 @@ def test_request_shape_and_tool_calls():
     )
     assert body["messages"][1]["content"].endswith("gira la página 2")
     names = {t["function"]["name"] for t in body["tools"]}
-    assert "rotate_pages" in names and "send" not in names
+    assert "rotate_pages" in names and "translate" not in names
     assert all(t["type"] == "function" for t in body["tools"])
 
     assert result.tool_calls == [

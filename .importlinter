@@ -65,6 +65,53 @@ forbidden_modules =
     fastapi
     langfuse
 
+[importlinter:contract:sign-requests-layers]
+name = api.sign_requests: presentación > aplicación > dominio
+type = layers
+layers =
+    (router)
+    application
+    domain
+containers =
+    api.sign_requests
+
+[importlinter:contract:sign-requests-domain-pure]
+name = api.sign_requests.domain no importa frameworks, drivers ni infraestructura
+type = forbidden
+source_modules =
+    api.sign_requests.domain
+forbidden_modules =
+    fastapi
+    pydantic
+    psycopg
+    cryptography
+    api.sign_requests.infrastructure
+
+[importlinter:contract:sign-requests-application-ports]
+name = api.sign_requests.application no importa infraestructura, router, FastAPI, psycopg ni cryptography
+type = forbidden
+source_modules =
+    api.sign_requests.application
+forbidden_modules =
+    api.sign_requests.infrastructure
+    api.sign_requests.router
+    fastapi
+    psycopg
+    cryptography
+
+[importlinter:contract:me-uses-sign-requests-package]
+name = api.me solo importa api.sign_requests por su paquete
+type = forbidden
+source_modules =
+    api.me
+forbidden_modules =
+    api.sign_requests.application
+    api.sign_requests.domain
+    api.sign_requests.infrastructure
+    api.sign_requests.router
+    api.sign_requests.wiring
+allow_indirect_imports = True
+
 [importlinter:contract:convert-layers]
 name = api.convert: presentación > aplicación > dominio
 type = layers
@@ -149,3 +196,32 @@ source_modules =
 forbidden_modules =
     api.ask
     api.convert
+
+[importlinter:contract:sign-requests-uses-timestamp-application]
+name = api.sign_requests no importa el router de api.timestamp
+type = forbidden
+source_modules =
+    api.sign_requests
+forbidden_modules =
+    api.timestamp.router
+
+[importlinter:contract:sign-requests-core-without-timestamp]
+name = api.sign_requests.application y .domain no importan api.timestamp
+type = forbidden
+source_modules =
+    api.sign_requests.application
+    api.sign_requests.domain
+forbidden_modules =
+    api.timestamp
+
+[importlinter:contract:timestamp-not-sign-requests]
+name = api.timestamp no importa api.sign_requests
+type = forbidden
+source_modules =
+    api.timestamp.application
+    api.timestamp.domain
+    api.timestamp.infrastructure
+    api.timestamp.router
+    api.timestamp.wiring
+forbidden_modules =
+    api.sign_requests

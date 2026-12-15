@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -17,8 +18,27 @@ from api.ask.application import (
 )
 from api.ask.domain import AskCommand, DailyUsage
 from api.ask.infrastructure.memory_usage import MemoryUsage
+from api.guards.output import DEFAULT_TOOLS_JSON, _contract
 
 DNI = "12345678Z"
+
+
+@pytest.fixture
+def tools_out_of_demo(tmp_path, monkeypatch):
+    """Copia de shared/tools.json con `translate` fuera de la demo: hoy todas las herramientas están en ella.
+
+    TOOLS_JSON lleva la copia al guardrail de salida; los modelos la reciben con `tools_path`.
+    """
+    data = json.loads(DEFAULT_TOOLS_JSON.read_text(encoding="utf-8"))
+    for tool in data["tools"]:
+        if tool["name"] == "translate":
+            tool["demo"] = False
+    path = tmp_path / "tools.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv("TOOLS_JSON", str(path))
+    _contract.cache_clear()
+    yield path
+    _contract.cache_clear()
 
 
 class FakeGuards:

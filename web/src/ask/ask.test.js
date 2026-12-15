@@ -145,6 +145,18 @@ describe('ask box with the real actions', () => {
     await undoTimes(3);
   });
 
+  test('the finished bar lists what was done, each with its ✓, and the summary names the date', async () => {
+    stubApi(threeSteps());
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(undoAllButton()).not.toBeNull(), { timeout: 3000 });
+    expect($$('.agent .did').map(d => d.textContent)).toEqual(['✓Rellenar los huecos', '✓Firmar', '✓Poner la fecha']);
+    expect($$('.agent .did i').every(i => i.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect($('.agent').classList.contains('list')).toBe(true);
+    await vi.waitFor(() => expect(answerText()).toBe('He hecho: rellenar los huecos, firmar, poner la fecha.'), { timeout: 3000 });
+    expect(answerText()).not.toContain('añadir un elemento');
+    await undoTimes(3);
+  });
+
   test('Undo all after one step was undone undoes the two that were left', async () => {
     stubApi(threeSteps());
     send('rellénalo, fírmalo y pon la fecha');
@@ -193,6 +205,7 @@ describe('ask box with the real actions', () => {
     send('pon una fecha y busca');
     await vi.waitFor(() => expect($('.agent')?.textContent).toContain('Hecho'), { timeout: 3000 });
     expect(undoAllButton()).toBeNull();
+    expect($$('.agent .did').map(d => d.textContent)).toEqual(['✓Poner la fecha', '✓Buscar un texto']);
     await actions.run('undo', {});
   });
 
@@ -395,6 +408,16 @@ describe('ask box with an own key', () => {
     expect(localStorage.getItem('clipito.own-key')).toBeNull();
     expect(keyButton().classList.contains('on')).toBe(false);
     expect($('#askIn').value).toBe('rellénalo');
+  });
+
+  test('forgetOwnKey clears the stored key and leaves the panel empty', async () => {
+    saveKey(KEY);
+    expect(keyButton().classList.contains('on')).toBe(true);
+    const { forgetOwnKey } = await import('./index.js');
+    forgetOwnKey();
+    expect(localStorage.getItem('clipito.own-key')).toBeNull();
+    expect(keyButton().classList.contains('on')).toBe(false);
+    expect(keyField().value).toBe('');
   });
 
   test('does not save a key with invalid characters and warns', () => {
