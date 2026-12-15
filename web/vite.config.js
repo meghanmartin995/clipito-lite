@@ -10,6 +10,7 @@ export default defineConfig({
       input: {
         landing: resolve(__dirname, 'index.html'),
         app: resolve(__dirname, 'app/index.html'),
+        firmar: resolve(__dirname, 'firmar/index.html'),
         legal: resolve(__dirname, 'legal.html'),
         privacidad: resolve(__dirname, 'privacidad.html'),
         cookies: resolve(__dirname, 'cookies.html'),

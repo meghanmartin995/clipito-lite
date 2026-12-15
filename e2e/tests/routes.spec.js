@@ -71,3 +71,18 @@ test.describe('sample PDFs', () => {
     });
   }
 });
+
+test.describe('fonts', () => {
+  const PAGES = ['/', '/app/', '/firmar/#NO-EXISTE', '/legal', '/privacidad', '/cookies', '/condiciones'];
+
+  test('no page asks google for fonts', async ({ page, api }) => {
+    await api.serve(page);
+    const hosts = new Set();
+    page.on('request', request => { hosts.add(new URL(request.url()).hostname); });
+    for (const path of PAGES) {
+      await page.goto(path, { waitUntil: 'networkidle' });
+      await page.evaluate(() => document.fonts.ready);
+    }
+    expect([...hosts].filter(host => /(^|\.)(googleapis|gstatic|google)\.com$/.test(host))).toEqual([]);
+  });
+});

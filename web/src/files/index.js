@@ -88,6 +88,14 @@ export async function removeFile(id) {
   return { record, sources, signed };
 }
 
+/* Deletes the originals that no saved file uses (the ones a file left behind when its pages were replaced, or one opened only to read). Call it after saving the file that replaces them. */
+export async function removeUnusedSources(ids) {
+  const used = new Set((await store.allFiles()).flatMap(f => f.sources ?? []));
+  const orphans = [...new Set(ids)].filter(id => !used.has(id));
+  if (orphans.length) await store.deleteSources(orphans);
+  return orphans.length;
+}
+
 export async function restoreFile(removed) {
   if (!removed) return;
   const epoch = forgetCount;

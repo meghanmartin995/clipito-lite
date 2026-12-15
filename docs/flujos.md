@@ -26,11 +26,11 @@ Cómo usaría Clipito la gente real, según lo que necesita. Cada flujo se ha re
 | 13 | Diseñadora: el cliente acepta un presupuesto | Firmar → Enviar → Copiar enlace → lo pega en WhatsApp → espera → Descargar | Ve "Esperando a…" y luego "ha firmado" |
 | 14 | Autónomo que reutiliza su contrato con un cliente nuevo | "cambia Estudio Pérez por Café Luna" → revisa → Enviar | El nombre cambia en todo el documento, también en frases con huecos, con Deshacer |
 | 15 | Fontanero: factura con sello y firma | + Sello de empresa (la primera vez pide los datos) → Firmar → Descargar | El sello queda guardado para la próxima |
-| 16 | Agencia: NDA antes de una reunión | Abre el NDA → Enviar → días después pulsa "Esperando a…" para recordar | Recordatorio enviado |
+| 16 | Agencia: NDA antes de una reunión | Abre el NDA → Enviar → días después pulsa "Esperando a…" para recordar | El mismo enlace, copiado otra vez para mandárselo |
 | 17 | Técnico: el cliente tiene que firmar el parte de trabajo | Firmar → Enviar → Copiar enlace → se lo manda al cliente → firma con el dedo | Ve "Juan ha firmado" al volver |
 | 18 | Alguien que firma desde el ordenador con la firma del móvil | Firmar por mí → Con el móvil → escanea el QR → firma con el dedo | La firma aparece en el ordenador |
 | 19 | Empresa que firma en nombre de su sociedad | Clic en el texto para poner razón social y CIF → Sello → Firmar | Datos de la empresa escritos en el documento |
-| 20 | Freelance: el cliente no ha firmado tras dos días | Ve "Esperando a Juan · hace N min" → pulsa → recordatorio | Sabe cuánto lleva esperando |
+| 20 | Freelance: el cliente no ha firmado tras dos días | Ve "Esperando a Juan" → pulsa → copia otra vez el enlace | Se lo vuelve a mandar sin enviar el documento de nuevo |
 | 21 | Consultora: el cliente rechaza por un error de precio | Lee el motivo → corrige la frase del precio → Enviar de nuevo | El cliente ve el precio corregido |
 | 22 | Autónomo con varios documentos del mismo cliente | Pantalla Archivos → ve cuál está firmado y cuál espera | El estado de cada archivo sin abrirlo |
 | 23 | Gestoría: juntar contrato, anexo y DNI escaneado | Añadir PDF (anexo y DNI en PDF) → arrastra para ordenar → Descargar | Un solo PDF ordenado |

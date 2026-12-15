@@ -22,7 +22,7 @@ flowchart LR
   A -. métricas .-> M["/metrics Prometheus"]
 ```
 
-Rellenar, firmar, editar páginas y descargar pasan en el navegador. La caja de peticiones llama a la API; fuera de ella, llaman a la API enviar a firmar (`/api/sign-requests`), convertir a PDF un documento que no lo es (`/api/convert`), el sello de tiempo de la firma con certificado (`/api/timestamp`, solo con la huella SHA-256 de la firma) y *Olvidar* en *Tus datos* (`DELETE /api/me`).
+Rellenar, firmar, editar páginas y descargar pasan en el navegador. La caja de peticiones llama a la API; fuera de ella, llaman a la API enviar a firmar (*Enviar*, la pantalla de quien firma en `/firmar/` y la pestaña *Móvil*, con `/api/sign-requests`), convertir a PDF un documento que no lo es (`/api/convert`), el sello de tiempo de la firma con certificado (`/api/timestamp`, solo con la huella SHA-256 de la firma) y *Olvidar* en *Tus datos* (`DELETE /api/me`).
 
 ## Despliegue
 
@@ -33,6 +33,7 @@ Rellenar, firmar, editar páginas y descargar pasan en el navegador. La caja de 
 | Filtro local | `docker compose` (`ollama`) | No: el plan gratis no tiene memoria suficiente; se usan reglas |
 | Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
 | Conversor | `docker compose` (`gotenberg`) | Gotenberg en Render (`clipito-lite-gotenberg`), en el mismo Blueprint y workspace que la API, plan gratis, Fráncfort, con autenticación básica; se duerme sin uso y el monitor no lo despierta |
+| Envíos a firmar | En memoria de la API (sin `DATABASE_URL`) | Postgres gratis de Render (`clipito-lite-db`, Fráncfort), cifrado |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
 Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).

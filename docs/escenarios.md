@@ -32,7 +32,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | L11 | Borra el nombre del archivo y pulsa Enter | Vuelve el nombre anterior |
 | L12 | Quita todos sus archivos | Solo queda "Abre un documento"; Deshacer los recupera |
 | L13 | Deja vacío "Quién firma" | Se envía igual; dice "Esperando a la otra persona" |
-| L14 | Borra el nombre de quien firma | Usa "la otra persona" en vez de dejarlo vacío |
+| L14 | Borra el nombre de quien firma | *Copiar enlace* no sube nada y lleva al campo del nombre |
 | L15 | Pulsa Deshacer sin haber hecho nada | "Nada que deshacer" |
 | L16 | Juan firma antes que ella | "Juan ha firmado. Te toca a ti." y el botón sigue con su paso |
 | L17 | Juan rechaza y ella lo reenvía | Ve el motivo; al reenviar vuelve a "Esperando a Juan" |
@@ -65,7 +65,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | L25 | Gira una página con cosas añadidas | Lo añadido sigue en la página |
 | L26 | Cierra la ventana de datos con Esc | No se guarda nada ni se rellena |
 | L27 | Cambia el nombre del archivo y descarga | El archivo descargado usa el nombre nuevo |
-| L28 | Vuelve a enviar mientras espera | La espera vuelve a contar desde ahora |
+| L28 | Pulsa Enviar mientras espera | Copia otra vez el mismo enlace; no sube nada |
 | L29 | Pide "deshaz" en la caja | Deshace lo último |
 | L30 | Pega una imagen en el documento | No se añade nada; las imágenes llegan más adelante |
 | L31 | Pulsa dos veces Descargar en la ventana | Una sola descarga |

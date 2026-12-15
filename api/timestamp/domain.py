@@ -7,6 +7,7 @@ from datetime import date
 from typing import Protocol
 
 DIGEST_HEX_LENGTH = 64
+DIGEST_BYTES = DIGEST_HEX_LENGTH // 2
 DAILY_LIMIT_PER_CLIENT = 50
 DAILY_LIMIT_PER_IP = 50
 

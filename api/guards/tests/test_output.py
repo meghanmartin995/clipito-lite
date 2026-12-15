@@ -33,8 +33,8 @@ def test_nine_valid_calls_drop_the_whole_plan():
     assert len(dropped) == LIMITS["max_steps"] + 1
 
 
-def test_not_in_demo():
-    _, dropped = validate([call("remind")], 3)
+def test_not_in_demo(tools_out_of_demo):
+    _, dropped = validate([call("translate")], 3)
     assert dropped[0]["reason"] == "not_in_demo"
 
 

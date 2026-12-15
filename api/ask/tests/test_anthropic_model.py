@@ -17,9 +17,11 @@ from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 from api.ask.tests.conftest import FakeAnthropic, text_block, tool_use
 
 
-def test_request_shape():
+def test_request_shape(tools_out_of_demo):
     client = FakeAnthropic()
-    HaikuModel(client).plan("rellénalo", "Texto de la página", 1)
+    HaikuModel(client, tools_path=tools_out_of_demo).plan(
+        "rellénalo", "Texto de la página", 1
+    )
     kwargs = client.kwargs
     assert kwargs["model"] == MODEL == "claude-haiku-5-5"
     assert kwargs["max_tokens"] == MAX_OUTPUT_TOKENS == 1024
@@ -36,10 +38,10 @@ def test_request_shape():
     content = kwargs["messages"][0]["content"]
     assert all("cache_control" not in block for block in content)
 
-    tools = json.loads(DEFAULT_TOOLS_PATH.read_text(encoding="utf-8"))["tools"]
+    tools = json.loads(tools_out_of_demo.read_text(encoding="utf-8"))["tools"]
     demo = [t for t in tools if t.get("demo") is True]
     assert [t["name"] for t in kwargs["tools"]] == [t["name"] for t in demo]
-    assert "send" not in {t["name"] for t in kwargs["tools"]}
+    assert "translate" not in {t["name"] for t in kwargs["tools"]}
     for sent, original in zip(kwargs["tools"], demo, strict=True):
         assert sent == {
             "name": original["name"],

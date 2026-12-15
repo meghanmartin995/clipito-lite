@@ -109,6 +109,18 @@ describe('saved files', () => {
     await expect(files.saveSource('a.pdf', bytes(5))).rejects.toMatchObject({ code: 'storage_failed' });
     vi.unstubAllGlobals();
   });
+
+  test('removeUnusedSources deletes the originals no file uses and keeps the others', async () => {
+    const used = await files.saveSource('a.pdf', bytes(1));
+    const left = await files.saveSource('b.pdf', bytes(2));
+    const read = await files.saveSource('c.pdf', bytes(3));
+    await files.saveFile({ id: 'f1', name: 'a', pages: [], sources: [used] });
+    expect(await files.removeUnusedSources([used, left, read, left])).toBe(2);
+    expect(await files.findSource(used)).toBeDefined();
+    expect(await files.findSource(left)).toBeUndefined();
+    expect(await files.findSource(read)).toBeUndefined();
+    expect(await files.removeUnusedSources([])).toBe(0);
+  });
 });
 
 describe('recordOf y docOf', () => {

@@ -7,16 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from api.me.langfuse import LangfuseClient, LangfuseError, get_langfuse_client
+from api.sign_requests import SignStoreUnavailable, delete_sent_files
 
 router = APIRouter()
-
-
-def delete_sent_files(client_id: str) -> int:
-    """Borra los archivos enviados a firmar por `client_id` y devuelve cuántos.
-
-    Se completa tras la demo, cuando exista el envío a firmar. Hoy no hay nada que borrar.
-    """
-    return 0
 
 
 @router.delete("/api/me")
@@ -27,7 +20,12 @@ def delete_me(
     client_id = (x_client_id or "").strip()
     if not client_id:
         raise HTTPException(status_code=400, detail="Falta la cabecera X-Client-Id")
-    delete_sent_files(client_id)
+    try:
+        delete_sent_files(client_id)
+    except SignStoreUnavailable as error:
+        raise HTTPException(
+            status_code=502, detail="No se pudieron borrar los envíos"
+        ) from error
     if client is None:
         return {"deleted": 0}
     try:
