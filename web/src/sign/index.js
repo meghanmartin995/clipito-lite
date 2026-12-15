@@ -6,7 +6,7 @@ import { findSignSpots } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { chooseSpot, fitToLine, findDateSites, chooseDateSite, dateItems } from './spots.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
-import { handPng, handWidth, textPng, readPngDataUrl } from './render.js';
+import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
 
@@ -248,7 +248,7 @@ export async function pdfItems(pages, { withCertificate = false } = {}) {
 }
 
 /* The text bar follows the selection: the prototype calls this each time the selection changes. */
-export { syncTextBar };
+export { syncTextBar, isEmptySpot };
 
 /* The attributes the page puts on an added text so sign.css can show its alignment, weight and ink. */
 export function textAttrs(item) {
