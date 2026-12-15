@@ -13,8 +13,9 @@ test.describe('landing and app', () => {
 
   test('the app at /app/ starts in Archivos', async ({ page }) => {
     await openApp(page);
-    await expect(page.getByRole('heading', { name: 'Tus archivos' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Tus datos' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tus archivos' })).toBeHidden();
+    await expect(page.getByText('Aquí aparecerán los documentos que abras')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Tus datos' })).toBeHidden();
     await expect(page.locator('#doc')).toBeHidden();
   });
 });

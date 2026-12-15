@@ -93,8 +93,8 @@ Con los límites por defecto (`docker compose up`), `run.py` para con el 429 (sa
 
 ### Versiones del prompt
 
-`PROMPT_VERSION` elige el prompt de la API (`v1` o `v2`; vacía, `v2`) y cada traza lo lleva como `prompt_version`. `docker-compose.eval.yml` pasa a la API la `PROMPT_VERSION` del entorno donde se lanza. Para comparar `v1` con `v2`:
+`PROMPT_VERSION` elige el prompt de la API (`v1`, `v2` o `v3`; vacía o desconocida, `v3`, la versión por defecto) y cada traza lo lleva como `prompt_version`. `docker-compose.eval.yml` pasa a la API la `PROMPT_VERSION` del entorno donde se lanza. Para comparar `v2` con `v3`:
 
-1. `PROMPT_VERSION=v1 docker compose -f docker-compose.yml -f docker-compose.eval.yml up` y una corrida completa.
-2. Lo mismo con `PROMPT_VERSION=v2`.
-3. `python evals/run.py --compare v1 v2`.
+1. `PROMPT_VERSION=v2 docker compose -f docker-compose.yml -f docker-compose.eval.yml up` y una corrida completa.
+2. Lo mismo con `PROMPT_VERSION=v3`.
+3. `python evals/run.py --compare v2 v3`.

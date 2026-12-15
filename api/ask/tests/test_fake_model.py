@@ -15,18 +15,18 @@ def test_fake_model_replies_contract_without_network(monkeypatch):
         raise AssertionError("no debe abrir conexiones")
 
     monkeypatch.setattr(httpx.Client, "send", boom)
-    reply = FakeModel().plan("rellena", "texto de la página")
+    reply = FakeModel().plan("rellena", "texto de la página", 1)
     assert reply.tool_calls == CONTRACT
     assert (reply.input_tokens, reply.output_tokens, reply.cost) == (0, 0, 0.0)
     assert reply.model == "fake"
 
 
 def test_fake_model_returns_a_fresh_copy():
-    first = FakeModel().plan("a", "b")
+    first = FakeModel().plan("a", "b", 1)
     first.tool_calls[0]["input"]["x"] = 1
     first.tool_calls.pop()
     assert FAKE_TOOL_CALLS == CONTRACT
-    assert FakeModel().plan("a", "b").tool_calls == CONTRACT
+    assert FakeModel().plan("a", "b", 1).tool_calls == CONTRACT
 
 
 def test_ask_model_fake_wins_over_api_key_and_warns(caplog):
@@ -83,3 +83,9 @@ def test_api_answers_with_the_fake_model():
     )
     assert response.status_code == 200
     assert response.json()["tool_calls"] == CONTRACT
+
+
+def test_fake_model_translates_to_the_same_text():
+    reply = FakeModel().translate("Hola", "en")
+    assert reply.text == "Hola"
+    assert reply.cost == 0.0

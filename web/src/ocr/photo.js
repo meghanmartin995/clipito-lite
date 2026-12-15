@@ -30,7 +30,10 @@ async function decodeWithImg(file) {
   }
 }
 
-/* The browser decodes the photo and applies its EXIF orientation. A .heic the browser cannot read throws HEIC_UNSUPPORTED. */
+const unsupported = cause => Object.assign(new Error('this browser cannot decode .heic', { cause }), { code: HEIC_UNSUPPORTED });
+
+/* The browser decodes the photo and applies its EXIF orientation. A .heic the browser cannot read goes through heic-to;
+   without WebAssembly or when the library does not load it throws HEIC_UNSUPPORTED, and when the library cannot decode it, its own error. */
 export async function decodePhoto(file) {
   try {
     return await createImageBitmap(file);
@@ -38,9 +41,16 @@ export async function decodePhoto(file) {
     if (!isHeic(file)) throw e;
     try {
       return await decodeWithImg(file);
-    } catch {
-      throw Object.assign(new Error('this browser cannot decode .heic', { cause: e }), { code: HEIC_UNSUPPORTED });
+    } catch { /* not decoded by <img> either: try the library */ }
+    if (typeof WebAssembly === 'undefined') throw unsupported(e);
+    // heic-to (libheif in WebAssembly, build without eval, worker embedded) is imported only here, the first time a .heic needs it
+    let heicTo;
+    try {
+      heicTo = (await import('heic-to/csp')).heicTo;
+    } catch (loadError) {
+      throw unsupported(loadError);
     }
+    return heicTo({ blob: file, type: 'bitmap' });
   }
 }
 

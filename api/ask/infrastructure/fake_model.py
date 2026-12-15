@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from api.ask.application import ModelReply
+from api.ask.application import ModelReply, TranslationReply
 from api.ask.infrastructure.prompts import PROMPT_VERSION
 
 MODEL = "fake"
@@ -25,7 +25,7 @@ class FakeModel:
     def prompt_version(self) -> str:
         return self._prompt_version
 
-    def plan(self, request: str, page_text: str) -> ModelReply:
+    def plan(self, request: str, page_text: str, page_count: int) -> ModelReply:
         # Una copia nueva en cada llamada: nadie muta la constante.
         return ModelReply(
             tool_calls=[
@@ -38,3 +38,6 @@ class FakeModel:
             model=MODEL,
             prompt_version=self._prompt_version,
         )
+
+    def translate(self, text: str, language: str) -> TranslationReply:
+        return TranslationReply(text=text, model=MODEL)

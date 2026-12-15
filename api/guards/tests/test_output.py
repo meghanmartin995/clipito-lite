@@ -145,3 +145,16 @@ def test_check_answer_does_not_call_models_or_network(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", boom)
     monkeypatch.setattr(socket.socket, "connect", boom)
     assert check_answer("dime algo", "París", DOCUMENT) == "off_topic"
+
+
+def test_translate_call_passes():
+    valid, dropped = validate([call("translate", language="en")], 3)
+    assert valid == [call("translate", language="en")]
+    assert dropped == []
+
+
+@pytest.mark.parametrize("language", ["x", "english", 3, None])
+def test_translate_with_an_invalid_language_is_dropped(language):
+    valid, dropped = validate([call("translate", language=language)], 3)
+    assert valid == []
+    assert [d["name"] for d in dropped] == ["translate"]

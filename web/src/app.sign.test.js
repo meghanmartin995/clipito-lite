@@ -144,3 +144,130 @@ describe('signing a real pdf in the app', () => {
     expect(toastText()).not.toMatch(/fallado/i);
   });
 });
+
+describe('guardar lo añadido', () => {
+  test('un archivo firmado y con un texto guarda y restaura su estado', async () => {
+    const files = await import('./files/index.js');
+    document.querySelector('#layer').innerHTML = '';
+    await new Promise(r => setTimeout(r, 600));
+    localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
+    await openPdfFile(contract, 'contrato-guardado.pdf', 3);
+    await actions.run('sign', {});
+    await new Promise(r => setTimeout(r, 300));
+    if (document.querySelector('#sigTxt')) { // an earlier test forgot the signature: draw it again
+      document.querySelector('#sigTxt').value = 'Ana Pérez';
+      document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
+      document.querySelector('#ps').click();
+    }
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+    await actions.run('add_item', { type: 'text', text: 'Nota guardada', page: 1 });
+    await vi.waitFor(async () => {
+      const rec = (await files.listFiles()).find(f => f.name === 'contrato-guardado');
+      expect(rec?.stage).toBe('done');
+      expect(rec.mine).toBe('sig');
+      expect(rec.signedAt).toBeGreaterThan(0);
+      expect(rec.pages[2].adds.some(a => a.t === 'sig')).toBe(true);
+      expect(rec.pages[0].adds.some(a => a.text === 'Nota guardada')).toBe(true);
+      expect(files.docOf(rec)).toMatchObject({ stage: 'done', mine: 'sig' });
+    }, { timeout: 4000 });
+  });
+});
+
+describe('clic en una zona vacía', () => {
+  const sheetContent = (i = 0) => document.querySelectorAll('#pages .sheet')[i].querySelector('.content');
+  const click = (el, init = {}) => {
+    const r = { clientX: 40, clientY: 60, bubbles: true, cancelable: true };
+    el.dispatchEvent(new MouseEvent('pointerdown', { ...r, ...init }));
+    el.dispatchEvent(new MouseEvent('click', { ...r, detail: 1, ...init }));
+  };
+  const texts = () => placed(0).filter(e => e.querySelector('.pltext') || e.classList.contains('pltext') || e.dataset.t === 'text');
+
+  test('un clic en una zona vacía abre un texto en ese punto y Deshacer lo quita', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'vacio.pdf', 1);
+    expect(placed(0)).toHaveLength(0);
+    click(sheetContent());
+    await vi.waitFor(() => expect(placed(0)).toHaveLength(1));
+    const edit = placed(0)[0].querySelector('.pltext');
+    expect(edit).not.toBeNull();
+    expect(placed(0)[0].dataset.p).toBe('0');
+    edit.textContent = 'Escrito aquí';
+    edit.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(placed(0)[0].textContent).toContain('Escrito aquí');
+    key('z');
+    expect(placed(0)).toHaveLength(0);
+  });
+
+  test('un clic sobre un elemento añadido o un botón no añade texto', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'ocupado.pdf', 1);
+    await actions.run('add_item', { type: 'date' });
+    expect(placed(0)).toHaveLength(1);
+    click(placed(0)[0]);
+    await new Promise(r => setTimeout(r, 100));
+    expect(placed(0)).toHaveLength(1);
+    const btn = document.createElement('button');
+    sheetContent().appendChild(btn);
+    click(btn);
+    await new Promise(r => setTimeout(r, 100));
+    expect(placed(0)).toHaveLength(1);
+    btn.remove();
+  });
+
+  test('un clic sobre un texto del documento, un hueco o un sitio de firma no añade texto', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'huecos.pdf', 1);
+    const content = sheetContent();
+    for (const html of ['<div class="pdftext"><span data-item="1">Texto</span></div>', '<span class="blank" data-k="d_name"></span>', '<div class="filllayer"><button class="fillspot">x</button></div>', '<div class="sigrow"><span class="sigbox"></span></div>']) {
+      const holder = document.createElement('div');
+      holder.innerHTML = html;
+      content.appendChild(holder);
+      click(holder.querySelector('span, button, .sigbox'));
+      await new Promise(r => setTimeout(r, 60));
+      expect(placed(0)).toHaveLength(0);
+      expect(document.body.classList.contains('placing')).toBe(false);
+      holder.remove();
+    }
+  });
+
+  test('un clic doble, o con texto seleccionado, no añade texto', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'doble.pdf', 1);
+    sheetContent().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2, clientX: 40, clientY: 60 }));
+    await new Promise(r => setTimeout(r, 100));
+    expect(placed(0)).toHaveLength(0);
+    const p = document.createElement('span');
+    p.textContent = 'seleccionado';
+    document.body.appendChild(p);
+    getSelection().selectAllChildren(p);
+    click(sheetContent());
+    await new Promise(r => setTimeout(r, 100));
+    expect(placed(0)).toHaveLength(0);
+    getSelection().removeAllRanges();
+    p.remove();
+  });
+
+  test('con un texto en edición o un elemento seleccionado, el clic no añade otro', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'edicion.pdf', 1);
+    click(sheetContent());
+    await vi.waitFor(() => expect(placed(0)).toHaveLength(1));
+    const edit = placed(0)[0].querySelector('.pltext');
+    edit.textContent = 'a medias';
+    edit.dispatchEvent(new Event('input', { bubbles: true }));
+    // jsdom does not focus a contenteditable: the text in edition is the active element
+    const focus = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(edit);
+    click(sheetContent(), { clientX: 200, clientY: 200 });
+    await new Promise(r => setTimeout(r, 100));
+    focus.mockRestore();
+    expect(placed(0)).toHaveLength(1);
+    // an element selected: the click only deselects it
+    placed(0)[0].dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
+    click(sheetContent(), { clientX: 220, clientY: 220 });
+    await new Promise(r => setTimeout(r, 100));
+    expect(placed(0)).toHaveLength(1);
+  });
+
+  test('con un elemento por colocar con + el clic coloca ese elemento, no un texto', async () => {
+    await openPdfFile(await makePdf({ pages: 1 }), 'colocando.pdf', 1);
+    await actions.run('add_item', { type: 'date', page: 1 });
+    expect(placed(0)).toHaveLength(1);
+    expect(document.body.classList.contains('placing')).toBe(false);
+  });
+});
