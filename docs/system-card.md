@@ -45,12 +45,12 @@ Un monitor en GitHub Actions comprueba cada 5 minutos, salvo de 03:00 a 04:59 UT
 | Medida | Contra qué |
 |---|---|
 | Marcadores en el navegador; Presidio, reglas de direcciones y el NER de spaCy en la API; la respuesta se restaura después de guardar la traza | Datos personales en Anthropic o en Langfuse |
-| Filtro de tema e inyección antes de Haiku | Uso fuera del documento, inyección de prompt, pedir el prompt |
+| Filtro de tema e inyección antes de Haiku: inyección, juegos de rol y extracción de datos se comprueban antes que el tema, sin tildes, mayúsculas ni separadores | Uso fuera del documento, inyección de prompt reescrita, pedir el prompt, pedir datos de otras personas |
 | El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
 | Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
 | Chequeo determinista de cada respuesta | Respuestas ajenas al documento (cultura general, opinión) |
 | Comprobación de cada cita en el texto del documento (`check_quotes` en `api/guards/output.py`); sin cita o con una cita que no está, «No lo encuentro en el documento» | Respuestas sobre el contenido que el documento no dice |
-| Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
+| Enviar siempre espera a que la persona pulse. Firmar con certificado desde la caja abre un campo de contraseña en el sitio de firma (o la ventana del certificado si no hay uno guardado) y solo firma cuando la persona escribe la contraseña y pulsa | Que la IA actúe por su cuenta |
 | 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
 | Cada paso se deshace por separado y *Deshacer todo* quita la petición entera | Errores de la IA |
 | Cabeceras de seguridad en la web: CSP que solo admite los orígenes que carga, HSTS, `nosniff`, `Referrer-Policy` y `Permissions-Policy` | Scripts inyectados, carga de orígenes ajenos, meter la web en un marco, uso de cámara, micrófono o ubicación |
