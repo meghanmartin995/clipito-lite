@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { copyOf, formatText, textFormat, textItem, toDrawable } from './items.js';
+import { copyOf, formatText, signatureWidth, textFormat, textItem, toDrawable } from './items.js';
 
 const text = { t: 'text', text: 'Hola', x: 40, y: 50, k: 1 };
 
@@ -87,5 +87,22 @@ describe('toDrawable', () => {
     expect(toDrawable({ t: 'stamp', name: 'Estudio López, S.L.', cif: 'b12345678', city: '', x: 70, y: 80 }, saved)).toMatchObject({ kind: 'stamp', lines: ['ESTUDIO LÓPEZ, S.L.', 'B12345678'] });
     expect(toDrawable({ t: 'stamp', name: '', x: 70, y: 80 }, saved)).toBeNull();
     expect(toDrawable({ t: 'cert', x: 1, y: 1 }, saved)).toBeNull();
+  });
+});
+
+describe('signatureWidth', () => {
+  test('the typed signature is as wide as the download draws it, from its width in em', () => {
+    expect(signatureWidth({ text: 'Ana' }, { handEm: 5 })).toBeCloseTo(30, 5);
+    expect(signatureWidth({ text: 'Ana' }, { handEm: 10 })).toBeCloseTo(60, 5);
+  });
+  test('the drawn signature is as wide as its proportions say at the drawn height', () => {
+    expect(signatureWidth({ png: 'data:image/png;base64,x' }, { png: { w: 200, h: 100 } })).toBeCloseTo(18, 5);
+    expect(signatureWidth({ png: 'data:image/png;base64,x' }, { png: { w: 100, h: 100 } })).toBeCloseTo(9, 5);
+  });
+  test('without a signature, or when it cannot be measured, there is no width', () => {
+    expect(signatureWidth({}, {})).toBeNull();
+    expect(signatureWidth({ text: 'Ana' }, { handEm: 0 })).toBeNull();
+    expect(signatureWidth({ png: 'x' }, { png: { w: 0, h: 0 } })).toBeNull();
+    expect(signatureWidth({ png: 'x' }, {})).toBeNull();
   });
 });

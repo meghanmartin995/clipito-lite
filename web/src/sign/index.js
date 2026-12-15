@@ -4,9 +4,9 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { chooseSpot } from './spots.js';
-import { textFormat, toDrawable } from './items.js';
-import { handPng, textPng, readPngDataUrl, isEmptySpot } from './render.js';
+import { chooseSpot, fitToLine, findDateSites, chooseDateSite, dateItems } from './spots.js';
+import { textFormat, toDrawable, signatureWidth } from './items.js';
+import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
 
@@ -61,7 +61,7 @@ export function forgetSigning() {
   host?.clearSigning();
 }
 
-const textsAdded = state => state.pages.flatMap((p, k) => (p.adds || []).filter(a => a.t === 'text' && a.text).map(a => ({ page: k, x: a.x, x1: a.x, y: a.y, y0: a.y, y1: a.y, text: a.text })));
+const textsAdded = state => state.pages.flatMap((p, k) => (p.adds || []).filter(a => a.t === 'text' && a.text).map(a => ({ page: k, x: a.x, x1: a.x, y: a.y, y0: a.y, y1: a.y, text: a.text, added: true })));
 
 /* The choice for the open document: { spot } | { ask } | { none }. Kept while the pages, the added texts and the details stay the same. */
 async function choose() {
@@ -71,14 +71,16 @@ async function choose() {
   const key = JSON.stringify([state.pages.map(p => [p.id, p.rot || 0]), added.map(l => [l.page, l.text]), details.name, details.dni]);
   if (cache?.key === key) return cache.value;
   let value;
+  let lines = [];
   try {
     const found = await findSignSpots(state.pages);
-    value = chooseSpot({ spots: found.spots, lines: [...found.lines, ...added] }, details);
+    lines = [...found.lines, ...added];
+    value = chooseSpot({ spots: found.spots, lines }, details);
   } catch (e) {
     captureError(e);
     value = { none: true };
   }
-  cache = { key, value };
+  cache = { key, value, lines };
   return value;
 }
 
@@ -88,39 +90,60 @@ function clearPreview() {
   document.querySelectorAll('#pages .signprev').forEach(el => el.remove());
 }
 
-/* Puts the signature at a site. A site with scale below 1 is placed by its centre and then given its scale, so it keeps the room the site found for it. */
-function place(spot) {
-  const scale = spot.s && spot.s < 1 ? spot.s : 1;
-  if (scale === 1) return host.placeSignature(spot);
-  const centred = spot.align === 'start' ? spot.x + spot.w / 2 : spot.x;
-  host.placeSignature({ page: spot.page, x: centred, y: spot.y });
+/* The saved signature at scale 1 in % of the page: { w, h }. When it cannot be measured (no canvas, unreadable PNG) the site's nominal size is used and the failure goes to Sentry. */
+async function naturalSize(spot) {
+  const nominal = { w: spot.w && spot.s ? spot.w / spot.s : 20, h: spot.h && spot.s ? spot.h / spot.s : 12 };
+  try {
+    const saved = host.signing?.() ?? {};
+    const measure = saved.png ? { png: readPngDataUrl(saved.png) } : { handEm: saved.text ? await handWidth(saved.text) : 0 };
+    const w = signatureWidth(saved, measure);
+    if (!w) throw new Error('the saved signature cannot be measured');
+    return { w, h: nominal.h };
+  } catch (e) {
+    captureError(e);
+    return nominal;
+  }
+}
+
+/* Where the signature goes at a site, fitted to its line: { page, x, y, s }. */
+async function geometry(spot) {
+  return fitToLine(spot, cache?.lines ?? [], await naturalSize(spot));
+}
+
+/* Puts the signature at a site, fitted to its line. A scale below 1 is applied after placing it by its centre. */
+async function place(spot, fitted) {
+  const g = fitted ?? await geometry(spot);
+  host.placeSignature({ page: g.page, x: g.x, y: g.y });
+  if (g.s >= 1) return;
   const sel = host.selected();
-  const item = sel?.item ?? host.state().pages[spot.page]?.adds?.at(-1);
+  const item = sel?.item ?? host.state().pages[g.page]?.adds?.at(-1);
   if (item?.t !== 'sig') return;
-  item.s = scale;
+  item.s = g.s;
   if (sel?.el) host.refreshItem(sel.el, item);
 }
 
-function showPreview(spots) {
+async function showPreview(spots, run) {
+  const fitted = await Promise.all(spots.map(geometry));
+  if (run !== undefined && run !== previewRun) return null;
   clearPreview();
   let first = null;
-  for (const s of spots) {
+  spots.forEach((spot, i) => {
+    const s = fitted[i];
     const c = sheetOf(s.page);
-    if (!c) continue;
+    if (!c) return;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'signprev';
     b.style.left = `${s.x}%`;
     b.style.top = `${s.y}%`;
-    if (s.s && s.s !== 1) b.style.setProperty('--s', s.s);
-    if (s.align) b.dataset.align = s.align;
+    if (s.s !== 1) b.style.setProperty('--s', s.s);
     b.setAttribute('aria-label', 'Firma aquí');
     b.title = 'Firma aquí';
     b.innerHTML = host.signatureHtml();
-    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); place(s); };
+    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); place(spot, s); };
     c.appendChild(b);
     first ||= b;
-  }
+  });
   return first;
 }
 
@@ -131,7 +154,7 @@ export async function signForMe() {
   const choice = await choose();
   if (choice.spot) return place(choice.spot);
   if (choice.ask) {
-    showPreview(choice.ask)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    (await showPreview(choice.ask))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
   }
   return host.startPlace('sig', { mine: true });
@@ -149,14 +172,29 @@ export async function showSignPreview() {
   if (!host?.isReal() || !host.hasSignature() || !host.canSign()) return;
   const choice = await choose();
   if (run !== previewRun || !choice.spot || !host.canSign()) return;
-  showPreview([choice.spot]);
+  await showPreview([choice.spot], run);
 }
 
 const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };
 
-/* add_item: text and date stay on the page, selected; the rest ask for a click where they go.
+/* Today's date in its blank of the document ("a ___ de ___", "Fecha:"): true when it was put there, false when there is no blank, the document is no real PDF or the detection fails. page is 1-based, or undefined. */
+async function putDate(page) {
+  if (!host.isReal?.()) return false;
+  try {
+    const choice = await choose();
+    const site = chooseDateSite(findDateSites(cache?.lines ?? []), { page: page === undefined ? undefined : page - 1, spot: choice.spot });
+    if (!site) return false;
+    dateItems(site, new Date(), host.signing?.().today ?? '').forEach(item => host.putItem(site.page, item));
+    return true;
+  } catch (e) {
+    captureError(e);
+    return false;
+  }
+}
+
+/* add_item: text and date stay on the page, selected (the date in its blank when the document has one); the rest ask for a click where they go.
    A page that does not exist, or all_pages on anything but initials, changes nothing. */
-export function addItem({ type, page, text, all_pages: allPages } = {}) {
+export async function addItem({ type, page, text, all_pages: allPages } = {}) {
   const pages = host.state().pages;
   const bad = { ok: false, reason: 'invalid_input' };
   if (page !== undefined && !(Number.isInteger(page) && page >= 1 && page <= pages.length)) return bad;
@@ -164,7 +202,7 @@ export function addItem({ type, page, text, all_pages: allPages } = {}) {
   const at = page === undefined ? host.currentPage() : page - 1;
   if (type === 'initials' && allPages) host.initialsEverywhere();
   else if (type === 'text') host.putItem(at, { t: 'text', text: text || '', x: 50, y: 62 });
-  else if (type === 'date') host.putItem(at, { t: 'date', x: 50, y: 62 });
+  else if (type === 'date') { if (!await putDate(page)) host.putItem(at, { t: 'date', x: 50, y: 62 }); }
   else if (KIND[type]) {
     if (page !== undefined) host.showPage(at);
     host.addKind(KIND[type]);

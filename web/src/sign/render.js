@@ -45,6 +45,15 @@ export async function handPng(text, ink) {
   return { png: await pngOf(canvas), w: wEm, h: hEm };
 }
 
+/* The width in em handPng gives the signature or the initials, without making the image. */
+export async function handWidth(text) {
+  const font = `${SCALE}px ${HAND}`;
+  await fontReady(font, text);
+  const probe = canvasOf(1, 1).ctx;
+  probe.font = font;
+  return probe.measureText(text).width / SCALE + 0.6;
+}
+
 /* A block of text in the standard look: lines, bold, ink and alignment inside a box at least minWidth em wide (em of the text). */
 export async function textPng({ lines, bold, color, align, minWidth = 0 }) {
   const font = `${bold ? 'bold ' : ''}${SCALE}px ${UI}`;
