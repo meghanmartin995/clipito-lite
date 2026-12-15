@@ -215,6 +215,19 @@ describe('real pdf in the app', () => {
     await vi.waitFor(async () => expect(await savedNames()).toContain('Contrato nuevo'));
   });
 
+  test('Tus archivos aparece con el primer archivo y se oculta al quitarlo', async () => {
+    await files.forgetFiles();
+    await openPdfFile(await makePdf({ pages: 1 }), 'seccion.pdf', 1);
+    document.querySelector('[data-go="start"]').click();
+    const section = document.querySelector('.files');
+    expect(section.hidden).toBe(false);
+    expect(cards().length).toBeGreaterThan(0);
+    expect(document.querySelector('#noFiles').hidden).toBe(true);
+    cards().forEach(c => c.querySelector('.frm').click());
+    expect(cards()).toHaveLength(0);
+    expect(section.hidden).toBe(true);
+  });
+
   test('a rename made right after a page change is still the saved name', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'carrera.pdf', 3);
     await vi.waitFor(async () => expect(await savedNames()).toContain('carrera'));

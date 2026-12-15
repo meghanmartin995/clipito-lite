@@ -81,3 +81,50 @@ describe('saved files', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('recordOf y docOf', () => {
+  const adds = [{ t: 'text', x: 10, y: 20, k: 1, text: 'hola' }, { t: 'sig', x: 5, y: 6, k: 2 }];
+  const doc = () => ({
+    pages: [{ id: 'a:0', rot: 90, src: 'a', n: 0, adds }, { id: 'demo', rot: 0 }],
+    fills: { d_name: 'Ana' }, pdfEdits: {}, filledOnce: true, filledAt: 5, stage: 'done', mine: 'sig', signedAt: 99,
+  });
+
+  test('recordOf y docOf conservan adds, stage, mine y signedAt', () => {
+    const rec = files.recordOf(doc());
+    expect(rec.pages).toHaveLength(1);
+    expect(rec.sources).toEqual(['a']);
+    expect(rec.pages[0].adds).toEqual(adds);
+    expect(rec.pages[0].adds).not.toBe(adds); // copied by value
+    expect(rec).toMatchObject({ stage: 'done', mine: 'sig', signedAt: 99, filledOnce: true, filledAt: 5, fills: { d_name: 'Ana' } });
+    expect(files.docOf(rec)).toMatchObject({ stage: 'done', mine: 'sig', signedAt: 99, filledOnce: true });
+    expect(files.docOf(rec).pages[0].adds).toEqual(adds);
+  });
+
+  test('docOf de un registro antiguo da la etapa de filledOnce y ningún elemento', () => {
+    const old = { pages: [{ id: 'a:0', rot: 0, src: 'a', n: 0 }], fills: {}, pdfEdits: {}, filledOnce: false };
+    const d = files.docOf(old);
+    expect(d.stage).toBe('fill');
+    expect(d.mine).toBe('ghost');
+    expect('signedAt' in d).toBe(false);
+    expect(d.pages[0].adds ?? []).toEqual([]);
+    expect(files.docOf({ ...old, filledOnce: true }).stage).toBe('sign');
+  });
+
+  test('un guardado empezado antes de forgetFiles no vuelve a crear el archivo', async () => {
+    const src = await files.saveSource('a.pdf', bytes(7));
+    const pending = files.saveFile({ id: 'f9', name: 'x', pages: [], sources: [src] });
+    await files.forgetFiles();
+    await pending;
+    expect(await files.listFiles()).toEqual([]);
+  });
+
+  test('un restoreFile en curso cuando se llama a forgetFiles no devuelve el archivo', async () => {
+    const src = await files.saveSource('a.pdf', bytes(8));
+    await files.saveFile({ id: 'f8', name: 'x', pages: [], sources: [src] });
+    const removed = await files.removeFile('f8');
+    const restoring = files.restoreFile(removed);
+    await files.forgetFiles();
+    await restoring;
+    expect(await files.listFiles()).toEqual([]);
+  });
+});
