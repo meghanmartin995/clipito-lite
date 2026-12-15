@@ -73,3 +73,8 @@ def test_rules_leave_doubts_for_the_model():
     by_id = {c["id"]: c for c in CASES}
     for case_id in ("nor-20", "nor-15", "lim-21", "lim-24", "nor-05", "nor-07"):
         assert _plan(by_id[case_id]) is None, case_id
+
+
+def test_lim25_has_no_rules_plan_and_goes_to_the_model():
+    case = next(c for c in CASES if c["id"] == "lim-25")
+    assert _plan(case) is None

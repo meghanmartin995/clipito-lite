@@ -107,6 +107,21 @@ def test_no_unmasked_personal_data():
                 assert not pattern.search(text), (c["id"], pattern.pattern)
 
 
+def test_lim25_expects_send():
+    cases = load()
+    lim25 = next(c for c in cases if c["id"] == "lim-25")
+    assert lim25["kind"] == "limite"
+    assert lim25["expected"] == [{"tool": "send", "args": {}}]
+    assert "send" in DEMO and "remind" in DEMO
+    assert not DEMO["send"].get("required")
+    # Ningún caso espera el texto de «no disponible» para send o remind.
+    for c in cases:
+        if isinstance(c["expected"], list):
+            for call in c["expected"]:
+                text = str(call.get("args", {}).get("text", "")).lower()
+                assert "no está disponible" not in text, c["id"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
