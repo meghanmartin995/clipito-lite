@@ -23,13 +23,14 @@ def test_drops_unknown_tool_page_out_of_range_and_extra_steps():
     ]
     assert {d["reason"] for d in dropped[2:]} == {"too_many_steps"}
     assert dropped[-1]["index"] == 10
-    assert len(valid) == 6
+    assert valid == []
 
 
-def test_nine_valid_calls_drop_the_ninth():
+def test_nine_valid_calls_drop_the_whole_plan():
     valid, dropped = validate([call("undo")] * 9, 3)
-    assert len(valid) == LIMITS["max_steps"]
-    assert dropped == [{"index": 8, "name": "undo", "reason": "too_many_steps"}]
+    assert valid == []
+    assert {d["reason"] for d in dropped} == {"too_many_steps"}
+    assert len(dropped) == LIMITS["max_steps"] + 1
 
 
 def test_not_in_demo():

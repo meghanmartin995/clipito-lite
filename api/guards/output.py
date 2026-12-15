@@ -103,7 +103,8 @@ def _reason(
         models[name].model_validate(inputs)
     except ValidationError:
         return "invalid_input"
-    if name == "answer" and len(inputs["text"]) > limits["answer_max_chars"]:
+    # El PRD pide respuestas de menos de `answer_max_chars` caracteres.
+    if name == "answer" and len(inputs["text"]) >= limits["answer_max_chars"]:
         return "invalid_input"
     if any(not 1 <= p <= page_count for p in _pages(inputs)):
         return "page_out_of_range"
@@ -111,18 +112,22 @@ def _reason(
 
 
 def validate(tool_calls: list, page_count: int) -> tuple[list[dict], list[dict]]:
-    """Separa las llamadas válidas de las descartadas, con su motivo."""
+    """Separa las llamadas válidas de las descartadas, con su motivo.
+
+    Un plan de más de `max_steps` pasos se descarta entero: cada llamada conserva su
+    motivo si lo tiene y las demás llevan `too_many_steps`.
+    """
     if page_count < 1:
         raise ValueError("page_count must be at least 1")
     tools, models, limits = _contract()
+    too_many = len(tool_calls) > limits["max_steps"]
     valid: list[dict] = []
     dropped: list[dict] = []
     for index, call in enumerate(tool_calls):
         name = call.get("name") if isinstance(call, dict) else None
-        if index >= limits["max_steps"]:
+        reason = _reason(call, page_count, tools, models, limits)
+        if reason is None and too_many:
             reason = "too_many_steps"
-        else:
-            reason = _reason(call, page_count, tools, models, limits)
         if reason is None:
             valid.append(call)
         else:
@@ -197,11 +202,11 @@ def _content_words(text: str) -> set[str]:
 def check_answer(request: str, text: str, document: str) -> str | None:
     """Devuelve `"off_topic"` si el texto de un `answer` no trata del documento.
 
-    Una petición con vocabulario del documento nunca se bloquea. Si no, el texto
-    tiene que compartir con el documento o con las acciones de la app un marcador,
-    un número de dos o más cifras o una palabra de contenido.
+    Una petición con vocabulario del documento que no pide nada ajeno nunca se
+    bloquea. Si no, el texto tiene que compartir con el documento o con las acciones
+    de la app un marcador, un número de dos o más cifras o una palabra de contenido.
     """
-    if topic.mentions_document(request):
+    if topic.mentions_document(request) and not topic.asks_off_topic(request):
         return None
     tools, _, _ = _contract()
     corpus = " ".join(
