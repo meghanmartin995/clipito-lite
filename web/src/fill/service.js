@@ -12,20 +12,55 @@ export const LABELS = {
   iban: ['IBAN'],
 };
 
+/* Complements that say what a detail is for, not whose it is: «IBAN para la tasa». */
+export const PURPOSE = ['para'];
+
 /* Complements that name the person who fills in: «Nombre del solicitante». Any other complement names someone else. */
 export const OTHERS_OK = ['solicitante', 'interesado/a', 'interesado', 'interesada', 'titular', 'declarante', 'firmante'];
 
-export const MIN_FILL_SIZE = 5;
+export const MIN_FILL_SIZE = 7;
+export const LINE_GAP = 1.2;
 
-/* Font size at which text fits in width: the spot's size if it fits, else the size that fits (to 0.1 down, not under MIN_FILL_SIZE). */
-export function fitSize(text, size, width, measure) {
-  const wide = measure(text, size);
-  if (!(wide > width)) return size;
-  return Math.max(MIN_FILL_SIZE, Math.floor((size * width / wide) * 10) / 10);
+/* Lines of text no wider than width at size: by words, and a word wider than the width is cut by characters. */
+function wrapLines(text, size, width, measure) {
+  const lines = [];
+  let line = '';
+  const flush = () => { if (line) lines.push(line); line = ''; };
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (line && measure(`${line} ${word}`, size) <= width) { line = `${line} ${word}`; continue; }
+    flush();
+    let rest = word;
+    while (measure(rest, size) > width && rest.length > 1) {
+      let n = 1;
+      while (n < rest.length && measure(rest.slice(0, n + 1), size) <= width) n++;
+      lines.push(rest.slice(0, n));
+      rest = rest.slice(n);
+    }
+    line = rest;
+  }
+  flush();
+  return lines;
 }
 
-/* A fill of a gap with the size its value fits at; fields and spots without a value keep theirs. */
-export const fitFill = (fill, measure) => (fill.kind === 'gap' && !isBlank(fill.value) ? { ...fill, size: fitSize(fill.value, fill.full ?? fill.size, fill.w - 2, measure), full: fill.full ?? fill.size } : fill);
+/* { size, lines } for text in width: one line at the spot's size if it fits, else one line at the size that fits
+   (to 0.1 down, not under MIN_FILL_SIZE), else lines of MIN_FILL_SIZE. */
+export function fitLines(text, size, width, measure) {
+  const wide = measure(text, size);
+  if (!(wide > width)) return { size, lines: [text] };
+  const fits = Math.floor((size * width / wide) * 10) / 10;
+  if (fits >= MIN_FILL_SIZE) return { size: fits, lines: [text] };
+  return { size: MIN_FILL_SIZE, lines: wrapLines(text, MIN_FILL_SIZE, width, measure) };
+}
+
+/* Font size at which text fits in one line: the spot's size if it fits, else the size that fits, not under MIN_FILL_SIZE. */
+export const fitSize = (text, size, width, measure) => fitLines(text, size, width, measure).size;
+
+/* A fill of a gap with the size and lines its value fits at; fields and spots without a value keep theirs. */
+export function fitFill(fill, measure) {
+  if (fill.kind !== 'gap' || isBlank(fill.value)) return fill;
+  const full = fill.full ?? fill.size;
+  return { ...fill, ...fitLines(fill.value, full, fill.w - 2, measure), full };
+}
 
 const OTHER = 'other';
 const MIN_GAP = 50;
@@ -51,7 +86,7 @@ function classify(text) {
   for (const [label, key] of LABEL_LIST) {
     if (!norm.startsWith(`${label} `)) continue;
     const rest = norm.slice(label.length + 1).replace(/^(del|de la|de) /, '');
-    return OWN.has(rest) ? key : OTHER;
+    return OWN.has(rest) || PURPOSE.some(word => rest === word || rest.startsWith(`${word} `)) ? key : OTHER;
   }
   return null;
 }
@@ -217,7 +252,10 @@ export function toMarks(doc, measure) {
     for (const fill of doc.fills?.[page.id] ?? []) {
       if (isBlank(fill.value)) continue;
       if (fill.kind === 'field') (marks.fields[page.src] ||= {})[fill.name] = fill.value;
-      else add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base, size: measure ? fitFill(fill, measure).size : fill.size, text: fill.value });
+      else {
+        const { size, lines } = measure ? fitFill(fill, measure) : { size: fill.size, lines: [fill.value] };
+        lines.forEach((text, i) => add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base - i * LINE_GAP * size, size, text }));
+      }
     }
     for (const edit of doc.pdfEdits?.[page.id] ?? []) {
       const box = itemBox(edit);
