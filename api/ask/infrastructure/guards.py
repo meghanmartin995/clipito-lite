@@ -66,3 +66,8 @@ class GuardsAdapter:
 
     def check_answer(self, request: str, text: str, document: str) -> str | None:
         return output.check_answer(request, text, document)
+
+    def check_quotes(
+        self, request: str, evidence: list[dict] | None, document: str
+    ) -> tuple[str | None, list[dict]]:
+        return output.check_quotes(request, evidence, document)

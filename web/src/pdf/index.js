@@ -5,6 +5,7 @@ import { buildPdf } from './writer.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
 import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
+import { XFA_DYNAMIC, REPAIRED } from './strings.js';
 import { createConvertClient } from './convert-client.js';
 import { getClientId } from '../client-id.js';
 import { WAKING_AFTER_MS, isApiAwake, markApiAwake } from '../api-wake.js';
@@ -55,11 +56,17 @@ async function readFile(file) {
   return { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name };
 }
 
+/* The line the app shows after opening, or null: a dynamic XFA form cannot be filled here; a damaged file was repaired. */
+const openNotice = ({ xfa, repaired }) => (xfa === 'dynamic' ? XFA_DYNAMIC : repaired ? REPAIRED : null);
+
 /* Opens a PDF or a photo and saves its original. saved is false when IndexedDB failed: it still opens for this visit.
-   scanned: the first page has no text layer and has an image, so its text needs OCR. */
+   scanned: the first page has no text layer and has an image, so its text needs OCR.
+   xfa: 'dynamic', 'static' or null. repaired: the file was damaged and the repaired copy is the original kept.
+   notice: the line to show about the file, or null. */
 export async function openPdf(file, { askPassword } = {}) {
-  const { bytes, name } = await readFile(file);
-  const loaded = await loadPdf(bytes, { askPassword });
+  const { bytes: original, name } = await readFile(file);
+  const loaded = await loadPdf(original, { askPassword });
+  const { bytes } = loaded;
   let srcId;
   let saved = true;
   try {
@@ -71,7 +78,8 @@ export async function openPdf(file, { askPassword } = {}) {
   }
   open.set(srcId, { pdf: loaded.pdf, bytes, password: loaded.password, sizes: loaded.sizes, name, signed: loaded.signed });
   const pages = pagesOf(srcId, loaded.pageCount);
-  return { srcId, name: stem(name), pages, signed: loaded.signed, saved, scanned: await needsOcr(pages[0]) };
+  const { xfa, repaired } = loaded;
+  return { srcId, name: stem(name), pages, signed: loaded.signed, saved, scanned: await needsOcr(pages[0]), xfa, repaired, notice: openNotice(loaded) };
 }
 
 /* Opens another PDF to add its pages to the open document. */
@@ -88,7 +96,7 @@ export async function reopenPdf(record, { askPassword } = {}) {
     const source = await findSource(id);
     if (!source) throw notPdf();
     const loaded = await loadPdf(source.bytes, { askPassword });
-    open.set(id, { pdf: loaded.pdf, bytes: source.bytes, password: loaded.password, sizes: loaded.sizes, name: source.name, signed: loaded.signed });
+    open.set(id, { pdf: loaded.pdf, bytes: loaded.bytes, password: loaded.password, sizes: loaded.sizes, name: source.name, signed: loaded.signed });
     if (source.ai) aiChanged.set(id, source.ai);
   }
   return { pages: record.pages, signed: record.sources.some(id => open.get(id)?.signed === true) };
@@ -258,7 +266,8 @@ export const downloadSelection = (pages, idx, name, marks) => prepareAndSave(pre
 export const downloadPagePng = (pages, i, name, marks) => prepareAndSave(preparePagePng(pages, i, name, marks));
 export const downloadPngs = (pages, name, marks) => prepareAndSave(preparePngs(pages, name, marks));
 
-/* Unrotated page size in points and the total turn (the page's own plus the person's), for placing things over the sheet. */
+/* Unrotated page size in points and the total turn (the page's own plus the person's), for placing things over the sheet.
+   Text and fields are read from the corner of the visible box, so the size is all they need. */
 export function pageGeometry(page) {
   const s = open.get(page.src)?.sizes[page.n];
   return { w: s?.w ?? 612, h: s?.h ?? 792, rot: (((s?.rot ?? 0) + (page.rot || 0)) % 360 + 360) % 360 };

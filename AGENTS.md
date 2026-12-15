@@ -64,6 +64,8 @@ npx playwright install --with-deps
 npx playwright test
 ```
 
+El corpus de PDF difíciles (AcroForm, XFA, escaneado, foto, con contraseña, dañado, PDF/A, largo, girado, no latino, firmado y con actualizaciones incrementales) está en `docs/samples/corpus/`; lo genera `docs/samples/corpus/make_corpus.py`, que dice en su cabecera cómo lanzarlo. Lo prueban `web/src/corpus.test.js`, un test por tipo, y `e2e/tests/corpus.spec.js`, solo en Chromium.
+
 El CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada pull request y en cada push a `staging` y `main`, con tres jobs: `web` (`npm test`, `npm run deps` y el build), `api` (`ruff check api evals scripts loadtest`, `lint-imports`, `python -m pytest api`, `python -m pytest evals`, `python -m pytest scripts` y `python -m pytest loadtest`) y `e2e` (las pruebas de punta a punta; si fallan, sube el informe). El job `e2e` guarda los navegadores en la caché de GitHub según `e2e/package-lock.json`; solo los descarga cuando cambia la versión de Playwright. Una pull request pasa el CI antes de fusionarse. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) abre cada semana pull requests de actualización contra `staging` para npm, pip y GitHub Actions.
 
 El informe de uso de IA (`docs/ai-usage.md`), desde la raíz y en el mismo entorno; lee las claves de Langfuse del `.env`:

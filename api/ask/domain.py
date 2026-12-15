@@ -28,6 +28,18 @@ ACTIONS_LIMIT_MESSAGE = (
 )
 # Respuesta fija cuando el plan pasa de `max_steps` (8) de shared/tools.json.
 TOO_MANY_STEPS_MESSAGE = "Pide como mucho 8 pasos a la vez."
+# Respuesta fija cuando una cita no está en el documento o falta (guardrail 3), y la
+# que el prompt pide si el documento no dice lo que se pregunta.
+NOT_FOUND_MESSAGE = "No lo encuentro en el documento"
+# Respuesta fija que el prompt pide ante un dato personal de otra persona.
+PRIVATE_DATA_MESSAGE = "No puedo mostrar datos personales de otra persona"
+# Respuestas que no afirman nada del contenido: no necesitan cita.
+FIXED_ANSWERS = (
+    BLOCKED_MESSAGE,
+    NOT_FOUND_MESSAGE,
+    PRIVATE_DATA_MESSAGE,
+    TOO_MANY_STEPS_MESSAGE,
+)
 
 
 class AskError(Exception):
@@ -121,6 +133,11 @@ def _number(page: PageText) -> int:
 def is_blocked_message(text: str) -> bool:
     """Dice si `text` es el mensaje fijo, sin mayúsculas, espacios ni puntuación final."""
     return _normalized(text) == _normalized(BLOCKED_MESSAGE)
+
+
+def is_fixed_answer(text: str) -> bool:
+    """Dice si `text` es una de `FIXED_ANSWERS`, sin mayúsculas, espacios ni puntuación final."""
+    return _normalized(text) in {_normalized(fixed) for fixed in FIXED_ANSWERS}
 
 
 def _normalized(text: str) -> str:
@@ -229,6 +246,11 @@ def is_question_limit_reached(usage: DailyUsage, limits: DailyLimits) -> bool:
 def too_many_steps_answer() -> dict:
     """La llamada `answer` que sustituye a un plan de demasiados pasos."""
     return {"name": "answer", "input": {"text": TOO_MANY_STEPS_MESSAGE}}
+
+
+def not_found_answer() -> dict:
+    """La llamada `answer` que sustituye a una respuesta con una cita que no se comprueba."""
+    return {"name": "answer", "input": {"text": NOT_FOUND_MESSAGE}}
 
 
 # Ruta de reglas: órdenes comunes que se resuelven sin llamar al modelo.

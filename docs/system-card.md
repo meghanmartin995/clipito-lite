@@ -14,7 +14,7 @@ flowchart LR
   H -->|ANTHROPIC_API_KEY<br>del servidor| C[Claude Haiku 5.5]
   H -->|clave propia<br>en X-Api-Key| C
   O --> G3
-  C --> G3[Validación de la salida<br>Pydantic + tools.json;<br>respuesta apoyada en el documento]
+  C --> G3[Validación de la salida<br>Pydantic + tools.json;<br>respuesta apoyada en el documento;<br>cada cita, en el documento]
   G3 -->|acciones válidas,<br>sin marcadores| W
   W -->|ejecuta cada paso y se ve;<br>cada paso se deshace por separado;<br>Deshacer todo quita la petición| P
   A -. traza .-> L[Langfuse Cloud UE]
@@ -49,6 +49,7 @@ Un monitor en GitHub Actions comprueba cada 5 minutos, salvo de 03:00 a 04:59 UT
 | El texto del PDF va como datos, separado de la petición | Inyección escondida en el documento |
 | Validación con Pydantic de cada acción | Acciones inventadas, páginas que no existen, demasiados pasos |
 | Chequeo determinista de cada respuesta | Respuestas ajenas al documento (cultura general, opinión) |
+| Comprobación de cada cita en el texto del documento (`check_quotes` en `api/guards/output.py`); sin cita o con una cita que no está, «No lo encuentro en el documento» | Respuestas sobre el contenido que el documento no dice |
 | Enviar y firmar con certificado siempre esperan a la persona | Que la IA actúe por su cuenta |
 | 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
 | Cada paso se deshace por separado y *Deshacer todo* quita la petición entera | Errores de la IA |
@@ -59,5 +60,5 @@ El detalle por riesgo está en `docs/security.md`.
 ## Qué no se mide todavía
 
 - Calidad con personas usuarias reales.
-- Alucinaciones en respuestas largas: las respuestas tienen menos de 600 caracteres y a lo que hay en el documento. Un chequeo determinista bloquea las que no comparten palabras, números ni marcadores con él, pero no comprueba que lo que dicen sea cierto.
+- Alucinaciones: las respuestas tienen menos de 600 caracteres. Cada respuesta sobre el contenido trae una o dos citas literales con su página, y la API comprueba que cada cita está en el texto del documento (enmascarado y normalizado en espacios, mayúsculas y guiones); si una no está, o falta en una pregunta sobre el contenido, la respuesta pasa a «No lo encuentro en el documento». No se comprueba que la respuesta diga lo mismo que su cita. Las preguntas meta (cuántas páginas tiene, qué puede hacer la caja), las órdenes y las respuestas fijas van sin cita y solo pasan el chequeo de tema, que mira si comparten palabras, números o marcadores con el documento.
 - Rendimiento con documentos largos o escaneados.

@@ -1,6 +1,6 @@
 /* Builds a new PDF from a page list with pdf-lib. Infrastructure. */
 import { drawItems } from './overlay.js';
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, PDFRawStream, PDFRef, PDFStream, StandardFonts, decodePDFRawStream, rgb, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFHexString, PDFString, PDFNumber, PDFInvalidObject, PDFRawStream, PDFRef, PDFStream, PDFCheckBox, PDFTextField, StandardFonts, decodePDFRawStream, rgb, degrees } from '@cantoo/pdf-lib';
 
 /* Characters of text that the standard Helvetica (WinAnsi) can write; the rest is counted in skipped. */
 function writable(font, text) {
@@ -13,28 +13,43 @@ function writable(font, text) {
   return { clean, skipped };
 }
 
+/* A text field takes the text; a check box is ticked by any value. Other fields keep theirs. */
 function applyFields(doc, values, font, tally) {
   let form;
   try { form = doc.getForm(); } catch { return; }
   for (const [name, value] of Object.entries(values)) {
     try {
+      const field = form.getField(name);
+      if (field instanceof PDFCheckBox) {
+        if (String(value).trim()) field.check();
+        continue;
+      }
+      if (!(field instanceof PDFTextField)) continue;
       const { clean, skipped } = writable(font, value);
       tally.skipped += skipped;
-      form.getTextField(name).setText(clean);
-    } catch { /* a missing or non-text field keeps its value */ }
+      field.setText(clean);
+    } catch { /* a missing field keeps its value */ }
   }
   form.updateFieldAppearances(font);
 }
 
+/* Marks come in points from the corner of the page's visible box (see reader.js), so that corner is added back. */
 function drawMarks(page, list, font, tally) {
+  const { x: ox, y: oy } = page.getCropBox();
   for (const m of list) {
-    if (m.kind === 'cover') page.drawRectangle({ x: m.x, y: m.y, width: m.w, height: m.h, color: rgb(1, 1, 1) });
+    if (m.kind === 'cover') page.drawRectangle({ x: m.x + ox, y: m.y + oy, width: m.w, height: m.h, color: rgb(1, 1, 1) });
     else if (m.kind === 'text') {
       const { clean, skipped } = writable(font, m.text);
       tally.skipped += skipped;
-      if (clean) page.drawText(clean, { x: m.x, y: m.y, size: m.size, font, color: rgb(0, 0, 0) });
+      if (clean) page.drawText(clean, { x: m.x + ox, y: m.y + oy, size: m.size, font, color: rgb(0, 0, 0) });
     }
   }
+}
+
+/* The written file shows what Clipito showed: the AcroForm fields and the pages, without the XFA form other readers would draw instead. */
+function dropXfa(doc) {
+  doc.catalog.delete(PDFName.of('NeedsRendering'));
+  doc.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict)?.delete(PDFName.of('XFA'));
 }
 
 /* pages: [{ id, src, n, rot }]; sources: { [srcId]: { bytes, password } }.
@@ -49,7 +64,8 @@ export async function buildPdf(pages, sources, marks, report = {}, { ai } = {}) 
   const load = async id => {
     if (!docs.has(id)) {
       // A file with only an owner password opens with ''; pdf-lib decrypts only when the password is defined.
-      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password ?? '', ignoreEncryption: false, updateMetadata: false });
+      const doc = await PDFDocument.load(sources[id].bytes, { password: sources[id].password ?? '', ignoreEncryption: false, updateMetadata: false, preserveXFA: true });
+      dropXfa(doc);
       const values = marks?.fields?.[id];
       if (values && Object.keys(values).length) {
         // Each document gets its own font: a font embedded in another document is not an object of this one.

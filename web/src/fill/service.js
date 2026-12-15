@@ -219,6 +219,31 @@ function fieldSpots(fields, lines) {
   return out;
 }
 
+/* The label of a check box: the text right after it on its line, or right before it. */
+function labelBeside(field, lines) {
+  const segs = lines.flat().filter(s => s.y >= field.y - 2 && s.y <= field.y + field.h + 2);
+  const right = segs.filter(s => s.x >= field.x + field.w - 2 && s.x - (field.x + field.w) < 3 * s.size).sort((a, b) => a.x - b.x)[0];
+  return right ?? segs.filter(s => s.x2 <= field.x + 2 && field.x - s.x2 < 3 * s.size).sort((a, b) => b.x2 - a.x2)[0];
+}
+
+/* Check boxes of the form whose label (or name) is clearly DNI or NIE: ticked like the boxes of the text, in their own field.
+   labels: the texts that label a check box, which are no label of a gap. */
+function checkFieldSpots(fields, lines) {
+  const spots = [];
+  const labels = new Set();
+  for (const f of fields) {
+    if (f.kind !== 'check') continue;
+    const label = labelBeside(f, lines);
+    if (label) labels.add(label);
+    if (f.readOnly || (f.value && f.value !== 'Off')) continue;
+    const test = CHECK_LABELS[normalize(label?.str ?? '').replace(/[:;,]+$/, '')] ?? CHECK_LABELS[normalize(f.name)];
+    if (!test) continue;
+    const size = Math.min(11, Math.max(7, f.h * 0.8));
+    spots.push({ ...spot('field', CHECK_KEY, { x: f.x, y: f.y, w: f.w, h: f.h }, size, f.y + (f.h - size) / 2 + 0.22 * size, f.name), test });
+  }
+  return { spots, labels };
+}
+
 const BLANK = '(?:_{2,}|\\.{6,}|…{2,})';
 const DATE_SEP = '(?:\\/|-|day of|dia de|de|of)';
 const DATE_GROUP = new RegExp(`${BLANK}(?:\\s*${DATE_SEP}\\s*(?:${BLANK}|\\d{2,4}))+`, 'g');
@@ -285,14 +310,18 @@ function checkSpots(lines, measure) {
 /* Spots of one page: [{ id, key, kind: 'field' | 'gap', name?, x, y, w, h, size, base, part?, sep?, lang?, test? }] in PDF points, origin bottom left.
    key is a detail, 'date' (today's date goes there) or 'check' (a box ticked when it names the saved DNI/NIE).
    A page with text fields takes its fields and the blanks drawn with underscores that no field covers; any other page takes every gap next to a known label.
+   A check box of the form labelled DNI or NIE is a 'check' spot of kind 'field' (with its name), like a box of the text; the label of a
+   check box is no label of a gap, and no gap lies over a field.
    measure(text, size), optional: the width of a text, to place the blanks of a date and the boxes inside their text. */
 export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, measure }) {
   const lines = lineSegments(text);
   const dates = dateSpots(lines, measure);
   const checks = checkSpots(lines, measure);
-  if (!fields.some(f => f.kind === 'text')) return [...gapSpots(lines, text, size, { skip: dates.used }), ...dates.spots, ...checks];
+  const boxes = checkFieldSpots(fields, lines);
+  const skip = new Set([...dates.used, ...boxes.labels]);
   const free = s => !fields.some(f => overlaps(s, f));
-  return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip: dates.used }), ...dates.spots, ...checks].filter(free)];
+  if (!fields.some(f => f.kind === 'text')) return [...[...gapSpots(lines, text, size, { skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
+  return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
 }
 
 export const neededKeys = spots => DETAIL_KEYS.filter(key => spots.some(s => s.key === key));

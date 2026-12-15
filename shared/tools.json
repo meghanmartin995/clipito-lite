@@ -2,8 +2,8 @@
   "version": 1,
   "about": "Acciones de la app que la caja de peticiones puede pedir. La web las ejecuta desde web/src/actions.js, la API se las da a Haiku como herramientas y la evaluación compara contra ellas. demo: true si entra en la demo de clase.",
   "tools": [
-    {"name": "answer", "demo": true, "description": "Responde una pregunta sobre el documento o explica por qué no puede hacer algo.",
-     "input_schema": {"type": "object", "properties": {"text": {"type": "string", "maxLength": 600}}, "required": ["text"], "additionalProperties": false}},
+    {"name": "answer", "demo": true, "description": "Responde una pregunta sobre el documento o explica por qué no puede hacer algo. evidence: una o dos citas literales del documento, cada una con su página, si la respuesta dice algo de su contenido.",
+     "input_schema": {"type": "object", "properties": {"text": {"type": "string", "maxLength": 600}, "evidence": {"type": "array", "maxItems": 2, "items": {"type": "object", "properties": {"quote": {"type": "string", "minLength": 1, "maxLength": 200}, "page": {"type": "integer", "minimum": 1}}, "required": ["quote", "page"], "additionalProperties": false}}}, "required": ["text"], "additionalProperties": false}},
     {"name": "open_file", "demo": true, "description": "Abre el selector para abrir un documento o añadirlo como páginas al abierto.",
      "input_schema": {"type": "object", "properties": {"mode": {"enum": ["open", "add"]}}, "required": ["mode"], "additionalProperties": false}},
     {"name": "delete_pages", "demo": true, "description": "Borra páginas. Números de página empezando en 1.",
