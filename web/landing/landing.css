@@ -140,7 +140,7 @@ main { position: relative; }
 .ask-a .ai { margin-left: 8px; }
 .sigs { display: flex; gap: 30px; margin-top: 26px; }
 .sig { flex: 1; }
-.sig p { margin: 5px 0 0 !important; font: 9px 'Inter', system-ui, sans-serif; color: #8a8a92; }
+.sig p { margin: 5px 0 0 !important; font: 9px 'Inter', system-ui, sans-serif; color: #74747c; }
 .sig-area { position: relative; height: 56px; border-bottom: 1px solid #cbc9c2; border-radius: 3px 3px 0 0; transition: background 0.4s ease, box-shadow 0.4s ease; }
 #sigbox.ask .sig-area { background: rgba(110, 100, 240, 0.07); box-shadow: 0 0 0 1.5px rgba(110, 100, 240, 0.55); animation: ask 1.4s ease-in-out infinite; }
 @keyframes ask { 50% { box-shadow: 0 0 0 4px rgba(110, 100, 240, 0.18), 0 0 0 1.5px rgba(110, 100, 240, 0.55); } }
@@ -193,7 +193,7 @@ main { position: relative; }
 .bar { display: block; height: 2px; margin-bottom: 15px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.1); }
 .bar i { display: block; width: 0; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--teal), var(--accent)); }
 .step b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
-.step > span:last-child { display: block; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.step > span:last-child { display: block; text-wrap: pretty; font-size: 13.5px; line-height: 1.5; color: #c0c0cb; }
 
 /* ---------------------------------------------------------------- facts */
 
@@ -221,7 +221,7 @@ main { position: relative; }
 /* The page: white, fine serif text, a soft shadow; it runs off the bottom of the picture. */
 .pp { position: absolute; left: 46px; right: 46px; top: 40px; height: 230px; padding: 26px 28px; border-radius: 3px; background: #fff; font: 11.5px/1.65 'Iowan Old Style', Palatino, Georgia, serif; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05), 0 14px 34px -14px rgba(20, 20, 40, 0.28); }
 .pp-h { font-weight: 700; margin-bottom: 4px !important; }
-.pp-cap { margin-top: 6px !important; font: 9.5px/1.3 'Inter', system-ui, sans-serif !important; color: #8a8a92; }
+.pp-cap { margin-top: 6px !important; font: 9.5px/1.3 'Inter', system-ui, sans-serif !important; color: #74747c; }
 .pp-sigline { height: 40px; border-bottom: 1px solid #cfcdc6; position: relative; }
 .ink { position: absolute; left: 6px; bottom: 3px; width: 128px; height: auto; }
 .ink path { fill: none; stroke: #1c2a6e; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 420; stroke-dashoffset: 420; transition: stroke-dashoffset 1.5s cubic-bezier(0.55, 0.1, 0.35, 1) 0.4s; }
@@ -483,7 +483,7 @@ main { position: relative; }
 /* The first sheet: the headline on the left, what it does and the button on the right, then the demo. */
 .hero-grid { position: relative; display: grid; grid-template-columns: 1.08fr 1fr; margin: 30px 8px 0; }
 .hero-main { padding: 10px 52px 10px 0; display: flex; align-items: center; }
-.hero-main h1 { margin: 0; font-size: clamp(40px, 5.3vw, 70px); line-height: 1.02; letter-spacing: -0.046em; font-weight: 600; color: #f4f4f7; text-wrap: balance; }
+.hero-main h1 { margin: 0; font-size: clamp(40px, 4.4vw, 64px); line-height: 1.02; letter-spacing: -0.046em; font-weight: 600; color: #f4f4f7; text-wrap: balance; }
 .hero-side { padding: 14px 0 14px 52px; border-left: 1px solid var(--line-2); display: flex; flex-direction: column; justify-content: center; }
 .hero-side .lede { margin: 0; max-width: 440px; font-size: 18px; text-align: left; }
 .hero-side .cta { justify-content: flex-start; margin-top: 28px; }
@@ -517,7 +517,7 @@ main { position: relative; }
 /* ---------------------------------------------------------------- friendlier: no rules, no marks */
 .hero-side { border-left: 0; }
 .leaf-hero .demo-wrap { margin-top: 72px; }
-.itab { font: 500 12px/1 'Inter', -apple-system, system-ui, sans-serif; letter-spacing: -0.005em; text-transform: none; color: #7a7a86; }
+.itab { font: 500 12px/1 'Inter', -apple-system, system-ui, sans-serif; letter-spacing: -0.005em; text-transform: none; color: #84848f; }
 .itab.on { color: #f1f1f5; }
 
 /* ---------------------------------------------------------------- border beam: a soft light running round the edge */
@@ -627,7 +627,7 @@ main { position: relative; }
 .dsig { position: absolute; right: 26px; top: 34px; display: flex; align-items: center; gap: 7px; padding-left: 9px; border-left: 1px solid #e6e5e0; font: 7px/1.4 'Inter', system-ui, sans-serif; color: #6b6b73; }
 .dsig em { display: block; font-style: normal; }
 .dsig b { display: block; font-weight: 600; color: #2b2b31; letter-spacing: 0.02em; }
-.dsig small { display: block; font-size: 6.5px; color: #8a8a92; }
+.dsig small { display: block; font-size: 6.5px; color: #74747c; }
 .dsig .ok { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #2f9e5b; }
 .dsig .ok svg { width: 10px; height: 10px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .tile:hover .dsig .ok { animation: okpop 0.5s var(--eo) 1.3s both; }
@@ -671,7 +671,7 @@ main { position: relative; }
 .merge .mf1, .merge .mf2, .merge .mf3, .merge .mout { transform: none; }
 .mfile { position: absolute; top: 58px; width: 58px; text-align: center; font-family: 'Inter', system-ui, sans-serif; }
 .mfile b { display: block; margin-top: 9px; font-size: 7.5px; font-weight: 500; color: #3a3a41; white-space: nowrap; }
-.mfile small { display: block; margin-top: 2px; font-size: 7px; color: #8d8d95; white-space: nowrap; }
+.mfile small { display: block; margin-top: 2px; font-size: 7px; color: #62626a; white-space: nowrap; }
 .mf1 { left: 28px; } .mf2 { left: 92px; } .mf3 { left: 156px; }
 .th { position: relative; height: 74px; padding: 9px 7px; border-radius: 2px; background: #fff; text-align: left; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.04), 0 8px 16px -10px rgba(20, 20, 40, 0.35); }
 .th i { display: block; height: 2px; margin: 0 0 4px; border-radius: 1px; background: #e2e1dc; }
@@ -704,7 +704,7 @@ main { position: relative; }
 .th .bars b { flex: 1; border-radius: 1px 1px 0 0; background: #93c6d9; }
 .th .bars b:last-child { background: #6aaec7; }
 .th-inv .row.tot i { background: #6aaec7; }
-.th .stamp { position: absolute; right: 6px; bottom: 9px; padding: 2px 3px; border: 1px solid rgba(214, 86, 124, 0.75); border-radius: 2px; font: 700 5.5px/1 'Inter', system-ui, sans-serif; letter-spacing: 0.08em; color: rgba(214, 86, 124, 0.9); transform: rotate(-12deg); }
+.th .stamp { position: absolute; right: 6px; bottom: 9px; padding: 2px 3px; border: 1px solid rgba(214, 86, 124, 0.75); border-radius: 2px; font: 700 5.5px/1 'Inter', system-ui, sans-serif; letter-spacing: 0.08em; color: #be3c64; transform: rotate(-12deg); }
 .th-out { position: relative; }
 .th-out::before, .th-out::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 2px; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 6px 12px -8px rgba(20, 20, 40, 0.3); }
 .th-out::before { transform: translate(6px, 5px) rotate(2deg); background: #fbfaf7; }
@@ -793,8 +793,6 @@ main { position: relative; }
 .folder-top { justify-content: space-between; }
 
 /* The privacy link and the plan buttons are links: no underline anywhere. */
-.priv-link { display: inline-block; margin-top: 14px; font-size: 14.5px; color: var(--accent); }
-.priv-link::after { content: ' \2192'; }
 .plan-pro .btn { margin-top: 0; }
 
 /* Links that look like buttons or tabs never show an underline, in any state. */
@@ -826,9 +824,14 @@ body:not(.lp) .foot a:hover { color: var(--text); }
 
 /* Footer columns: product, legal, code. */
 .lp .foot-in { grid-template-columns: 1.5fr repeat(3, 1fr); }
-.priv-row { display: flex; justify-content: center; margin-top: 28px; }
+/* The button under the feature pictures: a quiet pill, as «View all tools» in clipito.app. */
+.more-row { display: flex; justify-content: center; margin-top: 36px; }
+.more-link { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px; color: var(--text); text-decoration: none; font-size: 14.5px; font-weight: 500; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: background 0.2s ease; }
+.more-link:hover { background: rgba(255, 255, 255, 0.08); }
+.more-link svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s ease; }
+.more-link:hover svg { transform: translateX(2px); }
+.more-link, .more-link:hover, .more-link:focus, .more-link:focus-visible, .more-link:visited, .more-link:active { text-decoration: none; }
 .ai { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-style: normal; font-weight: 600; letter-spacing: .04em; line-height: 17px; color: var(--accent); box-shadow: 0 0 0 1px var(--accent); vertical-align: 1px; }
-.priv-link, .priv-link:hover, .priv-link:focus-visible { text-decoration: none; }
 @media (max-width: 640px) { .lp .foot-in { grid-template-columns: 1fr 1fr; } }
 .tiles + .priv { margin-top: 56px; }
 
