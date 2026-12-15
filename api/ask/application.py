@@ -29,8 +29,12 @@ from api.ask.domain import (
     is_question_limit_reached,
     limit_reached,
     month_of,
+    too_many_steps_answer,
     unmask_tool_inputs,
 )
+
+# Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
+TOO_MANY_STEPS = "too_many_steps"
 
 __all__ = [
     "ActionModel",
@@ -294,6 +298,17 @@ class AnswerAsk:
         if not actions_left and not is_answer_only(valid):
             trace.outcome = "limited"
             raise actions_limit_reached()
+
+        if any(item.get("reason") == TOO_MANY_STEPS for item in dropped):
+            # El guardrail descarta el plan entero; la persona recibe por qué.
+            refusal = [too_many_steps_answer()]
+            trace.valid_tool_calls = refusal
+            return AskAnswer(
+                blocked=False,
+                message=None,
+                tool_calls=refusal,
+                model=reply.model or None,
+            )
 
         for index, call in enumerate(valid):
             if call.get("name") == "answer" and self._is_off_topic(masked, call):
