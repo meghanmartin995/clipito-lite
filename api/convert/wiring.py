@@ -10,8 +10,9 @@ from functools import lru_cache
 
 from api.convert.application import ConvertDocument
 from api.convert.domain import DAILY_LIMIT_PER_IP, DailyLimits
+from api.convert.infrastructure.counter_usage import CounterUsage
 from api.convert.infrastructure.gotenberg_converter import GotenbergConverter
-from api.convert.infrastructure.memory_usage import MemoryUsage
+from api.counters import counters_from_env
 
 logger = logging.getLogger(__name__)
 
@@ -52,5 +53,8 @@ def get_convert_document() -> ConvertDocument:
         os.environ.get("GOTENBERG_PASSWORD") or None,
     )
     return ConvertDocument(
-        converter, MemoryUsage(), SystemClock(), daily_limits_from_env(os.environ)
+        converter,
+        CounterUsage(counters_from_env(os.environ)),
+        SystemClock(),
+        daily_limits_from_env(os.environ),
     )

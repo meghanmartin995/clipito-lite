@@ -1,6 +1,7 @@
 /* Root of the ask module: creates the client, the usage store and the view, and wires the box. */
 import { run } from '../actions.js';
 import { getClientId } from '../client-id.js';
+import { isApiAwake, markApiAwake } from '../api-wake.js';
 import { captureError } from '../sentry.js';
 import { createAskClient } from './ask-client.js';
 import { createHealthClient } from './health-client.js';
@@ -87,19 +88,18 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
 
   // Counts the answer and drops the waiting dots as soon as the API replies.
   // The API is taken as awake once /healthz or any request got an answer from it.
-  let awake = false;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const countingClient = {
     async ask(args) {
       const usedOwnKey = ownKeys.find() !== '';
-      const wakingTimer = awake ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
+      const wakingTimer = isApiAwake() ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
       let result;
       try {
         result = await askUntilAwake(client.ask, args, { now: Date.now, sleep, onWaking: view.showWaking });
       } finally {
         clearTimeout(wakingTimer);
       }
-      if (result.reason !== 'asleep') awake = true;
+      if (result.reason !== 'asleep') markApiAwake();
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
       view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
@@ -205,5 +205,5 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, sendStatus =
 
   view.form.addEventListener('submit', submit);
   showRemaining();
-  healthClient.wake().then(ok => { if (ok) awake = true; });
+  healthClient.wake().then(ok => { if (ok) markApiAwake(); });
 }

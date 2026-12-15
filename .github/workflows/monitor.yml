@@ -1,15 +1,21 @@
-# Monitor de disponibilidad: comprueba la API, la landing y la app cada 10 minutos, solo de día:
-# de 06:00 a 21:50 UTC. La última comprobación sale a las 21:50 UTC (22:50 en Madrid en invierno,
-# 23:50 en verano) y la API se duerme unos 15 minutos después, para ahorrar horas gratis de
-# Render. De noche no hay avisos; una caída
-# nocturna se detecta en la primera ejecución de las 06:00 UTC. El lanzamiento a mano vale a toda hora.
-# Abre la issue "Caída" si alguna URL falla en dos intentos seguidos, comenta mientras
-# dure y la cierra al recuperarse. Solo usa el GITHUB_TOKEN del workflow.
+# Monitor de disponibilidad y de la API despierta: comprueba la API, la landing y la app cada 5 minutos,
+# 22 horas al día. Duerme de 03:00 a 04:59 UTC (de 04:00 a 05:59 en Madrid en invierno, de 05:00 a
+# 06:59 en verano): la última comprobación sale a las 02:55 UTC y la API se duerme unos 15 minutos
+# después. Así la API gasta como mucho unas 687 horas gratis de Render en un mes de 31 días y deja el
+# resto de las 750 al conversor; las cuentas están en docs/operations.md. Cada 5 minutos y no cada 10
+# porque GitHub puede retrasar varios minutos una ejecución programada y Render duerme la API tras 15
+# minutos sin tráfico. La comprobación de las 05:00 UTC, la primera tras la noche, espera a que la
+# API despierte y no abre la issue si no llega. El día 1 de cada mes, el resumen deja las cuentas de
+# horas del mes. Abre la issue "Caída" si alguna URL falla en dos intentos seguidos, comenta mientras
+# dure y la cierra al recuperarse. Solo usa el GITHUB_TOKEN del workflow. El repositorio es público,
+# así que los minutos de Actions no cuestan.
 name: Monitor
 
 on:
   schedule:
-    - cron: "*/10 6-21 * * *"
+    - cron: "*/5 0-2,5-23 * * *"
+    # Cuentas de horas gratis del mes, en el resumen de la ejecución.
+    - cron: "30 6 1 * *"
   workflow_dispatch:
     inputs:
       api_url:
@@ -59,11 +65,19 @@ jobs:
           } > "$table"
           : > "$failures"
 
+          # La primera comprobación tras la noche (05:00 a 05:19 UTC, por si GitHub la retrasa) despierta
+          # la API: espera hasta 120 segundos y, si no llega, no cuenta como caída.
+          now=$((10#$(date -u +%H%M)))
+          waking=false
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$now" -ge 500 ] && [ "$now" -lt 520 ]; then
+            waking=true
+          fi
+
           # Un intento: deja el resultado en $detail y devuelve 0 si la URL está bien.
           attempt() {
-            local url="$1" body="$RUNNER_TEMP/body.txt" code rc
+            local url="$1" max_time="$2" body="$RUNNER_TEMP/body.txt" code rc
             set +e
-            code=$(curl -sS -L --max-time 60 -o "$body" -w '%{http_code}' "$url" 2>"$RUNNER_TEMP/err.txt")
+            code=$(curl -sS -L --max-time "$max_time" -o "$body" -w '%{http_code}' "$url" 2>"$RUNNER_TEMP/err.txt")
             rc=$?
             set -e
             if [ "$rc" -ne 0 ]; then
@@ -86,13 +100,20 @@ jobs:
           for url in "$API_URL" "$WEB_URL" "$APP_URL"; do
             detail=""
             tries=1
-            if attempt "$url"; then
+            max_time=60
+            if [ "$waking" = "true" ] && [ "$url" = "$API_URL" ]; then
+              max_time=120
+            fi
+            if attempt "$url" "$max_time"; then
               state="bien"
             else
               sleep 20
               tries=2
-              if attempt "$url"; then
+              if attempt "$url" "$max_time"; then
                 state="bien"
+              elif [ "$waking" = "true" ] && [ "$url" = "$API_URL" ]; then
+                # Tras la noche: la siguiente comprobación, a los 5 minutos, decide si es una caída.
+                state="despertando"
               else
                 state="caída"
                 echo "- $url: $detail" >> "$failures"
@@ -151,6 +172,29 @@ jobs:
             echo
             echo "$action"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cuentas de horas gratis del mes
+        if: github.event.schedule == '30 6 1 * *'
+        shell: bash
+        run: |
+          set -eu
+          # No lee nada de Render ni ningún secreto: deja escritas las cuentas del mes en curso.
+          # La API está despierta 22 h 10 min al día: de 05:00 a 02:55 UTC más los 15 minutos
+          # que Render tarda en dormirla. El conversor gasta unos 16 minutos por cada
+          # conversión tras una pausa (1 de arranque y 15 despierto).
+          days=$(date -u -d "$(date -u +%Y-%m-01) +1 month -1 day" +%d)
+          awk -v days="$days" -v month="$(date -u +%Y-%m)" 'BEGIN {
+            api = days * (22 * 60 + 10) / 60
+            left = 750 - api
+            printf "## Horas gratis de %s\n\n", month
+            printf "| Concepto | Horas |\n| --- | --- |\n"
+            printf "| Horas gratis del workspace | 750 |\n"
+            printf "| API despierta (%d días × 22 h 10 min) | %.1f |\n", days, api
+            printf "| Quedan para el conversor, visitas de noche y margen | %.1f |\n", left
+            printf "| Conversiones tras una pausa que caben (16 min cada una) | %d |\n\n", left * 60 / 16
+            printf "Las horas gastadas de verdad están en Render: Workspace > Billing > Free instance hours. "
+            printf "Si pasan de 600 antes del día 25, vuelve a dormir la API de noche (docs/operations.md).\n"
+          }' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fallar si hay una caída
         shell: bash

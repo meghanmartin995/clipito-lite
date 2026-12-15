@@ -132,8 +132,8 @@ svg{flex:none}
 @keyframes stamp{from{transform:scale(1.4);opacity:0}to{transform:none;opacity:1}}
 .chip{position:absolute;bottom:1.2em;left:50%;transform:translateX(-50%);font-family:var(--ui);font-size:max(11px,1.7cqw);font-weight:500;padding:.4em .9em;border-radius:999px;background:rgba(108,99,230,.12);color:#5d54d9;white-space:nowrap}
 .chip.wait{background:rgba(120,120,128,.12);color:#6b6878}
-.cert{font-family:var(--ui);font-size:max(9px,1.45cqw);line-height:1.4;border:1px solid var(--pen);color:var(--pen);padding:.6em .8em;border-radius:4px;margin-bottom:.4em;width:88%}
-.cert b{display:block}
+/* the certificate stamp, as AutoFirma's default visible signature: black Courier in a thin rectangle, upright, no ink colour */
+.cert{font-family:"Courier New",Courier,monospace;font-size:max(9px,1.45cqw);line-height:1.15;border:.5px solid #000;color:#000;padding:.6em .8em;border-radius:0;margin-bottom:.4em;width:88%;box-sizing:border-box;overflow-wrap:anywhere}
 
 /* ask box under the document */
 .agent{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));z-index:120;display:flex;gap:8px;align-items:center;padding:7px 14px;border-radius:999px;font-size:13px;max-width:calc(100% - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:pop .25s var(--ease-out,ease)}
@@ -294,6 +294,14 @@ svg{flex:none}
 .pl-check svg{width:3.4cqw;height:3.4cqw}
 .pl-img img{width:22cqw;display:block;border-radius:2px;pointer-events:none}
 .pl-cert .cert{width:36cqw;margin:0}
+/* the ask box's compact password field for the saved certificate, at the signature site */
+.certquick{position:absolute;transform:translate(-50%,-50%);left:clamp(170px,var(--x,50%),calc(100% - 170px));top:clamp(26px,var(--y,50%),calc(100% - 26px));z-index:3;display:flex;gap:6px;align-items:center;padding:6px;border-radius:999px;background:var(--glass-strong);box-shadow:var(--glass-edge),var(--glass-shadow);color:var(--text);font-size:14px}
+.certquick input{width:210px;height:32px;font-size:13px;border:0;border-radius:999px;padding:0 12px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line-strong);outline:0;font-family:inherit}
+.certquick input:focus{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
+.certquick input.bad{box-shadow:0 0 0 1px #ff7a6e,0 0 0 4px rgba(255,122,110,.2)}
+.certquick input.bad::placeholder{color:#ff8a8a;opacity:1}
+.certquick input::placeholder{color:var(--muted);opacity:.7}
+.certquick-error{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (max-width:720px){ .fab{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px))} .addmenu{position:fixed;bottom:calc(68px + env(safe-area-inset-bottom,0px))} .ask{left:16px;transform:none;width:calc(100% - 32px - 52px)} }
 #pages .pg > :is(h1,h2,p):not(:has(.blank)){cursor:text;border-radius:3px;transition:background .15s,box-shadow .15s}
 .placing #pages .pg > *{cursor:crosshair!important}

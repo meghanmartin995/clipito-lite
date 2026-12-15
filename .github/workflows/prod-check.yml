@@ -1,0 +1,52 @@
+# Comprobación de producción: lanza scripts/prod_check.py contra la API desplegada. Mira /healthz,
+# la base (/healthz/details), el conversor (su /health y una conversión corta por la API) y la IA
+# (una pregunta corta, solo si queda presupuesto). Termina en fallo si alguna falla.
+# Corre los lunes a las 07:30 UTC y a mano (Actions > Comprobación de producción > Run workflow),
+# por ejemplo tras cada despliegue. Cada ejecución despierta el conversor (unos 16 minutos de las
+# horas gratis) y gasta una pregunta de la IA (unos 0,0003 $). No usa secretos.
+name: Comprobación de producción
+
+on:
+  schedule:
+    - cron: "30 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Sustituye la URL de la API"
+        required: false
+        type: string
+      ai:
+        description: "Llamar a la IA"
+        required: false
+        type: boolean
+        default: true
+      convert:
+        description: "Despertar el conversor y convertir"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar
+        run: pip install -r scripts/requirements.txt
+      - name: Comprobar
+        env:
+          API_URL: ${{ inputs.api_url }}
+          NO_AI: ${{ github.event_name == 'workflow_dispatch' && !inputs.ai && '--no-ai' || '' }}
+          NO_CONVERT: ${{ github.event_name == 'workflow_dispatch' && !inputs.convert && '--no-convert' || '' }}
+        run: python scripts/prod_check.py $NO_AI $NO_CONVERT

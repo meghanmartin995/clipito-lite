@@ -99,8 +99,15 @@ const openPanel = async () => {
   expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
   await vi.waitFor(() => expect(panel()?.querySelector('#p12pw')).toBeTruthy());
 };
+/* the ask box's compact password field, shown when a certificate is saved */
+const quick = () => document.querySelector('#pages .certquick');
+const typeQuick = value => { const i = quick().querySelector('input'); i.value = value; i.dispatchEvent(new Event('input')); };
+const pressFirmar = () => quick().querySelector('button').click();
+/* signs through ask_user: the full window without a saved certificate, the compact field with one */
 const sign = async (c = made, password = c.password) => {
-  await openPanel();
+  expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+  await vi.waitFor(() => expect(panel()?.querySelector('#p12pw') || quick()).toBeTruthy());
+  if (quick()) { typeQuick(password); pressFirmar(); return; }
   if (panel().querySelector('#p12')) choose(p12File(c));
   typePassword(password);
   await vi.waitFor(() => expect(document.querySelector('#cs').disabled).toBe(false));
@@ -108,8 +115,14 @@ const sign = async (c = made, password = c.password) => {
 };
 const signAndWait = async (c, password) => {
   await sign(c, password);
-  await vi.waitFor(() => expect(document.querySelector('#layer .certbody')).toBeNull(), { timeout: 15000 });
+  await vi.waitFor(() => {
+    expect(document.querySelector('#layer .certbody')).toBeNull();
+    expect(quick()).toBeNull();
+  }, { timeout: 15000 });
 };
+/* the text of the stamp as AutoFirma's default visible signature writes it */
+const AUTOFIRMA = (holder, issuer) => new RegExp(`Firmado por ${holder} el día \\d{2}/\\d{2}/\\d{4} con un certificado emitido por ${issuer}`);
+const oneLine = t => t.replace(/\s+/g, ' ');
 const download = async () => {
   const before = downloads.length;
   await actions.run('download', { format: 'pdf' });
@@ -145,9 +158,8 @@ describe('signing with a certificate in the app', () => {
     expect(info.certHashMatches).toBe(true);
     expect(info.hasSigningTime).toBe(false);
     expect(placed(2)).toHaveLength(1);
-    const text = (await stampText(out))[2];
-    expect(text).toMatch(/firmado digitalmente/i);
-    expect(text).toContain('Ada Prueba');
+    const text = oneLine((await stampText(out))[2]);
+    expect(text).toMatch(AUTOFIRMA('Ada Prueba', 'Ada Prueba'));
   });
 
   test('stores the certificate on the first signature, without the password', async () => {
@@ -177,22 +189,86 @@ describe('signing with a certificate in the app', () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain(made.password);
   });
 
-  test('asks only for the password the second time', async () => {
+  test('with a saved certificate the ask box shows only a password field at the signature site and signs with it', async () => {
     await openPdfFile(contract, 'contrato-segunda.pdf', 3);
     await signAndWait();
     await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
     await openPdfFile(contract, 'contrato-segunda-b.pdf', 3);
-    await actions.run('ask_user', { window: 'certificate' });
-    await vi.waitFor(() => expect(panel()?.querySelector('.certchg')).toBeTruthy());
-    expect(panel().querySelector('#p12')).toBeNull();
-    expect(panel().textContent).toContain('Ada Prueba');
-    expect(document.querySelector('#cs').disabled).toBe(true);
-    typePassword(made.password);
-    expect(document.querySelector('#cs').disabled).toBe(false);
-    document.querySelector('#cs').click();
-    await vi.waitFor(() => expect(document.querySelector('#layer .certbody')).toBeNull(), { timeout: 15000 });
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    expect(document.querySelector('#layer .certbody')).toBeNull();
+    expect(quick().closest('#pages .sheet')).toBe(document.querySelectorAll('#pages .sheet')[2]); // the person's signature site, page 3
+    expect(quick().querySelectorAll('input')).toHaveLength(1);
+    expect(quick().querySelector('input').type).toBe('password');
+    expect(quick().querySelector('button').textContent).toBe('Firmar');
+    expect(quick().querySelector('button').disabled).toBe(true);
+    expect(placed(2)).toHaveLength(0); // the AI never signs by itself: nothing is signed until the person types and presses
+    expect(hasSignature(await download())).toBe(false);
+    typeQuick(made.password);
+    expect(quick().querySelector('button').disabled).toBe(false);
+    pressFirmar();
+    await vi.waitFor(() => expect(quick()).toBeNull(), { timeout: 15000 });
+    expect(placed(2)).toHaveLength(1);
     const info = inspectSignature(await download(), made.certificate);
     expect(info.signatureValid).toBe(true);
+    expect(info.coversFile).toBe(true);
+  });
+
+  test('a wrong password in the compact field shows the error in that field and does not sign', async () => {
+    await openPdfFile(contract, 'contrato-rapido-clave.pdf', 3);
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    await openPdfFile(contract, 'contrato-rapido-clave-b.pdf', 3);
+    await actions.run('ask_user', { window: 'certificate' });
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    typeQuick('no-es-esta');
+    pressFirmar();
+    await vi.waitFor(() => expect(quick().querySelector('input').classList.contains('bad')).toBe(true), { timeout: 15000 });
+    const field = quick().querySelector('input');
+    expect(field.value).toBe('');
+    expect(field.placeholder).toMatch(/contraseña no es correcta/i);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(quick().querySelector('[role="alert"]').textContent).toMatch(/contraseña no es correcta/i);
+    expect(placed(2)).toHaveLength(0);
+    typeQuick(made.password);
+    expect(field.classList.contains('bad')).toBe(false);
+    pressFirmar();
+    await vi.waitFor(() => expect(quick()).toBeNull(), { timeout: 15000 });
+    expect(inspectSignature(await download(), made.certificate).signatureValid).toBe(true);
+  });
+
+  test('Escape closes the compact field without signing, and the password is never stored', async () => {
+    await openPdfFile(contract, 'contrato-rapido-escape.pdf', 3);
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    await openPdfFile(contract, 'contrato-rapido-escape-b.pdf', 3);
+    await actions.run('ask_user', { window: 'certificate' });
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    typeQuick(made.password);
+    quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(quick()).toBeNull();
+    for (const i of [0, 1, 2]) expect(placed(i)).toHaveLength(0);
+    expect(hasSignature(await download())).toBe(false);
+    const saved = await store.findStoredCertificate();
+    expect(JSON.stringify({ ...saved, bytes: Buffer.from(saved.bytes).toString('latin1') })).not.toContain(made.password);
+    expect(JSON.stringify({ ...localStorage })).not.toContain(made.password);
+  });
+
+  test('without a saved certificate the ask box opens the full window, and with a signed document it warns first', async () => {
+    await openPdfFile(contract, 'contrato-rapido-aviso.pdf', 3);
+    expect(await store.findStoredCertificate()).toBeNull();
+    await actions.run('ask_user', { window: 'certificate' });
+    await vi.waitFor(() => expect(panel()?.querySelector('#p12')).toBeTruthy());
+    expect(quick()).toBeNull();
+    document.querySelector('#cx').click();
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    const toasts = watchToasts();
+    await actions.run('ask_user', { window: 'certificate' });
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    await vi.waitFor(() => expect(toasts.seen.join(' | ')).toMatch(/tiene firma digital/i));
+    toasts.stop();
+    quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
   test('Cambiar replaces the saved certificate after the first correct signature', async () => {
@@ -200,7 +276,7 @@ describe('signing with a certificate in the app', () => {
     await signAndWait();
     await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
     await openPdfFile(contract, 'contrato-cambiar-b.pdf', 3);
-    await actions.run('ask_user', { window: 'certificate' });
+    await (await import('./certificate/index.js')).openCertificate(); // the full window (signature tab, + Firma digital) can still change it
     await vi.waitFor(() => expect(panel()?.querySelector('.certchg')).toBeTruthy());
     panel().querySelector('.certchg').click();
     choose(p12File(other, 'otra.p12'));
@@ -275,7 +351,7 @@ describe('signing with a certificate in the app', () => {
     const out = await download();
     toasts.stop();
     expect(hasSignature(out)).toBe(false);
-    expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
+    expect((await stampText(out)).join(' ')).not.toMatch(/firmado por/i);
     expect(toasts.seen.join(' | ')).toMatch(/volver a firmar con el certificado/i);
   });
 
@@ -301,7 +377,7 @@ describe('signing with a certificate in the app', () => {
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 4000 });
     const out = new Uint8Array(await downloads[0].blob.arrayBuffer());
     expect(hasSignature(out)).toBe(false);
-    expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
+    expect((await stampText(out)).join(' ')).not.toMatch(/firmado por/i);
   });
 
   test('ask_user with the certificate window opens the panel without signing', async () => {
@@ -444,7 +520,7 @@ describe('signing with a certificate in the app', () => {
     document.querySelector('#cx').click();
     const out = await download();
     expect(hasSignature(out)).toBe(false);
-    expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
+    expect((await stampText(out)).join(' ')).not.toMatch(/firmado por/i);
   });
 
   test('after a reload the download has no signature and asks to sign again (CB-04)', async () => {
@@ -457,7 +533,7 @@ describe('signing with a certificate in the app', () => {
     const out = await download();
     toasts.stop();
     expect(hasSignature(out)).toBe(false);
-    expect((await stampText(out)).join(' ')).not.toMatch(/firmado digitalmente/i);
+    expect((await stampText(out)).join(' ')).not.toMatch(/firmado por/i);
     expect(toasts.seen.join(' | ')).toMatch(/volver a firmar con el certificado/i);
   });
 });
@@ -479,7 +555,7 @@ const reopen = async name => {
 };
 const settle = () => new Promise(r => setTimeout(r, 700)); // the saved file record is written 400 ms after each render
 const reload = () => import('./certificate/index.js').then(m => m.setupCertificate(control.host)); // the module starts without a signed PDF in memory
-const certStamps = () => [...document.querySelectorAll('#pages .pl')].filter(e => /Firmado digitalmente/.test(e.textContent));
+const certStamps = () => [...document.querySelectorAll('#pages .pl')].filter(e => /Firmado por .* con un certificado emitido por/.test(e.textContent));
 
 describe('timestamp and the saved signed PDF', () => {
   test('signs with a timestamp when /api/timestamp answers and the notice stays as before', async () => {
@@ -611,12 +687,12 @@ describe('timestamp and the saved signed PDF', () => {
     const firstDate = certStamps()[0].textContent;
     await actions.run('add_item', { type: 'text', text: 'Cambio posterior', page: 1 });
     await vi.waitFor(() => expect(toastText()).toMatch(/ya no es válida/i));
-    vi.useFakeTimers({ toFake: ['Date'] }); // the stamp date has minute resolution: the second signature happens two minutes later
-    vi.setSystemTime(Date.now() + 120000);
+    vi.useFakeTimers({ toFake: ['Date'] }); // the stamp date has day resolution, as AutoFirma's: the second signature happens two days later
+    vi.setSystemTime(Date.now() + 2 * 864e5);
     try { await signAndWait(); } finally { vi.useRealTimers(); }
     expect(certStamps()).toHaveLength(1);
     const second = await download();
-    expect((await stampText(second.slice())).join(' ').match(/Firmado digitalmente/g)).toHaveLength(1);
+    expect(oneLine((await stampText(second.slice())).join(' ')).match(/Firmado por/g)).toHaveLength(1);
     expect(inspectSignature(second, made.certificate).signatureValid).toBe(true);
     expect(certStamps()[0].textContent).not.toBe(firstDate);
     key('z');
@@ -631,10 +707,12 @@ describe('timestamp and the saved signed PDF', () => {
     await actions.run('add_item', { type: 'text', text: 'Cambio posterior', page: 1 });
     await vi.waitFor(() => expect(toastText()).toMatch(/ya no es válida/i));
     control.failSigning = true;
-    await sign();
-    await vi.waitFor(() => expect(panel().querySelector('.certerr').hidden).toBe(false), { timeout: 15000 });
+    const toasts = watchToasts();
+    await sign(); // the certificate is saved now: the compact field, whose failure after placing the stamp is a notice
+    await vi.waitFor(() => expect(toasts.seen.join(' | ')).toMatch(/algo ha fallado/i), { timeout: 15000 });
+    toasts.stop();
+    expect(quick()).toBeNull();
     expect(certStamps()).toHaveLength(1);
     expect(certStamps()[0].textContent).toBe(firstDate);
-    document.querySelector('#cx').click();
   });
 });

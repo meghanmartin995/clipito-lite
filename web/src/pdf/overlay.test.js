@@ -32,6 +32,30 @@ async function seen(bytes, n = 0) {
 const near = (a, b, tol = 1) => expect(Math.abs(a - b)).toBeLessThan(tol);
 
 describe('drawItems', () => {
+  test('the certificate stamp is upright Courier text, wrapped inside its box and inside the page', async () => {
+    const bytes = await makePdf({ pages: 1, size: [595, 842] });
+    const words = 'Firmado por MARTIN RUIZ LAURA - 12345678Z el día 04/12/2026 con un certificado emitido por AC FNMT Usuarios';
+    const stamp = { kind: 'certstamp', x: 0.97, y: 0.99, size: 0.0145, width: 0.36, lines: [words], color: '#000000' };
+    const out = await buildPdf([pg(0)], { a: { bytes } }, { items: [[stamp]] });
+    const rows = (await seen(out)).filter(l => l.text !== 'P1');
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.map(l => l.text).join(' ').replace(/\s+/g, ' ')).toBe(words);
+    for (const row of rows) {
+      expect(row.x - row.w / 2).toBeGreaterThan(100 - 36 - 1);
+      expect(row.x + row.w / 2).toBeLessThan(100);
+      expect(row.y).toBeLessThan(100);
+    }
+    const names = [...(await PDFDocument.load(out)).context.enumerateIndirectObjects()].map(([, o]) => String(o.get?.(PDFName.of('BaseFont')) ?? ''));
+    expect(names).toContain('/Courier');
+  });
+
+  test('wrapText breaks by words and a word longer than the line by characters', async () => {
+    const { wrapText } = await import('./overlay.js');
+    const font = { widthOfTextAtSize: (t, size) => t.length * size };
+    expect(wrapText(font, 'uno dos tres', 1, 7)).toEqual(['uno dos', 'tres']);
+    expect(wrapText(font, 'abcdefghij', 1, 4)).toEqual(['abcd', 'efgh', 'ij']);
+  });
+
   test('without items the page is not touched', async () => {
     const bytes = await makePdf({ pages: 1 });
     const out = await buildPdf([pg(0)], { a: { bytes } }, { items: [[]] });

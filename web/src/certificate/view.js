@@ -1,7 +1,7 @@
 /* The certificate panel: file (choose, drop, Cambiar), where to find it, password and the error line. Presentation: no rules, no storage.
    index.js gives it what is saved and reads back what was typed. */
 import { exportSteps, isCertificateName } from './service.js';
-import { PICK, PICK_HINT, STORED, WILL_STORE, CHANGE, WHERE, ON_MAC, ON_WINDOWS, PASSWORD, NEED_P12 } from './strings.js';
+import { PICK, PICK_HINT, STORED, WILL_STORE, CHANGE, WHERE, ON_MAC, ON_WINDOWS, PASSWORD, NEED_P12, SIGN } from './strings.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const LOCK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
@@ -60,5 +60,47 @@ export function createPanelView(root, { platform, onReady }) {
     },
     clearError() { const p = root.querySelector('.certerr'); if (p) p.hidden = true; },
     clearPassword() { if (password) password.value = ''; },
+  };
+}
+
+/* The compact password field of the ask box: one field and Firmar at the signature site of the page. Presentation only.
+   root: the element of the page (x and y in % of it). holder names the saved certificate for screen readers.
+   onSubmit(password) on Enter or Firmar; onCancel() on Escape. The password stays in the field until it is removed.
+   Returns { focus(), setBusy(busy), showError(text), connected(), remove() }. */
+export function createQuickView(root, { x, y, holder, onSubmit, onCancel }) {
+  const form = document.createElement('form');
+  form.className = 'certquick';
+  form.style.setProperty('--x', `${x}%`);
+  form.style.setProperty('--y', `${y}%`);
+  form.setAttribute('aria-label', holder ? `${PASSWORD}: ${holder}` : PASSWORD);
+  form.innerHTML = `<input type="password" autocomplete="off" aria-label="${esc(PASSWORD)}" placeholder="${esc(PASSWORD)}"><button class="btn primary" type="submit" disabled>${esc(SIGN)}</button><span class="certquick-error" role="alert"></span>`;
+  const input = form.querySelector('input');
+  const button = form.querySelector('button');
+  const error = form.querySelector('.certquick-error');
+  let busy = false;
+  const clearError = () => { input.classList.remove('bad'); input.removeAttribute('aria-invalid'); input.placeholder = PASSWORD; error.textContent = ''; };
+  input.addEventListener('input', () => { if (input.value) clearError(); button.disabled = busy || !input.value; });
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } });
+  form.addEventListener('submit', e => { e.preventDefault(); onSubmit(input.value); });
+  ['pointerdown', 'click', 'dblclick'].forEach(ev => form.addEventListener(ev, e => e.stopPropagation()));
+  root.appendChild(form);
+  return {
+    focus() {
+      input.focus({ preventScroll: true });
+      const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      form.scrollIntoView?.({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+    },
+    setBusy(on) { busy = on; button.disabled = on || !input.value; input.readOnly = on; },
+    showError(text) {
+      input.value = '';
+      input.classList.add('bad');
+      input.setAttribute('aria-invalid', 'true');
+      input.placeholder = text;
+      error.textContent = text;
+      button.disabled = true;
+      input.focus({ preventScroll: true });
+    },
+    connected: () => form.isConnected,
+    remove() { input.value = ''; form.remove(); },
   };
 }

@@ -1,6 +1,6 @@
 /* Public API of the certificate module and its composition root: builds the panel, reads the file, checks it and signs.
    The password and the private key are local variables of one call: nothing here keeps them. */
-import { createPanelView } from './view.js';
+import { createPanelView, createQuickView } from './view.js';
 import { checkValidity, stampLines, certificateSummary, isCertificateName, stillSigned, formatStampDate } from './service.js';
 import { readCertificate } from './p12-reader.js';
 import { signPdf } from './pdf-signer.js';
@@ -32,7 +32,8 @@ async function refreshSummary() {
 
 /* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y } | null, placeStamp() -> Promise<{ page, x, y } | null>,
    addStamp({ page, x, y, lines }) -> item, removeStamp(item), pdfFor() -> Promise<{ bytes, page }>, modal(html) -> element, close(),
-   toast(text, canUndo), whyNot() -> text | '' (no signing now), signProto(placeByHand) }. */
+   toast(text, canUndo), whyNot() -> text | '' (no signing now), signProto(placeByHand),
+   pageAt(page) -> the element of that page where items go (x and y in % of it), signedWarning() -> text | '' (the document already carries a digital signature) }. */
 export function setupCertificate(given) {
   host = given;
   signed = null;
@@ -110,7 +111,7 @@ async function signWith({ file, password, at, placeByHand }) {
   const place = at ?? (await host.signSite()) ?? (await host.placeStamp());
   if (!place) return false;
   const signedAt = new Date();
-  const item = host.addStamp({ page: place.page, x: place.x, y: place.y, lines: stampLines(cert.holder, signedAt) });
+  const item = host.addStamp({ page: place.page, x: place.x, y: place.y, lines: stampLines(cert.holder, cert.issuer, signedAt) });
   let timestamped = false;
   try {
     const { bytes, page } = await host.pdfFor();
@@ -167,6 +168,7 @@ export function certificatePanel(root, button, file, opts = {}) {
 export async function openCertificate({ file, fromMenu } = {}) {
   const why = host.whyNot();
   if (why) return host.toast(why);
+  warnIfSigned();
   let at;
   if (fromMenu && host.isReal()) {
     at = await host.placeStamp();
@@ -177,4 +179,72 @@ export async function openCertificate({ file, fromMenu } = {}) {
   const panel = certificatePanel(s.querySelector('.certbody'), s.querySelector('#cs'), file, { at, placeByHand: Boolean(fromMenu) });
   s.querySelector('#cx').onclick = () => host.close();
   s.querySelector('#cs').onclick = () => panel.submit();
+}
+
+/* The warning of a document that already carries a digital signature, before signing it again. */
+function warnIfSigned() {
+  const warning = host.signedWarning?.() ?? '';
+  if (warning) host.toast(warning);
+}
+
+let asking = null; // the compact password field of the ask box while it is open
+
+/* True while the compact password field waits for the person: the ask box waits before its next step. */
+export const isAskingCertificate = () => Boolean(asking?.open());
+
+/* The ask box asked to sign with the certificate (ask_user with the window certificate). The AI never signs by itself:
+   with a certificate saved in this browser and a real PDF, a compact password field shows at the person's signature site
+   (or where they place it), and typing the password and pressing Enter or Firmar is their confirmation. Escape cancels.
+   Without a saved certificate, or on the sample document, the full window opens as before. */
+export async function askCertificate() {
+  const why = host.whyNot();
+  if (why) return host.toast(why);
+  let saved = null;
+  if (host.isReal()) {
+    try { saved = await findStoredCertificate(); } catch { saved = null; }
+  }
+  if (!saved) return openCertificate();
+  asking?.cancel();
+  const at = (await host.signSite()) ?? (await host.placeStamp());
+  if (!at) return;
+  const pageEl = host.pageAt(at.page);
+  if (!pageEl) return openCertificate();
+  warnIfSigned();
+  let busy = false;
+  let done = false;
+  const view = createQuickView(pageEl, {
+    x: at.x,
+    y: at.y,
+    holder: saved.holder || saved.fileName,
+    onCancel: () => finish(),
+    onSubmit: async password => {
+      if (busy || done || !password) return;
+      busy = true;
+      view.setBusy(true);
+      try {
+        const ok = await signWith({ file: null, password, at });
+        if (ok) finish();
+      } catch (e) {
+        const known = e instanceof CertificateError && ERROR_TEXT[e.code];
+        if (!known) captureError(e);
+        const text = known ? ERROR_TEXT[e.code] : GENERIC;
+        if (view.connected()) view.showError(text);
+        else { host.toast(text); finish(); }
+      } finally {
+        busy = false;
+        if (!done) view.setBusy(false);
+      }
+    },
+  });
+  const self = {
+    open: () => !done && view.connected(),
+    cancel: () => finish(),
+  };
+  function finish() {
+    done = true;
+    view.remove();
+    if (asking === self) asking = null;
+  }
+  asking = self;
+  view.focus();
 }

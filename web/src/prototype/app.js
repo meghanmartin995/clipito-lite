@@ -13,7 +13,7 @@ import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate, scrollBehavior } from '../motion/index.js';
 import '../motion/motion.css';
-import { setupCertificate, openCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
+import { setupCertificate, openCertificate, askCertificate, isAskingCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
 import { startSend, forgetSends, hasSends, SEND_EN, SEND_PATTERNS } from '../send/index.js';
@@ -83,7 +83,7 @@ function pageHTML(id){
     let mine='';
     if(S.mine==='ghost') mine=sigInner('ghost');
     if(S.mine==='sig') mine=sigInner(JUST==='mine'?'write':'');
-    if(S.mine==='cert'&&!hasPlacedCert()) mine=`<div class="cert ${JUST==='mine'?'stamp':''}"><b>Firmado digitalmente por</b>${certWho()}<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')} 10:42:07 +01'00'</div>`;
+    if(S.mine==='cert'&&!hasPlacedCert()) mine=`<div class="cert ${JUST==='mine'?'stamp':''}">${certText()}</div>`;
     let theirs='';
     if(S.theirs==='signed') theirs=S.theirSig?`<span class="sig ${JUST==='theirs'?'write':''}"><img src="${S.theirSig}" alt="Firma de ${esc(WHO)}"></span>`:`<span class="sig ${JUST==='theirs'?'write':''}">J. Pérez</span>`;
     return `<div class="pg">
@@ -449,7 +449,9 @@ setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, whyNot:()=>cert
   addStamp:({page,x,y,lines})=>{ push(); for(const pg of S.pages){ if(pg.adds) pg.adds=pg.adds.filter(i=>i.t!=='cert'); } const a={t:'cert',x,y,k:Date.now(),lines}; (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
   removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restore(h); } },
   pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes,page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
-  signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true) });
+  signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true),
+  pageAt:i=>document.querySelectorAll('#pages .sheet')[i]?.querySelector('.content')??null,
+  signedWarning:()=>isSignedSource(S.pages)||findSignedPdf(docKey(),curDoc)?SIGNED_PDF:'' });
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
 listFiles().then(files=>{ if(!files.length) return;
   [...files].reverse().forEach(rec=>{ const key='d'+(++docSeq); NAMES[key]=rec.name; DOCS[key]={...freshDoc(),...docOf(rec)}; FILES[key]=rec.id; addCard(key); });
@@ -468,13 +470,15 @@ function initials(){ return INI||(SIGTXT||ME.name||S.fields?.name||'').split(/\s
 function openInitials(then){ const s=modal(`<h2>Tus iniciales</h2><div class="field"><label for="iniIn">Iniciales</label><input id="iniIn" maxlength="4" placeholder="MG" autocomplete="off" style="text-transform:uppercase"></div><div class="actions"><button class="btn g" type="button" id="ix">Cancelar</button><button class="btn primary" type="button" id="io" disabled>Guardar</button></div>`);
   const i=s.querySelector('#iniIn'), o=s.querySelector('#io'); i.oninput=()=>o.disabled=!i.value.trim(); s.querySelector('#ix').onclick=close; o.onclick=()=>{ INI=i.value.trim().toUpperCase(); close(); then(); rememberInitials(INI); }; }
 function certWho(){ return esc(((ME.name||S.fields?.name||'Laura Martín Ruiz').toUpperCase())+' - '+(ME.dni||S.fields?.dni||'12345678Z').toUpperCase()); }
+/* the sample's stamp, with the wording of AutoFirma's default visible signature (see stampLines in certificate/service.js) */
+function certText(){ const d=new Date(), p=n=>String(n).padStart(2,'0'); return `Firmado por ${certWho()} el día ${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} con un certificado emitido por AC FNMT Usuarios`; }
 function addsHTML(p,i){
   return (p.adds||[]).map((a,j)=>{
     let inner='';
     if(a.t==='sig') inner=mySig?`<img src="${mySig}" alt="Tu firma">`:`<span style="color:${INK}">${esc(SIGTXT)}</span>`;
     if(a.t==='ini') inner=initials();
     if(a.t==='cert'&&a.lines) inner=`<div class="cert">${a.lines.map(esc).join('<br>')}</div>`;
-    else if(a.t==='cert') inner=`<div class="cert"><b>Firmado digitalmente por</b>${certWho()}<br>Fecha: ${new Date().toISOString().slice(0,10).replace(/-/g,'.')}</div>`;
+    else if(a.t==='cert') inner=`<div class="cert">${certText()}</div>`;
     if(a.t==='text') inner=`<span class="pltext" data-ph="${LANG==='en'?'Type here':'Escribe aquí'}" contenteditable="plaintext-only" spellcheck="false">${esc(a.text||'')}</span>`;
     if(a.t==='date') inner=today;
     if(a.t==='check') inner=a.cross?CROSS:CHECK;
@@ -654,7 +658,7 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
 const askUserOther=({window})=>{
   if(window==='signature') openSigPad(S.stage==='done'?{}:{then:()=>signForMe()});
   else if(window==='signer') openSend();
-  else if(window==='certificate') openCert();
+  else if(window==='certificate') askCertificate(); // the ask box: the saved certificate asks only for the password, at the signature site
 };
 if(LATER.send){
 register('send',({signer}={})=>{ openSend(signer); return done(); });
@@ -838,5 +842,5 @@ send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, sig
   applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return documentText(pages,cur,max); },
-  sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning(), toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+  sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate(), toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }
