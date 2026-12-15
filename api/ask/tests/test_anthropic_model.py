@@ -334,9 +334,8 @@ def test_v3_prompt_covers_pages_steps_and_translate():
     assert "`translate`" in prompt
 
 
-def test_v4_prompt_is_default_shorter_and_has_new_rules():
+def test_v4_prompt_is_shorter_and_has_new_rules():
     prompt = PROMPTS["v4"]
-    assert PROMPT_VERSION == "v4"
     assert len(prompt) < len(PROMPTS["v3"])
     assert "pages=" in prompt
     assert "`translate`" in prompt
@@ -345,27 +344,47 @@ def test_v4_prompt_is_default_shorter_and_has_new_rules():
     assert "`ask_user`" in prompt and "`signature`" in prompt
 
 
-def test_v1_to_v3_unchanged():
+def test_v1_to_v4_unchanged():
     import hashlib
 
     digests = {
         version: hashlib.sha256(PROMPTS[version].encode()).hexdigest()[:16]
-        for version in ("v1", "v2", "v3")
+        for version in ("v1", "v2", "v3", "v4")
     }
     assert digests == {
         "v1": "6f9d326eb30e6642",
         "v2": "ff7615854a0454a2",
         "v3": "abf3327fdc7a288a",
+        "v4": "4bb4d1bb4aa6a08a",
     }
 
 
-def test_v4_names_only_known_tools():
+def test_v5_is_v4_with_quotes_and_fixed_answers():
+    from api.ask.domain import (
+        BLOCKED_MESSAGE,
+        NOT_FOUND_MESSAGE,
+        PRIVATE_DATA_MESSAGE,
+    )
+
+    prompt = PROMPTS["v5"]
+    assert PROMPT_VERSION == "v5"
+    assert "`evidence`" in prompt and "(`page`)" in prompt
+    for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
+        assert f"«{fixed}»" in prompt
+    assert "pages=" in prompt and "`translate`" in prompt
+    assert "`add_item` de tipo `check`" in prompt
+    assert "`ask_user`" in prompt and "`signature`" in prompt
+    assert "también va la llamada que depende de una anterior" in prompt
+
+
+@pytest.mark.parametrize("version", ["v4", "v5"])
+def test_prompt_names_only_known_tools(version):
     import re
 
     tools = json.loads(DEFAULT_TOOLS_PATH.read_text(encoding="utf-8"))["tools"]
     demo = {t["name"] for t in tools if t.get("demo") is True}
     schemas = json.dumps([t.get("input_schema", {}) for t in tools if t.get("demo")])
-    for name in re.findall(r"`([^`]+)`", PROMPTS["v4"]):
+    for name in re.findall(r"`([^`]+)`", PROMPTS[version]):
         assert (
             name in demo
             or f'"{name}"' in schemas

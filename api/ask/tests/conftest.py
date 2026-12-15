@@ -49,6 +49,8 @@ class FakeGuards:
         self.dropped = dropped or []
         self.answer_verdict: str | None = None
         self.answer_checks: list[tuple[str, str, str]] = []
+        self.quote_verdict: str | None = None
+        self.quote_checks: list[tuple[str, list | None, str]] = []
         self.checked: list[str] = []
         self.masked_inputs: list[str] = []
 
@@ -70,6 +72,14 @@ class FakeGuards:
     def check_answer(self, request: str, text: str, document: str) -> str | None:
         self.answer_checks.append((request, text, document))
         return self.answer_verdict
+
+    def check_quotes(
+        self, request: str, evidence: list | None, document: str
+    ) -> tuple[str | None, list]:
+        self.quote_checks.append((request, evidence, document))
+        if self.quote_verdict:
+            return self.quote_verdict, []
+        return None, list(evidence or [])
 
 
 class FakeModel:
