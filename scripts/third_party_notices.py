@@ -72,7 +72,7 @@ El resto del texto usa las fuentes del sistema (San Francisco, Helvetica, Arial)
 
 ### pdf.js (Apache-2.0)
 
-[pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist` 6.5.438), de Mozilla, bajo la **Apache License 2.0**. Clipito sirve su worker desde su propio origen. Su texto va al final.
+[pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist` 6.5.438), de Mozilla, bajo la **Apache License 2.0**. Clipito sirve su worker desde su propio origen. Su texto va al final. `web/scripts/copy-ocr-assets.mjs` copia además a `/pdfjs/` sus cmaps, de Adobe con licencia BSD de 3 cláusulas, y sus fuentes estándar: las Foxit, de PDFium con licencia BSD de 3 cláusulas, y las Liberation, de Red Hat con la GPL v2 y su excepción para documentos que incrustan la fuente. Cada carpeta lleva su licencia (`LICENSE`, `LICENSE_FOXIT` y `LICENSE_LIBERATION`).
 
 ### Modelo `qwen2.5:1.5b` (Apache-2.0)
 

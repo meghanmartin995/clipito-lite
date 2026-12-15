@@ -143,7 +143,7 @@ El módulo 8 del bootcamp evalúa la caja de peticiones como producto de IA: cu�
 | Modelo y clave de la caja | Sin `ANTHROPIC_API_KEY`, `/api/ask` usa el modelo local gratis (Ollama, `qwen2.5:1.5b`): una copia propia funciona sin clave y sin coste, con más fallos; no se ha medido con los 42 casos de la evaluación. Con tu clave de Anthropic en `.env` usa Claude Haiku 5.5 (`ANTHROPIC_MODEL`), el Claude más barato (38 de 42 casos de la evaluación con el prompt `v3`). La demo alojada usa la clave de la autora, guardada solo como secreto de Render, con Haiku 5.5. También puedes guardar tu propia clave de Anthropic desde la caja de peticiones: se queda solo en tu navegador, va con cada petición en `X-Api-Key` y el servidor no la guarda. Esas peticiones usan el mismo modelo, no gastan el presupuesto de 10 $ ni cuentan para los límites de la app, y tienen su propio límite de 100 por persona y por IP al día (`ASK_OWN_KEY_LIMIT`). Ninguna clave va en el repositorio. |
 | Despliegue | `docker compose up` arranca la app web, la API, Ollama y Gotenberg, con Langfuse Cloud (UE). En producción la app web está en Netlify en lite.clipito.app, y la API y el conversor Gotenberg son dos servicios web gratis de Render (Fráncfort), en el mismo Blueprint y el mismo workspace. |
 | Documentos de cumplimiento | `docs/ai-act.md`, `docs/dpia.md`, `docs/model-card.md`, `docs/data-card.md`, `docs/system-card.md` y `docs/security.md`, enlazados desde el README. |
-| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. |
+| Transparencia (art. 50 del AI Act) | Cada respuesta de la caja y la barra de pasos llevan una etiqueta "IA". Al pasar el ratón o tocarla, dice qué IA respondió (Claude Haiku 5.5, el modelo local o la IA de Chrome) y que puede equivocarse. Un PDF que la caja cambió lleva al descargarse o enviarse una marca de IA legible por máquina en sus metadatos (Info y XMP). |
 
 ### Guardrails
 
@@ -179,7 +179,7 @@ Las páginas de privacidad (`/privacidad`) y de cookies (`/cookies`) cuentan tod
 ## Decisiones
 
 - **Los seis datos se guardan igual.** Nombre, DNI/NIE, domicilio, correo, teléfono e IBAN se guardan solo en este navegador, así que *Rellenar por mí* funciona siempre. *Tus datos* los muestra y permite olvidarlos.
-- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, y se vuelven a poner en la respuesta.
+- **La caja de peticiones nunca envía tus datos guardados.** Antes de mandar tu petición y el texto del documento a `/api/ask`, tus datos guardados se cambian por marcadores, aunque cambien las mayúsculas, las tildes o los saltos de línea, y se vuelven a poner en la respuesta.
 - **Una API pequeña en vez de Netlify Functions.** El módulo 8 pide `docker compose up`, un modelo local, `/metrics` y una evaluación en Python. FastAPI en un contenedor lo cubre todo, y Netlify sigue sirviendo la app web estática.
 - **El filtro corre en un modelo local.** Es una comprobación de sí o no, así que basta un modelo pequeño. No cuesta nada por petición, y las peticiones bloqueadas nunca llegan a Anthropic.
 - **Firma digital: función 6.** Se hace la última porque ninguna otra depende de ella. El certificado nunca sale del navegador y se queda en él tras el primer uso; la contraseña no se guarda nunca.
