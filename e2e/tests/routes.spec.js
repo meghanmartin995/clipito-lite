@@ -6,7 +6,8 @@ test.describe('landing and app', () => {
   test('the landing at / links to the app', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tu asistente para el papeleo.');
-    await page.getByRole('link', { name: 'Abrir la app' }).first().click();
+    await expect(page).toHaveTitle('Tu asistente para el papeleo · Clipito Lite');
+    await page.locator('#overview').getByRole('link', { name: 'Abrir la app' }).click();
     await expect(page).toHaveURL(/\/app\/$/);
     await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
   });
@@ -18,6 +19,34 @@ test.describe('landing and app', () => {
       expect((await response.body()).length, path).toBeGreaterThan(100);
     }
   });
+
+  test('the landing in English links to the app in English', async ({ page }) => {
+    await page.goto('/?lang=en');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your paperwork assistant.');
+    await page.locator('#overview').getByRole('link', { name: 'Open the app' }).click();
+    await expect(page).toHaveURL(/\/app\/\?lang=en$/);
+  });
+
+  for (const route of ['legal', 'privacidad', 'cookies', 'condiciones']) {
+    test(`the legal page /${route} loads, shares the landing style and links back`, async ({ page }) => {
+      const messages = [];
+      page.on('console', (m) => { if (['warning', 'error'].includes(m.type()) && !/fonts|ERR_|Failed to load resource/i.test(m.text())) messages.push(m.text()); });
+      page.on('pageerror', (e) => messages.push(String(e)));
+      await page.goto(`/${route}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('link[rel="stylesheet"][href*="/assets/"]')).toHaveCount(1);
+      const look = () => page.evaluate(() => { const s = getComputedStyle(document.body); return [s.backgroundColor, s.fontFamily.split(',')[0]]; });
+      const legal = await look();
+      await page.goto('/');
+      expect(await look()).toEqual(legal); // el mismo fondo y la misma tipografía que la landing
+      await page.goBack();
+      await expect(page.locator('.top a.brand')).toBeVisible();
+      await page.locator('[data-lang-switch]').click();
+      await expect(page).toHaveURL(new RegExp(`/${route}\\?lang=en$`));
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      expect(messages).toEqual([]);
+    });
+  }
 
   test('the app at /app/ starts in Archivos', async ({ page }) => {
     await openApp(page);

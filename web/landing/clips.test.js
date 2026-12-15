@@ -30,22 +30,26 @@ function fakeWin({ reduced = false } = {}) {
 const animations = [];
 let hostEl;
 
-function layout() {
+const rect = (l, t, w, h) => ({ left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t });
+
+/* The page with a host (a picture by default) drawn at 100,100 and 400 x 200; a pointer inside it lands on `stack`. */
+function layout(hostSelector = '.mini.pic-fill', stackOf = (host) => [host.querySelector('.pp') ?? host, host]) {
   document.documentElement.className = '';
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
-  const rect = (l, t, w, h) => ({ left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t });
   for (const clip of document.querySelectorAll('svg.clip')) clip.getBoundingClientRect = () => rect(10, 10, 31, 62);
-  hostEl = document.querySelector('figure.shot');
+  hostEl = document.querySelector(hostSelector);
   hostEl.getBoundingClientRect = () => rect(100, 100, 400, 200);
-  document.elementsFromPoint = (x, y) => (x >= 100 && x <= 500 && y >= 100 && y <= 300 ? [hostEl.querySelector('img'), hostEl] : [document.body]);
+  document.elementsFromPoint = (x, y) => (x >= 100 && x <= 500 && y >= 100 && y <= 300 ? stackOf(hostEl) : [document.body]);
 }
 
-function arm(win) {
-  layout();
+function arm(win, ...layoutArgs) {
+  layout(...layoutArgs);
   const clip = document.querySelector('svg.clip');
   startClips(document, win);
   return clip;
 }
+const glideOf = () => animations.at(-1);
+const rotationOf = (an) => Number(an.frames[1].transform.match(/rotate\((-?[\d.]+)deg\)/)[1]);
 const down = (clip, x = 20, y = 20) => clip.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
 
 beforeEach(() => {
@@ -59,13 +63,13 @@ beforeEach(() => {
 afterEach(() => { delete Element.prototype.animate; delete document.elementsFromPoint; });
 
 describe('clips arrastrables', () => {
-  it('arma cada clip y devuelve cuántos', () => {
+  it('arma cada clip y devuelve cuántos (tres)', () => {
     layout();
     expect(startClips(document, fakeWin())).toBe(document.querySelectorAll('svg.clip').length);
     expect(document.querySelectorAll('svg.clip').length).toBeGreaterThan(0);
   });
 
-  it('un clip arrastrado se engancha a una captura o vuelve a su sitio', () => {
+  it('un clip arrastrado se engancha a una imagen o vuelve a su sitio', () => {
     const win = fakeWin();
     const clip = arm(win);
     down(clip);
@@ -195,13 +199,100 @@ describe('clips arrastrables', () => {
     expect(animations.length).toBe(n);
   });
 
-  it('el vídeo del hero no es destino de un clip', () => {
+  it('se engancha a una imagen, a una tarjeta o a una hoja', () => {
+    const targets = [
+      ['.mini.pic-scan', 'una imagen'],
+      ['.plan-free', 'una tarjeta'],
+      ['#faq', 'una hoja'],
+      ['.leaf-close', 'la hoja de cierre'],
+    ];
+    for (const [selector, what] of targets) {
+      const win = fakeWin();
+      const clip = arm(win, selector, (host) => [host.firstElementChild ?? host, host, document.body]);
+      animations.length = 0;
+      down(clip);
+      win.emit('pointermove', { clientX: 300, clientY: 150 });
+      win.tick();
+      expect(hostEl.classList.contains('clip-target'), what).toBe(true);
+      win.emit('pointerup', { clientX: 300, clientY: 150 });
+      expect(glideOf().options.duration, what).toBe(240);
+      glideOf().onfinish();
+      expect(clip.parentNode, what).toBe(hostEl);
+      expect(clip.getAttribute('class'), what).toBe('clip');
+      expect(hostEl.classList.contains('clip-target'), what).toBe(false);
+      expect(win.count()).toBe(0);
+    }
+  });
+
+  it('se engancha al borde más cercano del destino, con el giro de ese borde', () => {
+    const edges = [
+      [300, 110, 'arriba', 0],
+      [300, 290, 'abajo', 180],
+      [110, 200, 'izquierda', -90],
+      [490, 200, 'derecha', 90],
+    ];
+    for (const [x, y, name, rot] of edges) {
+      const win = fakeWin();
+      const clip = arm(win);
+      animations.length = 0;
+      down(clip);
+      win.emit('pointermove', { clientX: x, clientY: y });
+      win.tick();
+      win.emit('pointerup', { clientX: x, clientY: y });
+      // El giro del borde, con una sacudida de hasta 6 grados.
+      expect(Math.abs(rotationOf(glideOf()) - rot), name).toBeLessThanOrEqual(6);
+      glideOf().onfinish();
+      expect(clip.parentNode, name).toBe(hostEl);
+      expect(Math.abs(Number(clip.style.transform.match(/rotate\((-?[\d.]+)deg\)/)[1]) - rot), name).toBeLessThanOrEqual(6);
+      // A un tercio del clip sobre el borde, no en el centro de la imagen.
+      const left = parseFloat(clip.style.left);
+      const top = parseFloat(clip.style.top);
+      if (name === 'arriba') expect(top).toBeLessThan(0);
+      if (name === 'izquierda') expect(left).toBeLessThan(0);
+      if (name === 'abajo') expect(top).toBeGreaterThan(150);
+      if (name === 'derecha') expect(left).toBeGreaterThan(350);
+    }
+  });
+
+  it('nunca se engancha a la demo, ni siquiera dentro de la hoja del hero', () => {
+    const win = fakeWin();
+    const clip = arm(win, '#overview', () => [document.getElementById('paper'), document.getElementById('stage'), document.getElementById('demo'), document.getElementById('overview'), document.body]);
+    expect(document.getElementById('overview').matches('section.leaf')).toBe(true);
+    const parent = clip.parentNode;
+    animations.length = 0;
+    down(clip);
+    win.emit('pointermove', { clientX: 300, clientY: 150 });
+    win.tick();
+    expect(hostEl.classList.contains('clip-target')).toBe(false);
+    expect(document.querySelector('.clip-target')).toBeNull();
+    win.emit('pointerup', { clientX: 300, clientY: 150 });
+    expect(glideOf().options.duration).toBe(460); // vuelve a su sitio
+    glideOf().onfinish();
+    expect(clip.parentNode).toBe(parent);
+    expect(clip.closest('#demo')).toBeNull();
+
+    // La misma hoja, fuera de la demo, sí es destino.
+    const win2 = fakeWin();
+    const clip2 = arm(win2, '#overview', () => [document.querySelector('h1'), document.getElementById('overview'), document.body]);
+    animations.length = 0;
+    down(clip2);
+    win2.emit('pointermove', { clientX: 300, clientY: 150 });
+    win2.tick();
+    expect(hostEl.classList.contains('clip-target')).toBe(true);
+    win2.emit('pointerup', { clientX: 300, clientY: 150 });
+    glideOf().onfinish();
+    expect(clip2.parentNode).toBe(hostEl);
+  });
+
+  it('no hay clips dentro de la demo y los destinos de la tabla existen', () => {
     layout();
-    const frame = document.querySelector('.hero-frame');
-    expect(frame.matches('figure.shot')).toBe(false);
-    expect(frame.closest('section.leaf')).toBeNull();
-    expect(document.querySelector('.hero-video').closest('figure.shot, section.leaf')).toBeNull();
-    for (const clip of document.querySelectorAll('svg.clip')) expect(clip.closest('.hero')).toBeNull();
+    expect(document.querySelectorAll('#demo svg.clip').length).toBe(0);
+    for (const sel of ['.tile .mini', '.plan', 'section.leaf']) expect(document.querySelectorAll(sel).length, sel).toBeGreaterThan(0);
+    // La caja de privacidad se quitó: ya no es destino.
+    expect(document.querySelectorAll('.priv').length).toBe(0);
+    expect(document.querySelectorAll('.tile .mini').length).toBe(6);
+    expect(document.querySelectorAll('.plan').length).toBe(2);
+    expect(document.querySelectorAll('svg.clip').length).toBe(3);
   });
 
   it('si algo falla, startClips avisa por consola y no rompe la página', () => {
@@ -232,6 +323,6 @@ describe('clips arrastrables', () => {
     expect(base).toMatch(/cursor:\s*grab/);
     expect(base).not.toMatch(/pointer-events:\s*none/);
     expect(rule('.clip.flying')).toMatch(/cursor:\s*grabbing/);
-    expect(rule('.clip-target')).toMatch(/box-shadow:\s*0 0 0 1px var\(--accent\)/);
+    expect(rule('.clip-target')).toMatch(/box-shadow:\s*0 0 0 1\.5px/); // marca el destino con un anillo
   });
 });
