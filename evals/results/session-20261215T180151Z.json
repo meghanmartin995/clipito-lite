@@ -1,0 +1,155 @@
+{
+  "id": "20261215T180151Z",
+  "model": "claude-haiku-5-5",
+  "document": "api/ask/tests/fixtures/alquiler-10-paginas.json",
+  "current_page": 1,
+  "stopped": false,
+  "calls": [
+    {
+      "route": "page_text",
+      "question": "¿Cuánto es la renta?",
+      "outcome": "ok",
+      "pages_sent": [],
+      "input_tokens": 26,
+      "cache_read_input_tokens": 3436,
+      "cache_creation_input_tokens": 5054,
+      "output_tokens": 165,
+      "cost": 0.00075121,
+      "cost_without_document_cache": 0.00062486,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"La renta anual es de once mil cuatrocientos euros (11.400 EUR), que se pagará en doce mensualidades de novecientos cincuenta euros (950 EUR) cada una.\", \"evidence\": [{\"quote\": \"La renta anual es de once mil cuatrocientos euros (11.400 EUR)\", \"page\": 3}]}}]"
+    },
+    {
+      "route": "page_text",
+      "question": "¿Y cuánto es la fianza?",
+      "outcome": "ok",
+      "pages_sent": [],
+      "input_tokens": 28,
+      "cache_read_input_tokens": 8490,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 276,
+      "cost": 0.0002257,
+      "cost_without_document_cache": 0.0006805600000000001,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"La fianza legal es de novecientos cincuenta euros (950 EUR), equivalente a una mensualidad de renta. Además, se entrega una garantía adicional de mil novecientos euros (1.900 EUR), equivalente a dos mensualidades.\", \"evidence\": [{\"quote\": \"el arrendatario entrega al arrendador la cantidad de novecientos cincuenta euros (950 EUR), equivalente a una mensualidad de renta, en concepto de fianza legal\", \"page\": 4}, {\"quote\": \"el arrendatario entrega mil novecientos euros (1.900 EUR), equivalentes a dos mensualidades\", \"page\": 4}]}}]"
+    },
+    {
+      "route": "page_text",
+      "question": "¿Puedo subarrendar una habitación?",
+      "outcome": "ok",
+      "pages_sent": [],
+      "input_tokens": 30,
+      "cache_read_input_tokens": 8490,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 247,
+      "cost": 0.00021140000000000002,
+      "cost_without_document_cache": 0.00066626,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"No. La cláusula octava dice que el arrendatario no podrá ceder el contrato ni subarrendar la vivienda, en todo o en parte, sin el consentimiento previo y por escrito del arrendador. Subarrendar una habitación sin ese consentimiento está prohibido, y su incumplimiento es causa de resolución del contrato.\", \"evidence\": [{\"quote\": \"El arrendatario no podrá ceder el contrato ni subarrendar la vivienda, en todo o en parte, sin el consentimiento previo y por escrito del arrendador\", \"page\": 5}]}}]"
+    },
+    {
+      "route": "page_text",
+      "question": "¿Quién paga la comunidad?",
+      "outcome": "ok",
+      "pages_sent": [],
+      "input_tokens": 27,
+      "cache_read_input_tokens": 8490,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 140,
+      "cost": 0.00015760000000000004,
+      "cost_without_document_cache": 0.00061246,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"Los gastos de comunidad de propietarios los paga el arrendador.\", \"evidence\": [{\"quote\": \"Los gastos de comunidad de propietarios y el impuesto sobre bienes inmuebles son de cuenta del arrendador\", \"page\": 4}]}}]"
+    },
+    {
+      "route": "pages",
+      "question": "¿Cuánto es la renta?",
+      "outcome": "ok",
+      "pages_sent": [
+        1,
+        3
+      ],
+      "input_tokens": 551,
+      "cache_read_input_tokens": 3436,
+      "cache_creation_input_tokens": 777,
+      "output_tokens": 208,
+      "cost": 0.000290585,
+      "cost_without_document_cache": 0.00027116,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"La renta anual es de once mil cuatrocientos euros (11.400 EUR), que se paga en doce mensualidades de novecientos cincuenta euros (950 EUR) cada una.\", \"evidence\": [{\"quote\": \"La renta anual es de once mil cuatrocientos euros (11.400 EUR)\", \"page\": 3}, {\"quote\": \"doce mensualidades de novecientos cincuenta euros (950 EUR) cada una\", \"page\": 3}]}}]"
+    },
+    {
+      "route": "pages",
+      "question": "¿Y cuánto es la fianza?",
+      "outcome": "ok",
+      "pages_sent": [
+        1,
+        4
+      ],
+      "input_tokens": 641,
+      "cache_read_input_tokens": 4213,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 255,
+      "cost": 0.00023373000000000003,
+      "cost_without_document_cache": 0.00030366000000000003,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"La fianza legal es de novecientos cincuenta euros (950 EUR), equivalente a una mensualidad de renta. Además, hay una garantía adicional de mil novecientos euros (1.900 EUR), equivalentes a dos mensualidades.\", \"evidence\": [{\"quote\": \"novecientos cincuenta euros (950 EUR), equivalente a una mensualidad de renta, en concepto de fianza legal\", \"page\": 4}, {\"quote\": \"el arrendatario entrega mil novecientos euros (1.900 EUR), equivalentes a dos mensualidades\", \"page\": 4}]}}]"
+    },
+    {
+      "route": "pages",
+      "question": "¿Puedo subarrendar una habitación?",
+      "outcome": "ok",
+      "pages_sent": [
+        1,
+        5
+      ],
+      "input_tokens": 623,
+      "cache_read_input_tokens": 4213,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 213,
+      "cost": 0.00021093000000000002,
+      "cost_without_document_cache": 0.00028086,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"No, según la cláusula octava el arrendatario no puede subarrendar la vivienda, ni en todo ni en parte, sin el consentimiento previo y por escrito del arrendador. Su incumplimiento es causa de resolución del contrato.\", \"evidence\": [{\"quote\": \"El arrendatario no podrá ceder el contrato ni subarrendar la vivienda, en todo o en parte, sin el consentimiento previo y por escrito del arrendador\", \"page\": 5}]}}]"
+    },
+    {
+      "route": "pages",
+      "question": "¿Quién paga la comunidad?",
+      "outcome": "ok",
+      "pages_sent": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "input_tokens": 1848,
+      "cache_read_input_tokens": 4213,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 140,
+      "cost": 0.00029693,
+      "cost_without_document_cache": 0.00036686,
+      "answer": "[{\"name\": \"answer\", \"input\": {\"text\": \"Los gastos de comunidad de propietarios los paga el arrendador.\", \"evidence\": [{\"quote\": \"Los gastos de comunidad de propietarios y el impuesto sobre bienes inmuebles son de cuenta del arrendador\", \"page\": 4}]}}]"
+    }
+  ],
+  "summary": {
+    "by_route": {
+      "page_text": {
+        "calls": 4,
+        "prefix_tokens": 3436,
+        "cost": 0.00134591,
+        "cost_without_document_cache": 0.00258414,
+        "saving": 0.4791652155068997,
+        "follow_up_cache_read": [
+          8490,
+          8490,
+          8490
+        ]
+      },
+      "pages": {
+        "calls": 4,
+        "prefix_tokens": 3436,
+        "cost": 0.001032175,
+        "cost_without_document_cache": 0.00122254,
+        "saving": 0.1557126965170874,
+        "follow_up_cache_read": [
+          4213,
+          4213,
+          4213
+        ]
+      }
+    }
+  }
+}

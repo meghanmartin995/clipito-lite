@@ -19,6 +19,7 @@ from api.ask.infrastructure.prompts import (
     PROMPT_VERSION,
     PROMPTS,
     document_block,
+    document_parts,
 )
 
 MODEL = "qwen2.5:1.5b"
@@ -69,7 +70,9 @@ class OllamaModel:
         page_text: str,
         page_count: int,
         has_signature: bool | None = None,
+        extra_text: str = "",
     ) -> ModelReply:
+        head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         data = self._chat(
             {
                 "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
@@ -78,7 +81,7 @@ class OllamaModel:
                     {"role": "system", "content": PROMPTS[self._prompt_version]},
                     {
                         "role": "user",
-                        "content": f"{document_block(page_text, page_count, has_signature)}\n\n{request}",
+                        "content": f"{head}{tail}\n\n{request}",
                     },
                 ],
             },

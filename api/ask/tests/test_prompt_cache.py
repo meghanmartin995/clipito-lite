@@ -28,7 +28,7 @@ def _usage(**fields) -> SimpleNamespace:
 
 
 @pytest.mark.parametrize("version", sorted(PROMPTS))
-def test_plan_marks_tools_and_system_for_cache(version):
+def test_plan_marks_tools_system_and_document_for_cache(version):
     client = FakeAnthropic([tool_use("fill", {})])
     HaikuModel(client, prompt_version=version).plan("pide", "texto", 1)
     kwargs = client.kwargs
@@ -42,7 +42,10 @@ def test_plan_marks_tools_and_system_for_cache(version):
     assert kwargs["tools"]
     assert all("cache_control" not in tool for tool in kwargs["tools"])
     (message,) = kwargs["messages"]
-    assert "cache_control" not in json.dumps(message)
+    document, request = message["content"]
+    assert document["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in request
+    assert json.dumps(kwargs).count("cache_control") == 2
 
 
 def test_reply_reads_cache_tokens_and_prices_cache_reads():

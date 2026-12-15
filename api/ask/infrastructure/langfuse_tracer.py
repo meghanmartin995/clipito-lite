@@ -55,6 +55,7 @@ class LangfuseTracer:
                     "outcome": trace.outcome,
                     "latency_seconds": trace.latency_seconds,
                     "events": trace.events,
+                    "pages_sent": trace.pages_sent,
                 },
             ) as root,
         ):

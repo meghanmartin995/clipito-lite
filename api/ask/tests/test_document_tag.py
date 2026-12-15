@@ -47,6 +47,7 @@ def _haiku():
     model._model = "claude-haiku-5-5"
     model._prompt_version = "v3"
     model._tools = []
+    model._tools_chars = 0
     sent: list[dict] = []
 
     def create(**kwargs):
@@ -65,9 +66,12 @@ def _opens_and_closes(text: str) -> tuple[int, int]:
 def test_claude_plan_and_translate_neutralize():
     model, sent = _haiku()
     model.plan("pide", HOSTILE, 1)
+    model.plan("pide", HOSTILE, 1, extra_text=HOSTILE)
     model.translate(HOSTILE, "en")
     for call in sent:
-        text = call["messages"][0]["content"][0]["text"]
+        # El documento puede ir en dos bloques (parte fija y páginas elegidas); el último es la petición.
+        blocks = call["messages"][0]["content"][:-1]
+        text = "".join(block["text"] for block in blocks)
         assert _opens_and_closes(text) == (1, 1)
 
 

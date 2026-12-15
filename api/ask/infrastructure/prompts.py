@@ -167,10 +167,32 @@ def document_block(
 
     Con `has_signature` en `False`, la etiqueta lleva `signature="none"`.
     """
-    safe = _DOCUMENT_TAG.sub(r"&lt;\1", text)
+    head, tail = document_parts(text, "", page_count, has_signature)
+    return head + tail
+
+
+def document_parts(
+    fixed: str,
+    extra: str = "",
+    page_count: int | None = None,
+    has_signature: bool | None = None,
+) -> tuple[str, str]:
+    """El bloque `<document>` en dos partes: la que se repite y la de esta petición.
+
+    `head` abre la etiqueta y lleva `fixed`; `tail` lleva `extra` y la cierra. Sin `extra`,
+    `head` es el bloque entero y `tail` va vacío. `head + tail` es siempre el bloque de
+    `document_block` con los dos textos separados por una línea en blanco.
+    """
     if page_count is None:
         opening = "<document>"
     else:
         mark = ' signature="none"' if has_signature is False else ""
         opening = f'<document pages="{page_count}"{mark}>'
-    return f"{opening}\n{safe}\n</document>"
+    head = f"{opening}\n{_safe(fixed)}"
+    if not extra:
+        return f"{head}\n</document>", ""
+    return head, f"\n\n{_safe(extra)}\n</document>"
+
+
+def _safe(text: str) -> str:
+    return _DOCUMENT_TAG.sub(r"&lt;\1", text)
