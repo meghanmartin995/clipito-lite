@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
+  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -315,8 +315,26 @@ describe('fitLines', () => {
     expect(first - (fitted.lines.length - 1) * LINE_GAP * fitted.size - 0.2 * fitted.size).toBeGreaterThanOrEqual(r.bottom - 1e-6);
   };
 
-  test('the minimum is 7 pt', () => {
-    expect(MIN_FILL_SIZE).toBe(7);
+  test('the legible minimum is 5 pt; a value shrinks in one line down to 7 pt before it takes more lines', () => {
+    expect(MIN_FILL_SIZE).toBe(5);
+    expect(ONE_LINE_SIZE).toBe(7);
+  });
+  test('before cutting, a long value shrinks under 7 pt, down to the minimum, and takes the free lines of its room', () => {
+    // 112 characters in 100 pt take 6 lines at 7 pt (50.4 pt); the room has 24
+    const fitted = fitLines(address, 10, 100, measure, { room: { top: 512, bottom: 488 }, base: 500 });
+    expect(fitted.cut).toBe(false);
+    expect(fitted.size).toBeLessThan(ONE_LINE_SIZE);
+    expect(fitted.size).toBeGreaterThanOrEqual(MIN_FILL_SIZE);
+    expect(fitted.lines.join(' ')).toBe(address);
+    inside(fitted, 500, { top: 512, bottom: 488 });
+  });
+  test('without a room a value shrinks in one line down to the minimum before it is cut', () => {
+    expect(fitLines('x'.repeat(30), 10, 90, measure)).toEqual({ size: 6, lines: ['x'.repeat(30)], lift: 0, cut: false });
+  });
+  test('one line under 7 pt wins over more lines at a smaller size', () => {
+    const value = 'x'.repeat(30);
+    // 2 lines need 2.4 sizes of room: 12 pt fit them only at 5 pt, one line fits at 6.4 pt
+    expect(fitLines(value, 10, 96, measure, { room: { top: 508, bottom: 496 }, base: 500 })).toEqual({ size: 6.4, lines: [value], lift: 0, cut: false });
   });
   test('a value that fits stays in one line, at its size or a smaller one not under the minimum', () => {
     expect(fitLines('abc', 10, 100, measure)).toEqual({ size: 10, lines: ['abc'], lift: 0, cut: false });
@@ -346,12 +364,12 @@ describe('fitLines', () => {
     expect(fitted.lines).toEqual(['x'.repeat(10), 'y'.repeat(10), 'z'.repeat(10)]);
   });
   test('a value that does not fit is cut with an ellipsis and never leaves its room', () => {
-    const tight = { top: 512, bottom: 494 };
+    const tight = { top: 508, bottom: 496 };
     const fitted = fitLines(address, 10, 100, measure, { room: tight, base: 500 });
     expect(fitted.cut).toBe(true);
     expect(fitted.size).toBe(MIN_FILL_SIZE);
     expect(fitted.lines.at(-1).endsWith('…')).toBe(true);
-    expect(fitted.lines.length).toBe(Math.floor(18 / (LINE_GAP * MIN_FILL_SIZE)));
+    expect(fitted.lines.length).toBe(Math.floor(12 / (LINE_GAP * MIN_FILL_SIZE)));
     for (const line of fitted.lines) expect(measure(line, fitted.size)).toBeLessThanOrEqual(100);
     inside(fitted, 500, tight);
   });

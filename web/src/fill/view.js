@@ -176,6 +176,21 @@ export function createFillView(host, root = document) {
     });
   }
 
+  /* Takes the person to the first value that does not fit whole, to edit it: scrolled to, lit and focused with the caret at its end. */
+  function showCut() {
+    const b = root.querySelector('#pages .fillspot.cut');
+    if (!b) return;
+    b.scrollIntoView?.({ behavior: scrollBehavior(), block: 'center' });
+    b.classList.add('hl');
+    setTimeout(() => b.classList.remove('hl'), 1500);
+    b.focus();
+    const caret = root.createRange();
+    caret.selectNodeContents(b);
+    caret.collapse(false);
+    root.getSelection()?.removeAllRanges();
+    root.getSelection()?.addRange(caret);
+  }
+
   /* Marks the boxes of the matches over sheet number index; returns the first mark. */
   function showHits(index, geo, boxes) {
     const sheet = root.querySelectorAll('#pages .sheet')[index];
@@ -237,5 +252,5 @@ export function createFillView(host, root = document) {
     });
   }
 
-  return { openDetails, decorate, typeIn, glowSpots, glowEdits, flash, showHits, clearHits, bindTextEditing };
+  return { openDetails, decorate, typeIn, glowSpots, glowEdits, flash, showCut, showHits, clearHits, bindTextEditing };
 }
