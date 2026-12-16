@@ -7,7 +7,10 @@ export { parseRange, splitGroups } from './pages.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export const FORMATS = [['pdf', 'PDF'], ['jpg', 'JPG'], ['png', 'PNG'], ['docx', 'Word'], ['txt', 'Texto'], ['md', 'Markdown'], ['html', 'HTML']];
+export const FORMATS = [['pdf', 'PDF'], ['jpg', 'JPG'], ['png', 'PNG'], ['heic', 'HEIC'], ['docx', 'Word'], ['xlsx', 'Excel'], ['pptx', 'PowerPoint'], ['txt', 'Texto'], ['md', 'Markdown'], ['html', 'HTML'], ['epub', 'EPUB']];
+/* Shown, as on the Mac, but not offered: no browser writes HEIC (see the PRD). */
+const UNAVAILABLE = { heic: 'No disponible en el navegador' };
+const CLOSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 const IMAGE = new Set(['jpg', 'png']);
 const LEVELS = ['', 'low', 'medium', 'high'];
 const LEVEL_LABEL = { es: ['No', 'Ligera', 'Recomendada', 'Máxima'], en: ['Off', 'Light', 'Recommended', 'Strongest'] };
@@ -65,7 +68,7 @@ export function startDownload(host) {
 
   const openDownload = format => {
     const record = !!host.hasRecord?.();
-    if (format && format !== 'record' && FORMATS.some(([f]) => f === format)) lastFormat = format;
+    if (format && format !== 'record' && !UNAVAILABLE[format] && FORMATS.some(([f]) => f === format)) lastFormat = format;
     const count = { all: host.pageCount(), selected: host.selectedCount() };
     const showSelected = count.selected > 1;
     const holder = host.certificate?.() || '';
@@ -78,11 +81,11 @@ export function startDownload(host) {
     const options = (list, value) => list.map(([v, label]) => (label === 'No'
       ? `<option value="${v}" class="a-noi18n"${v === value ? ' selected' : ''}>${lang === 'en' ? 'Off' : 'No'}</option>`
       : `<option value="${v}"${v === value ? ' selected' : ''}>${label}</option>`)).join('');
-    const root = host.modal(`<h2>Descargar</h2>
+    const root = host.modal(`<div class="dl-head"><h2>Descargar</h2><button type="button" class="dl-close" data-dl="cancel" aria-label="Cerrar" title="Cerrar">${CLOSE}</button></div>
       <div class="dl-body">
         <div class="dl-label" id="dlFormatL">Formato</div>
         <div class="dl-formats" role="radiogroup" aria-labelledby="dlFormatL">
-          ${formats.map(([f, label]) => `<button type="button" role="radio" data-format="${f}"${f === 'record' ? ' class="dl-wide"' : ''}>${label}</button>`).join('')}</div>
+          ${formats.map(([f, label]) => `<button type="button" role="radio" data-format="${f}"${f === 'record' ? ' class="dl-wide"' : ''}${UNAVAILABLE[f] ? ` disabled aria-disabled="true" title="${UNAVAILABLE[f]}"` : ''}>${label}</button>`).join('')}</div>
         <div class="dl-scope">
           <div class="dl-label" id="dlPagesL">Páginas</div>
           <div class="dl-radios" role="radiogroup" aria-labelledby="dlPagesL">

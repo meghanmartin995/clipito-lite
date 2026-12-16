@@ -14,7 +14,7 @@ let urls;
 let closed;
 let errors;
 
-const ext = { pdf: 'pdf', jpg: 'jpg', png: 'png', docx: 'docx', txt: 'txt', md: 'md', html: 'html', record: 'pdf' };
+const ext = { pdf: 'pdf', jpg: 'jpg', png: 'png', docx: 'docx', xlsx: 'xlsx', pptx: 'pptx', txt: 'txt', md: 'md', html: 'html', epub: 'epub', record: 'pdf' };
 const makeHost = (over = {}) => ({
   pageCount: () => 3,
   currentPage: () => 2,
@@ -54,7 +54,10 @@ describe('the window, as Exportar on the Mac', () => {
   test('format grid, pages, compression, the PDF options and one button', () => {
     start().openDownload('pdf');
     expect(q('h2').textContent).toBe('Descargar');
-    expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'JPG', 'PNG', 'Word', 'Texto', 'Markdown', 'HTML']);
+    expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'JPG', 'PNG', 'HEIC', 'Word', 'Excel', 'PowerPoint', 'Texto', 'Markdown', 'HTML', 'EPUB']);
+    expect(fmt('heic').disabled).toBe(true);
+    expect(fmt('heic').title).toBe('No disponible en el navegador');
+    expect(q('.dl-close').getAttribute('aria-label')).toBe('Cerrar');
     expect(fmt('pdf').getAttribute('aria-checked')).toBe('true');
     expect([...layer.querySelectorAll('input[name="dlScope"]')].map(r => r.value)).toEqual(['all', 'range']);
     expect(scope('all').checked).toBe(true);
@@ -68,7 +71,7 @@ describe('the window, as Exportar on the Mac', () => {
     expect([...opt('split').options].map(o => o.textContent)).toEqual(['No dividir', 'Un PDF por página', 'Cada pocas páginas', 'Intervalos']);
     expect(opt('password').type).toBe('password');
     expect(q('.dl-check').textContent).toBe('Hacer buscables las páginas escaneadas');
-    expect(layer.textContent).not.toMatch(/Firma digital|Registro|PDF\/A|lectores de pantalla|HEIC|Excel|PowerPoint|EPUB/);
+    expect(layer.textContent).not.toMatch(/Firma digital|Registro|PDF\/A|lectores de pantalla/);
     expect(q('.dl-img').hidden).toBe(true);
     expect(q('.dl-cancel').textContent).toBe('Cancelar');
     expect(layer.querySelectorAll('.btn.primary')).toHaveLength(1);
@@ -83,7 +86,7 @@ describe('the window, as Exportar on the Mac', () => {
     expect(q('.dl-pdf').hidden).toBe(true);
     expect([...layer.querySelectorAll('[data-dpi]')].map(b => b.textContent)).toEqual(['72 dpi', '150 dpi', '300 dpi']);
     expect(q('[data-dpi="150"]').getAttribute('aria-checked')).toBe('true');
-    for (const f of ['docx', 'txt', 'md', 'html']) {
+    for (const f of ['docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'epub']) {
       fmt(f).click();
       expect(q('.dl-img').hidden).toBe(true);
       expect(q('.dl-pdf').hidden).toBe(true);
@@ -100,7 +103,7 @@ describe('the window, as Exportar on the Mac', () => {
   });
 
   test('every format downloads what it names, with its resolution', async () => {
-    for (const [f] of FORMATS) {
+    for (const [f] of FORMATS.filter(([f]) => f !== 'heic')) {
       start().openDownload(f);
       if (f === 'jpg') q('[data-dpi="300"]').click();
       go().click();
@@ -128,6 +131,21 @@ describe('the window, as Exportar on the Mac', () => {
     fmt('pdf').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(fmt('jpg').getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(fmt('jpg'));
+  });
+
+  test('HEIC cannot be chosen, also when asked for', () => {
+    start().openDownload('heic');
+    expect(fmt('pdf').getAttribute('aria-checked')).toBe('true');
+    fmt('heic').click();
+    expect(fmt('heic').getAttribute('aria-checked')).toBe('false');
+  });
+
+  test('the close button closes without saving', async () => {
+    start().openDownload('pdf');
+    q('.dl-close').click();
+    await flush();
+    expect(closed).toBe(1);
+    expect(host.prepare).not.toHaveBeenCalled();
   });
 
   test('cancel closes without saving', async () => {
@@ -461,7 +479,8 @@ describe('english', () => {
       if (t) texts.add(t);
     });
     layer.querySelectorAll('[placeholder]').forEach(el => texts.add(el.placeholder));
-    const same = new Set(['PDF', 'JPG', 'PNG', 'Word', 'Markdown', 'HTML', '1, 2, 3', '1 / 3', 'Página 1 de 3', 'Page 1 of 3']);
+    layer.querySelectorAll('[title], [aria-label]').forEach(el => { if (el.title) texts.add(el.title); if (el.getAttribute('aria-label')) texts.add(el.getAttribute('aria-label')); });
+    const same = new Set(['PDF', 'JPG', 'PNG', 'HEIC', 'Word', 'Excel', 'PowerPoint', 'EPUB', 'Markdown', 'HTML', '1, 2, 3', '1 / 3', 'Página 1 de 3', 'Page 1 of 3']);
     expect(texts.size).toBeGreaterThan(25);
     for (const t of texts) if (!same.has(t)) expect(DOWNLOAD_EN, t).toHaveProperty([t]);
     for (const t of ['Comprimido (no es más pequeño)', 'No con firma digital', 'p. ej. 2', 'p. ej. 1-3, 4-6', 'Intervalos', 'Rompe la firma digital', 'Escribe un intervalo de páginas válido, como 1-3, 5', 'Escribe intervalos como 1-3, 4-6']) expect(DOWNLOAD_EN, t).toHaveProperty([t]);

@@ -1,6 +1,6 @@
 /* What the Descargar window does to a PDF, in the browser: page numbers, a watermark, an invisible OCR text layer on scanned pages,
-   compression by level, a password or the locked copy, one PDF per part (a .zip), the pages as JPG or PNG, and the text as
-   Text, Markdown, HTML or Word. Infrastructure: pdf-lib, pdf.js (reader.js), the OCR (ocr/) and fflate. */
+   compression by level, a password or the locked copy, one PDF per part (a .zip), the pages as JPG, PNG or PowerPoint slides, and the
+   text as Text, Markdown, HTML, Word, Excel or EPUB. Infrastructure: pdf-lib, pdf.js (reader.js), the OCR (ocr/) and fflate. */
 import {
   PDFDocument, StandardFonts, rgb, degrees, beginText, endText, setFontAndSize, setTextRenderingMode, TextRenderingMode,
   setTextMatrix, setCharacterSqueeze, showText, pushGraphicsState, popGraphicsState,
@@ -10,6 +10,7 @@ import { compressPdf } from './compress.js';
 import { lockPdf, randomPassword } from './lock.js';
 import { loadPdf, drawPage, readText, hasImages } from './reader.js';
 import { textFile, linesOf, TEXT_FORMATS } from './text-formats.js';
+import { toPptx } from './slides.js';
 import { findImageText } from '../ocr/index.js';
 
 /* The compression levels of the window: the longest side of a redrawn image and its JPEG quality. */
@@ -29,7 +30,7 @@ export const PAGE_NUMBERS = {
 };
 /* A sede electrónica counts megabytes in thousands. */
 const MB = 1000 * 1000;
-const EXT = { txt: 'txt', md: 'md', html: 'html', docx: 'docx' };
+const EXT = { txt: 'txt', md: 'md', html: 'html', docx: 'docx', xlsx: 'xlsx', epub: 'epub' };
 
 const turn = r => ((r % 360) + 360) % 360;
 
@@ -293,9 +294,9 @@ const pdfBlob = bytes => new Blob([bytes], { type: 'application/pdf' });
 const zipBlob = files => new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' });
 
 /* The file of one choice of the window. base: { bytes, name (without .pdf), suffix (of a PDF of some pages), skipped, numbers (the page numbers in the document) }.
-   o: { format: 'pdf' | 'jpg' | 'png' | 'txt' | 'md' | 'html' | 'docx', dpi, pageNumbers, watermark, searchable, compress, gov,
+   o: { format: 'pdf' | 'jpg' | 'png' | 'txt' | 'md' | 'html' | 'docx' | 'xlsx' | 'pptx' | 'epub', dpi, pageNumbers, watermark, searchable, compress, gov,
    password, locked, split: [{ label, pages }] }. Returns { blob, filename, skipped, before?, after?, smaller?, over?, empty? }. */
-export async function exportFile(base, o, { ocr, encode, lang = 'es' } = {}) {
+export async function exportFile(base, o, { ocr, encode, lang = 'es', render = pdfImages } = {}) {
   const { bytes, skipped = 0 } = base;
   const name = o.gov ? plainName(base.name) : base.name;
   // the PDF and the text name what they hold (« p2», « (extracto)»); images carry the page number each
@@ -308,6 +309,13 @@ export async function exportFile(base, o, { ocr, encode, lang = 'es' } = {}) {
     const files = {};
     for (let i = 0; i < images.length; i++) files[nameOf(i)] = new Uint8Array(await images[i].arrayBuffer());
     return { blob: zipBlob(files), filename: `${name} (imágenes).zip`, skipped };
+  }
+  if (o.format === 'pptx') {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+    const sizes = doc.getPages().map(p => { const { width, height } = p.getSize(); return turn(p.getRotation().angle) % 180 ? { w: height, h: width } : { w: width, h: height }; });
+    const pictures = await render(bytes, { format: 'jpg', dpi: 150 });
+    const slides = await Promise.all(pictures.map(async (blob, i) => ({ jpeg: new Uint8Array(await blob.arrayBuffer()), ...sizes[i] })));
+    return { blob: new Blob([toPptx(slides, { title: base.name })], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), filename: `${whole}.pptx`, skipped };
   }
   if (TEXT_FORMATS[o.format]) {
     const pages = await readPagesText(bytes, { ocr });

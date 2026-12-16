@@ -1,4 +1,4 @@
-/* Text, Markdown, HTML and Word from the text of a PDF. Service: lines in, files out; no DOM and no PDF library.
+/* Text, Markdown, HTML, Word, Excel and EPUB from the text of a PDF. Service: lines in, files out; no DOM and no PDF library.
    The structure is guessed from the lines: a line clearly larger than the body text is a heading, lines close together
    are one paragraph and each PDF page starts on a new page (Word) or after a rule (Markdown, HTML). */
 import { zipSync, strToU8 } from 'fflate';
@@ -23,13 +23,20 @@ export function linesOf(items) {
       const parts = l.items.sort((a, b) => a.x - b.x);
       let text = '';
       let end = null;
+      // a gap wider than two spaces of the text starts a new cell, as a table's columns do
+      const cells = [{ x: parts[0].x, text: '' }];
       for (const p of parts) {
         const gap = end === null ? 0 : p.x - end;
+        if (end !== null && gap > p.size * 1.2 && p.str.trim()) cells.push({ x: p.x, text: '' });
         if (text && !/\s$/.test(text) && !/^\s/.test(p.str) && gap > p.size * 0.1) text += ' ';
+        const cell = cells.at(-1);
+        if (cell.text && !/\s$/.test(cell.text) && !/^\s/.test(p.str) && gap > p.size * 0.1 && gap <= p.size * 1.2) cell.text += ' ';
         text += p.str;
+        cell.text += p.str;
         end = p.x + (p.w ?? p.str.length * p.size * 0.5);
       }
-      return { text: text.replace(/\s+/g, ' ').trim(), size: l.size, x: parts[0].x, y: l.y };
+      const clean = t => t.replace(/\s+/g, ' ').trim();
+      return { text: clean(text), size: l.size, x: parts[0].x, y: l.y, cells: cells.map(c => ({ x: c.x, text: clean(c.text) })).filter(c => c.text) };
     })
     .filter(l => l.text)
     .sort((a, b) => a.y - b.y);
@@ -131,16 +138,96 @@ export function toDocx(blocks, { title = '', lang = 'es-ES' } = {}) {
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])), { level: 6 });
 }
 
+/* Columns of a page: the left edges of its cells, merged when closer than 8 points. */
+function columnsOf(lines) {
+  const xs = lines.flatMap(l => (l.cells?.length > 1 ? l.cells.map(c => c.x) : [])).sort((a, b) => a - b);
+  const cols = [];
+  for (const x of xs) if (!cols.length || x - cols.at(-1) > 8) cols.push(x);
+  return cols;
+}
+const colName = i => (i < 26 ? String.fromCharCode(65 + i) : colName(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
+
+/* Excel (.xlsx): one sheet per page and one row per line; a line whose words sit in columns (a table) fills one cell per column.
+   Everything is text: no numbers, formulas or formats are guessed. */
+export function toXlsx(pages, { title = '' } = {}) {
+  const sheets = (pages.length ? pages : [[]]).map(lines => {
+    const cols = columnsOf(lines);
+    const rows = lines.map((line, r) => {
+      const cells = line.cells?.length > 1 ? line.cells : [{ x: line.x, text: line.text }];
+      const used = new Set();
+      const out = [];
+      for (const cell of cells) {
+        let c = cells.length > 1 && cols.length ? cols.reduce((best, x, i) => (Math.abs(x - cell.x) < Math.abs(cols[best] - cell.x) ? i : best), 0) : 0;
+        while (used.has(c)) c++;
+        used.add(c);
+        out.push([c, cell.text]);
+      }
+      out.sort((a, b) => a[0] - b[0]);
+      return `<row r="${r + 1}">${out.map(([c, text]) => `<c r="${colName(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${xml(text)}</t></is></c>`).join('')}</row>`;
+    });
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.join('')}</sheetData></worksheet>`;
+  });
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((_, i) => `<sheet name="Página ${i + 1}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`,
+    'docProps/core.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xml(title)}</dc:title></cp:coreProperties>`,
+  };
+  sheets.forEach((sheet, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheet; });
+  return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])), { level: 6 });
+}
+
+/* EPUB 3: one XHTML chapter per page with its headings and paragraphs, a table of contents (nav) and the package file.
+   The mimetype goes first and uncompressed, as the format asks. */
+export function toEpub(pages, { title = '', lang = 'es', id = `urn:uuid:${globalThis.crypto?.randomUUID?.() ?? '00000000-0000-4000-8000-000000000000'}`, modified = new Date() } = {}) {
+  const chapters = (pages.length ? pages : [[]]).map(lines => blocksOf([lines]));
+  const label = i => `${lang === 'en' ? 'Page' : 'Página'} ${i + 1}`;
+  const page = (blocks, i) => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}">
+<head><meta charset="utf-8"/><title>${xml(label(i))}</title></head>
+<body><section id="p${i + 1}" epub:type="chapter">
+${blocks.map(b => `<${b.kind}>${xml(b.text)}</${b.kind}>`).join('\n')}
+</section></body>
+</html>
+`;
+  const stamp = modified.toISOString().replace(/\.\d+Z$/, 'Z');
+  const files = {
+    'META-INF/container.xml': `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`,
+    'OEBPS/content.opf': `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${lang}"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">${xml(id)}</dc:identifier><dc:title>${xml(title || 'Documento')}</dc:title><dc:language>${lang}</dc:language><meta property="dcterms:modified">${stamp}</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${chapters.map((_, i) => `<item id="p${i + 1}" href="page-${i + 1}.xhtml" media-type="application/xhtml+xml"/>`).join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="p${i + 1}"/>`).join('')}</spine></package>`,
+    'OEBPS/nav.xhtml': `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}">
+<head><meta charset="utf-8"/><title>${xml(title || 'Documento')}</title></head>
+<body><nav epub:type="toc" id="toc"><ol>${chapters.map((_, i) => `<li><a href="page-${i + 1}.xhtml">${xml(label(i))}</a></li>`).join('')}</ol></nav></body>
+</html>
+`,
+  };
+  chapters.forEach((blocks, i) => { files[`OEBPS/page-${i + 1}.xhtml`] = page(blocks, i); });
+  return zipSync({ mimetype: [strToU8('application/epub+zip'), { level: 0 }], ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])) }, { level: 6 });
+}
+
 export const TEXT_FORMATS = {
   txt: { type: 'text/plain;charset=utf-8', make: blocks => new TextEncoder().encode(toText(blocks)) },
   md: { type: 'text/markdown;charset=utf-8', make: (blocks, o) => new TextEncoder().encode(toMarkdown(blocks, o.title)) },
   html: { type: 'text/html;charset=utf-8', make: (blocks, o) => new TextEncoder().encode(toHtml(blocks, o)) },
   docx: { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', make: (blocks, o) => toDocx(blocks, o) },
+  xlsx: { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', make: (blocks, o, pages) => toXlsx(pages, o) },
+  epub: { type: 'application/epub+zip', make: (blocks, o, pages) => toEpub(pages, o) },
 };
 
 /* The file of a text format: { bytes, type, empty }. empty: no text was found (a scan OCR could not read). */
 export function textFile(format, pages, opts = {}) {
   const blocks = blocksOf(pages);
   const { type, make } = TEXT_FORMATS[format];
-  return { bytes: make(blocks, opts), type, empty: !hasText(blocks) };
+  return { bytes: make(blocks, opts, pages), type, empty: !hasText(blocks) };
 }

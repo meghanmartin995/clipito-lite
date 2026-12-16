@@ -295,6 +295,110 @@ describe('text formats', () => {
   });
 });
 
+/* Every .xml, .rels, .opf and .xhtml part of a zip parses as XML. */
+function expectWellFormed(files) {
+  for (const [name, bytes] of Object.entries(files)) {
+    if (!/\.(xml|rels|opf|xhtml)$/.test(name)) continue;
+    const doc = new DOMParser().parseFromString(strFromU8(bytes), 'application/xml');
+    expect(doc.getElementsByTagName('parsererror'), name).toHaveLength(0);
+  }
+}
+
+/* A page with a title and a two-column table, and a second page with one line. */
+async function tablePdf() {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const p1 = doc.addPage([595, 842]);
+  p1.drawText('Factura 12', { x: 72, y: 760, size: 18, font });
+  [['Concepto', 'Importe'], ['Alquiler trastero 4', '80,00 €'], ['Seguro', '5,00 €']].forEach(([a, b], i) => {
+    p1.drawText(a, { x: 72, y: 700 - i * 18, size: 11, font });
+    p1.drawText(b, { x: 360, y: 700 - i * 18, size: 11, font });
+  });
+  doc.addPage([595, 842]).drawText('Gracias & hasta pronto <3', { x: 72, y: 760, size: 11, font });
+  return new Uint8Array(await doc.save());
+}
+
+describe('Excel, PowerPoint and EPUB', () => {
+  test('Excel: one sheet per page, one row per line, a table in its columns, valid XML', async () => {
+    const r = await exportFile({ bytes: await tablePdf(), name: 'Factura' }, { format: 'xlsx' });
+    expect(r.filename).toBe('Factura.xlsx');
+    expect(r.blob.type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    const files = unzipSync(new Uint8Array(await r.blob.arrayBuffer()));
+    expectWellFormed(files);
+    expect(Object.keys(files).sort()).toEqual(['[Content_Types].xml', '_rels/.rels', 'docProps/core.xml', 'xl/_rels/workbook.xml.rels', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']);
+    expect(strFromU8(files['xl/workbook.xml'])).toContain('<sheet name="Página 1" sheetId="1" r:id="rId1"/><sheet name="Página 2" sheetId="2" r:id="rId2"/>');
+    const cells = sheet => [...strFromU8(files[sheet]).matchAll(/<c r="([A-Z]+\d+)"[^>]*><is><t[^>]*>(.*?)<\/t>/g)].map(m => [m[1], m[2]]);
+    expect(cells('xl/worksheets/sheet1.xml')).toEqual([
+      ['A1', 'Factura 12'],
+      ['A2', 'Concepto'], ['B2', 'Importe'],
+      ['A3', 'Alquiler trastero 4'], ['B3', '80,00 €'],
+      ['A4', 'Seguro'], ['B4', '5,00 €'],
+    ]);
+    expect(cells('xl/worksheets/sheet2.xml')).toEqual([['A1', 'Gracias &amp; hasta pronto &lt;3']]);
+  });
+
+  test('EPUB: the mimetype first and stored, a chapter per page, the nav and the package, all valid XML', async () => {
+    const r = await exportFile({ bytes: await textPdf(), name: 'Contrato' }, { format: 'epub' });
+    expect(r.filename).toBe('Contrato.epub');
+    expect(r.blob.type).toBe('application/epub+zip');
+    const raw = new Uint8Array(await r.blob.arrayBuffer());
+    // the first entry is «mimetype», stored (method 0), with its text right after the header
+    expect(strFromU8(raw.subarray(30, 38))).toBe('mimetype');
+    expect(raw[8] | (raw[9] << 8)).toBe(0);
+    expect(strFromU8(raw.subarray(38, 58))).toBe('application/epub+zip');
+    const files = unzipSync(raw);
+    expectWellFormed(files);
+    expect(Object.keys(files)).toEqual(['mimetype', 'META-INF/container.xml', 'OEBPS/content.opf', 'OEBPS/nav.xhtml', 'OEBPS/page-1.xhtml', 'OEBPS/page-2.xhtml']);
+    const opf = strFromU8(files['OEBPS/content.opf']);
+    expect(opf).toContain('<dc:title>Contrato</dc:title>');
+    expect(opf).toMatch(/<meta property="dcterms:modified">\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ<\/meta>/);
+    expect(opf).toContain('<spine><itemref idref="p1"/><itemref idref="p2"/></spine>');
+    expect(strFromU8(files['OEBPS/nav.xhtml'])).toContain('<a href="page-2.xhtml">Página 2</a>');
+    const first = strFromU8(files['OEBPS/page-1.xhtml']);
+    expect(first).toContain('<h1>Contrato de alquiler</h1>');
+    expect(first).toContain('<p>El arrendador cede el trastero número 4 por un año desde la firma.</p>');
+    expect(strFromU8(files['OEBPS/page-2.xhtml'])).toContain('&lt;hoy&gt; &amp; &quot;ya&quot;');
+  });
+
+  test('PowerPoint: one slide per page with its picture, the slide the size of the page, all valid XML', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    const render = vi.fn(async () => [new Blob([jpeg]), new Blob([jpeg])]);
+    const doc = await PDFDocument.create();
+    doc.addPage([595, 842]);
+    doc.addPage([842, 595]);
+    const r = await exportFile({ bytes: new Uint8Array(await doc.save()), name: 'Diapositivas' }, { format: 'pptx' }, { render });
+    expect(render).toHaveBeenCalledWith(expect.any(Uint8Array), { format: 'jpg', dpi: 150 });
+    expect(r.filename).toBe('Diapositivas.pptx');
+    expect(r.blob.type).toBe('application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    const files = unzipSync(new Uint8Array(await r.blob.arrayBuffer()));
+    expectWellFormed(files);
+    for (const part of ['ppt/presentation.xml', 'ppt/slideMasters/slideMaster1.xml', 'ppt/slideLayouts/slideLayout1.xml', 'ppt/theme/theme1.xml', 'ppt/slides/slide1.xml', 'ppt/slides/slide2.xml', 'ppt/media/image1.jpeg', 'ppt/media/image2.jpeg']) expect(files, part).toHaveProperty([part]);
+    expect(files['ppt/media/image2.jpeg']).toEqual(jpeg);
+    const pres = strFromU8(files['ppt/presentation.xml']);
+    expect(pres).toContain(`<p:sldSz cx="${595 * 12700}" cy="${842 * 12700}"/>`);
+    expect(pres.match(/<p:sldId /g)).toHaveLength(2);
+    expect(strFromU8(files['ppt/slides/_rels/slide2.xml.rels'])).toContain('Target="../media/image2.jpeg"');
+    // the landscape page keeps its proportions, centred on the portrait slide
+    const ext = strFromU8(files['ppt/slides/slide2.xml']).match(/<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/).slice(1).map(Number);
+    expect(ext[2]).toBe(595 * 12700);
+    expect(ext[3] / ext[2]).toBeCloseTo(595 / 842, 3);
+    expect(ext[1]).toBeGreaterThan(0);
+    // every part has its content type
+    const types = strFromU8(files['[Content_Types].xml']);
+    for (const name of Object.keys(files).filter(n => n.endsWith('.xml') && !n.startsWith('['))) expect(types, name).toContain(`PartName="/${name}"`);
+  });
+
+  test('Word and Excel keep every part declared in their content types', async () => {
+    for (const format of ['docx', 'xlsx']) {
+      const r = await exportFile({ bytes: await tablePdf(), name: 'A' }, { format });
+      const files = unzipSync(new Uint8Array(await r.blob.arrayBuffer()));
+      expectWellFormed(files);
+      const types = strFromU8(files['[Content_Types].xml']);
+      for (const name of Object.keys(files).filter(n => n.endsWith('.xml') && !n.startsWith('['))) expect(types, `${format} ${name}`).toContain(`PartName="/${name}"`);
+    }
+  });
+});
+
 describe('the PDF of a choice', () => {
   test('a plain PDF is the base bytes, so a signed PDF stays signed', async () => {
     const bytes = await makePdf({ pages: 1 });

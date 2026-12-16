@@ -41,6 +41,8 @@ export const DOWNLOAD_EN = {
   'p. ej. 1-3, 4-6': 'e.g. 1-3, 4-6',
   'Páginas por archivo': 'Pages per file',
   'Cancelar': 'Cancel',
+  'Cerrar': 'Close',
+  'No disponible en el navegador': 'Not available in the browser',
   'Abrir': 'Open',
   'Rompe la firma digital': 'Breaks the digital signature',
   'Escribe un intervalo de páginas válido, como 1-3, 5': 'Enter a valid page range, like 1-3, 5',

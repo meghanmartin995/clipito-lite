@@ -162,19 +162,45 @@ test('JPG at 300 dpi of one page is one image of that size', async ({ page }) =>
   expect(width).toBeLessThan(2600);
 });
 
-test('Word, Markdown, HTML and Text carry the text of the PDF', async ({ page }) => {
+test('Word, Excel, EPUB, Markdown, HTML and Text carry the text of the PDF', async ({ page }) => {
   await open(page, CONTRACT);
   const first = 'CONTRATO DE PRESTACIÓN DE SERVICIOS'; // the title of the sample
-  for (const [format, ext] of [['Word', 'docx'], ['Markdown', 'md'], ['HTML', 'html'], ['Texto', 'txt']]) {
+  const part = { docx: 'word/document.xml', xlsx: 'xl/worksheets/sheet1.xml', epub: 'OEBPS/page-1.xhtml' };
+  for (const [format, ext] of [['Word', 'docx'], ['Excel', 'xlsx'], ['EPUB', 'epub'], ['Markdown', 'md'], ['HTML', 'html'], ['Texto', 'txt']]) {
     await openWindow(page);
     await dialog(page).getByRole('radio', { name: format, exact: true }).click();
     const { name, bytes } = await downloadFromWindow(page);
     expect(name).toBe(`contrato-servicios.${ext}`);
-    const text = ext === 'docx' ? new TextDecoder().decode(readZip(bytes)['word/document.xml']) : bytes.toString('utf8');
+    const files = part[ext] ? readZip(bytes) : null;
+    const text = files ? new TextDecoder().decode(files[part[ext]]) : bytes.toString('utf8');
     expect(text, format).toContain(first);
     if (ext === 'docx') expect(text).toContain('<w:p>');
+    if (ext === 'xlsx') expect(Object.keys(files).filter(n => n.startsWith('xl/worksheets/'))).toHaveLength(3);
+    if (ext === 'epub') expect(Object.keys(files)[0]).toBe('mimetype');
     if (ext === 'html') expect(text).toMatch(/^<!doctype html>/);
   }
+});
+
+test('PowerPoint has one slide per page with the page as a picture; HEIC shows but cannot be chosen', async ({ page }) => {
+  await open(page, CONTRACT);
+  await openWindow(page);
+  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toBeDisabled();
+  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toHaveAttribute('title', 'No disponible en el navegador');
+  await dialog(page).getByRole('radio', { name: 'PowerPoint' }).click();
+  const { name, bytes } = await downloadFromWindow(page);
+  expect(name).toBe('contrato-servicios.pptx');
+  const files = readZip(bytes);
+  expect(Object.keys(files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))).toHaveLength(3);
+  const picture = files['ppt/media/image1.jpeg'];
+  expect([picture[0], picture[1]]).toEqual([0xff, 0xd8]);
+  expect(picture.length).toBeGreaterThan(20_000);
+});
+
+test('the close button closes the window', async ({ page }) => {
+  await open(page, CONTRACT);
+  await openWindow(page);
+  await dialog(page).getByRole('button', { name: 'Cerrar' }).click();
+  await expect(dialog(page)).toBeHidden();
 });
 
 test('Hacer buscables writes an invisible text layer on the scan', async ({ page }) => {
