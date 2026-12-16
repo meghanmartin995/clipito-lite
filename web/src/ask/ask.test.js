@@ -30,7 +30,7 @@ const send = text => {
 };
 const answerText = () => $('#askOut .answer span')?.textContent;
 const settle = () => vi.waitFor(() => expect($('#askForm .go').disabled).toBe(true), { timeout: 3000 });
-const idle = () => vi.waitFor(() => expect($('#askOut .dots')).toBeNull(), { timeout: 3000 });
+const idle = () => vi.waitFor(() => expect($('#askOut .waiting')).toBeNull(), { timeout: 3000 });
 
 beforeAll(async () => {
   stubCanvas();
@@ -433,7 +433,7 @@ describe('ask box in the app', () => {
     expect($('#askIn').maxLength).toBe(1000);
     send('pregunta');
     expect($('#askForm .go').disabled).toBe(true);
-    expect($('#askOut .dots')).not.toBeNull();
+    expect($('#askOut .waiting .status-text').textContent).toBe('Leyendo el documento…');
     await vi.waitFor(() => expect(answerText()).toBe('ok'));
     expect(fetchFake).toHaveBeenCalledTimes(1);
   });

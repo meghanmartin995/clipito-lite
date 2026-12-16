@@ -32,7 +32,8 @@ export const rewrites = c => c.format === 'pdf' && Boolean(c.pageNumbers || c.wa
    once the window is closed, Promise<result | null>) }.
    choice: { format: 'pdf' | 'jpg' | 'png' | 'docx' | 'txt' | 'md' | 'html' | 'record', pages: 'all' | 'current' | 'selected' | 'range',
    range (0-based indexes), dpi, compress ('' | 'low' | 'medium' | 'high'), pageNumbers, watermark, password, locked, gov ('' or MB),
-   searchable, certificate, split ([{ label, pages }] or null) }. */
+   searchable, certificate, split ([{ label, pages }] or null) }.
+   preparing(choice, slot) (optional: shows in slot what is being prepared; returns { close() }). */
 export function startDownload(host) {
   let lastFormat = 'pdf';
   let lastUrl = null;
@@ -63,7 +64,8 @@ export function startDownload(host) {
   const plain = over => ({ format: 'pdf', pages: 'all', range: null, dpi: 150, compress: '', pageNumbers: '', watermark: '', password: '', locked: false, gov: '', searchable: false, certificate: false, split: null, ...over });
 
   const downloadNow = async choice => {
-    try { finish(await host.prepare(plain(choice))); } catch (error) { host.onError(error); }
+    const status = host.preparing?.(choice);
+    try { const result = await host.prepare(plain(choice)); status?.close(); finish(result); } catch (error) { status?.close(); host.onError(error); }
   };
 
   const openDownload = format => {
@@ -117,7 +119,7 @@ export function startDownload(host) {
           ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate"><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
           <label class="dl-opt dl-split"><span>Dividir</span><span class="dl-split-ctl"><select class="dl-select" data-opt="split">${options(SPLIT, '')}</select><input type="text" class="dl-input dl-split-arg" spellcheck="false" autocomplete="off" aria-label="Páginas por archivo" hidden></span></label>
         </div>
-        <p class="dl-note" hidden></p>
+        <p class="dl-note" hidden></p><div class="dl-status"></div>
       </div>
       <div class="actions dl-actions"><button class="btn g dl-cancel" type="button" data-dl="cancel">Cancelar</button><button class="btn primary" type="button" data-dl="go">Descargar</button></div>`);
     const $ = sel => root.querySelector(sel);
@@ -280,17 +282,22 @@ export function startDownload(host) {
       busy = true;
       go.disabled = true;
       if (choice.format !== 'record') lastFormat = choice.format;
+      // what is being prepared, in the window, while it takes longer than a moment
+      const status = host.preparing?.(choice, root.querySelector('.dl-status'));
       try {
         if (choice.certificate && host.signExport) {
+          status?.close();
           host.close();
           const result = await host.signExport(choice);
           if (result) finish(result, choice.gov);
           return;
         }
         const result = await host.prepare(choice);
+        status?.close();
         host.close(root); // only this window: another one opened meanwhile stays
         finish(result, choice.gov);
       } catch (error) {
+        status?.close();
         host.close(root);
         host.onError(error);
       }

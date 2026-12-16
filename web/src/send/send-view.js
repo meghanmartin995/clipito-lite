@@ -1,5 +1,6 @@
 /* The windows of the side that sends: Enviar, the signature record, and the text of the button in the top bar. Presentation. */
 import { NO_STAMP, buttonText, recordRows } from './service.js';
+import { showStatus, SENDING, SLOW_HINT, WAKING_HINT } from '../status/index.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -137,6 +138,10 @@ export function createSendView(host) {
       showError('');
       go.textContent = 'Enviando…';
       const waking = setTimeout(() => { if (!awake()) go.textContent = 'Despertando…'; }, wakingAfterMs);
+      // the status line takes the place of the note while it sends, and says why when it takes long
+      const status = showStatus({ text: SENDING, hint: awake() ? SLOW_HINT : WAKING_HINT, mount: root });
+      root.querySelector('.actions').before(status.el);
+      note.hidden = true;
       let result;
       try {
         result = await onSubmit(who.value, mode);
@@ -144,6 +149,8 @@ export function createSendView(host) {
         result = { ok: false, reason: 'network' };
       }
       clearTimeout(waking);
+      status.close();
+      note.hidden = false;
       busy = false;
       go.disabled = false;
       if (!root.isConnected) return;

@@ -74,3 +74,6 @@
 .sd-seg button[aria-checked="true"] { background: var(--raised); color: var(--text); box-shadow: var(--glass-edge); }
 .sd-seg button:disabled { cursor: default; }
 .sd-seg button:not([aria-checked="true"]):disabled { opacity: .5; }
+
+/* the status line while the document comes (status/index.js) */
+.sg-status{width:min(280px,100%)}

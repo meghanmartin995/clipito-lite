@@ -73,3 +73,4 @@
   .dl-chips button,.dl-seg button{position:relative;height:38px}
   .dl-chips button::after,.dl-seg button::after{content:"";position:absolute;inset:-3px 0}
 }
+.dl-status:empty{display:none}
