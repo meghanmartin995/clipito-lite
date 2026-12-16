@@ -277,7 +277,11 @@ test.describe('RF-10: botones sin subrayado', () => {
 
   test('ningún botón se subraya con hover ni con foco', async ({ page, isMobile, browserName }) => {
     test.skip(isMobile, 'hover y foco con ratón: el móvil no tiene hover');
+    // Recorre unos 25 botones y enlaces con hover, pulsado y foco: en WebKit del runner de CI cada uno tarda alrededor de 1,5 s,
+    // así que el tope de 30 s se queda corto. Mismas comprobaciones, más tiempo solo en WebKit.
+    test.slow(browserName === 'webkit', 'WebKit en CI tarda ~1,5 s por elemento');
     await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
     for (const selector of NO_UNDERLINE) {
       const all = page.locator(selector);
       const n = await all.count();
@@ -286,10 +290,11 @@ test.describe('RF-10: botones sin subrayado', () => {
         const el = all.nth(i);
         const name = `${selector} #${i}`;
         // Reposo.
-        expect(await content(el), `${name} reposo`).toEqual(expect.arrayContaining(['none']));
-        expect((await content(el)).every((d) => d === 'none'), `${name} reposo`).toBe(true);
-        // Hover.
-        await el.scrollIntoViewIfNeeded();
+        const rest = await content(el);
+        expect(rest, `${name} reposo`).toEqual(expect.arrayContaining(['none']));
+        expect(rest.every((d) => d === 'none'), `${name} reposo`).toBe(true);
+        // Hover. Se lleva a la vista sin esperar a que esté quieto (hover ya espera); en WebKit de CI esa espera doble agotaba el tiempo.
+        await el.evaluate((n) => n.scrollIntoView({ block: 'center' }));
         await el.hover();
         expect(await underline(el), `${name} hover`).toBe('none');
         // Pulsado, sin soltar sobre él.
@@ -509,7 +514,9 @@ test.describe('clips arrastrables', () => {
     await page.goto('/');
     const clip = page.locator('svg.c-tile');
     const mini = page.locator('.mini.pic-fill');
-    await mini.scrollIntoViewIfNeeded();
+    // La ventana mide 4800 px: la imagen ya se ve. Se centra sin esperar a «stable», que en WebKit de CI a veces no llegaba en 10 s.
+    await mini.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+    await expect(mini).toBeInViewport();
     await drag(page, clip, await center(mini, 'middle'), mini);
     await expect(mini.locator(':scope > svg.clip')).toHaveCount(1);
     await expect(page.locator('.pic-open .merge > svg.clip')).toHaveCount(0);
