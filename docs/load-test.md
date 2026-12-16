@@ -220,7 +220,7 @@ El registro [`loadtest/results/real-spend.json`](../loadtest/results/real-spend.
 | 2026-12-15 | Corrida real, 20 usuarios | 139 | 0,015651 $ | 0,015651 $ |
 | 2026-12-15 | Sonda de las 16:25 | 1 | 0,002 $ | 0,00045 $ |
 | 2026-12-16 | Corrida real, 5 usuarios | 1034 | 0,031676 $ | 0,031175 $ (1029 trazas) |
-| | **Total** | **1720** | **0,1152 $ de 0,50 $** | **0,1079 $** |
+| | **Total** | **1720** | **0,11517 $ de 0,50 $** | **0,1078 $** |
 
 ## Producción
 
