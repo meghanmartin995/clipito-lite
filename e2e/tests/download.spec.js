@@ -295,7 +295,7 @@ async function signedSend(page, browser, api, project) {
   await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
 }
 
-test('Registro de firma appears with a signed send and downloads only the record page', async ({ page, browser, api }, testInfo) => {
+test('Registro de firma appears with a signed send and downloads only the record page; the signed PDF has no record page', async ({ page, browser, api }, testInfo) => {
   await open(page, STORAGE);
   await openWindow(page);
   await expect(dialog(page).getByRole('radio', { name: 'Registro de firma' })).toHaveCount(0);
@@ -312,4 +312,19 @@ test('Registro de firma appears with a signed send and downloads only the record
   expect(doc.getPageCount()).toBe(1);
   expect(doc.getTitle()).toBe('Registro de firma');
   expect(new TextDecoder('latin1').decode(bytes)).not.toContain('/AcroForm');
+
+  // the signed PDF stays clean: the pages Laura signed, without the record
+  const signed = await PDFDocument.load(Buffer.from(api.callsTo('POST', '/api/sign-requests/signer/sign')[0].body.document, 'base64'));
+  await expect(thumbnails(page)).toHaveCount(signed.getPageCount());
+  await expect(dialog(page)).toBeHidden();
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
+    await expect(dialog(page).getByRole('heading', { name: 'Descargar' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await dialog(page).getByRole('radio', { name: 'PDF', exact: true }).click();
+  const pdf = await downloadFromWindow(page);
+  expect(pdf.name).not.toMatch(/registro/);
+  const out = await PDFDocument.load(pdf.bytes);
+  expect(out.getPageCount()).toBe(signed.getPageCount());
+  expect(out.getTitle() ?? '').not.toBe('Registro de firma');
 });

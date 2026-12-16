@@ -1,4 +1,4 @@
-/* Adds the signature record to the end of a signed PDF with pdf-lib. Infrastructure. */
+/* The signature record as a PDF of its own with pdf-lib, kept apart from the signed PDF. Infrastructure. */
 import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib';
 
 const A4 = [595.28, 841.89];
@@ -9,7 +9,7 @@ const TEXT = {
     title: 'Registro de firma', signer: 'Firmado por', when: 'Cuándo (hora del servidor)', sent: 'Huella SHA-256 del documento enviado',
     signed: 'Huella SHA-256 del documento firmado', kind: 'Firma electrónica simple.',
     stamp: 'Sello de tiempo RFC 3161 (no cualificado)', noStamp: 'Sin sello: la autoridad de tiempo no respondió.',
-    note: 'La huella del documento firmado es la del archivo que subió quien firma, antes de añadir esta página.',
+    note: 'La huella del documento firmado es la del archivo que subió quien firma. Este registro se guarda aparte.',
     code_sent: 'Código enviado', code_verified: 'Código verificado', via: { sms: 'SMS a', email: 'Correo a' },
     history: 'Historial', ip: 'IP',
     events: { sent: 'Enviado', opened: 'Abierto', consent: 'Aceptó firmar de forma electrónica', signed: 'Firmado', declined: 'Rechazado' },
@@ -18,7 +18,7 @@ const TEXT = {
     title: 'Signature record', signer: 'Signed by', when: 'When (server time)', sent: 'SHA-256 of the document sent',
     signed: 'SHA-256 of the signed document', kind: 'Simple electronic signature.',
     stamp: 'RFC 3161 time stamp (non-qualified)', noStamp: 'No stamp: the time authority did not respond.',
-    note: 'The signed document hash is that of the file the signer uploaded, before this page was added.',
+    note: 'The signed document hash is that of the file the signer uploaded. This record is kept apart.',
     code_sent: 'Code sent', code_verified: 'Code verified', via: { sms: 'SMS to', email: 'Email to' },
     history: 'History', ip: 'IP',
     events: { sent: 'Sent', opened: 'Opened', consent: 'Agreed to sign electronically', signed: 'Signed', declined: 'Declined' },
@@ -68,7 +68,7 @@ function wrap(font, text, size, width) {
   return lines;
 }
 
-/* Draws the record on a new A4 page at the end of doc (and a second one if the history does not fit).
+/* Draws the record on a new A4 page of doc (and a second one if the history does not fit).
    record: { signerName, signedAt, documentSha256, signedSha256, timestamp: { time, authority } | null, events: [{ type, at, ip, userAgent }],
    code (optional): the events of the code to sign, [{ type: code_sent | code_verified, at, channel, to (masked) }] }. */
 async function drawRecordPage(doc, record, lang) {
@@ -120,14 +120,7 @@ async function drawRecordPage(doc, record, lang) {
   put(t.note, { size: 9, color: rgb(0.4, 0.4, 0.45) });
 }
 
-/* bytes: the signed PDF; record as in drawRecordPage. Returns the bytes of the PDF with the record page last. */
-export async function addRecordPage(bytes, record, { lang = 'es' } = {}) {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  await drawRecordPage(doc, record, lang);
-  return doc.save();
-}
-
-/* The record page alone, as a one-page PDF: the same page addRecordPage adds to the signed copy. */
+/* The record alone, as a PDF (one page, two when the history is long). */
 export async function recordPagePdf(record, { lang = 'es' } = {}) {
   const doc = await PDFDocument.create();
   doc.setTitle(TEXT[lang === 'en' ? 'en' : 'es'].title);

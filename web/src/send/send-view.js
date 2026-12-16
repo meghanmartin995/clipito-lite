@@ -252,15 +252,20 @@ export function createSendView(host) {
     return root;
   }
 
-  /* The record of a signature in a window. */
-  function showRecord(entry) {
+  /* The record of a signature in a window; onDownload saves it as a PDF. */
+  function showRecord(entry, { onDownload } = {}) {
     const rows = recordRows({ ...entry.record, signerName: entry.record?.signerName ?? entry.signer });
     const code = codeRows(entry.record?.code).map(r => `<dt>${esc(r.label)}</dt><dd><span class="a-noi18n">${esc(dateText(r.time, host.lang()))}</span> · <span>${esc(r.via)}</span></dd>`).join('');
     const root = host.modal(`<h2>Registro de firma</h2>
       <dl class="sd-record">${rows.map(r => `<dt>${esc(r.label)}</dt><dd class="${r.value === NO_STAMP ? '' : 'a-noi18n'}${r.label.startsWith('Huella') ? ' sd-hash' : ''}">${esc(r.label === 'Cuándo' ? dateText(r.value, host.lang()) : r.time ? `${dateText(r.time, host.lang())}, ${r.authority}` : r.value)}</dd>`).join('')}${code}</dl>
-      <p class="muted sd-note">Firma electrónica simple. La última página del documento lleva este registro.</p>
-      <div class="actions"><button class="btn primary" type="button" id="recordClose">Cerrar</button></div>`);
+      <p class="muted sd-note">Firma electrónica simple. El registro se guarda aparte del documento firmado.</p>
+      <div class="actions">${onDownload ? '<button class="btn" type="button" id="recordDownload">Descargar registro</button>' : ''}<button class="btn primary" type="button" id="recordClose">Cerrar</button></div>`);
     root.querySelector('#recordClose').onclick = host.close;
+    const download = root.querySelector('#recordDownload');
+    if (download) download.onclick = async () => {
+      download.disabled = true;
+      try { await onDownload(); } catch (error) { host.onError?.(error); } finally { download.disabled = false; }
+    };
     return root;
   }
 
