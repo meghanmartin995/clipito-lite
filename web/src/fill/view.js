@@ -1,6 +1,6 @@
 /* What the person sees: the details window, the filled spots over a page, the text editor and the search marks.
    The prototype gives the window and the toast; the page texts come from the service and from index.js. */
-import { itemBox, linesBox, placeOnSheet, validId } from './service.js';
+import { coverBox, itemBox, linesBox, placeOnSheet, validId } from './service.js';
 import { fillIn, glow, scrollBehavior } from '../motion/index.js';
 import { FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
 import './fill.css';
@@ -128,7 +128,9 @@ export function createFillView(host, root = document) {
       const box = itemBox(edit);
       const cover = root.createElement('div');
       cover.className = 'cover';
-      Object.assign(cover.style, boxStyle({ ...box, x: box.x - 1, w: box.w + 2 }, geo));
+      Object.assign(cover.style, boxStyle(coverBox(edit), geo));
+      if (edit.bg?.color) cover.style.backgroundColor = `rgb(${edit.bg.color.join(' ')})`;
+      if (edit.bg?.patch) cover.style.backgroundImage = `url("${edit.bg.patch}")`;
       const text = root.createElement('span');
       text.className = 'edited';
       text.dataset.item = String(edit.item);

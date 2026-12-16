@@ -2,13 +2,13 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { findCovers, findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -243,14 +243,35 @@ export function startFill(host) {
         result.edits.forEach(edit => changes.push({ page, ...edit }));
       }
       if (!count) { host.toast(NOT_FOUND); return done(); }
-      host.change(S => { changes.forEach(c => setEdit(S, c.page, c.item, c.text)); }, count === 1 ? '1 cambio' : `${count} cambios`);
-      view.glowEdits(changes.map(c => c.item));
-      return done();
+      return withCovers(changes).then(covered => {
+        host.change(S => { covered.forEach(c => setEdit(S, c.page, c.item, c.text, c.bg)); }, count === 1 ? '1 cambio' : `${count} cambios`);
+        view.glowEdits(changes.map(c => c.item));
+        return done();
+      });
     });
   }
 
-  /* An edit keeps the original item and its new text; the same text as the original removes it. */
-  function setEdit(S, page, item, text) {
+  /* The changes ({ page, item, text }) with bg, the background that covers their original text (see pdf findCovers); a change
+     already covered keeps the cover it has. Read once per page. */
+  async function withCovers(changes) {
+    const doc = host.doc();
+    const byPage = new Map();
+    for (const c of changes) {
+      const kept = doc.pdfEdits?.[c.page.id]?.find(e => e.item === c.item)?.bg;
+      if (kept) { c.bg = kept; continue; }
+      if (!byPage.has(c.page)) byPage.set(c.page, []);
+      byPage.get(c.page).push(c);
+    }
+    for (const [page, list] of byPage) {
+      const items = scanned.get(pageKey(page))?.items ?? [];
+      const covers = await findCovers(page, list.map(c => coverBox(items[c.item])));
+      list.forEach((c, i) => { if (covers[i]) c.bg = covers[i]; });
+    }
+    return changes;
+  }
+
+  /* An edit keeps the original item, its new text and bg, the background that covers the original; the same text as the original removes it. */
+  function setEdit(S, page, item, text, bg) {
     const original = scanned.get(pageKey(page)).items[item];
     const list = ((S.pdfEdits ||= {})[page.id] ||= []);
     const at = list.findIndex(e => e.item === item);
@@ -259,6 +280,7 @@ export function startFill(host) {
       return;
     }
     const edit = { item, x: original.x, y: original.y, w: original.w, h: original.h, size: original.size, from: original.str, text };
+    if (bg) edit.bg = bg;
     if (at >= 0) list[at] = edit;
     else list.push(edit);
   }
@@ -295,7 +317,7 @@ export function startFill(host) {
     },
     commit(index, item, text) {
       const page = pageAt(index);
-      host.change(S => setEdit(S, page, item, text), 'Texto cambiado');
+      return withCovers([{ page, item, text }]).then(([c]) => host.change(S => setEdit(S, page, item, text, c.bg), 'Texto cambiado'));
     },
   });
 

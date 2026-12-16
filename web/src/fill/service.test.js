@@ -265,6 +265,14 @@ describe('marks', () => {
     ]);
   });
 
+  test('a cover carries the background read from the page', () => {
+    const edits = { 'a:0': [{ ...pdfEdits['a:0'][0], bg: { color: [230, 230, 230] } }, { ...pdfEdits['a:0'][1], bg: { color: [1, 2, 3], patch: 'data:image/png;base64,AA' } }] };
+    const covers = toMarks({ pages, pdfEdits: edits }).pages['a:0'].filter(m => m.kind === 'cover');
+    expect(covers[0]).toMatchObject({ color: [230, 230, 230] });
+    expect(covers[0].patch).toBeUndefined();
+    expect(covers[1]).toMatchObject({ color: [1, 2, 3], patch: 'data:image/png;base64,AA' });
+  });
+
   test('a document with nothing filled has empty marks', () => {
     expect(toMarks({ pages })).toEqual({ fields: {}, pages: {} });
   });

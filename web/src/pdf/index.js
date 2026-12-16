@@ -6,6 +6,7 @@ import { compressPdf } from './compress.js';
 import { lockPdf } from './lock.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
+import { coverFromPixels } from './background.js';
 import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
 import { XFA_DYNAMIC, REPAIRED } from './strings.js';
 import { createConvertClient } from './convert-client.js';
@@ -177,6 +178,34 @@ export function findSignSpots(pages) {
 
 export function renderPage(page, width) {
   return drawPage(open.get(page.src).pdf, page.n, width, page.rot || 0);
+}
+
+/* Pixels per point at which a page is drawn to read the background behind edited text. */
+const COVER_SCALE = 2;
+
+/* What covers each box (PDF points from the corner of the visible box, as text items) on the page as drawn without turns:
+   [{ color: [r, g, b], patch?: PNG data URL }], see background.coverFromPixels. A page that cannot be drawn gives [] . */
+export async function findCovers(page, boxes) {
+  const entry = open.get(page.src);
+  if (!entry || !boxes.length) return [];
+  try {
+    const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+    // the page's own turn is undone, so the canvas has the axes of the points (y down)
+    const canvas = await drawPage(entry.pdf, page.n, w * COVER_SCALE, (360 - rot) % 360, { dpr: 1 });
+    const k = canvas.width / w;
+    const img = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
+    return boxes.map(b => {
+      const cover = coverFromPixels(img, { x0: b.x * k, x1: (b.x + b.w) * k, y0: (h - b.y - b.h) * k, y1: (h - b.y) * k });
+      if (!cover.patch) return cover;
+      const c = document.createElement('canvas');
+      c.width = cover.patch.width;
+      c.height = cover.patch.height;
+      c.getContext('2d').putImageData(new ImageData(cover.patch.data, c.width, c.height), 0, 0);
+      return { color: cover.color, patch: c.toDataURL('image/png') };
+    });
+  } catch {
+    return [];
+  }
 }
 
 const sourcesFor = pages => Object.fromEntries(sourceIds(pages).map(id => [id, { bytes: open.get(id).bytes, password: open.get(id).password }]));
