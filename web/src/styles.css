@@ -166,7 +166,7 @@ svg{flex:none}
   body:has(#doc.on) > .agent .did.off{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
   body:has(#doc.on) > .agent .undoall{flex:none;height:24px;margin-left:auto}
 }
-.ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;gap:8px;z-index:5}
+.ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;grid-template-columns:minmax(0,1fr);gap:8px;z-index:5}
 .answer{border-radius:14px;padding:12px 14px;line-height:1.5;background:var(--surface)!important;color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)!important}
 .sugs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .sugs button{font-size:12px;padding:5px 11px;border-radius:999px;color:var(--muted)}
@@ -532,9 +532,10 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 @media (pointer:coarse){
   #start .topbar .btn,#doc .topbar .btn,#doc .topbar .back,.thumb .tools button,.modal .ink,.modal .seg3 button,.legalfoot a{position:relative}
   #start .topbar .btn::after,#doc .topbar .btn::after,#doc .topbar .back::after{content:"";position:absolute;inset:-6px -2px}
+  /* the tools sit over the right half of the chosen thumbnail: their taps grow up, down and outwards, never left over the page,
+     so a tap on the middle of the thumbnail chooses it and does not hit Borrar */
   .thumb .tools{gap:20px}
-  .thumb .tools button{width:24px;height:24px}
-  .thumb .tools button::after{content:"";position:absolute;inset:-10px}
+  .thumb .tools button::after{content:"";position:absolute;inset:-12px -12px -12px 0}
   .modal .field input,.modal .linkrow input{height:44px;font-size:16px}
   .modal .actions .btn,.modal .btn.sm2{height:44px;padding:0 18px}
   .modal .seg3 button{height:38px}
