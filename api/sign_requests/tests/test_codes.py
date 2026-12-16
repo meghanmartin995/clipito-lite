@@ -344,7 +344,7 @@ def test_routes_from_send_to_signed(http, codes):
     assert right.status_code == 200 and right.json()["verified"] is True
 
     assert http.get("/api/sign-requests/signer/document", headers=signer).status_code == 200
-    assert http.post("/api/sign-requests/signer/sign", json={"document": b64(PDF)}, headers=signer).status_code == 200
+    assert http.post("/api/sign-requests/signer/sign", json={"document": b64(PDF), "consent": True}, headers=signer).status_code == 200
     record = http.get("/api/sign-requests/sender/code", headers=sender).json()
     assert [e["type"] for e in record["events"]] == ["code_sent", "code_verified"]
     assert record["events"][0]["to"] == "···678" and record["events"][0]["at"].endswith("+00:00")

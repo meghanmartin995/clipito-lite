@@ -52,6 +52,7 @@ beforeEach(() => {
 
 const open = options => startSignerPage({ root, lang: 'es', desktop: false, ...options });
 const draw = () => $('#sgPad canvas').dispatchEvent(new MouseEvent('pointerdown', { clientX: 5, clientY: 5, bubbles: true }));
+const agree = () => { $('#sgConsent').checked = true; };
 
 describe('links that do not open a document', () => {
   test('without a token it says the link does not exist', async () => {
@@ -137,6 +138,7 @@ describe('the screen of who signs', () => {
     const client = await makeClient({ infoExtra: { blanks } });
     await open({ hash: '#tok', client });
     draw();
+    agree();
     $('#sgDone').click();
     expect(client.signDocument).not.toHaveBeenCalled();
     expect($('#sgEdit').hidden).toBe(false);
@@ -158,6 +160,7 @@ describe('the screen of who signs', () => {
     await open({ hash: '#tok', client });
     expect($('#sgTapHint').hidden).toBe(false);
     draw();
+    agree();
     $('#sgDone').click();
     expect(client.signDocument).not.toHaveBeenCalled();
     expect($('#sgError').textContent).toContain('Toca en el documento');
@@ -179,6 +182,7 @@ describe('the screen of who signs', () => {
     $('#sgEditDone').click();
     expect($('#sgSign').hidden).toBe(false);
     draw();
+    agree();
     $('#sgDone').click();
     await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
     const [token, bytes] = client.signDocument.mock.calls[0];
@@ -199,6 +203,7 @@ describe('the screen of who signs', () => {
     $('#sgEditIn').dispatchEvent(new Event('input', { bubbles: true }));
     $('#sgEditDone').click();
     draw();
+    agree();
     $('#sgDone').click();
     await waitFor(() => expect($('#sgError').hidden).toBe(false));
     expect($('#sgError').textContent).toContain('No se ha enviado');
@@ -209,11 +214,28 @@ describe('the screen of who signs', () => {
     expect(client.signDocument).toHaveBeenCalledTimes(2);
   });
 
+  test('she has to tick that she agrees to sign electronically, and the call says she did', async () => {
+    const client = await makeClient();
+    await open({ hash: '#tok', client });
+    expect($('.sg-consent').textContent).toBe('Acepto firmar este documento de forma electrónica');
+    expect($('#sgConsent').checked).toBe(false);
+    draw();
+    $('#sgDone').click();
+    await Promise.resolve();
+    expect(client.signDocument).not.toHaveBeenCalled();
+    expect($('#sgError').textContent).toContain('Marca que aceptas firmar de forma electrónica');
+    agree();
+    $('#sgDone').click();
+    await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
+    expect(client.signDocument.mock.calls[0][2]).toEqual({ consent: true });
+  });
+
   test('a document answered meanwhile says so', async () => {
     const client = await makeClient();
     client.signDocument.mockResolvedValueOnce({ ok: false, reason: 'already_answered' });
     await open({ hash: '#tok', client });
     draw();
+    agree();
     $('#sgDone').click();
     await waitFor(() => expect($('#sgError').textContent).toContain('ya está respondido'));
   });
@@ -348,6 +370,7 @@ describe('what stays in her browser', () => {
     await open({ hash: '#tok', client });
     await waitFor(() => expect(root.querySelector('.sheet')).not.toBeNull());
     draw();
+    agree();
     root.querySelector('#sgDone').click();
     await waitFor(() => expect(client.signDocument).toHaveBeenCalled());
     expect(client.signDocument.mock.calls[0][1].length).toBeGreaterThan(100);

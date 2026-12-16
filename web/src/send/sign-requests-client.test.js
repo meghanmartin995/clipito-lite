@@ -70,8 +70,21 @@ describe('sign requests client', () => {
     }));
     expect(await client.findForSender('t')).toEqual({
       ok: true, kind: 'document', status: 'signed', signerName: 'Laura', sentAt: 'a', answeredAt: 'b', reason: '', expiresAt: 'c',
-      record: { signerName: 'Laura', signedAt: 'b', documentSha256: 'h1', signedSha256: 'h2', timestamp: { time: 't', authority: 'tsa.example.test' } },
+      record: { signerName: 'Laura', signedAt: 'b', documentSha256: 'h1', signedSha256: 'h2', timestamp: { time: 't', authority: 'tsa.example.test' }, events: [] },
     });
+  });
+
+  test('the record carries the history with ip and browser', async () => {
+    const { client } = make(json(200, {
+      kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'a', answered_at: 'b', reason: '', expires_at: 'c',
+      record: {
+        signer_name: 'Laura', signed_at: 'b', document_sha256: 'h1', signed_sha256: 'h2', timestamp: null,
+        events: [{ type: 'sent', at: 'a', ip: '', user_agent: '' }, { type: 'opened', at: 'o', ip: '5.6.7.8', user_agent: 'UA' }],
+      },
+    }));
+    expect((await client.findForSender('t')).record.events).toEqual([
+      { type: 'sent', at: 'a', ip: '', userAgent: '' }, { type: 'opened', at: 'o', ip: '5.6.7.8', userAgent: 'UA' },
+    ]);
   });
 
   test('the record without a stamp has timestamp null, and the token never reaches the page', async () => {
@@ -96,7 +109,9 @@ describe('sign requests client', () => {
   test('signs, declines and gives a phone signature', async () => {
     const sign = make(json(200, { signed_at: 's', document_sha256: 'a', signed_sha256: 'b' }));
     expect(await sign.client.signDocument('t', new Uint8Array([1]))).toEqual({ ok: true, signedAt: 's', documentSha256: 'a', signedSha256: 'b' });
-    expect(JSON.parse(sign.fetch.mock.calls[0][1].body)).toEqual({ document: 'AQ==' });
+    expect(JSON.parse(sign.fetch.mock.calls[0][1].body)).toEqual({ document: 'AQ==', consent: false });
+    await sign.client.signDocument('t', new Uint8Array([1]), { consent: true });
+    expect(JSON.parse(sign.fetch.mock.calls[1][1].body)).toEqual({ document: 'AQ==', consent: true });
     const decline = make(json(200, { declined_at: 'd' }));
     expect(await decline.client.declineToSign('t', 'no')).toEqual({ ok: true, declinedAt: 'd' });
     expect(JSON.parse(decline.fetch.mock.calls[0][1].body)).toEqual({ reason: 'no' });
@@ -120,6 +135,7 @@ describe('sign requests client', () => {
     [422, { error: 'bad_document' }, 'bad_document'],
     [422, { detail: [] }, 'bad_document'],
     [429, { error: 'rate_limited' }, 'rate_limited'],
+    [422, { error: 'consent_required' }, 'consent_required'],
     [502, { detail: 'x' }, 'unavailable'],
     [500, null, 'unavailable'],
   ])('status %s %j is %s', async (status, body, reason) => {

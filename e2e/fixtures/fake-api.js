@@ -29,6 +29,8 @@ const SIGN = '/api/sign-requests';
 const json = (status, body) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
 const pdfBytes = base64 => ({ status: 200, headers: CORS, contentType: 'application/pdf', body: Buffer.from(base64, 'base64') });
 const sha = text => `sha-${Buffer.from(text).toString('hex').slice(0, 24)}`;
+/* A step of the history of a send, as the API keeps it: the IP is the test's, the browser is the page's User-Agent. */
+const event = (type, headers = null) => ({ type, at: new Date().toISOString(), ip: headers ? '127.0.0.1' : '', user_agent: headers?.['user-agent'] ?? '' });
 
 /* In-memory fake of /api/sign-requests with the same codes and bodies as the real one (api/sign_requests/router.py).
    It keeps the sends in the test, so the page of who sends and the page of who signs see the same state.
@@ -60,6 +62,7 @@ export function createSignRequests() {
           id, signerToken: `SIGNER-${id}`, senderToken: `SENDER-${id}`, status: 'waiting', document: body.document, signed: null,
           documentName: body.document_name, signerName: body.signer_name, senderName: body.sender_name, spot: body.spot, blanks: body.blanks,
           reason: '', sentAt: new Date().toISOString(), answeredAt: null, record: null, clientId: headers['x-client-id'], expired: false,
+          events: [event('sent')],
         });
         return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
       }
@@ -128,6 +131,7 @@ export function createSignRequests() {
         if (forSigner.kind === 'signature') {
           return json(200, { kind: 'signature', status: 'waiting', document_name: '', signer_name: '', sender_name: '', spot: null, blanks: [], expires_at: new Date(Date.now() + 15 * 6e4).toISOString() });
         }
+        if (!forSigner.events.some(e => e.type === 'opened')) forSigner.events.push(event('opened', headers)); // only the first time
         return json(200, {
           kind: 'document', status: forSigner.status, document_name: forSigner.documentName, signer_name: forSigner.signerName,
           sender_name: forSigner.senderName, spot: forSigner.spot ?? null, blanks: forSigner.blanks, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
@@ -143,16 +147,22 @@ export function createSignRequests() {
       if (route === 'POST /signer/sign') {
         if (!forSigner) return notFound();
         if (forSigner.status !== 'waiting') return answered();
+        if (body.consent !== true) return json(422, { error: 'consent_required', message: 'consent_required' });
         const at = new Date().toISOString();
+        forSigner.events.push(event('consent', headers), event('signed', headers));
         Object.assign(forSigner, {
           status: 'signed', signed: body.document, answeredAt: at,
-          record: { signer_name: forSigner.signerName, signed_at: at, document_sha256: sha(forSigner.document), signed_sha256: sha(body.document) },
+          record: {
+            signer_name: forSigner.signerName, signed_at: at, document_sha256: sha(forSigner.document), signed_sha256: sha(body.document),
+            timestamp: null, events: forSigner.events,
+          },
         });
         return json(200, { signed_at: at, document_sha256: forSigner.record.document_sha256, signed_sha256: forSigner.record.signed_sha256 });
       }
       if (route === 'POST /signer/decline') {
         if (!forSigner) return notFound();
         if (forSigner.status !== 'waiting') return answered();
+        forSigner.events.push(event('declined', headers));
         Object.assign(forSigner, { status: 'declined', reason: body.reason.trim(), answeredAt: new Date().toISOString() });
         return json(200, { declined_at: forSigner.answeredAt });
       }

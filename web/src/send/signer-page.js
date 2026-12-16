@@ -113,7 +113,7 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
       pages: pages.map(page => ({ page, size: pageSize(page), geo: pageGeometry(page) })),
       blanks: info.blanks,
       spot: info.spot,
-      async onSign({ values, png, at }) {
+      async onSign({ values, png, at, consent }) {
         // the sender's site has its line; a place she tapped keeps the signature's starting size
         const fit = info.spot ? await lineOfSite(pages, at) : {};
         const marks = marksOfSigning({ pages, srcId: opened.srcId, blanks: info.blanks, values, png, at, measure: textWidth, ...fit });
@@ -124,7 +124,7 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
           captureError(error);
           return { ok: false, reason: 'bad_document' };
         }
-        const result = await api.signDocument(token, built.bytes);
+        const result = await api.signDocument(token, built.bytes, { consent });
         if (result.ok) signedBytes = built.bytes;
         return result;
       },

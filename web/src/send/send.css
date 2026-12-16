@@ -26,6 +26,8 @@
 .sg-sign, .sg-edit { display: grid; gap: 10px; }
 .sg-sign[hidden], .sg-edit[hidden] { display: none; }
 .sg-tap { margin: 0; text-align: center; font-size: 12.5px; }
+.sg-consent { display: flex; align-items: center; gap: 8px; font-size: 12.5px; line-height: 1.35; cursor: pointer; }
+.sg-consent input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .sg-edit label { font-size: 12px; color: var(--muted); }
 .sg-edit input { height: 44px; font-size: 16px; border: 0; border-radius: 12px; padding: 0 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); outline: 0; min-width: 0; }
 .sg-edit input:focus { box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-ring); }

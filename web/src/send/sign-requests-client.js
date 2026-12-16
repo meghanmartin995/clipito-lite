@@ -1,8 +1,8 @@
 /* Client of /api/sign-requests. Network failures and unexpected codes become results, never exceptions.
    A result is { ok: true, ... } or { ok: false, reason } with reason: not_found, already_answered, not_signed, too_large,
-   bad_document, rate_limited, unavailable or network. */
+   bad_document, rate_limited, consent_required, code_required, unavailable or network. */
 const KNOWN = new Set([
-  'not_found', 'already_answered', 'not_signed', 'too_large', 'bad_document', 'rate_limited',
+  'not_found', 'already_answered', 'not_signed', 'too_large', 'bad_document', 'rate_limited', 'consent_required',
   // the code to sign (code_router.py)
   'wrong_code', 'code_expired', 'code_locked', 'too_soon', 'no_more_codes', 'bad_destination', 'channel_off', 'code_exists', 'code_not_sent',
 ]);
@@ -33,10 +33,13 @@ async function failureOf(response) {
 /* The time stamp of a signature as the page shows it: when and by which authority (the token stays on the server), or null. */
 const stampOf = stamp => (stamp ? { time: stamp.time, authority: stamp.authority } : null);
 
+/* The history of a send: each step (sent, opened, consent, signed, declined) with its UTC time, IP and browser. */
+const eventsOf = events => (Array.isArray(events) ? events.map(e => ({ type: e.type, at: e.at, ip: e.ip ?? '', userAgent: e.user_agent ?? '' })) : []);
+
 /* The record of a signature as the page uses it. */
 const recordOf = record => (record ? {
   signerName: record.signer_name, signedAt: record.signed_at, documentSha256: record.document_sha256, signedSha256: record.signed_sha256,
-  timestamp: stampOf(record.timestamp),
+  timestamp: stampOf(record.timestamp), events: eventsOf(record.events),
 } : null);
 
 export function createSignRequestsClient({ baseUrl, fetch, clientId }) {
@@ -105,8 +108,9 @@ export function createSignRequestsClient({ baseUrl, fetch, clientId }) {
       token, read: body => ({ documentName: body.document_name, senderName: body.sender_name ?? '', expiresAt: body.expires_at }),
     }),
     findSharedDocument: token => call('/shared/document', { token, binary: true, read: bytes => ({ bytes }) }),
-    signDocument: (token, document) => call('/signer/sign', {
-      method: 'POST', token, body: { document: toBase64(document) },
+    /* consent: she ticked «Acepto firmar este documento de forma electrónica»; without it the API answers consent_required. */
+    signDocument: (token, document, { consent = false } = {}) => call('/signer/sign', {
+      method: 'POST', token, body: { document: toBase64(document), consent: consent === true },
       read: body => ({ signedAt: body.signed_at, documentSha256: body.document_sha256, signedSha256: body.signed_sha256 }),
     }),
     givePhoneSignature: (token, png) => call('/signer/signature', { method: 'POST', token, body: { png }, read: body => ({ signedAt: body.signed_at }) }),

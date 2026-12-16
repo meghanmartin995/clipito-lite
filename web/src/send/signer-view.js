@@ -26,7 +26,11 @@ export const SEND_FAILED = {
   too_large: 'El documento firmado pesa demasiado para enviarlo.',
   bad_document: 'No se ha podido enviar el documento firmado.',
   rate_limited: 'Demasiados intentos. Espera un poco e inténtalo de nuevo.',
+  consent_required: 'Marca que aceptas firmar de forma electrónica.',
 };
+
+/* The line she ticks before signing; the API records it with the time, her IP and her browser. */
+export const CONSENT = 'Acepto firmar este documento de forma electrónica';
 
 const dateText = (iso, lang) => {
   const date = new Date(iso);
@@ -156,7 +160,7 @@ export function createSignerView(host) {
 
   /* The pages and the footer. info: { senderName, documentName, expiresAt }; pages: the pages of the PDF with their geometry as { page, size: { w, h }, geo };
      blanks: those the sender left empty; spot: { page, x, y } or null.
-     onSign({ values, png, at }) and onDecline(reason) -> Promise<{ ok } | { ok: false, reason }>; onSigned(result) -> the "signed" screen. */
+     onSign({ values, png, at, consent }) and onDecline(reason) -> Promise<{ ok } | { ok: false, reason }>; onSigned(result) -> the "signed" screen. */
   function showDocument({ info, pages, blanks, spot, onSign, onDecline, afterSigned, afterDeclined }) {
     const values = blanks.map(() => '');
     let tap = null;
@@ -169,6 +173,7 @@ export function createSignerView(host) {
         <div class="sg-sign" id="sgSign">
           <div class="pad" id="sgPad"><canvas></canvas><div class="hint">${text('Firma aquí con el dedo')}</div></div>
           <p class="muted sg-tap" id="sgTapHint" hidden>${text('Toca en el documento donde quieres firmar')}</p>
+          <label class="sg-consent"><input type="checkbox" id="sgConsent">${text(CONSENT)}</label>
           <button class="btn primary" type="button" id="sgDone">${text('Firmar')}</button>
           <button class="btn quiet" type="button" id="sgNo">${text('No firmar')}</button>
         </div>
@@ -296,13 +301,15 @@ export function createSignerView(host) {
       if (!png) { shake(root.querySelector('#sgPad')); return showError('Dibuja tu firma'); }
       const at = spot ?? tap;
       if (!at) { root.querySelector('#sgTapHint').hidden = false; shake(root.querySelector('#sgTapHint')); return showError('Toca en el documento donde quieres firmar'); }
+      const consent = root.querySelector('#sgConsent');
+      if (!consent.checked) { shake(consent.parentElement); consent.focus(); return showError(SEND_FAILED.consent_required); }
       busy = true;
       done.disabled = true;
       showError('');
       const status = showStatus({ text: SENDING_SIGNATURE, hint: SLOW_HINT, mount: error.parentElement, lang });
       error.before(status.el);
       let result;
-      try { result = await onSign({ values, png, at }); } catch { result = { ok: false, reason: 'network' }; }
+      try { result = await onSign({ values, png, at, consent: true }); } catch { result = { ok: false, reason: 'network' }; }
       status.close();
       busy = false;
       done.disabled = false;

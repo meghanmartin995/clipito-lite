@@ -67,6 +67,7 @@ async function signAsSigner(laura) {
   await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await laura.mouse.move(pad.x + 60, pad.y + 30, { steps: 6 });
   await laura.mouse.up();
+  await laura.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await laura.getByRole('button', { name: 'Firmar', exact: true }).click();
 }
 
@@ -94,6 +95,7 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await signAsSigner(laura);
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(1);
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')[0].body.consent).toBe(true);
   // nothing of the link went in an address of the API
   expect(api.calls.filter(call => call.path.includes('SIGNER-'))).toEqual([]);
   await laura.close();
