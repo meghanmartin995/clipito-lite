@@ -147,3 +147,34 @@ test('the values of a contract sit on the lines of their labels, not a row below
     expect(Math.abs(await offsetFromLabel(page, key, label)), key).toBeLessThan(3);
   }
 });
+
+/* How far the bottom of a value's letters sits below the bottom of its label's letters, in CSS pixels: 0 when both stand on one baseline. */
+const textBelowLabel = (page, key, label) => page.evaluate(([key, source]) => {
+  const sheet = [...document.querySelectorAll('#pages .sheet')].find(sh => sh.querySelector(`.fillspot[data-k="${key}"]`));
+  const range = document.createRange();
+  range.selectNodeContents(sheet.querySelector(`.fillspot[data-k="${key}"]`));
+  const value = [...range.getClientRects()].filter(r => r.width > 0);
+  const text = [...sheet.querySelectorAll('.pdftext span')].find(s => new RegExp(source).test(s.textContent)).getBoundingClientRect();
+  return Math.max(...value.map(r => r.bottom)) - text.bottom;
+}, [key, label.source]);
+
+test('a value stands on its label\'s line, also after typing in it and with the <br> Safari adds to an edited spot', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  const fields = [['name', /^Nombre/], ['dni', /^DNI\/NIE/]];
+  for (const [key, label] of fields) expect(Math.abs(await textBelowLabel(page, key, label)), key).toBeLessThan(2);
+  const spot = page.locator('#pages .fillspot[data-k="name"]');
+  await spot.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Meghan Martin');
+  await expect(spot).toHaveText('Meghan Martin');
+  expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'typed').toBeLessThan(2);
+  // the <br> stays while it is drawn (Safari puts one there) and goes on the next input, the caret at the end
+  await spot.evaluate(el => el.append(document.createElement('br')));
+  expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'with a <br>').toBeLessThan(2);
+  await page.keyboard.type('!');
+  await expect(spot).toHaveText('Meghan Martin!');
+  expect(await spot.evaluate(el => el.innerHTML)).toBe('Meghan Martin!');
+  expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'after the <br> went').toBeLessThan(2);
+});

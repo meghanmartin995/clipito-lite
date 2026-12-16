@@ -5,11 +5,13 @@
 /* the page draws its own underline: a filled value adds none, so nothing shows under the blank's line */
 .filllayer .blank.fillspot:not(.missing) { border-bottom: 0; }
 /* one line in a blank: its box runs from 1 em above the label's baseline to .2 em below it (ASCENT, DESCENT in service.js).
-   An empty inline-block as tall as the box less .2 em sets the line's baseline at its bottom, with no line height of its own,
-   so the value stands on the label's baseline, where the downloaded PDF writes it, whatever the font's ascent and descent
-   (centring it depended on them: right with Helvetica on a Mac, 1 to 1.5 px off with the fonts of Linux) */
-.filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut) { display: block; line-height: 0; }
-.filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut)::before { content: ''; display: inline-block; height: calc(100% - .2em); vertical-align: baseline; }
+   A flex row aligned on baselines: an empty item as tall as the box less .2 em (its baseline is its bottom edge) and the
+   value, one line with no line height of its own, so the value stands on the label's baseline, where the downloaded PDF
+   writes it, whatever the font's ascent and descent. A flex row never wraps and takes only the value's first baseline,
+   so a <br> Safari adds while typing cannot push the value onto a second line (an inline strut with line-height 0 did
+   in Safari 27: the value showed one row below its label). */
+.filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut) { display: flex; flex-wrap: nowrap; align-items: baseline; line-height: 0; white-space: pre; -webkit-text-size-adjust: none; text-size-adjust: none; }
+.filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut)::before { content: ''; flex: none; width: 0; height: calc(100% - .2em); align-self: baseline; }
 .filllayer .blank.fillspot.multi { display: block; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .filllayer .blank.fillspot.missing { min-width: 0; }
 /* a value in a table cell: the cell's own borders frame it */
