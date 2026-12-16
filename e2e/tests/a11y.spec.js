@@ -1,7 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect } from '../fixtures/fake-api.js';
+import { test, expect, actions } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { openApp, openPdf } from '../fixtures/app.js';
+import { askBox, openApp, openPdf } from '../fixtures/app.js';
+// A self-signed test .p12: nothing here is a real certificate.
+import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 
 // axe reads the DOM, so the result does not depend on the engine: one project is enough.
 test.beforeEach(({}, testInfo) => {
@@ -120,4 +122,57 @@ test('Descargar and Firmar con certificado are named windows that give the focus
   await sheet.click({ position: { x: box.width * 0.5, y: box.height * 0.7 } });
   await expect(page.getByRole('dialog', { name: 'Firmar con certificado' })).toBeVisible();
   expect(await dialogNameViolations(page)).toEqual([]);
+});
+
+/* #237: the notices are written in live regions that are there from the start; a question takes the focus and gives it back. */
+test('the side question takes the focus on its first button and gives it back on Esc', async ({ page, api }) => {
+  await openApp(page);
+  await expect(page.locator('#toastLive')).toHaveAttribute('aria-live', 'polite');
+  await openPdf(page, CONTRACT);
+  await expect(page.locator('#toastSlot')).toHaveAttribute('aria-live', 'polite');
+  api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
+  await askBox(page).fill('Fírmalo con mi certificado');
+  await askBox(page).press('Enter');
+  const question = page.locator('#toastSlot .toast');
+  await expect(question).toContainText('¿Firmas como cliente o como profesional?');
+  await expect(question.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(askBox(page)).toBeFocused();
+});
+
+/* #236: the certificate window keeps the focus, also after a revoked certificate, and its note has 4.5:1. */
+test('the certificate window keeps the focus inside and goes back to the password on an error', async ({ page, api }) => {
+  const made = makeTestCertificate({ cn: 'PRUEBA ADA - 00000000T', chain: 3 });
+  api.replyCertStatus({ status: 'revoked', revokedAt: '2026-06-05T10:00:00Z', reason: 'superseded', notAfter: '2099-01-01T00:00:00Z' });
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
+  await askBox(page).fill('Fírmalo con mi certificado');
+  await page.getByRole('button', { name: 'Enviar petición' }).click();
+  await page.locator('.toast').getByRole('button', { name: 'profesional', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.evaluate(d => d.contains(document.activeElement))).toBe(true);
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true);
+  }
+
+  await dialog.locator('#p12').setInputFiles({ name: 'prueba.p12', mimeType: 'application/x-pkcs12', buffer: Buffer.from(made.bytes) });
+  const password = dialog.getByLabel('Contraseña del certificado');
+  await expect(password).toBeFocused();
+  const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').withRules(['color-contrast']).analyze();
+  expect(violations).toEqual([]);
+
+  await password.fill(made.password);
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(dialog.locator('.certerr')).toContainText('revocado');
+  await expect(password).toBeFocused();
+  await expect(password).toHaveAttribute('aria-invalid', 'true');
+  await expect(password).toHaveAttribute('aria-describedby', 'p12err');
+  await expect(dialog.locator('#p12err')).toHaveClass(/certerr/);
+  await page.locator('body').evaluate(b => document.activeElement.blur());
+  await page.keyboard.press('Tab');
+  expect(await dialog.evaluate(d => d.contains(document.activeElement))).toBe(true);
 });

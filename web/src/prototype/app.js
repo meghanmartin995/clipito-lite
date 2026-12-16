@@ -842,13 +842,16 @@ function celebrate(anchor){ if(mm('(prefers-reduced-motion: reduce)').matches) r
     d.animate([{transform:'translate(-50%,-50%) rotate(0)',opacity:1},{transform:`translate(calc(-50% + ${dx*.7}px),calc(-50% + ${dy*.7}px)) rotate(${(Math.random()*360)|0}deg)`,opacity:1,offset:.45},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy+140}px)) rotate(${(Math.random()*720-360)|0}deg)`,opacity:0}],{duration:1100+Math.random()*500,easing:'cubic-bezier(.2,.7,.35,1)'}).onfinish=()=>d.remove(); } }
 const GOOD=/^(Texto leído|¡?Listo|Firmado|Rellenado|Enlace copiado|Descargado|Guardad|Datos guardados|Firma guardada|Firma del móvil|Convertido|Recordatorio)/;
 /* action: { label, fn } or { buttons: [{ label, fn }] }; stay keeps it until a button; gone runs when it goes without one (another toast, Esc) */
+/* The notice is written inside a live region that is there from the start (#toastSlot on the document, #toastLive elsewhere), so screen readers read it.
+   A question (buttons that stay) takes the focus on its first button and gives it back when it goes: to where it was, or to the ask field or the + button. */
 function toast(msg,canUndo,action){
   clearTimeout(tt); const old=$('.toast'); old?.remove(); old?._gone?.();
-  const el=document.createElement('div'); el.className='toast'; el.setAttribute('role','status');
+  const el=document.createElement('div'); el.className='toast'; const asks=Boolean(action?.buttons&&action.stay), prev=asks?document.activeElement:null;
+  const back=()=>{ if(!asks) return; const a=document.activeElement; if(a&&a!==document.body&&a.isConnected&&a.offsetParent!==null) return; const to=prev?.isConnected&&prev!==document.body&&prev.offsetParent!==null?prev:prev?.closest?.('#addMenu')?$('#fab'):$('#askIn'); if(to?.offsetParent!==null) to?.focus({preventScroll:true}); };
   if(msg){ el.innerHTML='<span></span>'; el.firstChild.textContent=msg; } else el.classList.add('bare'); if(GOOD.test(msg)) el.insertAdjacentHTML('afterbegin','<i class="ok" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></i>');
   const b=action||(canUndo?{label:'Deshacer',fn:undo}:null), bs=b?.buttons||(b?[b]:[]);
-  if(bs.length) el.classList.add('has-btn'); if(bs.length>1) el.classList.add('many'); bs.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.textContent=b.label; x.onclick=()=>{el.remove();b.fn();}; el.appendChild(x); }); if(action?.gone) el._gone=action.gone;
-  ($('#doc').classList.contains('on')?$('#toastSlot'):document.body).appendChild(el); if(!action?.stay){ tt=setTimeout(()=>el.remove(),action?8000:5000); el.onmouseenter=()=>clearTimeout(tt); el.onmouseleave=()=>{ tt=setTimeout(()=>el.remove(),2500); }; }
+  if(bs.length) el.classList.add('has-btn'); if(bs.length>1) el.classList.add('many'); bs.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.textContent=b.label; x.onclick=()=>{el.remove();b.fn();back();}; el.appendChild(x); }); if(action?.gone||asks) el._gone=()=>{ action.gone?.(); back(); };
+  (($('#doc').classList.contains('on')?$('#toastSlot'):$('#toastLive'))||document.body).appendChild(el); if(asks) el.querySelector('button')?.focus({preventScroll:true}); if(!action?.stay){ tt=setTimeout(()=>el.remove(),action?8000:5000); el.onmouseenter=()=>clearTimeout(tt); el.onmouseleave=()=>{ tt=setTimeout(()=>el.remove(),2500); }; }
 }
 
 /* ---------- modals ---------- */
@@ -872,7 +875,10 @@ function modal(html){
   /* the initial focus is set once, a frame after opening, and never takes the focus from a field the person already touched or from one that has it */
   let touched=false; for(const n of ['pointerdown','focusin','input']) s.addEventListener(n,()=>{ touched=true; });
   requestAnimationFrame(()=>{ if(touched||!s.isConnected||s.contains(document.activeElement)) return; const f=s.querySelector('input:not([type=checkbox]):not([type=file]):not([readonly])')||s.querySelector('.btn.primary'); f?.focus(); });
-  s.addEventListener('keydown',e=>{ if(e.key==='Tab'){ const f=[...s.querySelectorAll('button,input,textarea,[tabindex]')].filter(x=>!x.disabled&&!x.hidden&&x.offsetParent!==null); if(!f.length) return; const a=f[0], z=f[f.length-1]; if(e.shiftKey&&document.activeElement===a){ e.preventDefault(); z.focus(); } else if(!e.shiftKey&&document.activeElement===z){ e.preventDefault(); a.focus(); } } });
+  /* Tab stays inside the window, also when the focus fell to the page (a button that turned disabled, a click on the window's background) */
+  const trap=e=>{ if(!s.isConnected) return document.removeEventListener('keydown',trap); if(e.key!=='Tab') return; const f=[...s.querySelectorAll('button,input,textarea,[tabindex]')].filter(x=>!x.disabled&&!x.hidden&&x.offsetParent!==null); if(!f.length) return; const a=f[0], z=f[f.length-1], at=document.activeElement;
+    if(!s.contains(at)){ e.preventDefault(); (e.shiftKey?z:a).focus(); } else if(e.shiftKey&&at===a){ e.preventDefault(); z.focus(); } else if(!e.shiftKey&&at===z){ e.preventDefault(); a.focus(); } };
+  document.addEventListener('keydown',trap);
   s.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.target.closest('button,textarea')){ const b=[...s.querySelectorAll('.btn.primary')].find(b=>!b.hidden&&!b.disabled); if(b){ e.preventDefault(); b.click(); } } });
   return s;
 }

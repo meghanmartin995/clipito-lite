@@ -44,7 +44,7 @@
 .sg-phead { display: flex; align-items: flex-start; gap: 12px; flex: none; padding: 24px 24px 20px; border-bottom: 1px solid var(--line); }
 .sg-phead img { margin-top: 2px; }
 .sg-phead div { display: grid; gap: 4px; min-width: 0; }
-.sg-phead b { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.sg-phead b, .sg-phead h1 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
 .sg-phead small { color: var(--muted); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .sg-pmain { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px; display: grid; align-content: start; gap: 16px; }
 .sg-sig { display: grid; gap: 12px; }

@@ -187,7 +187,7 @@ svg{flex:none}
 .toast.has-btn{padding-right:8px}
 .toast button{color:inherit;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1)}
 #toastSlot{display:grid;justify-items:center}
-#toastSlot:empty{display:none}
+#toastSlot:empty{position:absolute} /* stays in the page as a live region, out of the grid so it adds no gap */
 #toastSlot .toast{position:static;transform:none;animation:up2 .25s cubic-bezier(.16,1,.3,1)}
 @keyframes up2{from{transform:translateY(8px);opacity:0}}
 @keyframes dn{from{transform:translate(-50%,8px);opacity:0}}
@@ -351,6 +351,7 @@ svg{flex:none}
 @media (hover:none){.chipx{opacity:1}}
 .filebox.over,.filebox.has{box-shadow:0 0 0 1.5px var(--accent);background:var(--accent-soft)}
 .filebox small{color:var(--muted);font-size:12px}
+.filebox.has small{color:#a6a3b1} /* 4.5:1 on the tinted box */
 #sigBody,.certbody{display:grid;gap:12px}
 .certhelp{justify-self:start;font-size:12px;margin-top:-4px}
 .certsteps{margin:-6px 0 0;font-size:12px;line-height:1.5}

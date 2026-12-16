@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { PDFDocument, PDFDict, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
@@ -131,4 +132,18 @@ test('on a computer not signing keeps the document in view and sends the reason'
   await expect(laura.getByText('Respuesta enviada')).toBeVisible();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Laura no va a firmar: «El importe no es el acordado»')).toBeVisible();
+});
+
+/* #241: the page has a heading and the document is reached with Tab and scrolls with the arrows. */
+test('on a computer the page has a heading, a focusable document and no serious axe failures', async ({ page, context, api }) => {
+  const link = await sendToLaura(page);
+  const laura = await openAsSigner(context, api, link);
+  await expect(laura.getByRole('heading', { level: 1, name: /te pide que firmes/ })).toBeVisible();
+  const doc = laura.locator('#sgScroll');
+  await expect(doc).toHaveAttribute('tabindex', '0');
+  await doc.focus();
+  await laura.keyboard.press('PageDown');
+  await expect.poll(() => doc.evaluate(d => d.scrollTop)).toBeGreaterThan(0);
+  const { violations } = await new AxeBuilder({ page: laura }).analyze();
+  expect(violations.filter(v => v.impact === 'serious' || v.impact === 'critical' || v.id === 'page-has-heading-one').map(v => v.id)).toEqual([]);
 });

@@ -60,7 +60,7 @@
       <button class="fab" id="fab" type="button" title="Añadir a la página" aria-label="Añadir a la página" aria-expanded="false" aria-haspopup="menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
       <div class="addmenu glass" id="addMenu" role="menu" hidden><button type="button" role="menuitem" data-add="sig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-4 5-8 7-8s1 6 3 6 3-4 5-4 3 2 3 2"/><path d="M3 21h18"/></svg>Firma</button><button type="button" role="menuitem" data-add="ini"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l5 8 5-8v12"/><path d="M19 6v12"/></svg>Iniciales</button><button type="button" role="menuitem" data-add="cert"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Firma digital</button><button type="button" role="menuitem" data-add="stamp"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v5l3 3v3H6v-3l3-3z"/><path d="M5 19h14"/></svg>Sello de empresa</button><hr><button type="button" role="menuitem" data-add="text"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M12 6v13"/></svg>Texto</button><button type="button" role="menuitem" data-add="date"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Fecha</button><button type="button" role="menuitem" data-add="check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Marca</button></div>
       <div class="ask">
-        <div id="toastSlot"></div>
+        <div id="toastSlot" role="status" aria-live="polite"></div>
         <div id="askOut"></div>
         <form class="askform" id="askForm" autocomplete="off">
           <input id="askIn" placeholder="Di lo que necesitas" aria-label="Di lo que necesitas">
@@ -72,6 +72,7 @@
 </section>
 
 <div id="layer"></div>
+<div id="toastLive" role="status" aria-live="polite"></div>
 <div class="placetag" id="placeTag" hidden></div>
 <input type="file" id="fileIn" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.pages,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.key,.numbers,.jpg,.jpeg,.png,.heic,.webp,application/pdf,image/*" hidden>
 <input type="file" id="pdfIn" accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.pages,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.key,.numbers,.jpg,.jpeg,.png,.heic,.webp,application/pdf,image/*" hidden>
