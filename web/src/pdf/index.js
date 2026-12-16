@@ -1,6 +1,7 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
 import { StandardFontEmbedder } from '@cantoo/pdf-lib';
-import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js';
+import { loadPdf, drawPage, readText, readFields, hasImages, OPS } from './reader.js';
+import { readBlanks } from './blanks.js';
 import { buildPdf } from './writer.js';
 import { compressPdf } from './compress.js';
 import { lockPdf } from './lock.js';
@@ -123,7 +124,7 @@ export function closePdf(srcId) {
   if (!entry) return;
   open.delete(srcId);
   aiChanged.delete(srcId);
-  for (const key of [...readings.keys()]) if (key.startsWith(`${srcId}:`)) readings.delete(key);
+  for (const map of [readings, blankReadings]) for (const key of [...map.keys()]) if (key.startsWith(`${srcId}:`)) map.delete(key);
   entry.pdf.loadingTask?.destroy().catch(() => {});
   for (const listener of closedListeners) listener(srcId);
 }
@@ -380,6 +381,29 @@ export function textWidth(text, size) {
 /* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
 export function findPageText(page) {
   return findPageReading(page).then(r => r.items);
+}
+
+const blankReadings = new Map();
+
+/* Blanks of a page drawn as a table or a box, or left under a bold title: [{ kind: 'cell' | 'box' | 'block', label, heading, x, y, w, h,
+   size, multiline }] in PDF points, unrotated page space, origin bottom left, like findPageText; x, y, w, h is the room to write in,
+   inside the borders. [] on a page read with OCR and on a page that cannot be read. Once per visit. */
+export const findPageBlanks = page => readPageBlanks(page).then(r => r.blanks);
+
+/* The cells the drawn lines of a page close: [{ x, y, w, h }] in the same points as findPageBlanks. A blank «label ____» never crosses their borders. */
+export const findPageCells = page => readPageBlanks(page).then(r => r.cells);
+
+function readPageBlanks(page) {
+  const key = `${page.src}:${page.n}`;
+  if (!blankReadings.has(key)) {
+    const entry = open.get(page.src);
+    const reading = (async () => {
+      if (!entry || (await findPageReading(page)).ocr) return { blanks: [], cells: [] };
+      return readBlanks(entry.pdf, page.n, OPS);
+    })().catch(() => ({ blanks: [], cells: [] }));
+    blankReadings.set(key, reading);
+  }
+  return blankReadings.get(key);
 }
 
 /* Form fields with a widget: [{ name, n, x, y, w, h, kind, value, readOnly }]; kind is text, check, choice, sign or other. */
