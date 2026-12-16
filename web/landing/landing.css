@@ -263,15 +263,8 @@ main { position: relative; }
 .postit::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: rgba(255, 255, 255, 0.25); }
 .js .tile:not(.in) .postit { visibility: hidden; transform: rotate(10deg) translateY(10px); }
 
-/* Scan to PDF: the receipt clipped to the page it became. */
-.pp-scan { top: 58px; left: 132px; right: 40px; }
-.pp-total { display: flex; justify-content: space-between; margin-top: 14px !important; padding-top: 8px; border-top: 1px solid #ecebe6; font-weight: 700; font-family: 'Inter', system-ui, sans-serif; font-size: 11px; }
-.receipt { position: absolute; left: -96px; top: -22px; width: 82px; height: 168px; padding: 16px 10px; transform: rotate(-6deg); background: #fbfaf6; font: 7px/1 'Inter', system-ui, sans-serif; color: #55555c; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06), 0 12px 24px -10px rgba(20, 20, 40, 0.35); clip-path: polygon(0 -40px, 100% -40px, 100% 96%, 92% 100%, 84% 96%, 76% 100%, 68% 96%, 60% 100%, 52% 96%, 44% 100%, 36% 96%, 28% 100%, 20% 96%, 12% 100%, 4% 96%, 0 100%); }
-.receipt b { display: block; letter-spacing: 0.1em; margin-bottom: 10px; }
-.receipt i { display: block; height: 3px; margin-bottom: 7px; border-radius: 2px; background: #dedcd5; }
-.receipt i.s { width: 60%; }
-.receipt span { position: absolute; right: 10px; bottom: 26px; font-weight: 700; font-size: 8px; color: #33333a; }
-.c-tile { left: 56px; top: -18px; width: 12px; height: 37px; transform: rotate(6deg); }
+/* The binder clip holds the receipt photo (Recibo.jpg, the third file) among the files to open; it sits on .merge so it stays put when the file moves on hover. */
+.c-tile { left: 178px; top: 32px; width: 12px; height: 37px; transform: rotate(6deg); }
 
 /* Merge and compress: a stack held by a binder clip. */
 .stack { position: absolute; inset: 0; }
@@ -554,10 +547,6 @@ main { position: relative; }
 .tile .postit { transition: transform 0.5s var(--eo) var(--md, 0ms), box-shadow 0.5s var(--eo), visibility 0s linear var(--md, 0ms); transform-origin: 50% 0; }
 .tile:hover .postit { transform: rotate(1deg) translateY(-2px) skewY(-1deg); box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08), 0 18px 26px -10px rgba(60, 50, 0, 0.4); }
 
-/* Scan: the receipt swings from its clip. */
-.tile .receipt { transform-origin: 46% 2%; }
-.tile:hover .receipt { animation: swing 1.4s cubic-bezier(0.36, 0, 0.3, 1) both; }
-@keyframes swing { 0% { transform: rotate(-6deg); } 30% { transform: rotate(4deg); } 55% { transform: rotate(-3deg); } 78% { transform: rotate(1deg); } 100% { transform: rotate(-2deg); } }
 
 /* Merge: the pages fan out under the binder clip. */
 .tile .pp-s3, .tile .pp-s2, .tile .binder { transition: transform 0.6s var(--eo); }
@@ -625,14 +614,6 @@ main { position: relative; }
 
 /* Digital signature: the validation box a signed PDF shows next to the signature. */
 .pp-sign .ink { width: 100px; }
-.dsig { position: absolute; right: 26px; top: 34px; display: flex; align-items: center; gap: 7px; padding-left: 9px; border-left: 1px solid #e6e5e0; font: 7px/1.4 'Inter', system-ui, sans-serif; color: #6b6b73; }
-.dsig em { display: block; font-style: normal; }
-.dsig b { display: block; font-weight: 600; color: #2b2b31; letter-spacing: 0.02em; }
-.dsig small { display: block; font-size: 6.5px; color: #74747c; }
-.dsig .ok { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #2f9e5b; }
-.dsig .ok svg { width: 10px; height: 10px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.tile:hover .dsig .ok { animation: okpop 0.5s var(--eo) 1.3s both; }
-@keyframes okpop { 0% { transform: scale(0.6); opacity: 0.3; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
 
 /* Merge and compress: a PDF, a photo and a Word file become one smaller PDF. */
 .merge { position: absolute; inset: 0; }
@@ -897,3 +878,6 @@ body:not(.lp) .foot a:hover { color: var(--text); }
   .proj-d { grid-column: 1; grid-row: 2; font-size: 14px; }
   .proj a svg { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+/* Digital signature: the stamp as the app writes it, a thin black frame with the AutoFirma line in Courier, beside the drawn line. */
+.cstamp { position: absolute; right: 22px; top: 22px; width: 112px; padding: 5px 6px; border: 0.75px solid #111; background: #fff; font: 6.5px/1.35 'Courier New', Courier, monospace; color: #111; text-align: left; }

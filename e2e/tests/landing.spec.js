@@ -512,7 +512,7 @@ test.describe('clips arrastrables', () => {
     await mini.scrollIntoViewIfNeeded();
     await drag(page, clip, await center(mini, 'middle'), mini);
     await expect(mini.locator(':scope > svg.clip')).toHaveCount(1);
-    await expect(page.locator('.pic-scan > svg.clip, .pic-scan .receipt svg.clip')).toHaveCount(0);
+    await expect(page.locator('.pic-open .merge > svg.clip')).toHaveCount(0);
     await expect(page.locator('html')).not.toHaveClass(/clip-dragging/);
     await expect(page.locator('.clip-target')).toHaveCount(0);
   });
