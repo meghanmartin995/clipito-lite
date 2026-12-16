@@ -13,3 +13,8 @@
 .dl-size{align-self:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .dl-variant{margin-top:2px}
 .dl-note{margin:-4px 0 0;font-size:12px;color:var(--muted)}
+/* Touch screens: the format chips and the two choices are 44 px taps (styles.css, pointer:coarse). */
+@media (pointer:coarse){
+  .dl-chips button,.dl-seg button{position:relative;height:38px}
+  .dl-chips button::after,.dl-seg button::after{content:"";position:absolute;inset:-3px 0}
+}
