@@ -5,6 +5,7 @@ import './buffer-global.js';
 import forge from 'node-forge';
 import { SignPdf } from '@signpdf/signpdf';
 import { Signer, SUBFILTER_ETSI_CADES_DETACHED, DEFAULT_BYTE_RANGE_PLACEHOLDER, SIG_FLAGS } from '@signpdf/utils';
+import { binaryString, CHUNK } from './binary.js';
 import { PDFDocument, PDFName, PDFNumber, PDFString, PDFHexString } from '@cantoo/pdf-lib';
 
 const { asn1, pki, md } = forge;
@@ -35,6 +36,13 @@ const algorithm = bytes => seq([oid(bytes), nul()]);
 const sha256 = bytes => md.sha256.create().update(bytes).digest().getBytes();
 const der = node => asn1.toDer(node).getBytes();
 
+/* The SHA-256 of bytes (Uint8Array) as a binary string, fed a slice at a time so no string of the whole PDF is made. */
+function sha256Of(bytes) {
+  const hash = md.sha256.create();
+  for (let at = 0; at < bytes.length; at += CHUNK) hash.update(binaryString(bytes.subarray(at, at + CHUNK)));
+  return hash.digest().getBytes();
+}
+
 /* The issuer and serial number exactly as the certificate encodes them. */
 function issuerAndSerial(cert) {
   const tbs = cert.tbsCertificate.value;
@@ -60,13 +68,13 @@ function signedAttributes(cert, digest) {
   return attrs.sort((a, b) => (der(a) < der(b) ? -1 : 1));
 }
 
-/* The CMS SignedData of a detached signature over content (a binary string). timestamp, when given, is
+/* The CMS SignedData of a detached signature over content (Uint8Array). timestamp, when given, is
    async (digest: Uint8Array) => Uint8Array | null; its token goes in the unsigned attribute signature-time-stamp
    (RFC 3161 over the SHA-256 of the signature value). Returns { cms, timestamped }. */
 async function buildCms(content, key, chain, timestamp) {
   const cert = chain[0];
   const { serial, issuer } = issuerAndSerial(cert);
-  const attrs = signedAttributes(cert, sha256(content));
+  const attrs = signedAttributes(cert, sha256Of(content));
   const toSign = md.sha256.create().update(der(set(attrs)));
   const signature = key.sign(toSign);
   const build = unsigned => {
@@ -100,7 +108,7 @@ async function buildCms(content, key, chain, timestamp) {
   if (!token) return { cms: plain, timestamped: false };
   let stamped;
   try {
-    const tokenAsn1 = asn1.fromDer(forge.util.binary.raw.encode(new Uint8Array(token)));
+    const tokenAsn1 = asn1.fromDer(binaryString(new Uint8Array(token)));
     stamped = build(attribute(OID.signatureTimeStamp, tokenAsn1));
   } catch {
     return { cms: plain, timestamped: false };
@@ -119,7 +127,7 @@ class CmsSigner extends Signer {
 
   /* Returns the CMS as a binary string. signpdf hands over the PDF without the /Contents placeholder. */
   async sign(pdfBuffer) {
-    const { cms, timestamped } = await buildCms(forge.util.binary.raw.encode(new Uint8Array(pdfBuffer)), this.key, this.chain, this.timestamp);
+    const { cms, timestamped } = await buildCms(new Uint8Array(pdfBuffer), this.key, this.chain, this.timestamp);
     this.timestamped = timestamped;
     return cms;
   }

@@ -103,8 +103,9 @@ function pageHTML(id){
   if(String(id).startsWith('blank')) return '<div class="pg"></div>';
   if(id==='nda') return `<div class="pg"><h1>ACUERDO DE CONFIDENCIALIDAD</h1><p>Entre Estudio Pérez, S.L. y Laura Martín Ruiz.</p><h2>1. Información confidencial</h2><p>Toda información técnica o comercial que una parte comparta con la otra.</p><h2>2. Duración</h2><p>Dos años desde la firma.</p><div class="sigrow"><div class="sigbox"><span class="sig">J. Pérez</span></div><div class="sigbox"><span class="sig">Laura Martín</span></div></div></div>`;
 }
-/* a preview with nothing saved shows the empty spot and «Firma aquí», never a name typed for the person (#196) */
-function sigInner(cls){ if(cls==='ghost'&&!mySig&&!SIGTXT) return `<span class="sig ghost sigempty">${LANG==='en'?'Sign here':'Firma aquí'}</span>`; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
+/* a preview with nothing saved shows the empty spot, never a name typed for the person (#196): the sample's own line says «Firma aquí»,
+   and a preview of sign/ leaves the words to its «Firma aquí» tab (cue false) */
+function sigInner(cls,cue=true){ if(cls==='ghost'&&!mySig&&!SIGTXT) return `<span class="sig ghost sigempty">${cue?(LANG==='en'?'Sign here':'Firma aquí'):''}</span>`; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
 
 /* ---------- render ---------- */
 /* Functions that come later: change a value to true to show one again. */
@@ -726,7 +727,7 @@ register('undo',()=>{ undo(); return done(); });
 register('redo',()=>{ redo(); return done(); });
 setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
   state:()=>S, docId:()=>curDoc, side:()=>S.side||'', setSide:r=>{ S.side=r; saveReal(); }, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
-  hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign'||mainMode==='missing', signatureHtml:()=>sigInner('ghost'), fillDate:p=>fx?fx.putDate(p):false,
+  hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign'||mainMode==='missing', signatureHtml:()=>sigInner('ghost',false), fillDate:p=>fx?fx.putDate(p):false,
   openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false),
   placeSignature:({page,x,y,align})=>putSignature(page,x,y,align), startPlace,
   currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,

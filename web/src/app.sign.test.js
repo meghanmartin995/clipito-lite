@@ -109,7 +109,10 @@ describe('signing a real pdf in the app', () => {
     const out = actions.run('sign', {});
     await vi.waitFor(() => expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2), { timeout: 4000 });
     const right = [...document.querySelectorAll('#pages .signprev')].find(b => parseFloat(b.style.left) > 50);
-    right.click();
+    // each preview carries its «Firma aquí» flag, and pressing the flag is pressing the preview
+    expect([...document.querySelectorAll('#pages .signprev .signtab')].map(t => t.textContent)).toEqual(['Firma aquí', 'Firma aquí']);
+    expect(right.querySelector('.signtab').getAttribute('aria-hidden')).toBe('true');
+    right.querySelector('.signtab').click();
     expect(await out).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
     expect(toastText()).not.toContain('¿Firmas');
