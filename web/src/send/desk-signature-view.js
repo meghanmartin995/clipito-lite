@@ -169,7 +169,7 @@ export function createDeskSignature(box, { t, onChange }) {
       <div class="pad sg-deskpad" id="sgPad"><canvas role="img" aria-label="${text('Dibuja tu firma')}"></canvas><div class="hint">${text('Dibuja aquí')}</div></div>
     </div>
     <div role="tabpanel" id="sgType" aria-labelledby="sgTabType" hidden>
-      <div class="field"><label for="sgName">${text('Tu nombre')}</label><input id="sgName" maxlength="${MAX_NAME}" autocomplete="name" spellcheck="false" placeholder="${text('Tu nombre y apellido')}"></div>
+      <div class="field"><label for="sgName">${text('Tu nombre')}</label><input id="sgName" maxlength="${MAX_NAME}" autocomplete="name" spellcheck="false" placeholder="${text('Tu nombre y apellidos')}"></div>
       <div class="sigprev sg-typed" id="sgTyped" aria-hidden="true"></div>
     </div>`;
   const tabs = [...box.querySelectorAll('[role="tab"]')];
