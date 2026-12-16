@@ -36,12 +36,16 @@ TOO_MANY_STEPS_MESSAGE = "Pide como mucho 8 pasos a la vez."
 NOT_FOUND_MESSAGE = "No lo encuentro en el documento"
 # Respuesta fija que el prompt pide ante un dato personal de otra persona.
 PRIVATE_DATA_MESSAGE = "No puedo mostrar datos personales de otra persona"
+# La que sustituye a «No lo encuentro» si el documento no trae texto (#212): un PDF sin
+# capa de texto ni imagen que leer.
+NO_TEXT_MESSAGE = "Este documento no tiene texto que pueda leer"
 # Respuestas que no afirman nada del contenido: no necesitan cita.
 FIXED_ANSWERS = (
     BLOCKED_MESSAGE,
     NOT_FOUND_MESSAGE,
     PRIVATE_DATA_MESSAGE,
     TOO_MANY_STEPS_MESSAGE,
+    NO_TEXT_MESSAGE,
 )
 
 
@@ -615,13 +619,26 @@ def too_many_steps_answer() -> dict:
     return {"name": "answer", "input": {"text": TOO_MANY_STEPS_MESSAGE}}
 
 
-def not_found_answer() -> dict:
-    """La llamada `answer` que sustituye a una respuesta con una cita que no se comprueba."""
-    return {"name": "answer", "input": {"text": NOT_FOUND_MESSAGE}}
+_HEADING_LINE = re.compile(r"^\[?P[aá]gina \d+(?: \(actual\))?\]?$", re.MULTILINE)
+
+
+def has_text(document: str) -> bool:
+    """Dice si el documento trae algo más que los encabezados de página."""
+    return bool(_HEADING_LINE.sub("", document).strip())
+
+
+def not_found_answer(document: str | None = None) -> dict:
+    """La llamada `answer` que sustituye a una respuesta con una cita que no se comprueba.
+
+    Con un `document` sin texto, dice que no hay texto que leer en vez de «No lo encuentro»."""
+    text = NOT_FOUND_MESSAGE if document is None or has_text(document) else NO_TEXT_MESSAGE
+    return {"name": "answer", "input": {"text": text}}
 
 
 # Ruta de reglas: órdenes comunes que se resuelven sin llamar al modelo.
 RULES_MAX_STEPS = 8
+# Copias de `duplicate_pages` como mucho, el `maximum` de shared/tools.json.
+MAX_COPIES = 10
 
 # Palabras que convierten una orden en duda (negación, condición o excepción).
 # Se buscan con tildes: «sí» afirma, «si» condiciona.
@@ -743,6 +760,15 @@ _DELETE_STEP = re.compile(
     r"(?:borra|borrar|elimina|eliminar|quita|quitar|suprime|suprimir)(?:me)? (?P<ref>.+)"
     r"|(?:delete|remove) (?P<ref_en>.+)"
 )
+# Duplicar páginas (#212): «duplica la página 2», «duplica esta página dos veces»,
+# "duplicate page 1", "duplicate this page twice". «Esta página» solo con una página: la
+# ruta no sabe cuál es la actual.
+_DUPLICATE_STEP = re.compile(
+    r"(?:duplica|duplicar|duplicame|duplicala|duplicalas) (?P<ref>.+?)"
+    r"(?: (?P<times>\w+) veces)?"
+    r"|duplicate (?P<ref_en>.+?)(?: (?P<times_en>\w+) times| (?P<twice>twice))?"
+)
+_THIS_PAGE = re.compile(r"(?:esta|this) (?:pagina|hoja|page)|it|this")
 _SIDE_ES = r"(?:a|hacia) la (?P<side>derecha|izquierda)"
 _TURN_ES = r"en sentido (?P<turn>horario|antihorario|contrario a las agujas del reloj)"
 _DEGREES_ES = (
@@ -937,13 +963,13 @@ _CAPABILITIES_EN = re.compile(
 )
 CAPABILITIES_ANSWER_ES = (
     "Puedo rellenarlo con tus datos, firmarlo, poner la fecha, iniciales o una marca, "
-    "borrar, girar o mover páginas, cambiar o resaltar texto, traducirlo, descargarlo "
+    "borrar, girar, mover o duplicar páginas, cambiar o resaltar texto, traducirlo, descargarlo "
     "y enviarlo a otra persona para que firme. También respondo preguntas sobre el "
     "documento."
 )
 CAPABILITIES_ANSWER_EN = (
     "I can fill it in with your details, sign it, add the date, initials or a tick, "
-    "delete, rotate or move pages, replace or highlight text, translate it, download it "
+    "delete, rotate, move or duplicate pages, replace or highlight text, translate it, download it "
     "and send it to someone else to sign. I also answer questions about the document."
 )
 
@@ -1048,6 +1074,28 @@ def _rotate(found: re.Match, page_count: int) -> dict[str, Any] | None:
     return {"name": "rotate_pages", "input": {"pages": pages, "degrees": degrees}}
 
 
+def _duplicate(found: re.Match, page_count: int) -> dict[str, Any] | None:
+    ref = found.group("ref") or found.group("ref_en")
+    if _THIS_PAGE.fullmatch(ref):
+        pages = [1] if page_count == 1 else None
+    else:
+        pages = _pages_of(ref, page_count)
+    if pages is None:
+        return None
+    times = found.group("times") or found.group("times_en")
+    copies = 2 if found.group("twice") else 1
+    if times is not None:
+        if not (times.isdigit() or times in _NUMBER_WORDS):
+            return None
+        copies = int(times) if times.isdigit() else _NUMBER_WORDS[times]
+        if not 1 <= copies <= MAX_COPIES:
+            return None
+    return {
+        "name": "duplicate_pages",
+        "input": {"pages": pages, **({"copies": copies} if copies > 1 else {})},
+    }
+
+
 def _move(found: re.Match, page_count: int) -> dict[str, Any] | None:
     pages = _pages_of(found.group("ref") or found.group("ref_en"), page_count)
     if pages is None or len(pages) != 1 or page_count < 2:
@@ -1130,6 +1178,9 @@ def _rule_for_step(
     found = _MOVE_STEP.fullmatch(step)
     if found:
         return _move(found, page_count)
+    found = _DUPLICATE_STEP.fullmatch(step)
+    if found:
+        return _duplicate(found, page_count)
     found = _ROTATE_STEP.fullmatch(step)
     if found:
         return _rotate(found, page_count)

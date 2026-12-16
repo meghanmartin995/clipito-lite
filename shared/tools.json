@@ -12,6 +12,8 @@
      "input_schema": {"type": "object", "properties": {"pages": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 1}, "degrees": {"enum": [90, 180, 270]}}, "required": ["pages", "degrees"], "additionalProperties": false}},
     {"name": "move_page", "demo": true, "description": "Mueve una página a otra posición.",
      "input_schema": {"type": "object", "properties": {"from": {"type": "integer", "minimum": 1}, "to": {"type": "integer", "minimum": 1}}, "required": ["from", "to"], "additionalProperties": false}},
+    {"name": "duplicate_pages", "demo": true, "description": "Duplica páginas que ya están: pone copies copias de cada una justo detrás, con lo añadido en ellas. copies es 1 si no se dice. No añade páginas en blanco.",
+     "input_schema": {"type": "object", "properties": {"pages": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 1}, "copies": {"type": "integer", "minimum": 1, "maximum": 10}}, "required": ["pages"], "additionalProperties": false}},
     {"name": "fill", "demo": true, "description": "Rellena los huecos del documento con los datos guardados. Si falta alguno, abre Tus datos.",
      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}},
     {"name": "set_detail", "demo": true, "description": "Cambia uno de los seis datos guardados (nombre, DNI o NIE, domicilio, correo, teléfono o IBAN), solo si la petición nombra ese dato. La app pide confirmación antes de guardarlo. Otro número o texto (de socio, de pedido) es add_item de tipo text. El valor llega como marcador si es un dato personal.",

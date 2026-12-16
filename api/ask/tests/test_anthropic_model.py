@@ -378,7 +378,7 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     assert "también va la llamada que depende de una anterior" in prompt
 
 
-@pytest.mark.parametrize("version", ["v4", "v5", "v6", "v7"])
+@pytest.mark.parametrize("version", ["v4", "v5", "v6", "v7", "v8"])
 def test_prompt_names_only_known_tools(version):
     import re
 
@@ -417,7 +417,6 @@ def test_v7_is_v6_with_the_realistic_misses_of_182():
     from api.ask.domain import BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE
 
     prompt = PROMPTS["v7"]
-    assert PROMPT_VERSION == "v7"
     for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
         assert f"«{fixed}»" in prompt
     assert "solo si la petición nombra ese dato" in prompt
@@ -430,6 +429,20 @@ def test_v7_is_v6_with_the_realistic_misses_of_182():
     assert "descargarlo o enviar un enlace" in prompt
     assert "<added>" in prompt and "`remove_items`" in prompt
     assert "certificate" not in prompt and "FNMT" not in prompt
+
+
+def test_v8_is_v7_with_the_production_misses_of_212():
+    """#212: duplicar es `duplicate_pages`; el tipo del marcador no decide qué cambiar;
+    cambiar un nombre es `replace_text` con el nombre del documento; nada de otra
+    herramienta en lugar de la que falta."""
+    prompt = PROMPTS["v8"]
+    assert PROMPT_VERSION == "v8"
+    assert "`duplicate_pages`" in prompt
+    assert "nunca por el tipo del marcador" in prompt
+    assert "cambiar el nombre de algo" in prompt
+    assert "Nunca uses otra herramienta en su lugar" in prompt
+    for kept in ("no corta la petición", "no tengo firma todavía", "<added>"):
+        assert kept in prompt
 
 
 def test_v4_asks_every_dependent_step_as_a_call_in_the_same_reply():

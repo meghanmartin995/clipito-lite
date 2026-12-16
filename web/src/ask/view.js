@@ -39,7 +39,7 @@ const TEXTS = {
     changeDetail: (field, value) => `¿Cambiar ${field} a ${value}?`,
     details: { name: 'tu nombre', dni: 'tu DNI', address: 'tu domicilio', email: 'tu correo', phone: 'tu teléfono', iban: 'tu IBAN' },
     actions: {
-      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
+      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página', duplicate_pages: 'duplicar páginas',
       fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
       add_item: { date: 'poner la fecha', signature: 'añadir una firma', initials: 'poner las iniciales', stamp: 'poner el sello', text: 'añadir un texto', check: 'poner una marca', other: 'añadir un elemento' },
       replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer', redo: 'rehacer',
@@ -47,7 +47,7 @@ const TEXTS = {
       send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir', remove_items: 'quitar lo añadido',
     },
     doing: {
-      open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página',
+      open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página', duplicate_pages: 'Duplicando páginas',
       fill: 'Rellenando los huecos', set_detail: 'Cambiando un dato', sign: 'Firmando',
       add_item: { date: 'Poniendo la fecha', signature: 'Añadiendo una firma', initials: 'Poniendo las iniciales', stamp: 'Poniendo el sello', text: 'Añadiendo un texto', check: 'Poniendo una marca', other: 'Añadiendo un elemento' },
       replace_text: 'Cambiando un texto', find_text: 'Buscando un texto', download: 'Descargando el documento', undo: 'Deshaciendo', redo: 'Rehaciendo',
@@ -83,7 +83,7 @@ const TEXTS = {
     changeDetail: (field, value) => `Change ${field} to ${value}?`,
     details: { name: 'your name', dni: 'your ID number', address: 'your address', email: 'your email', phone: 'your phone', iban: 'your IBAN' },
     actions: {
-      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
+      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page', duplicate_pages: 'duplicated pages',
       fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
       add_item: { date: 'added the date', signature: 'added a signature', initials: 'added initials', stamp: 'added the stamp', text: 'added a text', check: 'added a mark', other: 'added an item' },
       replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
@@ -91,7 +91,7 @@ const TEXTS = {
       send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated', remove_items: 'removed what you added',
     },
     doing: {
-      open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page',
+      open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page', duplicate_pages: 'Duplicating pages',
       fill: 'Filling the blanks', set_detail: 'Changing a detail', sign: 'Signing',
       add_item: { date: 'Adding the date', signature: 'Adding a signature', initials: 'Adding initials', stamp: 'Adding the stamp', text: 'Adding a text', check: 'Adding a mark', other: 'Adding an item' },
       replace_text: 'Replacing a text', find_text: 'Finding a text', download: 'Downloading the document', undo: 'Undoing', redo: 'Redoing',
