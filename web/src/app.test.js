@@ -285,9 +285,17 @@ describe('web app', () => {
       });
 
       test('la tarjeta del archivo dice que espera', async () => {
+        answers['GET /api/sign-requests/sender'] = { kind: 'document', status: 'waiting', signer_name: 'Laura', sent_at: 'x', answered_at: null, reason: null, record: null, expires_at: 'z' };
+        const fetchSpy = apiStub();
+        vi.stubGlobal('fetch', fetchSpy);
         $('[data-go="start"]').click();
         await vi.waitFor(() => expect($('#start').classList.contains('on')).toBe(true));
         expect($('[data-open] .fst').textContent).toBe('Esperando a Laura');
+        // Archivos asks for the state of the send at once. Its answer is in before the next test opens the file: while Archivos
+        // asks, the open file does not ask for the same send, and would only ask again 20 s later.
+        await vi.waitFor(() => expect(fetchSpy.mock.settledResults.some(r => r.type === 'fulfilled')).toBe(true));
+        await new Promise(resolve => { setTimeout(resolve, 0); }); // the rest of that look runs on promises alone
+        vi.unstubAllGlobals();
       });
 
       test('cuando Laura firma, tu copia es el PDF firmado con el registro y Deshacer no lo quita', async () => {
@@ -326,7 +334,7 @@ describe('web app', () => {
         $('[data-go="start"]').click();
         await vi.waitFor(() => expect($('[data-open] .fst').textContent).toBe('Firmado'));
         vi.unstubAllGlobals();
-      }, 20_000); // it opens and repaints the signed PDF, which takes longer than 5 s on the CI runner
+      });
 
       test('quitar el archivo borra su envío y Deshacer lo trae de vuelta', () => {
         const sends = () => Object.keys(JSON.parse(localStorage.getItem('clipito.sends') ?? '{}'));

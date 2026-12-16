@@ -1,5 +1,6 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
+import { track } from '../pending.js';
 import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, hasOwnKey, quoteList } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
@@ -221,7 +222,7 @@ document.addEventListener('click',e=>{
   if(a?.dataset.act==='resign') openSigPad({then:()=>signMine(false)});
   const g=e.target.closest?.('[data-go]'); if(g) go(g.dataset.go);
   const rm=e.target.closest?.('.frm'); if(rm){ e.stopPropagation(); const k=rm.closest('[data-open]').dataset.open; REMOVED.add(k); dropReal(k); if(FILES[k]) SENDS[k]=send?.drop(FILES[k]); RECENT.push(k); clearTimeout(RECENT.t); RECENT.t=setTimeout(()=>RECENT.length=0,8000); minis(); toast(RECENT.length>1?`${RECENT.length} archivos quitados`:'Quitado de tus archivos',false,{label:'Deshacer',fn:()=>{ RECENT.forEach(x=>{ REMOVED.delete(x); backReal(x); if(SENDS[x]) send?.restore(FILES[x],SENDS[x]); delete SENDS[x]; }); RECENT.length=0; minis(); watchCards(); }}); return; }
-  const od=e.target.closest?.('[data-open]'); if(od) openCard(od.dataset.open);
+  const od=e.target.closest?.('[data-open]'); if(od) track(openCard(od.dataset.open));
 });
 const EO='cubic-bezier(.16,1,.3,1)';
 function rotate(i,deg=90){ if(!S.pages[i]) return toast(`No hay página ${i+1}`); push(); S.pages[i].rot=(S.pages[i].rot+deg)%360; render();
@@ -368,8 +369,8 @@ async function convertDoc(f){
   finally{ clearInterval(again); }
 }
 function openFiles(list){ const f=[...(list||[])].find(x=>OPENABLE.test(x.name)); if(!f) return toast('Este archivo no se puede abrir. Prueba con un documento, un PDF o una foto.');
-  if(!isDocument(f)) return openReal(f);
-  return convertDoc(f).then(pdf=>pdf&&openReal(pdf)); }
+  if(!isDocument(f)) return track(openReal(f));
+  return track(convertDoc(f).then(pdf=>pdf&&openReal(pdf))); }
 function openFile(f){ openFiles(f?[f]:[]); }
 /* each choice empties its input, so choosing the same file again (after Quitar or Olvidar) opens it again */
 $('#fileIn').onchange=e=>{ const files=[...(e.target.files||[])]; e.target.value=''; openFiles(files); };
@@ -416,9 +417,9 @@ function addFile(f){
   const doc=isDocument(f);
   if(!doc&&!/\.pdf$/i.test(f.name)&&!PHOTO.test(f.name)) return toast('No se puede añadir este archivo');
   const k=curDoc;
-  (doc?convertDoc(f):Promise.resolve(f)).then(file=>file&&addPdf(file,{askPassword})).then(pages=>{ if(!pages||k!==curDoc) return; push(); S.pages.push(...pages); render(); if(PHOTO.test(f.name)) noticeReading(pages[0]);
+  track((doc?convertDoc(f):Promise.resolve(f)).then(file=>file&&addPdf(file,{askPassword})).then(pages=>{ if(!pages||k!==curDoc) return; push(); S.pages.push(...pages); render(); if(PHOTO.test(f.name)) noticeReading(pages[0]);
     [[...document.querySelectorAll('#pages .sheet')].pop(),[...document.querySelectorAll('#rail .thumb')].pop()].forEach(el=>animate(el,[{opacity:0,transform:'translateY(12px) scale(.96)'},{opacity:1,transform:'none'}],{duration:400,easing:EO}));
-    document.querySelectorAll('#rail .thumb')[S.pages.length-1]?.scrollIntoView({behavior:scrollBehavior(),block:'nearest'}); if(isSignedSource(pages)) toast(SIGNED_PDF,true); else chg(`${f.name} añadido`); },e=>pdfFail(e,true));
+    document.querySelectorAll('#rail .thumb')[S.pages.length-1]?.scrollIntoView({behavior:scrollBehavior(),block:'nearest'}); if(isSignedSource(pages)) toast(SIGNED_PDF,true); else chg(`${f.name} añadido`); },e=>pdfFail(e,true)));
 }
 /* a saved file needs its originals in memory (and its passwords) before it opens */
 async function openCard(k){
