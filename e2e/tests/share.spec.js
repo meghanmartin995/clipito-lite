@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs';
+import { deflateSync, crc32 } from 'node:zlib';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { corpus, FUNNY } from '../fixtures/samples.js';
 import { drawSignature, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
@@ -102,4 +105,65 @@ test('Para que firme is unchanged: with a site for the other person it is the fi
   expect(api.callsTo('POST', '/api/sign-requests/share')).toHaveLength(0);
   await dialog.getByRole('button', { name: /Cerrar|Listo/ }).first().click();
   await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+});
+
+/* A fictitious PDF over 10 MB: two pages with a photo-like image each (a gradient with grain, which a PNG cannot shrink and a JPEG can). */
+function grainPng(w, h, seed) {
+  const row = w * 3 + 1;
+  const raw = Buffer.alloc(row * h);
+  let s = seed;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      const n = ((s >> 16) % 48) - 24;
+      const o = y * row + 1 + x * 3;
+      raw[o] = Math.max(0, Math.min(255, (x * 255) / w + n));
+      raw[o + 1] = Math.max(0, Math.min(255, (y * 255) / h + n));
+      raw[o + 2] = Math.max(0, Math.min(255, 160 + n));
+    }
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body) >>> 0);
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; // 8 bits, RGB
+  ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+async function bigPdf(path) {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 2; i++) {
+    const image = await doc.embedPng(grainPng(1800, 1800, 7 + i));
+    doc.addPage([595, 842]).drawImage(image, { x: 40, y: 200, width: 515, height: 515 });
+  }
+  const bytes = await doc.save();
+  writeFileSync(path, bytes);
+  return bytes.length;
+}
+
+test('a PDF over 10 MB is compressed before it is sent, and the line says so', async ({ page, api }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'The compression is the same code on a phone');
+  test.setTimeout(90_000);
+  const path = testInfo.outputPath('fotos-grandes.pdf');
+  expect(await bigPdf(path)).toBeGreaterThan(10 * 1024 * 1024);
+  await openApp(page);
+  await openPdf(page, path);
+  const dialog = await openSendWindow(page);
+  await dialog.getByRole('radio', { name: 'Solo enviar' }).click();
+  await dialog.getByLabel('Para quién').fill('Laura');
+  await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
+  await expect(dialog.getByText('Comprimiendo para enviarlo…')).toBeVisible();
+  await expect(dialog.getByLabel('Enlace para ver')).toHaveValue(/\/ver\/#VIEW-\d+$/, { timeout: 60_000 });
+  const [call] = api.callsTo('POST', '/api/sign-requests/share');
+  const sent = Buffer.from(call.body.document, 'base64');
+  expect(sent.length).toBeLessThanOrEqual(10 * 1024 * 1024);
+  expect(sent.subarray(0, 5).toString('latin1')).toBe('%PDF-');
 });

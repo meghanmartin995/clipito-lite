@@ -70,7 +70,7 @@ export const hasSends = () => createSendStore().count() > 0;
 
 /* host: what the prototype gives (all about the open file):
    fileId() the id of the file in Archivos, isReal(), hasCert(), signed() true when I signed, docName(), senderName(), lang(),
-   sentPdf() -> Promise<Uint8Array> the bytes as Descargar PDF gives them, signSites() -> Promise<{ spots, mine }>, blanks() -> { pages, fills },
+   sentPdf() -> Promise<Uint8Array> the bytes as Descargar PDF gives them, shrinkPdf(bytes, maxBytes) -> Promise<Uint8Array> a smaller copy (optional), signSites() -> Promise<{ spots, mine }>, blanks() -> { pages, fills },
    pagesKey() a key of the pages, contentKey() a key of the content,
    applySigned({ fileId, bytes, name, record, changed }) -> Promise: the file fileId becomes the signed copy, open or not (false when it was not applied), setTheirs(patch | null): patch { status, name, sentAt, reason, record },
    toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
@@ -116,21 +116,22 @@ export function startSend(host, deps = {}) {
   /* Copiar enlace in the window Enviar. The copy starts here, inside the click, before the first await: the browser
      only lets a page write to the clipboard right after a click, and the send can take seconds (the API may be waking up).
      It gets the link once the request answers. */
-  async function submit(rawName, mode = 'sign') {
+  async function submit(rawName, mode = 'sign', { onStage = () => {} } = {}) {
     let deliver;
     const linkReady = new Promise(resolve => { deliver = resolve; });
     const copied = copy(linkReady);
     let result;
     try {
-      result = await (mode === 'share' ? share(rawName) : upload(rawName));
+      result = await (mode === 'share' ? share(rawName, onStage) : upload(rawName, onStage));
     } finally {
       deliver(result?.ok ? result.link : null);
     }
     return result.ok ? { ...result, copied: await copied } : result;
   }
 
-  /* The PDF as Descargar PDF gives it: { bytes } or { ok: false, reason }. */
-  async function pdfToSend() {
+  /* The PDF as Descargar PDF gives it: { bytes } or { ok: false, reason }. Over the limit it is compressed first
+     (host.shrinkPdf: Recomendada, then Máxima), and onStage('compress') then onStage('send') let the window say so. */
+  async function pdfToSend(onStage = () => {}) {
     let bytes;
     try {
       bytes = await host.sentPdf();
@@ -138,16 +139,25 @@ export function startSend(host, deps = {}) {
       host.onError(error);
       return { ok: false, reason: 'bad_document' };
     }
+    if (bytes.length > MAX_DOCUMENT_BYTES && host.shrinkPdf) {
+      onStage('compress');
+      try {
+        bytes = await host.shrinkPdf(bytes, MAX_DOCUMENT_BYTES);
+      } catch (error) {
+        host.onError(error);
+      }
+      onStage('send');
+    }
     if (bytes.length > MAX_DOCUMENT_BYTES) return { ok: false, reason: 'too_large' };
     return { bytes };
   }
 
   /* Solo enviar: uploads the document only to read and download; { ok: true, link } or { ok: false, reason }.
      Nothing is watched: the card says «Enviado a X» until the link expires (7 days). */
-  async function share(rawName) {
+  async function share(rawName, onStage) {
     const fileId = host.fileId();
     const to = cleanName(rawName);
-    const pdf = await pdfToSend();
+    const pdf = await pdfToSend(onStage);
     if (!pdf.bytes) return pdf;
     const result = await client.shareDocument({ document: pdf.bytes, documentName: String(host.docName()).slice(0, 200), senderName: cleanName(host.senderName()) });
     if (!result.ok) return result;
@@ -159,10 +169,10 @@ export function startSend(host, deps = {}) {
   }
 
   /* Uploads the document; { ok: true, link } or { ok: false, reason }. */
-  async function upload(rawName) {
+  async function upload(rawName, onStage) {
     const fileId = host.fileId();
     const signer = cleanName(rawName);
-    const pdf = await pdfToSend();
+    const pdf = await pdfToSend(onStage);
     if (!pdf.bytes) return pdf;
     const { bytes } = pdf;
     let sites = { spots: [], mine: null };

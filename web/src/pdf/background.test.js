@@ -51,6 +51,18 @@ describe('coverFromPixels', () => {
     expect(at(0, 7)[0]).toBeLessThan(at(39, 7)[0]);
   });
 
+  test('a text in a shaded cell whose ring reaches the white page and the border above takes the colour under the text', () => {
+    // the cell starts 1 px above the box: above it a grey border, then white page; letters inside are a minority
+    const img = image(80, 54, (x, y) => {
+      if (y < 18) return [255, 255, 255];
+      if (y === 18) return [120, 130, 140];
+      if (inBox(x, y) && x % 4 === 0) return [0, 0, 0];
+      return [220, 232, 245];
+    });
+    const cover = coverFromPixels(img, { ...BOX, y0: 19 });
+    expect(cover).toEqual({ color: [220, 232, 245] });
+  });
+
   test('a box at the edge of the page reads what there is of the ring', () => {
     const img = image(30, 20, () => [200, 210, 220]);
     expect(coverFromPixels(img, { x0: 0, y0: 0, x1: 30, y1: 10 })).toEqual({ color: [200, 210, 220] });

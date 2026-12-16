@@ -1,6 +1,6 @@
 /* The windows of the side that sends: Enviar, the signature record, and the text of the button in the top bar. Presentation. */
 import { NO_STAMP, buttonText, recordRows } from './service.js';
-import { showStatus, SENDING, SLOW_HINT, WAKING_HINT } from '../status/index.js';
+import { showStatus, SENDING, COMPRESSING_TO_SEND, LONG_HINT, SLOW_HINT, WAKING_HINT } from '../status/index.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -9,7 +9,7 @@ const CHECK_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" 
 
 /* Why a send failed, in the words of the window. */
 export const SEND_ERRORS = {
-  too_large: 'El documento pesa más de 10 MB. Quita páginas o comprímelo.',
+  too_large: 'Pesa más de 10 MB incluso comprimido. Quita algunas páginas.',
   bad_document: 'Este documento no se puede enviar.',
   rate_limited: 'Has llegado al límite de envíos de hoy. Vuelve mañana.',
   unavailable: 'El servicio de envío no está disponible ahora. Inténtalo más tarde.',
@@ -144,7 +144,9 @@ export function createSendView(host) {
       note.hidden = true;
       let result;
       try {
-        result = await onSubmit(who.value, mode);
+        // a PDF over the limit is compressed first: the line says so, then goes back to sending
+        const onStage = stage => status.update(stage === 'compress' ? { text: COMPRESSING_TO_SEND, hint: LONG_HINT } : { text: SENDING, hint: awake() ? SLOW_HINT : WAKING_HINT });
+        result = await onSubmit(who.value, mode, { onStage });
       } catch {
         result = { ok: false, reason: 'network' };
       }

@@ -5,7 +5,7 @@ import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, for
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, buildPdfBytes, prepareExport, compressedSize, drawCompression, plainName, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { shrinkToFit, findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, buildPdfBytes, prepareExport, compressedSize, drawCompression, plainName, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -153,7 +153,8 @@ function setMain(){
   const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[send?send.mainText():'Enviar',IC.send],download:['Descargar',IC.dl]}[mainMode];
   $('#signToo').hidden=mainMode!=='missing'; // details missing: Firmar por mí stays at hand next to Faltan N datos
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pone tu firma donde toca',missing:'Ir al primer hueco vacío',send:'Enviar para que firme',download:'Elige cómo descargarlo'}[mainMode];
-  if(lastLabel&&lastLabel!==L[0]){ $('#main').classList.remove('swap'); void $('#main').offsetWidth; $('#main').classList.add('swap'); }
+  /* the new label slides in only on a page that is shown: a hidden tab does not run the animation, and its first frame would leave the pill empty when it comes back (QA 16 Dec, 05-normas) */
+  $('#main').classList.remove('swap'); if(lastLabel&&lastLabel!==L[0]&&document.visibilityState==='visible'){ void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
   showNext(mainMode,{canSend:LATER.send,photo:!!S.photo}); $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
 }
@@ -414,10 +415,12 @@ const fileIdOf=k=>FILES[k]||'session:'+k;
 const isReal=()=>S.pages.some(p=>p.src);
 function realSheet(sh,p){ const {w,h}=pageSize(p); sh.style.aspectRatio=`${w} / ${h}`; const c=document.createElement('div'); c.style.cssText='position:absolute;inset:0'; sh.firstElementChild.prepend(c); mountPage(c,p,600); }
 /* the password window: resolves with the text, or null when it is cancelled or closed */
-function askPassword(reason){ return new Promise(res=>{
-  const s=modal(`<h2>Este PDF tiene contraseña</h2>${reason==='incorrect'?'<p class="muted" style="margin:-8px 0 0;font-size:12px">Contraseña incorrecta. Prueba otra vez</p>':''}<div class="field"><label for="pwIn">Contraseña</label><input id="pwIn" type="password" autocomplete="off"></div><div class="actions"><button class="btn g" type="button" id="pwx">Cancelar</button><button class="btn primary" type="button" id="pwo" disabled>Abrir</button></div>`);
+/* saved: a file of Archivos opened again after a reload, whose password is not kept: one line says why it is asked again */
+function askPassword(reason,{saved=false}={}){ return new Promise(res=>{
+  const note=reason==='incorrect'?'Contraseña incorrecta. Prueba otra vez':saved?'Por seguridad, la contraseña no se guarda.':'';
+  const s=modal(`<h2>Este PDF tiene contraseña</h2>${note?`<p class="muted" style="margin:-8px 0 0;font-size:12px">${note}</p>`:''}<div class="field"><label for="pwIn">Contraseña</label><input id="pwIn" type="password" autocomplete="off"></div><div class="actions"><button class="btn g" type="button" id="pwx">Cancelar</button><button class="btn primary" type="button" id="pwo" disabled>Abrir</button></div>`);
   const i=s.querySelector('#pwIn'), o=s.querySelector('#pwo'); let val=null;
-  i.oninput=()=>o.disabled=!i.value; s.querySelector('#pwx').onclick=close; o.onclick=()=>{ val=i.value; close(); };
+  i.oninput=()=>o.disabled=!i.value; i.onkeydown=e=>{ if(e.key==='Enter'&&i.value){ e.preventDefault(); o.click(); } }; /* Enter opens it */ s.querySelector('#pwx').onclick=close; o.onclick=()=>{ val=i.value; close(); };
   const mo=new MutationObserver(()=>{ if(!s.isConnected){ mo.disconnect(); res(val); } }); mo.observe($('#layer'),{childList:true}); }); }
 const PHOTO=/\.(jpe?g|png|heic|webp)$/i;
 const SIGNED_PDF='Este PDF tiene firma digital: cambiarlo rompe la firma';
@@ -449,7 +452,9 @@ function addFile(f){
 /* a saved file needs its originals in memory (and its passwords) before it opens */
 async function openCard(k){
   const pages=(DOCS[k]?.pages||[]).filter(p=>p.src);
-  let signed=false; try{ ({signed}=await opening(null,()=>reopenPdf({sources:[...new Set(pages.map(p=>p.src))],pages},{askPassword}))); }catch(e){ return pdfFail(e); } // only the originals not in memory are read
+  // only the originals not in memory are read; its fills, edits and signature are in DOCS[k] and come back once it opens
+  let signed=false; try{ ({signed}=await opening(null,()=>reopenPdf({sources:[...new Set(pages.map(p=>p.src))],pages},{askPassword:r=>askPassword(r,{saved:true})}))); }catch(e){ return pdfFail(e); }
+  document.querySelector(`[data-mini="${k}"]`)?.classList.remove('locked');
   let copy=null; if(FILES[k]){ try{ copy=await findSignedCopy(FILES[k]); }catch{ copy=null; } }
   if(copy) rememberSignedPdf({docId:k,key:copy.key,bytes:copy.bytes});
   openDoc(k);
@@ -523,8 +528,9 @@ setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, askFirst:()=>ce
   signedWarning:()=>isSignedSource(S.pages)||findSignedPdf(docKey(),curDoc)?SIGNED_PDF:'' });
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
 listFiles().then(files=>{ if(!files.length) return;
-  [...files].reverse().forEach(rec=>{ const key='d'+(++docSeq); NAMES[key]=rec.name; DOCS[key]={...freshDoc(),...docOf(rec)}; FILES[key]=rec.id; addCard(key); });
-  minis(); watchCards(); files.forEach(rec=>reopenPdf(rec,{askPassword:async()=>null}).then(minis,()=>{})); }).catch(()=>{});
+  const keys=new Map(); [...files].reverse().forEach(rec=>{ const key='d'+(++docSeq); NAMES[key]=rec.name; DOCS[key]={...freshDoc(),...docOf(rec)}; FILES[key]=rec.id; addCard(key); keys.set(rec,key); });
+  // a PDF with a password cannot be drawn until it is typed again: its card shows a lock instead of a blank page
+  minis(); watchCards(); files.forEach(rec=>reopenPdf(rec,{askPassword:async()=>null}).then(minis,e=>{ if(e?.code===PASSWORD_CANCELLED) document.querySelector(`[data-mini="${keys.get(rec)}"]`)?.classList.add('locked'); })); }).catch(()=>{});
 
 /* ---------- drop a certificate on the document ---------- */
 ['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
@@ -1148,7 +1154,7 @@ Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 /* a tab left open across a deploy runs the older code: say so, and reload only when the person presses it (#198) */
 watchVersion({ onNew:()=>toast('Hay una versión nueva',false,{label:'Recargar',fn:()=>location.reload(),stay:true}) });
 send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, signed:()=>S.stage==='done', docName:()=>NAMES[curDoc], senderName:()=>ME.name||'', lang:()=>LANG,
-  sentPdf:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return bytes; },
+  sentPdf:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return bytes; }, shrinkPdf:shrinkToFit,
   signSites:async()=>{ const all=S.pages.filter(p=>p.src), [found,mine]=await Promise.all([findSignSpots(all),findSignSite()]); return {spots:found.spots,mine}; },
   blanks:()=>({pages:S.pages.filter(p=>p.src),fills:S.fills||{}}), pagesKey:()=>JSON.stringify(S.pages.map(p=>[p.src,p.n,p.rot])), contentKey:docKey,
   applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });

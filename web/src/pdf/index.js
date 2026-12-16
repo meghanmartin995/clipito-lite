@@ -289,6 +289,18 @@ export async function preparePngs(pages, name, marks) {
   return { blob: await zipPngs(entries), filename: `${stem(name)} (imágenes).zip`, skipped };
 }
 
+/* The PDF made small enough to send (at most maxBytes): compressed at Recomendada, then at Máxima if that is not enough.
+   Returns the smallest of the copies tried, which may still be over maxBytes. */
+export async function shrinkToFit(bytes, maxBytes, { compress = compressAt } = {}) {
+  let best = bytes;
+  for (const level of ['medium', 'high']) {
+    if (best.length <= maxBytes) break;
+    const { bytes: out } = await compress(bytes, level);
+    if (out.length < best.length) best = out;
+  }
+  return best;
+}
+
 /* Below this gain the smaller PDF is not worth it and the normal one is downloaded. */
 export { MIN_GAIN, plainName };
 const withSuffix = (filename, suffix) => filename.replace(/(\.pdf)?$/i, ` (${suffix}).pdf`);
