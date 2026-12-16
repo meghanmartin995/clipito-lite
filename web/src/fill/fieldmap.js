@@ -144,9 +144,12 @@ const BOOKING = ['checkin', 'checkout', 'nights', 'price', 'supplement', 'total'
 /* The map by rules, for when the API is not there or fails: { parties, me, spots } like the API's. A detail next to a word of another
    party («Huésped», «Arrendatario») is theirs; a detail the person's labels name (a keyed spot) is the person's; dates, prices and
    free text are the booking's. Rules are less sure than the model: their confidence stays at 0.7 at most, and free text at 0.5. */
-export function rulesMap(spots, keyedIds = new Set()) {
+export function rulesMap(spots, keyedIds = new Map()) {
   const out = spots.map(s => {
-    const field = fieldOfLabel(s.label);
+    const key = keyedIds.get?.(s.id);
+    // A spot whose label names a detail or today's date already (fill/service.js) keeps that field: the rules agree with Rellenar por mí.
+    if (key === 'date') return { id: s.id, owner: 'me', party: null, field: 'date', question: '', formula: null, confidence: 0.7 };
+    const field = DETAIL_FIELDS.includes(key) ? key : fieldOfLabel(s.label);
     const party = partyIn(`${s.label} ${s.heading}`);
     if (field === 'skip') return { id: s.id, owner: 'skip', party: null, field: 'text', question: '', formula: null, confidence: 0.6 };
     const own = OWN_WORDS.some(w => fold(s.label).includes(w));

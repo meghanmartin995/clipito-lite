@@ -148,7 +148,7 @@ describe('the map', () => {
   ];
 
   test('rules: the guest\'s cells are theirs, prices are the booking\'s, a register number is skipped and a plain label is mine', () => {
-    const map = rulesMap(spots, new Set(['p1:cell::400:590', 'p2:gap:x:1:2']));
+    const map = rulesMap(spots, new Map([['p1:cell::400:590', 'email'], ['p2:gap:x:1:2', 'name']]));
     expect(map.spots.map(s => [s.owner, s.field])).toEqual([
       ['other_party', 'name'], ['other_party', 'email'], ['booking', 'price'], ['skip', 'text'], ['me', 'name'],
     ]);

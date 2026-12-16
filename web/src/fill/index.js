@@ -173,7 +173,7 @@ export function startFill(host) {
     const read = pages.map(page => ({ n: doc.pages.indexOf(page) + 1, ...scanned.get(pageKey(page)) }));
     const { spots, lookup } = mapSpots(read);
     if (!spots.length) return null;
-    const keyed = new Set(spots.filter(s => lookup[s.id].spot.key).map(s => s.id));
+    const keyed = new Map(spots.filter(s => lookup[s.id].spot.key).map(s => [s.id, lookup[s.id].spot.key]));
     const rules = rulesMap(spots, keyed);
     const hash = textHash(`${read.map(r => (r.items ?? []).map(it => it.str).join(' ')).join('\n')}|${spots.map(s => s.id).join(',')}`);
     let ai = await contacts.map(hash, MAP_VERSION);
@@ -407,7 +407,7 @@ export function startFill(host) {
     if (guide.active()) guide.stop();
     maps.clear();
     contactList = [];
-    await contacts.forget();
+    contacts.forget();
     store.setPending(true);
     host.onDetails(emptyDetails());
     host.forgotten();
