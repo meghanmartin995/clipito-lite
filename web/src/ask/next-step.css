@@ -23,3 +23,6 @@
 @media (max-width:720px){
   #doc:has(.ask.has-thread) .pages{padding-bottom:45vh}
 }
+
+/* the next step lives in the chat thread only: no row of chips above the box */
+.ask .nextstep{display:none!important}
