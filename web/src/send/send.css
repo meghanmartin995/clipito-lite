@@ -63,7 +63,13 @@
 #sgDecline.sg-pdecline { flex: 1; width: auto; padding: 20px 24px; }
 #sgDecline.sg-pdecline .decline { width: auto; padding: 0; }
 .sg-pdecline .actions { display: flex; justify-content: flex-end; gap: 8px; }
-.sg-desk .sg-spot { padding: 1em 2.6em; border-radius: 6px; background: rgba(108, 99, 230, .08); box-shadow: inset 0 0 0 1.5px #6c63e6; font-size: max(12px, 1.45cqw); }
+/* the site on a computer: the «Firma aquí» paper tab of the app's sign preview (sign/sign.css .signtab), pointing right at the site */
+.sg-desk .sg-spot { --fold: .62em; padding: .5em 1.25em .5em .9em; border-radius: 0; background: none; color: #4b43c4; font: 600 max(12px, 1.45cqw)/1.1 var(--ui); letter-spacing: .01em;
+  rotate: -1.5deg; isolation: isolate; animation: none; filter: drop-shadow(0 .5px .5px rgba(38, 30, 110, .22)) drop-shadow(0 2px 3px rgba(38, 30, 110, .10)); }
+.sg-desk .sg-spot::before, .sg-desk .sg-spot::after { content: ""; position: absolute; z-index: -1; }
+.sg-desk .sg-spot::before { inset: 0; background: linear-gradient(172deg, #f8f7ff 0%, #eeecff 55%, #e5e2fc 100%);
+  clip-path: polygon(var(--fold) 0, calc(100% - .7em) 0, 100% 50%, calc(100% - .7em) 100%, 0 100%, 0 var(--fold)); }
+.sg-desk .sg-spot::after { left: 0; top: 0; width: var(--fold); height: var(--fold); background: linear-gradient(135deg, #d6d2f6 0%, #e9e6fd 70%); clip-path: polygon(var(--fold) 0, 0 var(--fold), var(--fold) var(--fold)); }
 /* a narrow window with a mouse: the panel goes under the pages */
 @media (max-width: 759px) {
   #sgRoot.sg-desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
