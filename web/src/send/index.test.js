@@ -385,6 +385,197 @@ describe('the answer', () => {
   });
 });
 
+describe('Archivos', () => {
+  const waitingTo = (signer, n) => ({ ...sent, signer, senderToken: `SENDER-${n}`, signerToken: `SIGNER-${n}` });
+  const filed = (store, ...entries) => entries.forEach(([id, entry]) => store.save(id, entry));
+
+  test('looks at every send that waits, one at a time with a pause between them, and again every 20 s', async () => {
+    const { send, store, client } = setup();
+    filed(store, ['a', waitingTo('Laura', 1)], ['b', { ...waitingTo('Juan', 2), status: 'signed' }], ['c', waitingTo('Marta', 3)]);
+    send.watchFiles(() => ['a', 'b', 'c', 'a', 'none']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findForSender.mock.calls).toEqual([['SENDER-1']]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(client.findForSender.mock.calls).toEqual([['SENDER-1'], ['SENDER-3']]);
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(client.findForSender).toHaveBeenCalledTimes(4);
+    send.watchFiles(null);
+  });
+
+  test('a signed send becomes the signed copy of that file, as opening it would, and its card says Firmado', async () => {
+    const signed = await makePdf({ pages: 2 });
+    const findForSender = vi.fn(async token => (token === 'SENDER-2' ? { ok: true, status: 'signed', record } : { ok: true, status: 'waiting' }));
+    const { send, store, client, host } = setup({
+      client: { findForSender, findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) }, host: { fileId: () => 'open-file' },
+    });
+    filed(store, ['a', waitingTo('Juan', 1)], ['b', waitingTo('Laura', 2)]);
+    const onChange = vi.fn(() => send.statusOf('b'));
+    send.watchFiles(() => ['a', 'b'], onChange);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(client.findSignedDocument).toHaveBeenCalledWith('SENDER-2');
+    expect(host.applySigned).toHaveBeenCalledTimes(1);
+    const arg = host.applySigned.mock.calls[0][0];
+    expect(arg).toMatchObject({ fileId: 'b', name: 'Laura', record, changed: false });
+    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(3);
+    expect(store.find('b')).toMatchObject({ status: 'signed', record });
+    expect(onChange).toHaveBeenCalledWith('b');
+    expect(onChange.mock.results[0].value).toBe('Firmado');
+    expect(host.toast).not.toHaveBeenCalled();
+    expect(host.setTheirs).not.toHaveBeenCalled();
+    send.watchFiles(null);
+  });
+
+  test('a refusal is kept and its card says No firmado, without a toast', async () => {
+    const { send, store, host } = setup({ client: { findForSender: vi.fn(async () => ({ ok: true, status: 'declined', reason: 'No' })) } });
+    filed(store, ['b', waitingTo('Laura', 2)]);
+    const onChange = vi.fn();
+    send.watchFiles(() => ['b'], onChange);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.find('b')).toMatchObject({ status: 'declined', reason: 'No' });
+    expect(onChange).toHaveBeenCalledWith('b');
+    expect(send.statusOf('b')).toBe('No firmado');
+    expect(host.toast).not.toHaveBeenCalled();
+  });
+
+  test('the open file refused while in Archivos puts the refusal in its document too', async () => {
+    const { send, store, host } = setup({ client: { findForSender: vi.fn(async () => ({ ok: true, status: 'declined', reason: '' })) } });
+    filed(store, ['file-1', sent]);
+    send.watchFiles(() => ['file-1']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.setTheirs).toHaveBeenLastCalledWith({ status: 'declined', name: 'Laura', sentAt: 1, reason: '', record: null });
+  });
+
+  test('stops by itself once nothing waits', async () => {
+    const { send, store, client } = setup({ client: { findForSender: vi.fn(async () => ({ ok: false, reason: 'not_found' })) } });
+    filed(store, ['a', waitingTo('Laura', 1)]);
+    const onChange = vi.fn();
+    send.watchFiles(() => ['a'], onChange);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.find('a')).toBeNull();
+    expect(onChange).toHaveBeenCalledWith('a');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not start when nothing waits', async () => {
+    const { send, store, client } = setup();
+    filed(store, ['a', { ...sent, status: 'signed' }]);
+    send.watchFiles(() => ['a']);
+    send.watchFiles(() => []);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.findForSender).not.toHaveBeenCalled();
+  });
+
+  test('stops when Archivos is left, also in the middle of a round', async () => {
+    const { send, store, client } = setup();
+    filed(store, ['a', waitingTo('Laura', 1)], ['b', waitingTo('Juan', 2)]);
+    send.watchFiles(() => ['a', 'b']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+    send.watchFiles(null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+  });
+
+  test('asks no more in a round once the API asks to wait, and tries again in the next one', async () => {
+    const findForSender = vi.fn(async () => ({ ok: true, status: 'waiting' })).mockResolvedValueOnce({ ok: false, reason: 'rate_limited' });
+    const { send, store } = setup({ client: { findForSender } });
+    filed(store, ['a', waitingTo('Laura', 1)], ['b', waitingTo('Juan', 2)]);
+    send.watchFiles(() => ['a', 'b']);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(findForSender).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(findForSender.mock.calls).toEqual([['SENDER-1'], ['SENDER-1'], ['SENDER-2']]);
+    send.watchFiles(null);
+  });
+
+  test('a round that is still going skips the next one', async () => {
+    let answer;
+    const findForSender = vi.fn(() => new Promise(done => { answer = done; }));
+    const { send, store } = setup({ client: { findForSender } });
+    filed(store, ['a', waitingTo('Laura', 1)]);
+    send.watchFiles(() => ['a']);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(findForSender).toHaveBeenCalledTimes(1);
+    answer({ ok: true, status: 'waiting' });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(findForSender).toHaveBeenCalledTimes(2);
+    send.watchFiles(null);
+  });
+
+  test('asks again when the tab comes back, and not while it is hidden', async () => {
+    const { send, store, client } = setup();
+    filed(store, ['a', waitingTo('Laura', 1)]);
+    send.watchFiles(() => ['a']);
+    await vi.advanceTimersByTimeAsync(0);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    hidden.mockRestore();
+    send.watchFiles(null);
+  });
+
+  test('the open document and Archivos never ask for the same send at once', async () => {
+    let answer;
+    const findForSender = vi.fn(() => new Promise(done => { answer = done; }));
+    const { send, store } = setup({ client: { findForSender } });
+    filed(store, ['file-1', sent]);
+    send.watchFiles(() => ['file-1']);
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(findForSender).toHaveBeenCalledTimes(1);
+    answer({ ok: true, status: 'waiting' });
+    send.watch(null);
+    send.watchFiles(null);
+  });
+
+  test('a file that is not applied stays waiting and is asked for again', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const { send, store, host, client } = setup({
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+      host: { applySigned: vi.fn(async () => false) },
+    });
+    filed(store, ['a', waitingTo('Laura', 1)]);
+    const onChange = vi.fn();
+    send.watchFiles(() => ['a'], onChange);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.applySigned).toHaveBeenCalledTimes(1);
+    expect(store.find('a').status).toBe('waiting');
+    expect(onChange).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    send.watchFiles(null);
+  });
+
+  test('a failure applying one file is reported and the round goes on', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const failure = new Error('boom');
+    const { send, store, host, client } = setup({
+      client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
+      host: { applySigned: vi.fn(async ({ fileId }) => { if (fileId === 'a') throw failure; return true; }) },
+    });
+    filed(store, ['a', waitingTo('Laura', 1)], ['b', waitingTo('Juan', 2)]);
+    send.watchFiles(() => ['a', 'b']);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(host.onError).toHaveBeenCalledWith(failure);
+    expect(store.find('a').status).toBe('waiting');
+    expect(store.find('b').status).toBe('signed');
+    expect(client.findForSender).toHaveBeenCalledTimes(2);
+    send.watchFiles(null);
+  });
+});
+
 describe('the main button', () => {
   test('is Enviar once I signed and the document has another site', async () => {
     const { send, store } = setup();
