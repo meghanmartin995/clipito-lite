@@ -6,6 +6,8 @@ import { checkValidity, stampLines, certificateSummary, isCertificateName, still
 import { readCertificate, keyBytes, chainBytes, certificateFromParts } from './p12-reader.js';
 import { signPdf } from './pdf-signer.js';
 import { createTimestampClient } from './timestamp-client.js';
+import { createCertStatusClient } from './cert-status-client.js';
+import { createRevocationCheck, UNCHECKED } from './revocation.js';
 import { getClientId } from '../client-id.js';
 import { findStoredCertificate, storeCertificate, forgetCertificate as forgetStored, findWrappedKey, storeWrappedKey } from './certificate-store.js';
 import { touchIdAvailable, createPasskey, unlockPasskey } from './passkey.js';
@@ -36,7 +38,7 @@ async function refreshSummary() {
 /* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y, spot } | null (no clear site) | false (the person closed the question about the side), placeStamp() -> Promise<{ page, x, y } | null> (a click),
    fitStamp(at, lines) -> Promise<{ page, x, y, s } | null> (where the stamp goes so it covers no text: at a site, at a click ({ click: true }) or, with neither, where there is room; null: no room),
    addStamp({ page, x, y, s, lines }) -> item, removeStamp(item), pdfFor() -> Promise<{ bytes, page }>, modal(html) -> element, close(),
-   toast(text, canUndo), whyNot() -> text | '' (no signing now), signProto(placeByHand),
+   toast(text, canUndo), askFirst() -> Promise<boolean> (false: the person chose not to sign now), signProto(placeByHand),
    pageAt(page) -> the element of that page where items go (x and y in % of it), signedWarning() -> text | '' (the document already carries a digital signature) }. */
 export function setupCertificate(given) {
   host = given;
@@ -94,6 +96,13 @@ function timestampFunction() {
     try { return await client.timestamp(digest); } catch { return null; }
   };
 }
+
+/* Asks /api/cert-status whether the certificate is revoked, about 4 s at most; kept per certificate for the session. */
+const checkRevocation = createRevocationCheck(createCertStatusClient({
+  baseUrl: import.meta.env.VITE_API_URL || 'http://localhost:8000',
+  fetch: (...args) => globalThis.fetch(...args),
+  clientId: getClientId,
+}));
 
 /* The encrypted key of the saved certificate, or null (none, or storage failed). */
 async function findWrapped() {
@@ -163,6 +172,9 @@ async function signWith({ file, password, at, placeByHand, remember, touch }) {
     cert = readCertificate(source.bytes, password);
   }
   checkValidity(cert, new Date());
+  // every route to a certificate signature comes here: revoked (or expired for the issuer) stops it, unknown signs with a note
+  const [leaf, issuer] = chainBytes(cert.chain);
+  const unchecked = (await checkRevocation(cert, { leaf, issuer: issuer ?? null })) === 'unknown';
   if (remember && !touch) wrapped = await rememberKey(cert);
   if (!host.isReal()) {
     const stored = await keep(source, cert);
@@ -194,7 +206,7 @@ async function signWith({ file, password, at, placeByHand, remember, touch }) {
   const stored = await keep(source, cert);
   await keepWrapped(wrapped, stored);
   const notice = timestamped ? (stored ? SIGNED : SIGNED_NOT_SAVED) : (stored ? SIGNED_NO_TIMESTAMP : SIGNED_NOT_SAVED_NO_TIMESTAMP);
-  host.toast(notice, true);
+  host.toast(unchecked ? `${notice}. ${UNCHECKED}` : notice, true);
   return true;
 }
 
@@ -231,7 +243,7 @@ export function certificatePanel(root, button, file, opts = {}) {
       if (e instanceof CertificateError && e.code === TOUCH_FAILED) { if (root.isConnected) view.usePassword(); return false; }
       const known = e instanceof CertificateError && ERROR_TEXT[e.code];
       if (!known) captureError(e);
-      const text = known ? ERROR_TEXT[e.code] : GENERIC;
+      const text = known ? (e.text ?? ERROR_TEXT[e.code]) : GENERIC;
       if (root.isConnected) view.showError(text, e.notAfter ? formatStampDate(e.notAfter).slice(0, 10) : '');
       else host.toast(text);
       return false;
@@ -243,10 +255,9 @@ export function certificatePanel(root, button, file, opts = {}) {
   return { submit };
 }
 
-/* The window of the certificate. opts: { file (dropped), fromMenu (+ Firma digital) }. */
-export async function openCertificate({ file, fromMenu } = {}) {
-  const why = host.whyNot();
-  if (why) return host.toast(why);
+/* The window of the certificate. opts: { file (dropped), fromMenu (+ Firma digital), asked (the question before signing was already answered) }. */
+export async function openCertificate({ file, fromMenu, asked } = {}) {
+  if (!asked && !(await host.askFirst())) return;
   warnIfSigned();
   let at;
   if (fromMenu && host.isReal()) {
@@ -292,20 +303,19 @@ export const isAskingCertificate = () => Boolean(asking?.open());
    remembered, the field is one Firmar con Touch ID button, and Touch ID is the confirmation. Escape cancels.
    Without a saved certificate, or on the sample document, the full window opens as before. */
 export async function askCertificate() {
-  const why = host.whyNot();
-  if (why) return host.toast(why);
+  if (!(await host.askFirst())) return;
   let saved = null;
   let wrapped = null;
   if (host.isReal()) {
     try { saved = await findStoredCertificate(); } catch { saved = null; }
     if (saved && (await touchIdAvailable())) wrapped = await findWrapped();
   }
-  if (!saved) return openCertificate();
+  if (!saved) return openCertificate({ asked: true });
   asking?.cancel();
   const at = (await host.signSite()) ?? (await roomFor(saved));
   if (!at) return;
   const pageEl = host.pageAt(at.page);
-  if (!pageEl) return openCertificate();
+  if (!pageEl) return openCertificate({ asked: true });
   warnIfSigned();
   let busy = false;
   let done = false;
@@ -321,7 +331,7 @@ export async function askCertificate() {
       if (e instanceof CertificateError && e.code === TOUCH_FAILED && view.connected()) { view.usePassword(); return; }
       const known = e instanceof CertificateError && ERROR_TEXT[e.code];
       if (!known) captureError(e);
-      const text = known ? ERROR_TEXT[e.code] : GENERIC;
+      const text = known ? (e.text ?? ERROR_TEXT[e.code]) : GENERIC;
       if (view.connected()) view.showError(text);
       else { host.toast(text); finish(); }
     } finally {

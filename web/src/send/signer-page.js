@@ -48,8 +48,8 @@ export async function lineOfSite(pages, at) {
   }
 }
 
-/* options: { root, hash, lang, client }; the defaults are those of the page. */
-export async function startSignerPage({ root, hash = globalThis.location?.hash, lang = detectLang(), client } = {}) {
+/* options: { root, hash, lang, client, desktop }; the defaults are those of the page (desktop: what the window says). */
+export async function startSignerPage({ root, hash = globalThis.location?.hash, lang = detectLang(), client, desktop } = {}) {
   const api = client ?? createSignRequestsClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: (...args) => globalThis.fetch(...args),
@@ -58,7 +58,7 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
   const t = translate(lang);
   document.documentElement.lang = lang;
   document.title = t('Te piden que firmes');
-  const view = createSignerView({ root, t, lang, logo: pageLogo() });
+  const view = createSignerView({ root, t, lang, logo: pageLogo(), desktop });
   const token = tokenOf(hash);
   if (!token) return view.showProblem('not_found');
 

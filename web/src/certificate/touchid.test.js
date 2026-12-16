@@ -45,7 +45,7 @@ beforeEach(async () => {
   document.body.innerHTML = '<div id="root"></div><button id="go"></button>';
   root = document.querySelector('#root');
   button = document.querySelector('#go');
-  host = { isReal: () => false, signProto: vi.fn(), toast: vi.fn(), close: vi.fn(), whyNot: () => '' };
+  host = { isReal: () => false, signProto: vi.fn(), toast: vi.fn(), close: vi.fn(), askFirst: async () => true };
   cert = await import('./index.js');
   store = await import('./certificate-store.js');
   await cert.setupCertificate(host);

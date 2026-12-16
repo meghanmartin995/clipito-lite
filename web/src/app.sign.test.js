@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makePdf, asFile } from './test-support/fixtures.js';
+import { DRAWN_PNG, drawSignature, stubCanvas } from './test-support/signature.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -24,6 +25,7 @@ let actions;
 let downloads;
 
 beforeAll(async () => {
+  stubCanvas();
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
   doc.body.querySelectorAll('script').forEach(s => s.remove());
   document.body.innerHTML = doc.body.innerHTML;
@@ -263,11 +265,10 @@ describe('signing a real pdf in the app', () => {
       window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
     };
     click(); // a signature just placed is already selected
-    await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull());
-    document.querySelector('#sigTxt').value = 'Luis Gómez';
-    document.querySelector('#ps').click();
-    await vi.waitFor(() => expect(placed(2)[0].textContent).toContain('Luis Gómez'));
-    expect(JSON.parse(localStorage.getItem('clipito.signing')).signature.text).toBe('Luis Gómez');
+    await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull());
+    drawSignature();
+    await vi.waitFor(() => expect(placed(2)[0].querySelector('img')?.getAttribute('src')).toBe(DRAWN_PNG));
+    expect(JSON.parse(localStorage.getItem('clipito.signing')).signature.png).toBe(DRAWN_PNG);
     localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
   });
 
@@ -306,14 +307,17 @@ describe('signing a real pdf in the app', () => {
     forgetSigning();
     expect(localStorage.getItem('clipito.signing')).toBeNull();
     await actions.run('sign', {});
-    await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull());
     document.querySelector('#px').click();
   });
 
   test('ask_user with the signature window opens it', async () => {
     await openPdfFile(await makePdf({ pages: 1 }), 'ventana.pdf', 1);
     expect(await actions.run('ask_user', { window: 'signature' })).toEqual({ ok: true });
-    await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull());
+    // it opens on Dibujar (#196)
+    await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull());
+    expect([...document.querySelectorAll('#layer .seg3 button')].map(b => b.textContent).slice(0, 2)).toEqual(['Dibujar', 'Escribir']);
+    expect(document.querySelector('#layer .seg3 .on').dataset.m).toBe('draw');
     document.querySelector('#px').click();
   });
 
@@ -343,11 +347,7 @@ describe('guardar lo añadido', () => {
     await openPdfFile(contract, 'contrato-guardado.pdf', 3);
     actions.run('sign', {});
     await new Promise(r => setTimeout(r, 300));
-    if (document.querySelector('#sigTxt')) { // an earlier test forgot the signature: draw it again
-      document.querySelector('#sigTxt').value = 'Ana Pérez';
-      document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-      document.querySelector('#ps').click();
-    }
+    if (document.querySelector('#layer #mp')) drawSignature(); // an earlier test forgot the signature: draw it again
     await vi.waitFor(() => expect(sideButton('profesional')).toBeTruthy(), { timeout: 4000 });
     sideButton('profesional').click();
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });

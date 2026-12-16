@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '../fixtures/fake-api.js';
-import { DETAILS, openApp, pressMain } from '../fixtures/app.js';
+import { DETAILS, openApp, pressMain, drawSignature } from '../fixtures/app.js';
 
 /* A phone photo of a printed form lying on a table: perspective, the shadow of the phone, grain, JPEG (made by fixtures/make-form-photo.mjs). */
 const PHOTO = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'formulario-foto.jpg');
@@ -54,6 +54,7 @@ test.describe('phone photo of a paper form', () => {
     // «Firma:» was read with the same OCR: Firmar por mí signs to its right, below the date, without asking for a click
     const dialog = page.getByRole('dialog');
     await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+    await drawSignature(page);
     await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
     const sig = page.locator('#pages .pl-sig');
     await expect(sig).toHaveCount(1);
