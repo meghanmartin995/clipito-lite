@@ -92,11 +92,12 @@ test('the + menu adds a date to the page where the person clicks', async ({ page
   expect(await page.getByRole('menu').getByRole('menuitem').evaluateAll(items => items.map(item => [...item.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim())))
     .toEqual(['Firma', 'Iniciales', 'Firma digital', 'Sello de empresa', 'Texto', 'Fecha', 'Marca']);
   await page.getByRole('menuitem', { name: 'Fecha' }).click();
-  await expect(page.getByText(/(Haz clic|Toca) donde va la fecha/)).toBeVisible();
+  await expect(page.getByText(/^(Fecha · Esc para terminar|Toca donde va la fecha)$/)).toBeVisible();
   await clickOnPage(page, 0, { x: 0.3, y: 0.5 });
 
   await expect(page.locator('#pages .pl-date')).toHaveText(/^\d{1,2} de \p{L}+ de \d{4}$/u);
-  await expect(page.getByText('Añadido')).toBeVisible();
+  // the row stays on for another date (#213)
+  await expect(page.getByText(/^(Fecha · Esc para terminar|Toca donde va la fecha)$/)).toBeVisible();
 });
 
 test('the + menu adds a mark to the page', async ({ page }) => {
@@ -112,7 +113,7 @@ test('the + menu adds a mark to the page', async ({ page }) => {
 
 /* The storage contract names «Fdo. La arrendadora» and «Fdo. El arrendatario». */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
-const side = (page, name) => page.locator('.toast').getByRole('button', { name, exact: true });
+const side = (page, name) => page.locator('.convo-ask').getByRole('button', { name, exact: true });
 const signatureLeft = async page => parseFloat(await page.locator('#pages .pl-sig').first().evaluate(el => el.style.left));
 
 /* Firmar por mí from the ask box («fírmalo», planned by the rules), so it runs before Rellenar por mí writes any details. */
@@ -130,8 +131,8 @@ test('without details that decide the side, Firmar por mí asks it with the role
   await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
 
-  await expect(page.locator('.toast')).toContainText('¿Firmas como arrendadora o como arrendatario?');
-  await expect(page.locator('.toast button')).toHaveText(['arrendadora', 'arrendatario']);
+  await expect(page.locator('.convo-ask')).toContainText('¿Firmas como arrendadora o como arrendatario?');
+  await expect(page.locator('.convo-chips button')).toHaveText(['arrendadora', 'arrendatario']);
   await expect(page.locator('#pages .signprev')).toHaveCount(2);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
   await side(page, 'arrendadora').click();
@@ -145,7 +146,7 @@ test('without details that decide the side, Firmar por mí asks it with the role
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
   await askToSign(page, api);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(page.locator('.toast')).not.toContainText('¿Firmas');
+  await expect(page.locator('.convo-ask')).toHaveCount(0);
   expect(await signatureLeft(page)).toBeLessThan(50);
 });
 
@@ -268,6 +269,115 @@ test('a deleted signature leaves no lighter copy on the page, and a preview neve
   expect(images).toHaveLength(0); // no signature, not even the preview's
 });
 
+/* #190: a click on a signature site signs there; a click elsewhere still starts a text. */
+const LEASE = DEMO.find(path => path.endsWith('01-contrato-alquiler-habitacion.pdf'));
+const SAVED = { signature: { text: 'Laura Martín Ruiz', png: null, ink: '#1f2a6b' } };
+
+/* The room under «Fdo. El arrendatario», between the label and its line of underscores, as a point on screen; and that line's box. */
+async function tenantSite(page) {
+  const sheet = page.locator('#pages .sheet').nth(1);
+  const label = sheet.locator('.pdftext span').filter({ hasText: /^Fdo\. El arrendatario$/ });
+  await label.scrollIntoViewIfNeeded();
+  const l = await label.boundingBox();
+  const rules = sheet.locator('.pdftext span').filter({ hasText: /^_{10,}$/ });
+  const boxes = await Promise.all((await rules.all()).map(r => r.boundingBox()));
+  const rule = boxes.sort((a, b) => Math.abs(a.x - l.x) - Math.abs(b.x - l.x))[0];
+  return { at: { x: l.x + l.width / 2, y: (l.y + l.height + rule.y) / 2 }, rule };
+}
+
+/* Brings the page of the signatures into view and waits for its text. */
+async function sitesRead(page) {
+  const sheet = page.locator('#pages .sheet').nth(1);
+  await sheet.scrollIntoViewIfNeeded();
+  await expect(sheet.locator('.pdftext span').filter({ hasText: /^Fdo\. El arrendatario$/ })).toHaveCount(1);
+}
+
+test('a click under «Fdo. El arrendatario» puts the saved signature on its line, in one undo step; a click elsewhere starts a text', async ({ page }) => {
+  await page.addInitScript(saved => localStorage.setItem('clipito.signing', JSON.stringify(saved)), SAVED);
+  await openApp(page);
+  await openPdf(page, LEASE);
+  await sitesRead(page);
+  const { at, rule } = await tenantSite(page);
+  await expect(async () => {
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator('#pages .pl-sig')).toHaveCount(1, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(page.locator('#pages .pltext')).toHaveCount(0);
+  const sig = await page.locator('#pages .pl-sig').boundingBox();
+  // fitted to the line as Firmar por mí fits it: centred over it, its foot on it
+  expect(Math.abs(sig.x + sig.width / 2 - (rule.x + rule.width / 2))).toBeLessThan(rule.width / 4);
+  expect(sig.y + sig.height).toBeGreaterThan(rule.y - 12);
+  expect(sig.y + sig.height).toBeLessThan(rule.y + rule.height + 6);
+
+  // one Deshacer takes it away
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+
+  // far from any site: a text, as before
+  const box = await page.locator('#pages .sheet').nth(1).boundingBox();
+  await page.mouse.click(box.x + box.width * 0.2, rule.y + rule.height + 60);
+  await expect(page.locator('#pages .pltext')).toHaveCount(1);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+});
+
+test('without a saved signature, a click on the site opens the signature window and signs there', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, LEASE);
+  await sitesRead(page);
+  const { at, rule } = await tenantSite(page);
+  const dialog = page.getByRole('dialog');
+  await expect(async () => {
+    await page.mouse.click(at.x, at.y);
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await expect(page.locator('#pages .pltext')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Escribir', exact: true }).click(); // it opens on Dibujar (#196)
+  await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  const sig = await page.locator('#pages .pl-sig').boundingBox();
+  expect(Math.abs(sig.x + sig.width / 2 - (rule.x + rule.width / 2))).toBeLessThan(rule.width / 4);
+});
+
+test('a click on the line of underscores signs too, and settles the side: the other party\'s site then says whose it is, with no empty text', async ({ page }) => {
+  await page.addInitScript(saved => localStorage.setItem('clipito.signing', JSON.stringify(saved)), SAVED);
+  await openApp(page);
+  await openPdf(page, LEASE);
+  await sitesRead(page);
+  const sheet = page.locator('#pages .sheet').nth(1);
+  const landlord = await sheet.locator('.pdftext span').filter({ hasText: /^_{10,}$/ }).first().boundingBox();
+  await expect(async () => {
+    await page.mouse.click(landlord.x + landlord.width / 2, landlord.y + landlord.height / 2);
+    await expect(page.locator('#pages .pl-sig')).toHaveCount(1, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  const sig = await page.locator('#pages .pl-sig').boundingBox();
+  expect(Math.abs(sig.x + sig.width / 2 - (landlord.x + landlord.width / 2))).toBeLessThan(landlord.width / 4);
+  await expect(sideQuestion(page)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+  const { at } = await tenantSite(page);
+  await page.mouse.click(at.x, at.y);
+  const note = page.locator('.toast').filter({ hasText: 'Aquí firma el arrendatario' });
+  await expect(note).toBeVisible();
+  await expect(note.getByRole('button', { name: 'Enviar para que firme' })).toBeVisible();
+  await expect(page.locator('#pages .pltext')).toHaveCount(0);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+
+  // with a text open, one click on your own site signs at once; on a phone the note sits over the room under the line, so the page moves up first
+  await sheet.evaluate(el => { let p = el.parentElement; while (p && p.scrollHeight <= p.clientHeight) p = p.parentElement; (p || document.scrollingElement).scrollBy(0, 160); });
+  await page.waitForTimeout(100);
+  const line = await sheet.locator('.pdftext span').filter({ hasText: /^_{10,}$/ }).first().boundingBox();
+  const box = await sheet.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.2, line.y + line.height + 60);
+  await expect(page.locator('#pages .pltext')).toHaveCount(1);
+  await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('#pages .pltext')).toHaveCount(0);
+});
+
 /* The strings a page writes, literal and hex, as Latin-1: enough to tell whether a text reached the file. */
 function pageStrings(pdf) {
   const out = [];
@@ -293,6 +403,9 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   // the side question: a flag on each preview
   await expect(page.locator('#pages .signprev')).toHaveCount(2);
   await expect(page.locator('#pages .signprev .signtab')).toHaveText(['Firma aquí', 'Firma aquí']);
+  // each preview is named by its side (#242)
+  const names = await page.locator('#pages .signprev').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')).sort());
+  expect(names).toEqual(['Firma aquí: arrendadora', 'Firma aquí: arrendatario']);
   await page.locator('#pages .signprev .signtab').last().click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(page.locator('.signtab')).toHaveCount(0);

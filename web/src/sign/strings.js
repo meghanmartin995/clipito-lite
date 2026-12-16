@@ -21,7 +21,8 @@ const asEnglish = verb => (m, list) => {
   const i = list.lastIndexOf(' o como ');
   return i < 0 ? m : `${verb} ${list.slice(0, i).split(', como ').join(', as ')} or as ${list.slice(i + 8)}?`;
 };
-export const SIGN_PATTERNS = [[/^¿Firmas como (.+)\?$/, asEnglish('Are you signing as')], [/^¿Rellenas como (.+)\?$/, asEnglish('Are you filling in as')]];
+export const SIGN_PATTERNS = [[/^¿Firmas como (.+)\?$/, asEnglish('Are you signing as')], [/^¿Rellenas como (.+)\?$/, asEnglish('Are you filling in as')],
+  [/^Firma aquí: (.+)$/, 'Sign here: $1']];
 
 /* The same question before Rellenar por mí, when the blanks of a party are in the document: «¿Rellenas como arrendador o como arrendatario?». */
 export const askFillSide = names => `¿Rellenas como ${names.slice(0, -1).join(', como ')} o como ${names.at(-1)}?`;

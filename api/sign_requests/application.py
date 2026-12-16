@@ -13,6 +13,7 @@ from typing import Any, Protocol
 from api.sign_requests.domain import (
     DECLINED,
     KIND_DOCUMENT,
+    KIND_SHARE,
     KIND_SIGNATURE,
     MAX_DOCUMENT_BYTES,
     MAX_SIGNED_BYTES,
@@ -38,12 +39,16 @@ __all__ = [
     "DeclineToSign",
     "FindForSender",
     "FindForSigner",
+    "FindShared",
     "ForgetSent",
     "GivePhoneSignature",
     "RequestPhoneSignature",
     "SendCommand",
     "SendForSignature",
     "SenderView",
+    "ShareCommand",
+    "ShareDocument",
+    "SharedView",
     "SignDocument",
     "SignNotConfigured",
     "SignRequestError",
@@ -124,6 +129,17 @@ class SendCommand:
 
 
 @dataclass(frozen=True)
+class ShareCommand:
+    """Un envío solo para ver y descargar: el documento, su nombre y quién lo envía. No guarda a quién."""
+
+    client_id: str
+    ip: str
+    document: bytes
+    document_name: str
+    sender_name: str
+
+
+@dataclass(frozen=True)
 class Created:
     signer_token: str
     sender_token: str
@@ -139,6 +155,13 @@ class SignerView:
     sender_name: str
     spot: Mapping[str, Any] | None
     blanks: list[Any]
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class SharedView:
+    document_name: str
+    sender_name: str
     expires_at: datetime
 
 
@@ -307,6 +330,30 @@ class SendForSignature(_Creator):
         )
 
 
+class ShareDocument(_Creator):
+    """Guarda el documento cifrado para verlo y descargarlo con un enlace durante `SHARE_TTL`.
+
+    Cuenta en el mismo límite diario que los envíos a firmar.
+    """
+
+    def share(self, command: ShareCommand) -> Created:
+        now = self._now()
+        check_pdf(command.document, MAX_DOCUMENT_BYTES)
+        sealed = {
+            "document": self._cipher.seal(command.document),
+            "document_name": self._cipher.seal(_text(command.document_name)),
+            "sender_name": self._cipher.seal(_text(command.sender_name)),
+        }
+        return self._create(
+            KIND_SHARE,
+            command.client_id,
+            command.ip,
+            now,
+            document_sha256=digest_bytes(command.document),
+            sealed=sealed,
+        )
+
+
 class RequestPhoneSignature(_Creator):
     def request(self, client_id: str, ip: str) -> Created:
         return self._create(KIND_SIGNATURE, client_id, ip, self._now())
@@ -316,6 +363,8 @@ class FindForSigner(_Base):
     def find(self, token: str) -> SignerView:
         now = self._now()
         request = self._of_signer(token, now)
+        if request.kind == KIND_SHARE:  # un enlace para ver no es un enlace para firmar
+            raise not_found()
         spot = self._text_of(request, "spot")
         blanks = self._text_of(request, "blanks")
         return SignerView(
@@ -333,6 +382,22 @@ class FindForSigner(_Base):
         now = self._now()
         return self._bytes_of(self._of_signer(token, now, KIND_DOCUMENT), "document")
 
+
+class FindShared(_Base):
+    """Quien abre el enlace para ver: el nombre del documento, quién lo envía y el PDF."""
+
+    def find(self, token: str) -> SharedView:
+        now = self._now()
+        request = self._of_signer(token, now, KIND_SHARE)
+        return SharedView(
+            document_name=self._text_of(request, "document_name"),
+            sender_name=self._text_of(request, "sender_name"),
+            expires_at=request.delete_after,
+        )
+
+    def find_document(self, token: str) -> bytes:
+        now = self._now()
+        return self._bytes_of(self._of_signer(token, now, KIND_SHARE), "document")
 
 
 class SignDocument(_Base):

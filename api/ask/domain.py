@@ -22,6 +22,16 @@ MAX_REQUEST_CHARS = 1_000
 # de citas (`SEND_STATUS_HEADING` de api/guards/output.py) la reconoce.
 SEND_STATUS_HEADING = "Estado del envío a firmar de este documento:"
 MONTHLY_BUDGET_USD = 10.0
+# Modelos que la persona elige en la caja (#216): Haiku, por defecto, o Sonnet. La API solo
+# acepta estos nombres; los ids de Anthropic de cada uno salen del entorno (`api/ask/wiring.py`).
+MODEL_CHOICES = ("sonnet", "haiku")
+# Haiku por defecto: en 27 casos medidos, Haiku 5.5 y Sonnet 5.5 resolvieron 26; Sonnet fue
+# 2,3 veces más lento y 24 veces más caro.
+DEFAULT_MODEL_CHOICE = "haiku"
+# Con el gasto del mes en el 70 % del presupuesto o más, la caja usa Haiku aunque se pida
+# Sonnet: el resto del mes sigue respondiendo con lo que queda.
+FALLBACK_MODEL_CHOICE = "haiku"
+FALLBACK_BUDGET_SHARE = 0.7
 
 BLOCKED_MESSAGE = "Solo puedo ayudarte con este documento"
 LIMIT_MESSAGE = "Límite de hoy alcanzado"
@@ -36,12 +46,16 @@ TOO_MANY_STEPS_MESSAGE = "Pide como mucho 8 pasos a la vez."
 NOT_FOUND_MESSAGE = "No lo encuentro en el documento"
 # Respuesta fija que el prompt pide ante un dato personal de otra persona.
 PRIVATE_DATA_MESSAGE = "No puedo mostrar datos personales de otra persona"
+# La que sustituye a «No lo encuentro» si el documento no trae texto (#212): un PDF sin
+# capa de texto ni imagen que leer.
+NO_TEXT_MESSAGE = "Este documento no tiene texto que pueda leer"
 # Respuestas que no afirman nada del contenido: no necesitan cita.
 FIXED_ANSWERS = (
     BLOCKED_MESSAGE,
     NOT_FOUND_MESSAGE,
     PRIVATE_DATA_MESSAGE,
     TOO_MANY_STEPS_MESSAGE,
+    NO_TEXT_MESSAGE,
 )
 
 
@@ -448,6 +462,35 @@ def _check_items(items: Sequence[AddedItem], page_count: int) -> None:
             raise invalid_request("Un elemento añadido está en una página que no existe")
 
 
+# La conversación de la caja sobre este documento (#211): todas las peticiones anteriores y
+# lo que pasó con cada una, enmascaradas en la web. Pasados unos 6.000 caracteres, la web
+# resume las más antiguas en `history_summary` sin IA. Es contexto, no instrucciones.
+MAX_HISTORY_TURNS = 40
+MAX_HISTORY_CHARS = 8_000
+MAX_HISTORY_SUMMARY_CHARS = 4_000
+
+
+@dataclass(frozen=True)
+class HistoryTurn:
+    """Una petición anterior y un resumen corto de lo que pasó (los pasos o la respuesta)."""
+
+    request: str
+    result: str = ""
+
+    @property
+    def size(self) -> int:
+        return len(self.request) + len(self.result)
+
+
+def _check_history(history: Sequence[HistoryTurn], summary: str) -> None:
+    if len(history) > MAX_HISTORY_TURNS:
+        raise invalid_request("La conversación tiene demasiados turnos")
+    if sum(turn.size for turn in history) > MAX_HISTORY_CHARS:
+        raise invalid_request("La conversación es demasiado larga")
+    if len(summary) > MAX_HISTORY_SUMMARY_CHARS:
+        raise invalid_request("El resumen de la conversación es demasiado largo")
+
+
 @dataclass(frozen=True)
 class AskCommand:
     """Petición lista para el caso de uso.
@@ -470,6 +513,12 @@ class AskCommand:
     pages_sent: tuple[int, ...] = ()
     # `None` si la web no manda lo añadido (una web anterior a #169); vacía si no hay nada.
     items: tuple[AddedItem, ...] | None = None
+    # La conversación sobre este documento (#211): el resumen de lo más antiguo y los turnos
+    # recientes, del más antiguo al más reciente.
+    history: tuple[HistoryTurn, ...] = ()
+    history_summary: str = ""
+    # Modelo que pide la persona (`MODEL_CHOICES`); vacío, el de por defecto.
+    model_choice: str = ""
 
     @property
     def document_text(self) -> str:
@@ -497,6 +546,9 @@ class AskCommand:
         has_signature: bool | None = None,
         note: str = "",
         items: Sequence[AddedItem] | None = None,
+        history: Sequence[HistoryTurn] | None = None,
+        history_summary: str = "",
+        model_choice: str = "",
     ) -> AskCommand:
         """Valida la petición y arma el texto del documento que ve el modelo.
 
@@ -513,6 +565,9 @@ class AskCommand:
         _check_pages(pages or (), current_page, page_count)
         if items is not None:
             _check_items(items, page_count)
+        _check_history(history or (), history_summary or "")
+        if model_choice and model_choice not in MODEL_CHOICES:
+            raise invalid_request("Modelo no admitido")
         command = cls(
             request,
             "",
@@ -522,6 +577,9 @@ class AskCommand:
             translate_on_server,
             has_signature,
             items=None if items is None else tuple(items),
+            history=tuple(history or ()),
+            history_summary=history_summary or "",
+            model_choice=model_choice,
         )
         note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
@@ -557,6 +615,8 @@ class AskCommand:
         page_text: str,
         extra_text: str = "",
         whole_text: str = "",
+        history: Sequence[HistoryTurn] | None = None,
+        history_summary: str | None = None,
     ) -> AskCommand:
         return replace(
             self,
@@ -564,7 +624,40 @@ class AskCommand:
             page_text=page_text,
             extra_text=extra_text,
             whole_text=whole_text,
+            history=self.history if history is None else tuple(history),
+            history_summary=(
+                self.history_summary if history_summary is None else history_summary
+            ),
         )
+
+    @property
+    def has_history(self) -> bool:
+        return bool(self.history or self.history_summary)
+
+
+# Una continuación que sin la conversación no se entiende: un sí, «hazlo», «lo mismo» o
+# «la otra página». Con conversación, la ruta de reglas no la planifica y va al modelo.
+_FOLLOW_UP_START = re.compile(
+    r"^(?:si|vale|ok|okay|venga|claro|de acuerdo|perfecto|adelante|eso es|exacto|"
+    r"yes|yeah|yep|sure|go ahead)\b"
+)
+_FOLLOW_UP = re.compile(
+    r"\b(?:hazlo|hazla|hazlos|haz lo mismo|lo mismo|igual que antes|otra vez|de nuevo|"
+    r"la otra|el otro|las otras|los otros|la de (?:abajo|arriba|antes)|"
+    r"el de (?:abajo|arriba|antes)|la anterior|el anterior|la siguiente|el siguiente|"
+    r"do it|the same|same thing|again|the other|that one|the one (?:above|below))\b"
+)
+
+
+def is_follow_up(request: str) -> bool:
+    """Dice si la petición remite a lo que se habló antes y sola no dice qué hacer."""
+    text = _plain(request).strip(" ,;:?¿")
+    return bool(_FOLLOW_UP_START.search(text) or _FOLLOW_UP.search(text))
+
+
+def defers_to_history(request: str, has_history: bool) -> bool:
+    """Una continuación con conversación detrás va al modelo, que la lee, y no a las reglas."""
+    return has_history and is_follow_up(request)
 
 
 @dataclass(frozen=True)
@@ -615,13 +708,26 @@ def too_many_steps_answer() -> dict:
     return {"name": "answer", "input": {"text": TOO_MANY_STEPS_MESSAGE}}
 
 
-def not_found_answer() -> dict:
-    """La llamada `answer` que sustituye a una respuesta con una cita que no se comprueba."""
-    return {"name": "answer", "input": {"text": NOT_FOUND_MESSAGE}}
+_HEADING_LINE = re.compile(r"^\[?P[aá]gina \d+(?: \(actual\))?\]?$", re.MULTILINE)
+
+
+def has_text(document: str) -> bool:
+    """Dice si el documento trae algo más que los encabezados de página."""
+    return bool(_HEADING_LINE.sub("", document).strip())
+
+
+def not_found_answer(document: str | None = None) -> dict:
+    """La llamada `answer` que sustituye a una respuesta con una cita que no se comprueba.
+
+    Con un `document` sin texto, dice que no hay texto que leer en vez de «No lo encuentro»."""
+    text = NOT_FOUND_MESSAGE if document is None or has_text(document) else NO_TEXT_MESSAGE
+    return {"name": "answer", "input": {"text": text}}
 
 
 # Ruta de reglas: órdenes comunes que se resuelven sin llamar al modelo.
 RULES_MAX_STEPS = 8
+# Copias de `duplicate_pages` como mucho, el `maximum` de shared/tools.json.
+MAX_COPIES = 10
 
 # Palabras que convierten una orden en duda (negación, condición o excepción).
 # Se buscan con tildes: «sí» afirma, «si» condiciona.
@@ -744,6 +850,15 @@ _DELETE_STEP = re.compile(
     r"(?:borra|borrar|elimina|eliminar|quita|quitar|suprime|suprimir)(?:me)? (?P<ref>.+)"
     r"|(?:delete|remove) (?P<ref_en>.+)"
 )
+# Duplicar páginas (#212): «duplica la página 2», «duplica esta página dos veces»,
+# "duplicate page 1", "duplicate this page twice". «Esta página» solo con una página: la
+# ruta no sabe cuál es la actual.
+_DUPLICATE_STEP = re.compile(
+    r"(?:duplica|duplicar|duplicame|duplicala|duplicalas) (?P<ref>.+?)"
+    r"(?: (?P<times>\w+) veces)?"
+    r"|duplicate (?P<ref_en>.+?)(?: (?P<times_en>\w+) times| (?P<twice>twice))?"
+)
+_THIS_PAGE = re.compile(r"(?:esta|this) (?:pagina|hoja|page)|it|this")
 _SIDE_ES = r"(?:a|hacia) la (?P<side>derecha|izquierda)"
 _TURN_ES = r"en sentido (?P<turn>horario|antihorario|contrario a las agujas del reloj)"
 _DEGREES_ES = (
@@ -938,13 +1053,13 @@ _CAPABILITIES_EN = re.compile(
 )
 CAPABILITIES_ANSWER_ES = (
     "Puedo rellenarlo con tus datos, firmarlo, poner la fecha, iniciales o una marca, "
-    "borrar, girar o mover páginas, cambiar o resaltar texto, traducirlo, descargarlo "
+    "borrar, girar, mover o duplicar páginas, cambiar o resaltar texto, traducirlo, descargarlo "
     "y enviarlo a otra persona para que firme. También respondo preguntas sobre el "
     "documento."
 )
 CAPABILITIES_ANSWER_EN = (
     "I can fill it in with your details, sign it, add the date, initials or a tick, "
-    "delete, rotate or move pages, replace or highlight text, translate it, download it "
+    "delete, rotate, move or duplicate pages, replace or highlight text, translate it, download it "
     "and send it to someone else to sign. I also answer questions about the document."
 )
 
@@ -1049,6 +1164,28 @@ def _rotate(found: re.Match, page_count: int) -> dict[str, Any] | None:
     return {"name": "rotate_pages", "input": {"pages": pages, "degrees": degrees}}
 
 
+def _duplicate(found: re.Match, page_count: int) -> dict[str, Any] | None:
+    ref = found.group("ref") or found.group("ref_en")
+    if _THIS_PAGE.fullmatch(ref):
+        pages = [1] if page_count == 1 else None
+    else:
+        pages = _pages_of(ref, page_count)
+    if pages is None:
+        return None
+    times = found.group("times") or found.group("times_en")
+    copies = 2 if found.group("twice") else 1
+    if times is not None:
+        if not (times.isdigit() or times in _NUMBER_WORDS):
+            return None
+        copies = int(times) if times.isdigit() else _NUMBER_WORDS[times]
+        if not 1 <= copies <= MAX_COPIES:
+            return None
+    return {
+        "name": "duplicate_pages",
+        "input": {"pages": pages, **({"copies": copies} if copies > 1 else {})},
+    }
+
+
 def _move(found: re.Match, page_count: int) -> dict[str, Any] | None:
     pages = _pages_of(found.group("ref") or found.group("ref_en"), page_count)
     if pages is None or len(pages) != 1 or page_count < 2:
@@ -1131,6 +1268,9 @@ def _rule_for_step(
     found = _MOVE_STEP.fullmatch(step)
     if found:
         return _move(found, page_count)
+    found = _DUPLICATE_STEP.fullmatch(step)
+    if found:
+        return _duplicate(found, page_count)
     found = _ROTATE_STEP.fullmatch(step)
     if found:
         return _rotate(found, page_count)
@@ -1543,7 +1683,34 @@ def is_budget_exhausted(spend: MonthlySpend, budget: float) -> bool:
     return spend.spent >= budget
 
 
+def is_budget_tight(spend: MonthlySpend, budget: float) -> bool:
+    """Dice si el gasto del mes llegó al 70 % del presupuesto: desde ahí, Sonnet pasa a Haiku."""
+    return spend.spent >= FALLBACK_BUDGET_SHARE * budget
+
+
+def model_for(choice: str, spend: MonthlySpend | None, budget: float) -> str:
+    """El modelo que responde: el elegido, o Haiku si se pidió Sonnet y el gasto del mes ya
+    está en el 70 %.
+
+    Sin gasto que mirar (la clave propia de la persona), siempre el elegido.
+    """
+    chosen = choice if choice in MODEL_CHOICES else DEFAULT_MODEL_CHOICE
+    tight = spend is not None and is_budget_tight(spend, budget)
+    return FALLBACK_MODEL_CHOICE if tight else chosen
+
+
 class SpendRepository(Protocol):
     def find(self, month: date) -> MonthlySpend: ...
 
     def record(self, month: date, cost: float) -> None: ...
+
+
+def text_reply_as_answer(tool_calls: list[dict], text: str) -> list[dict]:
+    """Una respuesta solo de texto, sin llamadas, como una `answer` con ese texto.
+
+    Con `tool_choice: auto` (Sonnet), el modelo puede responder con texto suelto; pasa por
+    los mismos chequeos que cualquier `answer`. Con alguna llamada, las llamadas tal cual.
+    """
+    if tool_calls or not (text or "").strip():
+        return tool_calls
+    return [{"name": "answer", "input": {"text": text.strip()}}]

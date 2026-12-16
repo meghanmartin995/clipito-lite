@@ -514,9 +514,10 @@ main { position: relative; }
 .itab.on { color: #f1f1f5; }
 
 /* ---------------------------------------------------------------- border beam: a soft light running round the edge */
-.beam { position: absolute; inset: 0; z-index: 25; border-radius: inherit; pointer-events: none; border: 1.5px solid transparent;
-  -webkit-mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); -webkit-mask-clip: padding-box, border-box; -webkit-mask-composite: source-in;
-  mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); mask-clip: padding-box, border-box; mask-composite: intersect; }
+/* The ring is padding, not border, so overflow can clip the running light at the outer edge: masked or not, it would still widen the page. */
+.beam { position: absolute; inset: 0; z-index: 25; border-radius: inherit; pointer-events: none; padding: 1.5px; overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); -webkit-mask-clip: content-box, padding-box; -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); mask-clip: content-box, padding-box; mask-composite: intersect; }
 .beam::after { content: ''; position: absolute; aspect-ratio: 1; width: 220px;
   background: linear-gradient(to left, #f2c2d4, #a8a3ff 40%, #8cc0d6 70%, transparent);
   offset-anchor: 90% 50%; offset-path: rect(0 auto auto 0 round 220px); animation: beam 9s linear infinite; }
@@ -561,7 +562,7 @@ main { position: relative; }
 @media (prefers-reduced-motion: reduce) { .tile:hover * { animation: none !important; transition: none !important; } }
 
 /* ---------------------------------------------------------------- calmer: flat colour, a quiet beam, a smooth clip */
-.beam { border-width: 1px; opacity: 0.55; }
+.beam { padding: 1px; opacity: 0.55; }
 .beam::after { width: 120px; background: linear-gradient(to left, rgba(214, 211, 255, 0.9), transparent); offset-anchor: 90% 50%; offset-path: rect(0 auto auto 0 round 120px); animation-duration: 16s; }
 .beam-slow::after { width: 100px; offset-path: rect(0 auto auto 0 round 100px); animation-duration: 14s; }
 .folder { background: #121218; }
@@ -881,3 +882,11 @@ body:not(.lp) .foot a:hover { color: var(--text); }
 
 /* Digital signature: the stamp as the app writes it, a thin black frame with the AutoFirma line in Courier, beside the drawn line. */
 .cstamp { position: absolute; right: 22px; top: 22px; width: 112px; padding: 5px 6px; border: 0.75px solid #111; background: #fff; font: 6.5px/1.35 'Courier New', Courier, monospace; color: #111; text-align: left; }
+
+/* Touch screens: the index tabs stay 28 px wide on a phone and take a 44 px tap; the footer links take a 44 px tap too. */
+@media (pointer:coarse){
+  .itab::after{content:'';position:absolute;inset:0 -8px}
+  .lp .foot-col{gap:22px}
+  .lp .foot-col a,.lp .foot-brand .brand,.lp .foot-base .lang{position:relative}
+  .lp .foot-col a::after,.lp .foot-brand .brand::after,.lp .foot-base .lang::after{content:'';position:absolute;inset:-11px 0}
+}

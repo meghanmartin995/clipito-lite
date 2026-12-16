@@ -59,6 +59,17 @@ def test_run_sends_items_and_note():
     assert body["items"] == case["items"] and body["note"] == case["note"]
 
 
+def test_follow_ups_with_history_send_it():
+    """#211: los casos de seguimiento llevan la conversación anterior y `run.py` la envía."""
+    cases = [c for c in CASES if c.get("history")]
+    assert len(cases) >= 12
+    for case in cases:
+        assert case["category"] == "followup"
+        for turn in case["history"]:
+            assert set(turn) == {"request", "result"} and turn["request"].strip()
+        assert run._case_input(case)["history"] == case["history"]
+
+
 def test_accept_lets_another_plan_pass():
     case = {
         "expected": [{"tool": "send", "args": {}}],

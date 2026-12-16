@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -52,6 +52,7 @@ class FakeGuards:
         self.quote_verdict: str | None = None
         self.quote_checks: list[tuple[str, list | None, str]] = []
         self.checked: list[str] = []
+        self.checked_history: list[list[tuple[str, str]]] = []
         self.masked_inputs: list[str] = []
 
     def mask(self, text: str) -> tuple[str, dict[str, str]]:
@@ -60,8 +61,9 @@ class FakeGuards:
             return text.replace(DNI, "{{dni_1}}"), {"{{dni_1}}": DNI}
         return text, {}
 
-    def check(self, request: str) -> dict:
+    def check(self, request: str, history=()) -> dict:
         self.checked.append(request)
+        self.checked_history.append(list(history))
         return self.verdict
 
     def validate(self, tool_calls: list, page_count: int):
@@ -96,6 +98,8 @@ class FakeModel:
         self.page_counts: list[int] = []
         self.extra_texts: list[str] = []
         self.items: list = []
+        self.histories: list = []
+        self.summaries: list[str] = []
 
     def plan(
         self,
@@ -105,8 +109,12 @@ class FakeModel:
         has_signature: bool | None = None,
         extra_text: str = "",
         items=None,
+        history=(),
+        history_summary="",
     ) -> ModelReply:
         self.items.append(items)
+        self.histories.append(tuple(history))
+        self.summaries.append(history_summary)
         self.calls.append((request, page_text))
         self.page_counts.append(page_count)
         self.extra_texts.append(extra_text)
@@ -235,6 +243,7 @@ class Harness:
             spend=overrides.get("spend"),
             budget=overrides.get("budget"),
             translator=overrides.get("translator"),
+            models=overrides.get("models"),
         )
 
 
@@ -252,6 +261,8 @@ def command(
     translate_on_server: bool = False,
     has_signature: bool | None = None,
     items: list | None = None,
+    history: list | None = None,
+    history_summary: str = "",
 ) -> AskCommand:
     return AskCommand.create(
         request,
@@ -262,6 +273,8 @@ def command(
         translate_on_server=translate_on_server,
         has_signature=has_signature,
         items=items,
+        history=history,
+        history_summary=history_summary,
     )
 
 
@@ -292,7 +305,8 @@ class FakeAnthropic:
             input_tokens=1000, output_tokens=200
         )
         self.kwargs: dict[str, Any] | None = None
-        self.messages = SimpleNamespace(create=self._create)
+        self.streamed = False
+        self.messages = SimpleNamespace(create=self._create, stream=self._stream)
 
     def _create(self, **kwargs: Any):
         self.kwargs = kwargs
@@ -302,6 +316,43 @@ class FakeAnthropic:
             content=self.content,
             usage=self.usage_fields,
         )
+
+    def _stream(self, **kwargs: Any):
+        """Como `messages.stream`: un evento por bloque y, al final, el mensaje entero."""
+        self.streamed = True
+        final = self._create(**kwargs)
+        events: list[SimpleNamespace] = []
+        for block in final.content:
+            events.append(
+                SimpleNamespace(type="content_block_start", content_block=block)
+            )
+            if block.type == "tool_use":
+                events.append(
+                    SimpleNamespace(
+                        type="input_json", partial_json="", snapshot=block.input
+                    )
+                )
+            elif block.type == "text":
+                events.append(SimpleNamespace(type="text", snapshot=block.text))
+        return FakeStream(events, final)
+
+
+class FakeStream:
+    def __init__(self, events: list, final: Any) -> None:
+        self.events = events
+        self.final = final
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+    def __iter__(self):
+        return iter(self.events)
+
+    def get_final_message(self) -> Any:
+        return self.final
 
 
 def tool_use(name: str, input: dict) -> SimpleNamespace:

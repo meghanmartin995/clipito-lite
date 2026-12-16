@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
 import { createSendStore } from './send-store.js';
-import { SEND_EN, forgetSends, startSend } from './index.js';
+import { SEND_EN, forgetSends, startSend, startSigning } from './index.js';
 import { isApiAwake, markApiAwake, resetApiWake } from '../api-wake.js';
 
 const memoryStorage = () => {
@@ -120,6 +120,31 @@ describe('sending', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(client.sendForSignature).not.toHaveBeenCalled();
     expect($('#sendError').textContent).toContain('10 MB');
+  });
+
+  test('a document over 10 MB is compressed first, the line says so, and the smaller copy is uploaded', async () => {
+    let finish;
+    const small = new Uint8Array([37, 80, 68, 70, 1]);
+    const shrinkPdf = vi.fn(() => new Promise(resolve => { finish = () => resolve(small); }));
+    const { send, client } = setup({ host: { sentPdf: async () => new Uint8Array(10 * 1024 * 1024 + 1), shrinkPdf } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shrinkPdf).toHaveBeenCalledWith(expect.any(Uint8Array), 10 * 1024 * 1024);
+    expect(document.querySelector('.status-text').textContent).toBe('Comprimiendo para enviarlo…');
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).toHaveBeenCalledWith(expect.objectContaining({ document: small }));
+  });
+
+  test('a document still over 10 MB once compressed is not uploaded, and says so in one line', async () => {
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    const { send, client } = setup({ host: { sentPdf: async () => big, shrinkPdf: vi.fn(async b => b) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect($('#sendError').textContent).toBe('Pesa más de 10 MB incluso comprimido. Quita algunas páginas.');
   });
 
   test('the copy starts inside the click, before the upload, and gets the link when the request answers', async () => {
@@ -903,5 +928,170 @@ describe('while the API wakes', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(el.textContent).toContain('Esperando a tu móvil');
     tab.stop();
+  });
+});
+
+describe('Solo enviar', () => {
+  const shared = (extra = {}) => ({ ok: true, token: 'VIEW', expiresAt: '2099-01-01T00:00:00Z', ...extra });
+  const noOtherSite = { signSites: vi.fn(async () => ({ spots: [{ page: 0, x: 20, y: 80 }], mine: { page: 0, x: 20, y: 80 } })) };
+  const mode = () => layer.querySelector('.sd-seg [aria-checked="true"]')?.textContent;
+
+  test('the window has the two ways and opens on «Para que firme» when the document has a site for someone else', async () => {
+    const { send } = setup();
+    send.open('Laura');
+    expect([...layer.querySelectorAll('.sd-seg [role="radio"]')].map(b => b.textContent)).toEqual(['Para que firme', 'Solo enviar']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mode()).toBe('Para que firme');
+    expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Quién firma');
+  });
+
+  test('without a site for someone else it opens on «Solo enviar»', async () => {
+    const { send } = setup({ host: noOtherSite });
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mode()).toBe('Solo enviar');
+    expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Para quién');
+    expect($('#sendNote').textContent).toContain('7 días');
+  });
+
+  test('the action send asks for a signature: «Para que firme» even without a site for someone else', async () => {
+    const signSites = vi.fn(async () => ({ spots: [], mine: null }));
+    const { send } = setup({ host: { signSites } });
+    send.open('Lucía', 'sign');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mode()).toBe('Para que firme');
+    expect(signSites).not.toHaveBeenCalled();
+  });
+
+  test('once the site is known (the main button looked) the window opens on the right way at once', async () => {
+    const { send } = setup({ host: noOtherSite });
+    await send.refresh();
+    send.open('Laura');
+    expect(mode()).toBe('Solo enviar');
+  });
+
+  test('a choice she made is kept when the site is known later', async () => {
+    const { send } = setup({ host: noOtherSite });
+    send.open('Laura');
+    layer.querySelector('[data-mode="sign"]').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mode()).toBe('Para que firme');
+  });
+
+  test('uploads only the PDF, its name and who sends it, copies the /ver/ link and nothing is watched', async () => {
+    const { send, client, store, copy, host } = setup({ client: { shareDocument: vi.fn(async () => shared()) } });
+    send.open('Laura');
+    layer.querySelector('[data-mode="share"]').click();
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.shareDocument).toHaveBeenCalledWith({ document: new Uint8Array([37, 80, 68, 70]), documentName: 'Contrato', senderName: 'Ana Pérez' });
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect(await copy.mock.calls[0][0]).toBe('https://lite.clipito.app/ver/#VIEW');
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/ver/#VIEW');
+    expect(layer.querySelector('label[for="sendLink"]').textContent).toBe('Enlace para ver');
+    expect($('#sendNote').textContent).toBe('Enlace copiado. Caduca en 7 días.');
+    expect(store.find('file-1')).toMatchObject({ viewToken: 'VIEW', signer: 'Laura', status: 'shared', expiresAt: '2099-01-01T00:00:00Z' });
+    expect(host.setTheirs).toHaveBeenLastCalledWith(null);
+    expect(send.statusOf('file-1')).toBe('Enviado a Laura');
+    expect(send.mainText()).toBe('Enviar');
+    // nothing to look at: no polling for the open file or for Archivos
+    send.watch('file-1');
+    send.watchFiles(() => ['file-1']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.findForSender).not.toHaveBeenCalled();
+  });
+
+  test('a name is needed, as for a signature', async () => {
+    const { send, client } = setup({ client: { shareDocument: vi.fn(async () => shared()) } });
+    send.open();
+    layer.querySelector('[data-mode="share"]').click();
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.shareDocument).not.toHaveBeenCalled();
+    expect($('#sendError').textContent).toBe('Escribe para quién es');
+  });
+
+  test.each([['too_large', '10 MB'], ['rate_limited', 'límite'], ['network', 'No se ha podido enviar']])('says why when it is %s, and nothing is kept', async (reason, text) => {
+    const { send, store } = setup({ client: { shareDocument: vi.fn(async () => ({ ok: false, reason })) } });
+    send.open('Laura');
+    layer.querySelector('[data-mode="share"]').click();
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendError').textContent).toContain(text);
+    expect(store.find('file-1')).toBeNull();
+  });
+
+  test('after the send the way cannot change', async () => {
+    const { send } = setup({ client: { shareDocument: vi.fn(async () => shared()) } });
+    send.open('Laura');
+    layer.querySelector('[data-mode="share"]').click();
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    layer.querySelector('[data-mode="sign"]').click();
+    expect(mode()).toBe('Solo enviar');
+    expect(layer.querySelector('[data-mode="sign"]').disabled).toBe(true);
+  });
+
+  test('a document shared before opens the window again, so it can also be sent to sign', async () => {
+    const { send, store } = setup();
+    store.save('file-1', { viewToken: 'VIEW', signer: 'Laura', sentAt: 1, status: 'shared', expiresAt: '2099-01-01T00:00:00Z' });
+    send.open();
+    expect($('#sendWho').value).toBe('Laura');
+    expect(layer.querySelector('.sd-seg')).not.toBeNull();
+  });
+
+  test('a document signed with a certificate can only be shared: no «Para que firme»', async () => {
+    const { send } = setup({ host: { hasCert: () => true } });
+    expect(send.blockedByCertificate()).toBe(true);
+    send.open('Laura');
+    expect(layer.querySelector('.sd-seg')).toBeNull();
+    expect(layer.querySelector('h2').textContent).toBe('Enviar');
+    expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Para quién');
+  });
+
+  test('arrows move between the two ways', async () => {
+    const { send } = setup();
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    layer.querySelector('[data-mode="sign"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(mode()).toBe('Solo enviar');
+  });
+});
+
+describe('a signing link opened in the app on a computer', () => {
+  const client = (info = {}) => ({
+    findForSigner: vi.fn(async () => ({ ok: true, kind: 'document', status: 'waiting', senderName: 'Ana', spot: { page: 1, x: 70, y: 82 }, ...info })),
+    findDocument: vi.fn(async () => ({ ok: true, bytes: new Uint8Array([1]) })),
+    signDocument: vi.fn(async () => ({ ok: true })),
+    declineToSign: vi.fn(async () => ({ ok: true })),
+  });
+
+  test('loads what the request says and the document, with the same calls as /firmar/', async () => {
+    const c = client();
+    const got = await startSigning('TOK', { client: c }).load();
+    expect(got).toMatchObject({ ok: true, info: { senderName: 'Ana' }, bytes: new Uint8Array([1]) });
+    expect(c.findForSigner).toHaveBeenCalledWith('TOK');
+    expect(c.findDocument).toHaveBeenCalledWith('TOK');
+  });
+
+  test('an answered request or a phone pad does not open', async () => {
+    expect(await startSigning('T', { client: client({ status: 'signed' }) }).load()).toEqual({ ok: false, reason: 'already_answered' });
+    expect(await startSigning('T', { client: client({ kind: 'signature' }) }).load()).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  test('signs with the bytes and declines with the reason cleaned', async () => {
+    const c = client();
+    const signing = startSigning('TOK', { client: c });
+    await signing.sign(new Uint8Array([9]));
+    expect(c.signDocument).toHaveBeenCalledWith('TOK', new Uint8Array([9]));
+    await signing.decline('  No me cuadra  ');
+    expect(c.declineToSign).toHaveBeenCalledWith('TOK', 'No me cuadra');
+  });
+
+  test('without a page to read, her signature keeps the size it has on /firmar/', async () => {
+    const signing = startSigning('TOK', { client: client() });
+    const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAQCAYAAABQrvyxAAAAEklEQVR42mNgGAWjYBSMgsEEAAAIEAABVhXvXAAAAABJRU5ErkJggg==', 'base64'));
+    const item = await signing.signatureItem([], { page: 1, x: 50, y: 80 }, png);
+    expect(item).toMatchObject({ kind: 'image', png, x: 0.5, y: 0.8 });
   });
 });

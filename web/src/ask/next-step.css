@@ -1,0 +1,25 @@
+/* The next step in the ask box: one quiet line and one or two chips above the field, the first in the accent. Scoped to .ask. */
+.ask .nextstep{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 4px;min-width:0}
+.ask .nextstep[hidden],.ask #askOut:not(:empty) ~ .nextstep{display:none}
+.ask .nextstep .nsline{font-size:12.5px;color:var(--muted);margin-right:2px}
+.ask .nextstep .nschip,.ask .convo-chips button{height:28px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:500;color:var(--text);background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);transition:background .15s,box-shadow .15s,transform .15s}
+.ask .nextstep .nschip:hover,.ask .convo-chips button:hover{background:var(--hover)}
+.ask .nextstep .nschip.first,.ask .convo-chips button:first-child{color:var(--accent);box-shadow:0 0 0 1px var(--accent-ring)}
+.ask .nextstep .nschip:active,.ask .convo-chips button:active{transform:scale(.96)}
+.ask .convo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+/* before the first step the box is the thing to look at: the same ring as when it has the focus */
+.ask.first .askform,.ask.asking .askform{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 12px 32px -8px rgba(0,0,0,.55)}
+/* touch screens: 44 px tap areas and a 16 px field (iOS does not zoom), with the same look; desktop is unchanged */
+@media (pointer:coarse){
+  .ask .askform input{font-size:16px;height:44px;margin:-6px 0}
+  .ask .askform .go,.ask .askform .ownkey-btn,.ask .fbb,.ask .nextstep .nschip,.ask .convo-chips button{position:relative}
+  .ask .askform .go::after,.ask .askform .ownkey-btn::after{content:"";position:absolute;inset:-6px}
+  .ask .ansx::after{content:"";position:absolute;inset:-12px}
+  .ask .fbb::after{content:"";position:absolute;inset:-13px}
+  .ask .nextstep .nschip::after,.ask .convo-chips button::after{content:"";position:absolute;inset:-8px -2px}
+}
+/* phones: the chips sit over the pages, so the line goes (the placeholder says the same) and the pages leave room for the row at their end */
+@media (max-width:720px){
+  .ask .nextstep .nsline{display:none}
+  #doc:has(.ask .nextstep:not([hidden])) .pages{padding-bottom:150px}
+}

@@ -1,4 +1,4 @@
-import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
+import { test, expect, actions, answer, blocked, streamed, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
 import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
@@ -172,7 +172,7 @@ test('cancelling the details window shows the fill step as cancelled and stops t
     body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
   });
   await ask(page, 'Rellénalo y fírmalo');
-  await page.locator('.toast').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
+  await page.locator('.convo-ask').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
@@ -240,7 +240,7 @@ test('the IA label of an answer names the model that replied', async ({ page, ap
 
 test('«fírmalo y gira la primera página» asks the side first, the next step waits for the answer, and the side stays for the document', async ({ page, api }) => {
   const first = page.locator('#pages .sheet').first();
-  const question = page.locator('.toast');
+  const question = page.locator('.convo-ask');
   api.replyAsk(actions({ name: 'sign', input: {} }, { name: 'rotate_pages', input: { pages: [1], degrees: 90 } }));
   await ask(page, 'Fírmalo y gira la primera página');
   const dialog = page.getByRole('dialog');
@@ -262,12 +262,12 @@ test('«fírmalo y gira la primera página» asks the side first, the next step 
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(question).not.toContainText('¿Firmas');
+  await expect(question).toHaveCount(0);
 });
 
 test('closing the side question with Esc signs nothing and the request stops there', async ({ page, api }) => {
   const first = page.locator('#pages .sheet').first();
-  const question = page.locator('.toast', { hasText: '¿Firmas' });
+  const question = page.locator('.convo-ask', { hasText: '¿Firmas' });
   // the first time the signature window comes before the question
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
@@ -308,4 +308,96 @@ test('«rellénalo y fírmalo» asks the side once, at the fill step, and the si
   const left = parseFloat(await page.locator('#pages .pl-sig').evaluate(el => el.style.left));
   expect(left).toBeGreaterThan(50); // «Fdo. El profesional»
   await expect(page.locator('.agent')).toContainText('Hecho');
+});
+
+test('the second request carries the first as history, and the conversation list shows both and comes back after a reload (#211)', async ({ page, api }) => {
+  api.replyAsk(
+    { status: 200, body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'answer', input: { text: 'Son 1.800 € más IVA.', evidence: [{ quote: 'SEGUNDA. PRECIO', page: 2 }] } }] } },
+    answer('El 50 % a la firma y el 50 % a la entrega.'),
+  );
+  await ask(page, '¿Cuánto es el precio?');
+  await expect(page.locator('#askOut').getByText('Son 1.800 € más IVA.')).toBeVisible();
+  await ask(page, '¿y cuándo se paga?');
+  await expect(page.locator('#askOut').getByText('El 50 % a la firma y el 50 % a la entrega.')).toBeVisible();
+
+  const [first, second] = api.callsTo('POST', '/api/ask');
+  expect(first.body.history).toBeUndefined();
+  expect(second.body.history).toEqual([{ request: '¿Cuánto es el precio?', result: 'Respuesta: Son 1.800 € más IVA.' }]);
+  expect(second.body.history_summary).toBeUndefined();
+
+  const handle = page.getByRole('button', { name: 'Conversación (2)' });
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  await handle.click();
+  const list = page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' });
+  await expect(list.locator('.convo-turn')).toHaveCount(2);
+  await expect(list.locator('.convo-req')).toHaveText(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
+  await list.getByText('pág. 2').click();
+  await expect(list).toBeHidden();
+  await expect(page.locator('#pages .sheet').nth(1)).toBeInViewport();
+  await handle.click();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  // a drag up on the handle pulls the list up; a drag down puts it back
+  const box = await handle.boundingBox();
+  const drag = async dy => {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(-80);
+  await expect(list).toBeVisible();
+  await expect(handle).toHaveAttribute('aria-expanded', 'true');
+  await drag(80);
+  await expect(list).toBeHidden();
+
+  // the conversation is saved with the file: after a reload, opening it again shows it and the next request carries it
+  const saved = () => page.evaluate(() => new Promise(done => {
+    const open = indexedDB.open('clipito');
+    open.onerror = () => done(null);
+    open.onsuccess = () => {
+      const db = open.result;
+      const t = db.transaction(['files', 'conversations']);
+      const files = t.objectStore('files').count();
+      const talks = t.objectStore('conversations').getAll();
+      t.oncomplete = () => { db.close(); done({ files: files.result, turns: talks.result.map(r => r.conversation.turns.length) }); };
+    };
+  }));
+  await expect.poll(saved).toEqual({ files: 1, turns: [2] });
+  await page.reload();
+  await page.locator('[data-open]:visible').first().click();
+  await expect(page.getByRole('button', { name: 'Conversación (2)' })).toBeVisible();
+  api.replyAsk(answer('Tres meses.'));
+  await ask(page, '¿y cuánto dura?');
+  await expect(page.locator('#askOut').getByText('Tres meses.')).toBeVisible();
+  expect(api.callsTo('POST', '/api/ask').at(-1).body.history.map(t => t.request)).toEqual(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
+});
+
+test('the model chip sends Haiku by default and Sonnet once chosen, and remembers it', async ({ page, api }) => {
+  const chip = page.getByRole('button', { name: 'Modelo: Haiku' });
+  await expect(chip).toBeVisible();
+  api.replyAsk(answer('Uno.'), answer('Dos.'));
+  await ask(page, '¿De qué va?');
+  await expect(page.locator('#askOut').getByText('Uno.')).toBeVisible();
+  await chip.click();
+  await page.getByRole('menuitemradio', { name: /Sonnet/ }).click();
+  await expect(page.getByRole('button', { name: 'Modelo: Sonnet' })).toBeVisible();
+  await ask(page, '¿Y la fecha?');
+  await expect(page.locator('#askOut').getByText('Dos.')).toBeVisible();
+  const [first, second] = api.callsTo('POST', '/api/ask');
+  expect(first.body.model).toBe('haiku');
+  expect(second.body.model).toBe('sonnet');
+  expect(first.headers.accept).toBe('text/event-stream');
+  expect(await page.evaluate(() => localStorage.getItem('clipito.ask-model'))).toBe('sonnet');
+});
+
+test('a streamed answer runs the validated result and names the model that answered', async ({ page, api }) => {
+  api.replyAsk(streamed(
+    [{ type: 'step', name: 'rotate_pages' }, { type: 'text', text: 'Giro' }],
+    { body: { blocked: false, message: null, model: 'claude-sonnet-5-5', route: 'llm', tool_calls: [{ name: 'rotate_pages', input: { pages: [1], degrees: 90 } }, { name: 'answer', input: { text: 'Girada.' } }] } },
+  ));
+  await ask(page, 'Gira la primera página');
+  await expect(page.locator('#pages .sheet').first()).toHaveCSS('aspect-ratio', '842 / 595');
+  await expect(page.locator('#askOut').getByText('Girada.')).toBeVisible();
+  await expect(page.locator('#askOut .ai')).toHaveAttribute('title', 'Responde una IA (Claude Sonnet 5.5). Puede equivocarse.');
 });

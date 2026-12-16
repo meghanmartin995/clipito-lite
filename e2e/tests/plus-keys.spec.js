@@ -3,15 +3,15 @@ import { CONTRACT } from '../fixtures/samples.js';
 import { askBox, openApp, openPdf } from '../fixtures/app.js';
 
 /* Each row of the + menu has a letter (issue #166). The letter does what choosing the row does,
-   with the menu open or closed, and never fires while the person types. */
+   only with the menu open or the focus on + (WCAG 2.1.4, #240), and never fires while the person types. */
 const ROWS = [
   { name: 'Firma', key: 'f', dialog: 'Tu firma' },
   { name: 'Iniciales', key: 'i', dialog: 'Tu firma' },
   { name: 'Firma digital', key: 'd', placing: 'la firma digital' },
   { name: 'Sello de empresa', key: 'e', dialog: 'Sello de empresa' },
   { name: 'Texto', key: 't', placing: 'el texto' },
-  { name: 'Fecha', key: 'h', placing: 'la fecha' },
-  { name: 'Marca', key: 'm', placing: 'la marca' },
+  { name: 'Fecha', key: 'h', placing: 'la fecha', status: 'Fecha' },
+  { name: 'Marca', key: 'm', placing: 'la marca', status: 'Marca' },
 ];
 
 /* what the person sees after choosing: place mode and its hint, the dialog, the menu */
@@ -28,6 +28,7 @@ async function reset(page) {
   await page.evaluate(() => document.activeElement?.blur?.()); // the focus back on the page
 }
 const nothing = { placing: false, hint: null, dialog: null, menu: false };
+const plus = page => page.getByRole('button', { name: 'Añadir a la página' });
 
 test.beforeEach(async ({ page, isMobile }) => {
   test.skip(isMobile, 'letters need a keyboard; on a phone nothing changes');
@@ -49,17 +50,20 @@ test('each row of the + menu shows its letter and announces it', async ({ page }
 });
 
 for (const row of ROWS) {
-  test(`${row.key.toUpperCase()} does what ${row.name} does in the + menu, with the menu closed and open`, async ({ page }) => {
+  test(`${row.key.toUpperCase()} does what ${row.name} does in the + menu, with + focused or the menu open`, async ({ page }) => {
     await page.getByRole('button', { name: 'Añadir a la página' }).click();
     await page.getByRole('menuitem', { name: row.name, exact: true }).click();
     const clicked = await settled(page);
     expect(clicked.menu).toBe(false);
     if (row.placing) {
       expect(clicked.placing).toBe(true);
-      expect(clicked.hint).toMatch(new RegExp(`donde va ${row.placing}$`));
+      expect(clicked.hint).toMatch(row.status ? `${row.status} · Esc para terminar` : new RegExp(`donde va ${row.placing}$`)); // a row that stays on says so (#213)
     } else expect(clicked.dialog).toBe(row.dialog);
     await reset(page);
 
+    await page.keyboard.press(row.key); // anywhere else on the page the letter does nothing
+    expect(await state(page)).toEqual(nothing);
+    await plus(page).focus();
     await page.keyboard.press(row.key);
     await expect.poll(() => state(page)).toEqual(clicked);
     await reset(page);
@@ -79,6 +83,7 @@ test('typing in the ask box triggers nothing', async ({ page }) => {
 });
 
 test('typing in a text item triggers nothing', async ({ page }) => {
+  await plus(page).focus();
   await page.keyboard.press('t');
   await expect.poll(() => state(page).then(s => s.placing)).toBe(true);
   const sheet = page.locator('#pages .sheet').first();
@@ -92,12 +97,14 @@ test('typing in a text item triggers nothing', async ({ page }) => {
 });
 
 test('a letter does nothing with a dialog open or a modifier held', async ({ page }) => {
+  await plus(page).focus();
   await page.keyboard.press('e');
   await expect.poll(() => state(page).then(s => s.dialog)).toBe('Sello de empresa');
   await page.getByRole('dialog').getByRole('button').last().focus();
   await page.keyboard.press('f');
   expect((await state(page)).dialog).toBe('Sello de empresa');
   await reset(page);
+  await plus(page).focus();
   for (const mod of ['Alt', 'Shift', 'Control']) await page.keyboard.press(`${mod}+h`);
   expect(await state(page)).toEqual(nothing);
 });
@@ -108,4 +115,31 @@ test('with no document open the letters do nothing', async ({ page }) => {
   await page.keyboard.press('t');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await page.evaluate(() => document.body.classList.contains('placing'))).toBe(false);
+});
+
+test('a letter does nothing with the focus on a page thumbnail', async ({ page }) => {
+  const thumb = page.locator('#rail .thumb').first();
+  await thumb.focus();
+  await expect(thumb).toBeFocused();
+  await page.keyboard.press('h');
+  expect(await state(page)).toEqual(nothing);
+});
+
+test('Esc in the menu, choosing a row and ending a tool give the focus back to +', async ({ page }) => {
+  await plus(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
+  await expect(plus(page)).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Fecha', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state(page).then(s => s.placing)).toBe(true);
+  await expect(plus(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  expect(await state(page)).toEqual(nothing);
+  await expect(plus(page)).toBeFocused();
 });

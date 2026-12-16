@@ -25,6 +25,12 @@
   to = "/firmar/"
   status = 301
 
+# La página de un documento enviado solo para ver: el token también va después de la #.
+[[redirects]]
+  from = "/ver"
+  to = "/ver/"
+  status = 301
+
 # Cabeceras de seguridad. La CSP admite lo que carga la web: el propio origen, la API de
 # Render, la ingesta de Sentry (UE), el worker de pdf.js y las URL blob: y data:.
 # 'wasm-unsafe-eval' en script-src deja compilar el WebAssembly del OCR y el del decodificador de .heic (heic-to),
@@ -42,5 +48,11 @@
 # La pantalla de quien firma no se indexa. Su <meta name="referrer"> evita que el token salga en un Referer.
 [[headers]]
   for = "/firmar/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# La página de un documento enviado solo para ver tampoco se indexa, y su <meta name="referrer"> también guarda el token.
+[[headers]]
+  for = "/ver/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"

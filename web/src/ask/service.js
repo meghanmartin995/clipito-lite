@@ -216,12 +216,14 @@ export function rate(feedback, value) {
 }
 
 /* Asks again while the API is asleep: waits 2, 4, 8 and then 16 s, inside a 60 s window from the first send.
+   onEvent, if given, gets the streamed progress of each attempt (ask-client.js).
    Each attempt is cut at 40 s or at what is left of the window. Returns the first answer that is not asleep, or the last one. */
-export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {} }) {
+export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {}, onEvent }) {
   const start = now();
   for (let attempt = 0; ; attempt++) {
     const left = WAKE_WINDOW_MS - (now() - start);
-    const result = await ask(args, { timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, left) });
+    // With onEvent, the answer comes as a stream and each step or draft reaches it as it arrives.
+    const result = await ask(args, { timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, left), ...(onEvent ? { onEvent } : {}) });
     if (result.reason !== 'asleep') return result;
     onWaking();
     const delay = WAKE_DELAYS_MS[Math.min(attempt, WAKE_DELAYS_MS.length - 1)];
@@ -269,6 +271,8 @@ export async function runAsk(request, deps) {
     // What the person added to the pages, so «quita mi firma» knows there is one: type, page and id, never the text of a text.
     ...(deps.items ? { items: deps.items() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
+    // The conversation about this document (#211), masked by deps.conversation with the saved details.
+    ...(deps.conversation ? deps.conversation(saved) : {}),
   });
   if (!result.ok) {
     if (result.reason === 'budget_exhausted') return { kind: 'paused', result };
@@ -294,7 +298,7 @@ export async function runAsk(request, deps) {
     while (!isIdle()) await wait();
     if (name !== 'answer') onStep(++step, steps, { name, input });
     try {
-      const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
+      const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.translation.model ?? result.model } } : input, details());
       // A saved detail never changes without a yes: «¿Cambiar tu DNI a 4471?». Cancelar stops the request there.
       if (name === 'set_detail' && deps.confirmDetail && !(await deps.confirmDetail(unmasked))) return stop({ name, input });
       const hadSignature = deps.hasSignature ? deps.hasSignature() : true;

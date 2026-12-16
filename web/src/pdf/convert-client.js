@@ -21,10 +21,14 @@ async function readBody(response) {
 }
 
 export function createConvertClient({ baseUrl, fetch, clientId, timeoutMs = DEFAULT_TIMEOUT_MS }) {
-  /* file: the document. onSlow runs once if the answer takes longer than slowMs. Returns the PDF bytes or throws PdfError. */
-  async function convert(file, { onSlow, slowMs = DEFAULT_SLOW_MS } = {}) {
+  /* file: the document. onSlow runs once if the answer takes longer than slowMs. signal (optional) stops the call, as the timeout does.
+     Returns the PDF bytes or throws PdfError. */
+  async function convert(file, { onSlow, slowMs = DEFAULT_SLOW_MS, signal } = {}) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const stop = () => controller.abort();
+    if (signal?.aborted) stop();
+    signal?.addEventListener('abort', stop, { once: true });
     const slow = onSlow ? setTimeout(onSlow, slowMs) : null;
     try {
       const form = new FormData();
@@ -49,6 +53,7 @@ export function createConvertClient({ baseUrl, fetch, clientId, timeoutMs = DEFA
     } finally {
       clearTimeout(timeout);
       if (slow) clearTimeout(slow);
+      signal?.removeEventListener('abort', stop);
     }
   }
   return { convert };

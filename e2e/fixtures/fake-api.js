@@ -17,6 +17,9 @@ const reply = (body, status = 200) => ({ status, body });
 export const answer = text => reply({ blocked: false, message: null, tool_calls: [{ name: 'answer', input: { text } }] });
 export const actions = (...tool_calls) => reply({ blocked: false, message: null, tool_calls });
 export const blocked = () => reply({ blocked: true, message: BLOCKED_MESSAGE, tool_calls: [] });
+/* A streamed answer of /api/ask (#216), as the API sends it with Accept: text/event-stream: the progress events, then the result. */
+const sseEvent = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+export const streamed = (events, result) => ({ status: 200, sse: [...events.map(e => sseEvent(e.type, e)), sseEvent('result', result.body)].join('') });
 
 /* Answers of POST /api/convert: the PDF it returns (the form sample by default) or an error with its code. */
 export const converted = (path = FORM) => ({ status: 200, pdf: readFileSync(path) });
@@ -38,8 +41,8 @@ export function createSignRequests() {
   const answered = () => json(409, { error: 'already_answered', message: 'already_answered' });
   const store = {
     requests,
-    /* Makes the link of that signer token behave as past its deadline. */
-    expire(signerToken) { requests.find(item => item.signerToken === signerToken).expired = true; },
+    /* Makes the link of that signer (or view) token behave as past its deadline. */
+    expire(signerToken) { requests.find(item => item.signerToken === signerToken || item.viewToken === signerToken).expired = true; },
     handle(method, path, headers, body) {
       const token = headers['x-sign-token'] ?? '';
       const route = `${method} ${path.slice(SIGN.length)}`;
@@ -52,6 +55,19 @@ export function createSignRequests() {
         });
         return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
       }
+      if (route === 'POST /share') { // Solo enviar: only to read and download, 7 days, no sender token in the answer
+        const id = next++;
+        requests.push({
+          id, kind: 'share', viewToken: `VIEW-${id}`, document: body.document, documentName: body.document_name, senderName: body.sender_name,
+          clientId: headers['x-client-id'], expired: false,
+        });
+        return json(201, { token: `VIEW-${id}`, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
+      }
+      const forShare = byToken(token, 'viewToken');
+      if (route === 'GET /shared') {
+        return forShare ? json(200, { document_name: forShare.documentName, sender_name: forShare.senderName, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }) : notFound();
+      }
+      if (route === 'GET /shared/document') return forShare ? pdfBytes(forShare.document) : notFound();
       const forSigner = byToken(token, 'signerToken');
       const forSender = byToken(token, 'senderToken');
       if (route === 'GET /signer') {
@@ -136,6 +152,7 @@ export const test = base.extend({
       calls.push({ method, path, headers: request.headers(), body, raw: path === '/api/convert' ? request.postDataBuffer() : undefined });
       if (method === 'POST' && path === '/api/ask') {
         const next = queue.shift() ?? answer('Respuesta de prueba');
+        if (next.sse) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/event-stream', body: next.sse });
         return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
       }
       if (method === 'POST' && path === '/api/convert') {

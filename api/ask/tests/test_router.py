@@ -493,7 +493,8 @@ def own(monkeypatch):
         },
     )
     monkeypatch.delenv("ASK_OWN_KEY_LIMIT", raising=False)
-    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL_SONNET", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL_HAIKU", raising=False)
     wiring._own_key_usage.cache_clear()
     yield state
     wiring._own_key_usage.cache_clear()
@@ -514,10 +515,19 @@ def test_own_key_request_uses_claude_with_that_key(setup, own):
 def test_own_key_request_uses_anthropic_model_of_the_environment(
     setup, own, monkeypatch
 ):
-    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("ANTHROPIC_MODEL_SONNET", "claude-haiku-5-5")
     s = setup()
-    assert s.post(headers=OWN_HEADERS).status_code == 200
+    assert s.post(headers=OWN_HEADERS, model="sonnet").status_code == 200
     assert own.client.kwargs["model"] == "claude-haiku-5-5"
+
+
+def test_own_key_request_uses_the_model_the_person_chose(setup, own):
+    s = setup()
+    response = s.post(headers=OWN_HEADERS, model="sonnet")
+    assert response.status_code == 200
+    assert own.client.kwargs["model"] == "claude-sonnet-5-5"
+    assert own.client.kwargs["tool_choice"] == {"type": "auto"}
+    assert response.json()["model"] == "claude-sonnet-5-5"
 
 
 def test_own_key_is_trimmed_before_use(setup, own):
@@ -1008,6 +1018,7 @@ def test_translation_in_the_request_returns_translation_and_model(setup):
         "language": "en",
         "text": "Rent 850",
         "partial": False,
+        "model": "claude-haiku-5-5",
     }
     assert body["model"] == "claude-haiku-5-5"
     assert [c["name"] for c in body["tool_calls"]] == ["translate"]
@@ -1093,3 +1104,72 @@ def test_web_off_topic_text_is_the_blocked_message_of_the_api():
     for text in (service, app, fake):
         variants = re.findall(r"Solo puedo ayudarte con este documento[^'\"]*", text)
         assert set(variants) == {BLOCKED_MESSAGE}
+
+
+# --- Modelo elegido y streaming (#216) ---
+
+STREAM_HEADERS = {**HEADERS, "Accept": "text/event-stream"}
+
+
+def _events(text: str) -> list[tuple[str, dict]]:
+    import json
+
+    found = []
+    for chunk in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in chunk.splitlines())
+        found.append((lines["event"], json.loads(lines["data"])))
+    return found
+
+
+def test_model_outside_the_list_is_422(setup):
+    s = setup([tool_use("fill", {})])
+    assert s.post(model="opus").status_code == 422
+    assert s.anthropic.kwargs is None
+
+
+def test_stream_sends_steps_then_the_validated_result(setup):
+    evidence = [{"quote": "Renta 850", "page": 1}]
+    s = setup(
+        [
+            tool_use("fill", {}),
+            tool_use("answer", {"text": "La renta es 850", "evidence": evidence}),
+        ]
+    )
+    response = s.post(
+        "rellena y dime la renta", page_text="Renta 850", headers=STREAM_HEADERS
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = _events(response.text)
+    assert events[0] == ("step", {"type": "step", "name": "fill"})
+    assert ("text", {"type": "text", "text": "La renta es 850"}) in events
+    kind, result = events[-1]
+    assert kind == "result"
+    assert [c["name"] for c in result["tool_calls"]] == ["fill", "answer"]
+    assert result["model"] == "claude-haiku-5-5"
+    assert s.anthropic.streamed is True
+    assert s.tracer.traces[0].first_event_seconds is not None
+
+
+def test_stream_error_carries_the_json_status(setup):
+    s = setup([tool_use("fill", {})], error=_connection_error())
+    events = _events(s.post(headers=STREAM_HEADERS).text)
+    assert events == [
+        ("error", {"status": 502, "detail": "No se pudo atender la petición"})
+    ]
+
+
+def test_stream_limit_is_an_error_event_with_429(setup):
+    s = setup([tool_use("fill", {})], environ={"ASK_LIMIT_PER_CLIENT": "1"})
+    s.post(headers=STREAM_HEADERS)
+    kind, data = _events(s.post(headers=STREAM_HEADERS).text)[-1]
+    assert kind == "error"
+    assert data["status"] == 429
+    assert data["error"] == "actions_limit_reached"
+
+
+def test_without_stream_header_the_answer_is_json(setup):
+    s = setup([tool_use("fill", {})])
+    response = s.post()
+    assert response.headers["content-type"].startswith("application/json")
+    assert s.anthropic.streamed is False

@@ -62,8 +62,8 @@ export async function fillDetails(page, details = DETAILS) {
   for (const [label, value] of Object.entries(details)) await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
 }
 
-/* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties. */
-export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.toast').filter({ hasText: new RegExp(`¿(${verb}) como`) });
+/* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
+export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
 /* Fills the details window that Rellenar por mí opens and confirms it. On a document with two parties it first answers «¿Rellenas como…?»
    with side, or with the last party: in the samples, the one whose blanks are open. */
@@ -90,6 +90,25 @@ export async function downloadPdf(page) {
   const file = await download;
   const bytes = readFileSync(await file.path());
   return { name: file.suggestedFilename(), bytes, pdf: await PDFDocument.load(bytes) };
+}
+
+/* Who signs from a link on a computer: the link opens the app with Firmar y devolver as the main button. Draws with the mouse in Tu firma
+   (it opens on Dibujar when there is no saved signature) and gives the document back; with a saved signature it goes back at once. */
+export async function signBackInApp(laura, { type } = {}) {
+  await expect(laura.locator('#doc')).toBeVisible();
+  const dialog = laura.getByRole('dialog');
+  const pad = dialog.getByRole('heading', { name: 'Tu firma' });
+  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
+  if (await pad.isVisible()) {
+    if (type) {
+      await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
+      await dialog.getByLabel('Tu nombre', { exact: true }).fill(type);
+    } else {
+      await drawSignature(laura);
+    }
+    await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
+  }
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
 }
 
 /* «Tu firma» opens on Dibujar (#196): draws one stroke on its pad, so its main button (Firmar or Guardar) can save it. With press, presses it too. */

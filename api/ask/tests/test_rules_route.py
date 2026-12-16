@@ -297,8 +297,12 @@ def test_rules_plan_is_made_once(harness, monkeypatch):
         return original(*args, **kwargs)
 
     monkeypatch.setattr(application, "plan_by_rules", counted)
-    harness().use_case.answer(command("Fírmalo"))
-    assert calls == ["Fírmalo"]
+    h = harness()
+    h.use_case.answer(command("Fírmalo", page_text="Contrato de Ana Pérez"))
+    # Planear es barato y puede repetirse; lo caro es enmascarar el documento, que una
+    # orden de las reglas no usa (#212): solo se enmascara la petición, una vez.
+    assert set(calls) == {"Fírmalo"}
+    assert h.guards.masked_inputs == ["Fírmalo"]
 
 
 def test_filters_run_before_the_rules_route(harness):

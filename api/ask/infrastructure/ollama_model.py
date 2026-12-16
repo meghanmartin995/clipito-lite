@@ -20,6 +20,7 @@ from api.ask.infrastructure.prompts import (
     PROMPT_VERSION,
     PROMPTS,
     added_block,
+    conversation_block,
     document_block,
     document_parts,
 )
@@ -74,7 +75,11 @@ class OllamaModel:
         has_signature: bool | None = None,
         extra_text: str = "",
         items: Sequence[Any] | None = None,
+        history: Sequence[Any] = (),
+        history_summary: str = "",
+        on_event: Any = None,
     ) -> ModelReply:
+        # Sin streaming: los avances no se envían y la respuesta llega entera al final.
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         data = self._chat(
             {
@@ -86,7 +91,12 @@ class OllamaModel:
                         "role": "user",
                         "content": "\n\n".join(
                             part
-                            for part in (f"{head}{tail}", added_block(items), request)
+                            for part in (
+                                f"{head}{tail}",
+                                added_block(items),
+                                conversation_block(history, history_summary),
+                                request,
+                            )
                             if part
                         ),
                     },

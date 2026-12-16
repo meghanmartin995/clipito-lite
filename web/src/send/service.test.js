@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pendingSends, pickSignerSpot,
-  inkBounds, momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, signLink, signatureItem, signerRule, tokenOf,
+  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, sendModes, shareAlive, signLink, signatureItem, signerRule, tokenOf, viewLink,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
 
@@ -103,17 +103,6 @@ describe('the signature image', () => {
   test('reads the size of a PNG', () => {
     expect(pngSize(png(200, 80))).toEqual({ w: 200, h: 80 });
     expect(pngSize(new Uint8Array([1, 2, 3]))).toEqual({ w: 0, h: 0 });
-  });
-
-  test('the ink of a drawing is cut to its box with a margin, inside the image', () => {
-    const rgba = new Uint8ClampedArray(10 * 6 * 4);
-    const ink = (x, y) => { rgba[(y * 10 + x) * 4 + 3] = 255; };
-    expect(inkBounds(rgba, 10, 6, 2)).toBeNull();
-    ink(3, 2); ink(6, 3);
-    expect(inkBounds(rgba, 10, 6)).toEqual({ x: 3, y: 2, w: 4, h: 2 });
-    expect(inkBounds(rgba, 10, 6, 2)).toEqual({ x: 1, y: 0, w: 8, h: 6 });
-    ink(9, 5);
-    expect(inkBounds(rgba, 10, 6, 4)).toEqual({ x: 0, y: 0, w: 10, h: 6 });
   });
 
   test('centre in fractions of the page and a size in fractions of its width', () => {
@@ -229,11 +218,44 @@ describe('texts of the state', () => {
     }
   });
 
+  test('a document only sent to read: «Enviado a Laura» on its card until the link expires, Enviar on the buttons', () => {
+    const now = Date.parse('2026-12-16T10:00:00Z');
+    const shared = { signer: 'Laura', status: 'shared', expiresAt: '2026-12-23T10:00:00Z' };
+    expect(cardText(shared, now)).toBe('Enviado a Laura');
+    expect(cardText(shared, Date.parse('2026-12-23T10:00:00Z'))).toBe('');
+    expect(shareAlive(shared, now)).toBe(true);
+    expect(shareAlive({ ...shared, expiresAt: undefined }, now)).toBe(true);
+    expect(shareAlive(entry('waiting'), now)).toBe(false);
+    expect(buttonText(shared)).toBe('Enviar');
+    expect(mainText(shared)).toBe('Enviar');
+    expect(sendAction(shared)).toBe('window');
+    expect(pendingSends(['f'], () => shared)).toEqual([]);
+  });
+
+  test('Enviar is never the main button without a site for someone else, also after only sending it to read', () => {
+    const base = { isReal: true, hasCert: false, signed: true, hasSite: true, entry: { signer: 'Laura', status: 'shared' } };
+    expect(offersSend(base)).toBe(true);
+    expect(offersSend({ ...base, hasSite: false })).toBe(false);
+    expect(offersSend({ ...base, hasSite: false, entry: null })).toBe(false);
+  });
+
+  test('the window opens on «Para que firme» with a site for someone else, on «Solo enviar» without one, and only shares a certified document', () => {
+    expect(sendModes({ hasSite: true })).toEqual({ modes: ['sign', 'share'], mode: 'sign' });
+    expect(sendModes({ hasSite: false })).toEqual({ modes: ['sign', 'share'], mode: 'share' });
+    expect(sendModes({ hasSite: true, certified: true })).toEqual({ modes: ['share'], mode: 'share' });
+  });
+
   test('what pressing Enviar does', () => {
     expect(sendAction(null)).toBe('window');
     expect(sendAction(entry('declined'))).toBe('window');
     expect(sendAction(entry('waiting'))).toBe('copy');
     expect(sendAction(entry('signed'))).toBe('record');
+  });
+});
+
+describe('the link to read', () => {
+  test('goes to /ver/ with the token after the #', () => {
+    expect(viewLink('https://lite.clipito.app/', 'VIEW')).toBe('https://lite.clipito.app/ver/#VIEW');
   });
 });
 

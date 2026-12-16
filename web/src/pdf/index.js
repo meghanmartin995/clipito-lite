@@ -8,6 +8,7 @@ import { lockPdf } from './lock.js';
 import { exportFile, compressAt, drawCloseUp, plainName, MIN_GAIN } from './export.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
+import { coverFromPixels } from './background.js';
 import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
 import { XFA_DYNAMIC, REPAIRED } from './strings.js';
 import { createConvertClient } from './convert-client.js';
@@ -26,15 +27,16 @@ const DOCUMENT = /\.(docx?|odt|rtf|txt|pages|xlsx?|ods|csv|pptx?|odp|key|numbers
 export const isDocument = file => DOCUMENT.test(file?.name || '');
 
 /* Converts a document to a PDF File named after it. Over 20 MB it fails without touching the network.
-   onSlow runs once if the converter takes more than 8 seconds, or 4 while the API has not answered on this page (it may be waking up). */
-export async function convertDocument(file, { onSlow } = {}) {
+   onSlow runs once if the converter takes more than 8 seconds, or 4 while the API has not answered on this page (it may be waking up).
+   signal (an AbortSignal) stops the call: it then throws as if the converter did not answer. */
+export async function convertDocument(file, { onSlow, signal } = {}) {
   if (file.size > MAX_CONVERT_BYTES) throw convertError(FILE_TOO_LARGE);
   const client = createConvertClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: async (...args) => { const response = await globalThis.fetch(...args); markApiAwake(); return response; }, // a PDF or an HTTP error: it is awake
     clientId: getClientId,
   });
-  const bytes = await client.convert(file, { onSlow, slowMs: isApiAwake() ? undefined : WAKING_AFTER_MS });
+  const bytes = await client.convert(file, { onSlow, signal, slowMs: isApiAwake() ? undefined : WAKING_AFTER_MS });
   return new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' });
 }
 
@@ -181,6 +183,34 @@ export function renderPage(page, width) {
   return drawPage(open.get(page.src).pdf, page.n, width, page.rot || 0);
 }
 
+/* Pixels per point at which a page is drawn to read the background behind edited text. */
+const COVER_SCALE = 2;
+
+/* What covers each box (PDF points from the corner of the visible box, as text items) on the page as drawn without turns:
+   [{ color: [r, g, b], patch?: PNG data URL }], see background.coverFromPixels. A page that cannot be drawn gives [] . */
+export async function findCovers(page, boxes) {
+  const entry = open.get(page.src);
+  if (!entry || !boxes.length) return [];
+  try {
+    const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+    // the page's own turn is undone, so the canvas has the axes of the points (y down)
+    const canvas = await drawPage(entry.pdf, page.n, w * COVER_SCALE, (360 - rot) % 360, { dpr: 1 });
+    const k = canvas.width / w;
+    const img = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
+    return boxes.map(b => {
+      const cover = coverFromPixels(img, { x0: b.x * k, x1: (b.x + b.w) * k, y0: (h - b.y - b.h) * k, y1: (h - b.y) * k });
+      if (!cover.patch) return cover;
+      const c = document.createElement('canvas');
+      c.width = cover.patch.width;
+      c.height = cover.patch.height;
+      c.getContext('2d').putImageData(new ImageData(cover.patch.data, c.width, c.height), 0, 0);
+      return { color: cover.color, patch: c.toDataURL('image/png') };
+    });
+  } catch {
+    return [];
+  }
+}
+
 const sourcesFor = pages => Object.fromEntries(sourceIds(pages).map(id => [id, { bytes: open.get(id).bytes, password: open.get(id).password }]));
 
 function save(blob, filename) {
@@ -257,6 +287,18 @@ export async function preparePngs(pages, name, marks) {
     entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: png.blob });
   }
   return { blob: await zipPngs(entries), filename: `${stem(name)} (imágenes).zip`, skipped };
+}
+
+/* The PDF made small enough to send (at most maxBytes): compressed at Recomendada, then at Máxima if that is not enough.
+   Returns the smallest of the copies tried, which may still be over maxBytes. */
+export async function shrinkToFit(bytes, maxBytes, { compress = compressAt } = {}) {
+  let best = bytes;
+  for (const level of ['medium', 'high']) {
+    if (best.length <= maxBytes) break;
+    const { bytes: out } = await compress(bytes, level);
+    if (out.length < best.length) best = out;
+  }
+  return best;
 }
 
 /* Below this gain the smaller PDF is not worth it and the normal one is downloaded. */

@@ -40,7 +40,7 @@ test('shows that it is converting while the API answers', async ({ page }) => {
   });
   await openApp(page);
   await page.locator('#fileIn').setInputFiles(DOCX);
-  await expect(page.getByText('Convirtiendo…')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Convirtiendo a PDF…' })).toBeVisible();
   await expect(thumbnails(page)).toHaveCount(0);
   release();
   await expect(thumbnails(page).first()).toBeVisible();

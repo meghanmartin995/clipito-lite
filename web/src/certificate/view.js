@@ -37,9 +37,9 @@ export function createPanelView(root, { platform, onReady }) {
         + (offer && !(useStored && remembered) ? `<label class="remember"><input type="checkbox" id="p12touch" checked>${REMEMBER_TOUCH}</label>` : '');
     root.innerHTML = (useStored
       ? `<div class="filebox has">${LOCK}<span><b>${esc(stored.holder || stored.fileName)}</b><br><small>${STORED}</small></span><button type="button" class="linkbtn certchg" style="margin-left:auto">${CHANGE}</button></div>`
-      : `<label class="filebox${file ? ' has' : ''}" for="p12">${LOCK}<span id="p12name">${file ? `<b>${esc(file.name)}</b><br><small>${WILL_STORE}</small>` : `<b>${PICK}</b><br><small>${PICK_HINT}</small>`}</span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
+      : `<label class="filebox${file ? ' has' : ''}" for="p12" tabindex="0">${LOCK}<span id="p12name">${file ? `<b>${esc(file.name)}</b><br><small>${WILL_STORE}</small>` : `<b>${PICK}</b><br><small>${PICK_HINT}</small>`}</span><input id="p12" type="file" accept=".p12,.pfx" hidden></label>
         <button type="button" class="linkbtn certhelp">${WHERE}</button><div class="muted certsteps" hidden style="font-size:12px">${stepsHtml(platform)}</div>`)
-      + `${passwordHtml}<p class="certerr" role="alert" hidden style="margin:0;color:#ff8a8a;font-size:13px"></p>`;
+      + `${passwordHtml}<p class="certerr" id="p12err" role="alert" hidden style="margin:0;color:#ff8a8a;font-size:13px"></p>`;
     password = root.querySelector('#p12pw');
     remember = root.querySelector('#p12touch');
     if (password) password.oninput = ready;
@@ -51,9 +51,14 @@ export function createPanelView(root, { platform, onReady }) {
       root.querySelector('#p12').onchange = e => choose(e.target.files[0]);
       ['dragenter', 'dragover'].forEach(ev => box.addEventListener(ev, e => { e.preventDefault(); box.classList.add('over'); }));
       ['dragleave', 'drop'].forEach(ev => box.addEventListener(ev, e => { e.preventDefault(); box.classList.remove('over'); if (ev === 'drop') choose(e.dataTransfer.files[0]); }));
+      // the box opens the file picker from the keyboard too
+      box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); root.querySelector('#p12').click(); } });
     }
     ready();
+    // the focus goes into the window: the password when there is a file, else the file box (or the first button) when it is outside
+    const win = root.closest('[role=dialog]') ?? root;
     if ((file || useStored) && password) password.focus();
+    else if (!win.contains(document.activeElement)) (box ?? root.querySelector('.btn.primary:not(:disabled), button'))?.focus();
   };
 
   function usePassword() {
@@ -80,8 +85,14 @@ export function createPanelView(root, { platform, onReady }) {
       p.textContent = text;
       if (detail) { const small = document.createElement('small'); small.style.display = 'block'; small.textContent = detail; p.appendChild(small); }
       p.hidden = false;
+      if (password) { password.setAttribute('aria-invalid', 'true'); password.setAttribute('aria-describedby', 'p12err'); password.focus(); }
     },
-    clearError() { const p = root.querySelector('.certerr'); if (p) p.hidden = true; },
+    clearError() {
+      const p = root.querySelector('.certerr');
+      if (p) p.hidden = true;
+      password?.removeAttribute('aria-invalid');
+      password?.removeAttribute('aria-describedby');
+    },
     clearPassword() { if (password) password.value = ''; },
   };
 }

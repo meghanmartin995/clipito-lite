@@ -25,7 +25,11 @@ services:
       # Sin ella y sin Ollama en Render, /api/ask responde 502.
       - key: ANTHROPIC_API_KEY
         sync: false
-      - key: ANTHROPIC_MODEL
+      # Ids de los dos modelos que se eligen en la caja (#216): Haiku, por defecto y de reserva
+      # cuando el gasto del mes pasa del 70 % del presupuesto, y Sonnet, opcional.
+      - key: ANTHROPIC_MODEL_SONNET
+        value: claude-sonnet-5-5
+      - key: ANTHROPIC_MODEL_HAIKU
         value: claude-haiku-5-5
       # Peticiones diarias de /api/ask por persona (vacía o no válida: 50). 50 es el límite de esta
       # demo; en un producto real sería una suscripción (Clipito Plus) o la clave de Anthropic propia.
@@ -85,11 +89,11 @@ services:
     name: clipito-lite-gotenberg
     runtime: image
     image:
-      url: docker.io/gotenberg/gotenberg:8.15.3
+      url: docker.io/gotenberg/gotenberg:9.15.0-libreoffice
     plan: free
     region: frankfurt
     healthCheckPath: /health
-    dockerCommand: gotenberg --api-enable-basic-auth --chromium-disable-routes=true
+    dockerCommand: gotenberg --api-enable-basic-auth
     envVars:
       - key: PORT
         value: "3000"

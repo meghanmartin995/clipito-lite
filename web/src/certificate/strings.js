@@ -63,7 +63,7 @@ export const CERT_EN = {
   'No se pudo comprobar si el certificado está revocado': 'Could not check whether the certificate is revoked',
   'Abre Acceso a Llaveros.': 'Open Keychain Access.',
   'Elige Mis certificados y selecciona el tuyo.': 'Choose My Certificates and select yours.',
-  'Archivo → Exportar objetos y guarda como Intercambio de información personal (.p12).': 'File → Export Items and save as Personal Information Exchange (.p12).',
+  'Archivo → Exportar ítems y guarda como Intercambio de información personal (.p12).': 'File → Export Items and save as Personal Information Exchange (.p12).',
   'Escribe una contraseña para el fichero.': 'Type a password for the file.',
   'Pulsa Windows + R, escribe certmgr.msc y acepta; o abre Opciones de Internet → Contenido → Certificados.': 'Press Windows + R, type certmgr.msc and accept; or open Internet Options → Content → Certificates.',
   'En Personal → Certificados, selecciona el tuyo.': 'In Personal → Certificates, select yours.',

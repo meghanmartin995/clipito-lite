@@ -112,6 +112,18 @@ describe('convert client', () => {
       expect([...(await result)]).toEqual([...PDF]);
     });
 
+    test('the signal of Cancelar stops the call', async () => {
+      let seen;
+      const fetch = vi.fn((url, init) => new Promise((resolve, reject) => { seen = init.signal; init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); }));
+      const stop = new AbortController();
+      const outcome = failure(clientWith(fetch).convert(docx(), { signal: stop.signal }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(seen.aborted).toBe(false);
+      stop.abort();
+      expect((await outcome).code).toBe(CONVERTER_UNAVAILABLE);
+      expect(seen.aborted).toBe(true);
+    });
+
     test('onSlow does not run when the answer comes in time', async () => {
       const onSlow = vi.fn();
       await clientWith(async () => pdf()).convert(docx(), { onSlow });

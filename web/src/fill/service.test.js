@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
+  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -259,10 +259,18 @@ describe('marks', () => {
     expect(marks.fields).toEqual({ a: { nombre: 'Ana' } });
     expect(marks.pages['a:0']).toEqual([
       { kind: 'text', x: 101, y: 500, size: 11, text: '12345678Z' },
-      { kind: 'cover', x: 59, y: 697.8, w: 82, h: 13.2 },
+      { kind: 'cover', x: 59, y: 697.14, w: 82, h: 13.86 },
       { kind: 'text', x: 60, y: 700, size: 11, text: 'nuevo' },
-      { kind: 'cover', x: 59, y: 677.8, w: 82, h: 13.2 },
+      { kind: 'cover', x: 59, y: 677.14, w: 82, h: 13.86 },
     ]);
+  });
+
+  test('a cover carries the background read from the page', () => {
+    const edits = { 'a:0': [{ ...pdfEdits['a:0'][0], bg: { color: [230, 230, 230] } }, { ...pdfEdits['a:0'][1], bg: { color: [1, 2, 3], patch: 'data:image/png;base64,AA' } }] };
+    const covers = toMarks({ pages, pdfEdits: edits }).pages['a:0'].filter(m => m.kind === 'cover');
+    expect(covers[0]).toMatchObject({ color: [230, 230, 230] });
+    expect(covers[0].patch).toBeUndefined();
+    expect(covers[1]).toMatchObject({ color: [1, 2, 3], patch: 'data:image/png;base64,AA' });
   });
 
   test('a document with nothing filled has empty marks', () => {
@@ -467,6 +475,37 @@ describe('the room of a blank', () => {
   });
 });
 
+
+describe('realignFills', () => {
+  const page = { w: 595, h: 842 };
+  const text = [
+    { str: 'Nombre: ______________________', x: 64, y: 620.8, w: 284, size: 11 },
+    { str: 'DNI/NIE: _____________________', x: 64, y: 601.6, w: 283, size: 11 },
+  ];
+  const spots = () => findSpots({ text, size: page });
+
+  test('a fill saved one line below its blank (an older build) goes back onto the line of its label, with its value', () => {
+    const [name, dni] = spots();
+    const old = [{ ...name, id: 'gap:name:64:603', x: 64, base: name.base - 1.6 * 11, y: name.y - 1.6 * 11, label: undefined, room: undefined, value: 'Meghan Martin' },
+      { ...dni, id: 'gap:dni:64:584', x: 64, base: dni.base - 1.6 * 11, y: dni.y - 1.6 * 11, value: '12345678Z', theirs: true }];
+    const { fills, moved } = realignFills(old, spots());
+    expect(moved).toBe(true);
+    expect(fills.map(f => [f.id, f.base, f.value, f.theirs])).toEqual([[name.id, 620.8, 'Meghan Martin', undefined], [dni.id, 601.6, '12345678Z', true]]);
+  });
+
+  test('fills already in place do not move, and a fill with no spot of its key stays where it was', () => {
+    const now = spots().map(s => ({ ...s, value: 'x' }));
+    expect(realignFills(now, spots()).moved).toBe(false);
+    const lone = { id: 'gap:email:64:500', key: 'email', kind: 'gap', x: 64, y: 498, w: 200, h: 13, size: 11, base: 500, value: 'a@b.es' };
+    expect(realignFills([lone], spots())).toEqual({ fills: [lone], moved: false });
+  });
+
+  test('a saved label must match the label of the spot', () => {
+    const [name] = spots();
+    const other = { ...name, id: 'old', base: 400, y: 398, label: 'nombre del alumno', value: 'Ana' };
+    expect(realignFills([other], spots()).fills[0]).toBe(other);
+  });
+});
 
 describe('blanks drawn as table cells, boxes and titled blocks', () => {
   const measure = (text, size) => text.length * size * 0.5;

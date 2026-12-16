@@ -24,7 +24,7 @@ async function ask(page, api) {
   api.replyAsk(ASK_CERTIFICATE());
   await askBox(page).fill(REQUEST);
   await page.getByRole('button', { name: 'Enviar petición' }).click();
-  const question = page.locator('.toast');
+  const question = page.locator('.convo-ask');
   await expect(question).toContainText('¿Firmas como cliente o como profesional?');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(quickField(page)).toHaveCount(0);

@@ -73,7 +73,7 @@ test.describe('sample PDFs', () => {
 });
 
 test.describe('fonts', () => {
-  const PAGES = ['/', '/app/', '/firmar/#NO-EXISTE', '/legal', '/privacidad', '/cookies', '/condiciones'];
+  const PAGES = ['/', '/app/', '/firmar/#NO-EXISTE', '/ver/#NO-EXISTE', '/legal', '/privacidad', '/cookies', '/condiciones'];
 
   test('no page asks google for fonts', async ({ page, api }) => {
     await api.serve(page);

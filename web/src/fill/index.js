@@ -2,14 +2,14 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, renderPage, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, renderPage, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { CHANGED_ALSO, DATE_PUT, GUIDE_FILLED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
-  replaceMatches, toMarks, updateFills,
+  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  realignFills, replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
 import { createContactsStore } from './contacts-store.js';
@@ -81,13 +81,30 @@ export function startFill(host) {
     return jobs.get(k);
   }
 
-  /* Reads the pages one by one, so the document stays usable meanwhile. */
+  /* Places the saved fills of a page on the spots found now (see realignFills): true when one moved. Saved without an undo step. */
+  function realign(page) {
+    const doc = host.doc();
+    const list = doc.fills?.[page.id];
+    if (!list?.length || !scanned.has(pageKey(page))) return false;
+    const { fills, moved } = realignFills(list, spotsOf(page));
+    if (!moved) return false;
+    doc.fills[page.id] = fills;
+    host.save?.();
+    return true;
+  }
+
+  /* Reads the pages one by one, so the document stays usable meanwhile, and places their saved fills again.
+     Resolves true when a saved fill moved, so the page is drawn again. */
   async function scan(pages) {
+    let moved = false;
     for (const page of pages) {
-      if (!page.src || scanned.has(pageKey(page))) continue;
+      if (!page.src) continue;
+      if (scanned.has(pageKey(page))) { moved = realign(page) || moved; continue; }
       await scanOne(page);
+      moved = realign(page) || moved;
       await tick();
     }
+    return moved;
   }
 
   const spotsOf = page => scanned.get(pageKey(page))?.spots ?? [];
@@ -286,8 +303,9 @@ export function startFill(host) {
   }
 
   let guided = null; // the map the guide is filling
+  let guidedDoc = null; // and its document
   const guide = createGuide({
-    ask: (text, buttons) => host.askInBox?.(text, buttons),
+    ask: (text, buttons, opts) => host.askInBox?.(text, buttons, opts),
     say: text => host.sayInBox?.(text),
     apply: values => { if (guided) applyValues(guided, values); },
     remember: (contact, template) => {
@@ -296,6 +314,12 @@ export function startFill(host) {
     },
     answer: (text, list) => fields.answer({ answer: text, fields: list, today: new Date().toISOString().slice(0, 10) }),
     today: () => new Date(),
+    // Done or stopped is kept with the document: a reload never starts the questions again, only «rellénalo» does.
+    ended: how => {
+      if (!guidedDoc) return;
+      guidedDoc.guide = how;
+      if (host.doc() === guidedDoc) host.save?.();
+    },
   });
 
   /* Opens the box with the first question of the document, if anything of it is not the person's. fillFirst: once the person says
@@ -307,7 +331,8 @@ export function startFill(host) {
     const map = withSide(info.map, side);
     const roles = needsSide(map) && !side ? (map.parties.length >= 2 ? map.parties.map(p => p.role) : openParties(map)) : [];
     guided = info;
-    doc.guided = true;
+    guidedDoc = doc;
+    doc.guide = 'asking';
     host.save?.();
     return guide.start({
       entries: entriesFor(info, side), values: currentValues(info), roles, contacts: contactList, template: await contacts.template(info.hash),
@@ -324,14 +349,18 @@ export function startFill(host) {
   async function prepare() {
     if (!isReal()) return;
     const doc = host.doc();
+    if (guide.active() && guidedDoc !== doc) guide.reset(); // the questions were about another document
+    // A document whose guide started once (asking, done or stopped) never starts it again by itself: after a reload the box is free.
+    if (doc.guide || doc.guided) return;
     const info = await fieldMap(doc);
-    if (!info || host.doc() !== doc || doc.guided || guide.active()) return;
+    if (!info || host.doc() !== doc || doc.guide || guide.active()) return;
     const entries = entriesFor(info, doc.fieldSide);
     if (entries.some(e => e.owner === 'other_party' || e.owner === 'booking')) startGuide(info, { fillFirst: true });
   }
 
   /* What the ask box sends the guide first: an answer while it asks, or «rellénalo para Ana». true when it took the text. */
   async function take(text) {
+    if (guide.active() && guidedDoc !== host.doc()) guide.reset();
     if (guide.active()) return guide.take(text);
     if (!isReal() || !/\bpara\b/i.test(text)) return false;
     const contact = contactIn(text, await contacts.contacts());
@@ -355,6 +384,7 @@ export function startFill(host) {
     }
     await scan(host.doc().pages);
     const doc = host.doc();
+    guide.reset(); // «rellénalo» starts the questions again from the start, whatever was asked before
     const info = await fieldMap(doc);
     if (!allSpots(doc).length && !info?.entries.length) { host.toast(NOTHING_TO_FILL); return done(); }
     if (info && needsSide(info.map) && !doc.fieldSide) {
@@ -483,14 +513,35 @@ export function startFill(host) {
         result.edits.forEach(edit => changes.push({ page, ...edit }));
       }
       if (!count) { host.toast(NOT_FOUND); return done(); }
-      host.change(S => { changes.forEach(c => setEdit(S, c.page, c.item, c.text)); }, count === 1 ? '1 cambio' : `${count} cambios`);
-      view.glowEdits(changes.map(c => c.item));
-      return done();
+      return withCovers(changes).then(covered => {
+        host.change(S => { covered.forEach(c => setEdit(S, c.page, c.item, c.text, c.bg)); }, count === 1 ? '1 cambio' : `${count} cambios`);
+        view.glowEdits(changes.map(c => c.item));
+        return done();
+      });
     });
   }
 
-  /* An edit keeps the original item and its new text; the same text as the original removes it. */
-  function setEdit(S, page, item, text) {
+  /* The changes ({ page, item, text }) with bg, the background that covers their original text (see pdf findCovers); a change
+     already covered keeps the cover it has. Read once per page. */
+  async function withCovers(changes) {
+    const doc = host.doc();
+    const byPage = new Map();
+    for (const c of changes) {
+      const kept = doc.pdfEdits?.[c.page.id]?.find(e => e.item === c.item)?.bg;
+      if (kept) { c.bg = kept; continue; }
+      if (!byPage.has(c.page)) byPage.set(c.page, []);
+      byPage.get(c.page).push(c);
+    }
+    for (const [page, list] of byPage) {
+      const items = scanned.get(pageKey(page))?.items ?? [];
+      const covers = await findCovers(page, list.map(c => coverBox(items[c.item])));
+      list.forEach((c, i) => { if (covers[i]) c.bg = covers[i]; });
+    }
+    return changes;
+  }
+
+  /* An edit keeps the original item, its new text and bg, the background that covers the original; the same text as the original removes it. */
+  function setEdit(S, page, item, text, bg) {
     const original = scanned.get(pageKey(page)).items[item];
     const list = ((S.pdfEdits ||= {})[page.id] ||= []);
     const at = list.findIndex(e => e.item === item);
@@ -499,6 +550,7 @@ export function startFill(host) {
       return;
     }
     const edit = { item, x: original.x, y: original.y, w: original.w, h: original.h, size: original.size, from: original.str, text };
+    if (bg) edit.bg = bg;
     if (at >= 0) list[at] = edit;
     else list.push(edit);
   }
@@ -535,7 +587,7 @@ export function startFill(host) {
     },
     commit(index, item, text) {
       const page = pageAt(index);
-      host.change(S => setEdit(S, page, item, text), 'Texto cambiado');
+      return withCovers([{ page, item, text }]).then(([c]) => host.change(S => setEdit(S, page, item, text, c.bg), 'Texto cambiado'));
     },
   });
 
@@ -561,7 +613,7 @@ export function startFill(host) {
 
   return {
     scan, needed, missing, details, openDetails, hasSavedData, putDate, prepare, take,
-    guiding: () => guide.active(), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
+    guiding: () => guide.active(), reaskQuestion: () => guide.active() && guidedDoc === host.doc() && guide.reask(), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {
       const fills = doc.fills?.[page.id] ?? [];

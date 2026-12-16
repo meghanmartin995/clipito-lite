@@ -4,7 +4,7 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint, freeStamp, partiesOf, partyAreas, partyAt, roleOfChoice } from './spots.js';
+import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint, freeStamp, partiesOf, partyAreas, partyAt, roleOfChoice, spotArea, spotUnder } from './spots.js';
 import { askSide, askFillSide, SIGN_EN } from './strings.js';
 import { textFormat, toDrawable, signatureWidth, certStampSize } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
@@ -53,7 +53,7 @@ export function setupSigning(given) {
   // a click outside the question and its previews closes it; so does a request sent from the ask box. Capture: before the click does anything else.
   // On the pages the click only closes it: it does not also start a text there
   document.addEventListener('click', e => {
-    if (!asking || e.target.closest?.('.toast, .signprev, #layer')) return;
+    if (!asking || e.target.closest?.('.toast, .signprev, #layer, .ask')) return;
     if (e.target.closest?.('#pages')) { e.stopPropagation(); e.preventDefault(); }
     endQuestion();
   }, true);
@@ -121,9 +121,11 @@ function seenBox(p, f) {
   return { x: ((px - hw) / sw) * 100, x1: ((px + hw) / sw) * 100, y: (py / sh) * 100, y0: ((py - hh) / sh) * 100, y1: ((py + hh) / sh) * 100 };
 }
 
-/* What the open document says about its sites: { value, lines, roles, areas, mine }. value is the choice: { spot } | { ask, roles? } | { none } (see chooseSpot);
-   roles the parties the sites name, areas where the text of each party is, mine the party the details settle ('' if none).
-   Kept while the pages, the added texts and the details stay the same. */
+const pagesKey = state => JSON.stringify(state.pages.map(p => [p.id, p.rot || 0]));
+
+/* What the open document says about its sites: { value, spots, lines, roles, areas, mine, pages }. value is the choice: { spot } | { ask, roles? } | { none } (see chooseSpot);
+   spots every site, roles the parties the sites name, areas where the text of each party is, mine the party the details settle ('' if none),
+   pages the pages it was read from (pagesKey). Kept while the pages, the added texts and the details stay the same. */
 async function read() {
   const state = host.state();
   const details = host.details();
@@ -131,12 +133,13 @@ async function read() {
   const key = JSON.stringify([state.pages.map(p => [p.id, p.rot || 0]), added.map(l => [l.page, l.text]), details.name, details.dni]);
   if (cache?.key === key) return cache;
   let value;
+  let spots = [];
   let lines = [];
   let roles = [];
   let areas = [];
   try {
     const found = await findSignSpots(state.pages);
-    const spots = allSpots(found);
+    spots = allSpots(found);
     lines = [...found.lines, ...added];
     value = chooseSpot({ spots, lines }, details);
     roles = partiesOf(spots);
@@ -145,7 +148,7 @@ async function read() {
     captureError(e);
     value = { none: true };
   }
-  cache = { key, value, lines, roles, areas, mine: roleOfChoice(value, roles) };
+  cache = { key, value, spots, lines, roles, areas, mine: roleOfChoice(value, roles), pages: pagesKey(state) };
   return cache;
 }
 
@@ -225,8 +228,9 @@ function keepTabsOnSheet(buttons, sheet) {
 }
 
 /* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there.
-   live(): false once the previews are no longer wanted (the question ended, another render), so they are not drawn late. */
-async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
+   live(): false once the previews are no longer wanted (the question ended, another render), so they are not drawn late.
+   sideOf(spot): the party of a site, when the question names them, so each preview is named by its side («Firma aquí: arrendatario»). */
+async function showPreview(spots, live, onPick = (spot, s) => place(spot, s), sideOf = () => null) {
   const fitted = await Promise.all(spots.map(geometry));
   if (!live()) return null;
   clearPreview();
@@ -241,7 +245,8 @@ async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
     b.style.left = `${s.x}%`;
     b.style.top = `${s.y}%`;
     if (s.s !== 1) b.style.setProperty('--s', s.s);
-    b.setAttribute('aria-label', 'Firma aquí');
+    const side = sideOf(spot);
+    b.setAttribute('aria-label', side ? `Firma aquí: ${side}` : 'Firma aquí');
     b.title = 'Firma aquí';
     b.innerHTML = host.signatureHtml() + signTab();
     b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); onPick(spot, s); };
@@ -278,6 +283,49 @@ export async function signForMe() {
   return ok();
 }
 
+/* The signature site under a click on a real page, from the sites already read (sync, so a click elsewhere still starts a text at once): the spot, or null.
+   at: { page, x, y } in % of the page; pad: { x, y } in % of the page added around each site. A site of the other party, once the side is settled
+   (chosen in this document or by the details), is no site for this click; nor is a site that already has a signature on it. */
+export function signSpotAt(at, pad) {
+  if (!host?.isReal() || !cache?.spots?.length || cache.pages !== pagesKey(host.state())) return null;
+  const spot = spotUnder(cache.spots, cache.lines, at, pad);
+  if (!spot) return null;
+  const side = savedSide() || cache.mine;
+  const party = cache.roles.find(r => r.spots.includes(spot));
+  if (side && party && party.role !== side && cache.roles.some(r => r.role === side)) return null;
+  const b = spotArea(spot, cache.lines);
+  const signed = (host.state().pages[spot.page]?.adds || []).some(a => (a.t === 'sig' || a.t === 'cert') && a.x >= b.x0 - pad.x && a.x <= b.x1 + pad.x && a.y >= b.y0 - pad.y && a.y <= b.y1 + pad.y);
+  return signed ? null : spot;
+}
+
+/* The other party's signature site under a click, once the side is settled: { spot, role }, or null. A click there must not start an
+   empty text: the app says the site is theirs and offers to send it to them. */
+export function theirSpotAt(at, pad) {
+  if (!host?.isReal() || !cache?.spots?.length || cache.pages !== pagesKey(host.state())) return null;
+  const spot = spotUnder(cache.spots, cache.lines, at, pad);
+  if (!spot) return null;
+  const side = savedSide() || cache.mine;
+  const party = cache.roles.find(r => r.spots.includes(spot));
+  return side && party && party.role !== side && cache.roles.some(r => r.role === side) ? { spot, role: party.role } : null;
+}
+
+/* A click on a signature site: the saved signature goes there, fitted as Firmar por mí fits it, in one undo step; with none saved,
+   the signature window first and the signature there once it is saved. The site's party becomes the person's side when none was chosen. */
+export async function signAtSpot(spot) {
+  if (!host.hasSignature()) return host.openSignature(() => signAtSpot(spot));
+  endQuestion();
+  clearPreview();
+  const party = cache?.roles.find(r => r.spots.includes(spot));
+  if (party && !savedSide()) keepSide(party.role);
+  signing += 1;
+  try {
+    await place(spot);
+  } finally {
+    signing -= 1;
+  }
+  return ok();
+}
+
 /* One question to the person, at the foot of the page: with choice.roles, «¿Firmas como arrendador o como arrendatario?» (or the text of ask) with one button
    per party; otherwise «Elige dónde firmar» with Cancelar. With preview, each site of choice.ask shows the signature, and pressing it answers too.
    Resolves { party }, { spot, fitted } or null when the person closes it (Esc, Cancelar, a click outside it, a request from the ask box, another document,
@@ -287,22 +335,29 @@ function question(choice, preview, ask = askSide) {
   previewRun += 1; // a preview of one clear site still on its way is not drawn over the question
   clearPreview();
   return new Promise(resolve => {
+    let stopChat = null;
     const end = answer => {
       if (asking !== end) return;
       asking = null;
       asked = null;
       clearPreview();
+      stopChat?.();
       resolve(answer);
     };
     asking = end;
     const close = () => end(null);
     if (preview) {
-      asked = { spots: choice.ask, onPick: (spot, fitted) => end({ spot, fitted }), live: () => asking === end };
-      showPreview(asked.spots, asked.live, asked.onPick).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
+      const sideOf = spot => choice.roles?.find(r => r.spots.includes(spot))?.name ?? null;
+      asked = { spots: choice.ask, onPick: (spot, fitted) => end({ spot, fitted }), live: () => asking === end, sideOf };
+      showPreview(asked.spots, asked.live, asked.onPick, asked.sideOf).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
     }
     if (!choice.roles) return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: close, stay: true, gone: close });
     const buttons = choice.roles.map(party => ({ label: party.name, fn: () => end({ party }) }));
-    return host.toast(ask(choice.roles.map(r => r.name)), false, { buttons, stay: true, gone: close });
+    const text = ask(choice.roles.map(r => r.name));
+    // In the conversation of the box when the app has it: one chip per party, or the party typed in the box.
+    stopChat = host.chatQuestion?.(text, buttons, close) ?? null;
+    if (stopChat) return undefined;
+    return host.toast(text, false, { buttons, stay: true, gone: close });
   });
 }
 
@@ -378,17 +433,19 @@ export async function askSignSite() {
   return next.spot ? siteOf(next.spot) : null;
 }
 
-/* After each render (which takes every preview off the page): the previews of an open question come back; otherwise, with a saved signature and one clear site,
+/* After each render (which takes every preview off the page): the sites are read when they are not yet; the previews of an open question come back; otherwise, with a saved signature and one clear site,
    the site shows the signature as a preview and pressing it signs there, until the document has had a signature. Once one was placed, removing it
    or undoing it leaves no preview behind: the person took it away. */
 export async function showSignPreview() {
   const run = ++previewRun;
   if (asking) {
-    if (asked) await showPreview(asked.spots, asked.live, asked.onPick);
+    if (asked) await showPreview(asked.spots, asked.live, asked.onPick, asked.sideOf);
     return;
   }
   const state = host?.state();
   if (state?.pages?.some(p => p.adds?.some(a => a.t === 'sig'))) state.signedOnce = true;
+  if (host?.isReal()) await read(); // the sites, read ahead so a click on one signs there (signSpotAt)
+  if (run !== previewRun) return;
   if (!host?.isReal() || !host.hasSignature() || !host.canSign() || state?.signedOnce) return;
   const choice = await decide();
   const live = () => run === previewRun && !asking && host.canSign() && !host.state()?.signedOnce;

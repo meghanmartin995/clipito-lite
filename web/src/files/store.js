@@ -1,9 +1,10 @@
 /* IndexedDB access for saved files. Infrastructure: no business rules. */
 const DB_NAME = 'clipito';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const FILES = 'files';
 const SOURCES = 'sources';
 const SIGNED = 'signed';
+const CONVERSATIONS = 'conversations';
 
 export function storageError(cause) {
   const e = new Error('Storage failed', { cause });
@@ -19,8 +20,8 @@ function openDb() {
       if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB is not available'));
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
-        /* Only creates what is missing: a version 1 database keeps its files and originals. */
-        for (const name of [FILES, SOURCES, SIGNED]) {
+        /* Only creates what is missing: an older database keeps its files and originals. */
+        for (const name of [FILES, SOURCES, SIGNED, CONVERSATIONS]) {
           if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
         }
       };
@@ -59,4 +60,7 @@ export const deleteSources = ids => tx([SOURCES], 'readwrite', s => { ids.forEac
 export const putSigned = record => tx([SIGNED], 'readwrite', s => { s[SIGNED].put(record); });
 export const getSigned = id => tx([SIGNED], 'readonly', s => get(s[SIGNED].get(id)));
 export const deleteSigned = id => tx([SIGNED], 'readwrite', s => { s[SIGNED].delete(id); });
-export const clearAll = () => tx([FILES, SOURCES, SIGNED], 'readwrite', s => { s[FILES].clear(); s[SOURCES].clear(); s[SIGNED].clear(); });
+export const putConversation = record => tx([CONVERSATIONS], 'readwrite', s => { s[CONVERSATIONS].put(record); });
+export const getConversation = id => tx([CONVERSATIONS], 'readonly', s => get(s[CONVERSATIONS].get(id)));
+export const deleteConversation = id => tx([CONVERSATIONS], 'readwrite', s => { s[CONVERSATIONS].delete(id); });
+export const clearAll = () => tx([FILES, SOURCES, SIGNED, CONVERSATIONS], 'readwrite', s => { s[FILES].clear(); s[SOURCES].clear(); s[SIGNED].clear(); s[CONVERSATIONS].clear(); });

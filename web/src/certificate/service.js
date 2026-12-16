@@ -28,7 +28,7 @@ const STEPS = {
   mac: [
     'Abre Acceso a Llaveros.',
     'Elige Mis certificados y selecciona el tuyo.',
-    'Archivo → Exportar objetos y guarda como Intercambio de información personal (.p12).',
+    'Archivo → Exportar ítems y guarda como Intercambio de información personal (.p12).',
     'Escribe una contraseña para el fichero.',
   ],
   windows: [

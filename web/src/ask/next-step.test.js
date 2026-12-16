@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { createNextStep, nextFor } from './next-step.js';
+
+const html = `<div class="ask"><div id="nextStep" hidden></div><form id="f"><input id="i"><button type="submit">go</button></form></div>`;
+
+function setup() {
+  document.body.innerHTML = html;
+  const convo = { ask: vi.fn(), endAsk: vi.fn() };
+  const send = vi.fn();
+  const form = document.querySelector('#f');
+  const input = document.querySelector('#i');
+  const next = createNextStep(document, { form, input, convo, send, pending: () => 'Rellénalo' });
+  return { next, convo, send, form, input };
+}
+
+describe('nextFor', () => {
+  test('each state names its next step in the placeholder and offers one or two chips', () => {
+    expect(nextFor('fill').placeholder).toBe('Escribe «rellénalo» o pregunta lo que quieras');
+    expect(nextFor('fill').chips.map(c => c.label)).toEqual(['Rellenar', 'Firmar']);
+    expect(nextFor('sign').placeholder).toBe('¿Lo firmas o lo envías?');
+    expect(nextFor('sign').chips.map(c => c.label)).toEqual(['Firmar', 'Enviar']);
+    expect(nextFor('download').placeholder).toBe('Descárgalo o envíalo');
+    expect(nextFor('download', { canSend: false }).chips.map(c => c.label)).toEqual(['Descargar']);
+    for (const mode of ['fill', 'missing', 'sign', 'send', 'download']) expect(nextFor(mode).chips.length).toBeLessThanOrEqual(2);
+  });
+
+  test('the chips send the orders the API plans by rules', () => {
+    expect(nextFor('fill').chips.map(c => [c.request, c.action])).toEqual([['Rellénalo', 'fill'], ['Fírmalo', 'sign']]);
+  });
+});
+
+describe('createNextStep', () => {
+  beforeEach(() => { document.body.innerHTML = ''; });
+
+  test('shows the placeholder and the chips, and a chip sends its request', () => {
+    const { next, send, input } = setup();
+    next.show(nextFor('fill'));
+    expect(input.placeholder).toBe('Escribe «rellénalo» o pregunta lo que quieras');
+    const chips = [...document.querySelectorAll('.nschip')];
+    expect(chips.map(b => b.textContent)).toEqual(['Rellenar', 'Firmar']);
+    chips[0].click();
+    expect(send).toHaveBeenCalledWith('Rellénalo', 'fill');
+  });
+
+  test('a question goes to the conversation; a chip answers it', () => {
+    const { next, convo } = setup();
+    next.show(nextFor('fill'));
+    const pick = vi.fn();
+    next.ask('¿Rellenas como cliente o como profesional?', [{ label: 'cliente', fn: () => pick('cliente') }, { label: 'profesional', fn: () => pick('profesional') }], vi.fn());
+    expect(convo.ask).toHaveBeenCalledWith('¿Rellenas como cliente o como profesional?', expect.any(Array), 'Rellénalo');
+    expect(document.querySelector('#nextStep').hidden).toBe(true);
+    convo.ask.mock.calls[0][1][1].fn();
+    expect(pick).toHaveBeenCalledWith('profesional');
+    expect(next.isAsking()).toBe(false);
+    expect(convo.endAsk).toHaveBeenCalled();
+  });
+
+  test('typing a party answers the question and the box does not send it', () => {
+    const { next, form, input } = setup();
+    const pick = vi.fn();
+    const boxSubmit = vi.fn();
+    form.addEventListener('submit', boxSubmit);
+    next.ask('¿Firmas como arrendador o como arrendatario?', [{ label: 'arrendador', fn: () => pick('arrendador') }, { label: 'arrendatario', fn: () => pick('arrendatario') }], vi.fn());
+    input.value = 'soy el Arrendatario';
+    form.requestSubmit();
+    expect(pick).toHaveBeenCalledWith('arrendatario');
+    expect(boxSubmit).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
+  });
+
+  test('another request or Esc ends the question without an answer', () => {
+    const { next, form, input } = setup();
+    const close = vi.fn();
+    next.ask('¿Firmas como A o como B?', [{ label: 'arrendador', fn: vi.fn() }], close);
+    input.value = '¿cuánto es la fianza?';
+    form.addEventListener('submit', e => e.preventDefault());
+    form.requestSubmit();
+    expect(close).toHaveBeenCalledTimes(1);
+    next.ask('¿Firmas como A o como B?', [{ label: 'arrendador', fn: vi.fn() }], close);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+});

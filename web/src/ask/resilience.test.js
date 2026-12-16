@@ -25,7 +25,7 @@ const send = text => {
 let startFetch;
 let startCalls;
 const usage = () => localStorage.getItem('clipito.ask-usage');
-const idle = () => vi.waitFor(() => expect($('#askOut .dots, #askOut .waking')).toBeNull(), { timeout: 3000 });
+const idle = () => vi.waitFor(() => expect($('#askOut .waiting, #askOut .waking')).toBeNull(), { timeout: 3000 });
 
 beforeAll(async () => {
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -72,7 +72,7 @@ describe('ask box while the API wakes up', () => {
     await vi.advanceTimersByTimeAsync(3900);
     expect($('#askOut .waking')).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
-    expect($('#askOut .waking')?.textContent).toBe('Despertando…');
+    expect($('#askOut .waking .status-text')?.textContent).toBe('Despertando…');
     await vi.advanceTimersByTimeAsync(1500);
     expect($('#askOut .answer span')?.textContent).toBe('listo');
     expect($('#askOut .waking')).toBeNull();
@@ -85,7 +85,7 @@ describe('ask box while the API wakes up', () => {
     vi.stubGlobal('fetch', fetchFake);
     send('hola');
     await vi.advanceTimersByTimeAsync(2100);
-    expect($('#askOut .waking')?.textContent).toBe('Despertando…');
+    expect($('#askOut .waking .status-text')?.textContent).toBe('Despertando…');
     await vi.advanceTimersByTimeAsync(60000);
     expect($('#askOut .notice span')?.textContent).toContain('no está disponible');
     expect($('#askOut .waking')).toBeNull();
@@ -111,8 +111,9 @@ describe('ask box with a sleeping or paused API', () => {
   test('shows «Despertando…» while it retries, then follows the normal flow without the counter moving', async () => {
     const fetchFake = stubApi(reply(503, {}), reply(200, { blocked: false, message: '', tool_calls: [{ name: 'answer', input: { text: 'listo' } }] }));
     send('hola');
-    await vi.waitFor(() => expect($('#askOut .waking')?.textContent).toBe('Despertando…'), { timeout: 3000 });
-    expect($('#askOut .waking').getAttribute('role')).toBe('status');
+    await vi.waitFor(() => expect($('#askOut .waking .status-text')?.textContent).toBe('Despertando…'), { timeout: 3000 });
+    expect($('#askOut .waking .status').getAttribute('role')).toBe('status');
+    expect($('#askOut .waking .status-hint').textContent).toBe('El servidor se está despertando, unos segundos más');
     await vi.waitFor(() => expect($('#askOut .answer span')?.textContent).toBe('listo'), { timeout: 6000 });
     expect(fetchFake).toHaveBeenCalledTimes(2);
     expect($('#askOut .waking')).toBeNull();
@@ -130,7 +131,8 @@ describe('ask view texts', () => {
     const onClick = vi.fn();
     const view = createAskView(document, { lang: 'en' });
     view.showWaking();
-    expect(document.querySelector('#askOut .waking').textContent).toBe('Waking up…');
+    expect(document.querySelector('#askOut .waking .status-text').textContent).toBe('Waking up…');
+    expect(document.querySelector('#askOut .waking .status-hint').textContent).toBe('The server is waking up, a few more seconds');
     view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick });
     expect(document.querySelector('#askOut .waking')).toBeNull();
     expect(document.querySelector('#askOut .notice span').textContent).toContain('paused');
@@ -139,6 +141,26 @@ describe('ask view texts', () => {
     view.showNotice(view.texts.asleep);
     expect(document.querySelector('#askOut .notice button')).toBeNull();
     expect(document.querySelector('#askOut .notice span').textContent).toContain('not available');
+  });
+
+  test('the waiting line says it reads the document, then that it thinks, and why after 3 s', () => {
+    vi.useFakeTimers();
+    mount();
+    const view = createAskView(document);
+    view.startWaiting();
+    const text = () => document.querySelector('#askOut .waiting .status-text')?.textContent;
+    const hint = () => document.querySelector('#askOut .waiting .status-hint');
+    expect(text()).toBe('Leyendo el documento…');
+    expect(document.querySelector('#askOut .waiting .status').getAttribute('aria-live')).toBe('polite');
+    view.showThinking();
+    expect(text()).toBe('Pensando la respuesta…');
+    expect(hint().hidden).toBe(true);
+    vi.advanceTimersByTime(3000);
+    expect(hint().hidden).toBe(false);
+    expect(hint().textContent).toBe('Algunas peticiones tardan unos segundos');
+    view.stopWaiting();
+    expect(document.querySelector('#askOut').children.length).toBe(0);
+    vi.useRealTimers();
   });
 
   test('stopWaiting removes the waking line', () => {

@@ -8,6 +8,8 @@ import { createHealthClient } from './health-client.js';
 import { createOwnKeyStore } from './own-key-store.js';
 import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
+import { createModelStore } from './model-store.js';
+import { createModelView } from './model-view.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
 import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, isLimited, maskDetails, rate, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
@@ -15,6 +17,10 @@ import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswe
 export { pageLines, documentText } from './service.js';
 export { quoteList } from './view.js';
 import { createAskView, detailQuestion } from './view.js';
+import { addTurn, conversationPayload, emptyConversation, readConversation, turnOf } from './conversation.js';
+import { createConversationView } from './conversation-view.js';
+import { createNextStep, nextFor } from './next-step.js';
+export { NEXT_EN } from './next-step.js';
 import { noteAiChange } from '../pdf/index.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
@@ -33,6 +39,36 @@ export async function translateDocument(language, input = {}) {
 /* True when an own Anthropic key is saved in this browser (Olvidar deletes it). */
 export const hasOwnKey = () => createOwnKeyStore().find() !== '';
 
+/* Olvidar: the conversations of the box leave memory and the list above the box empties (storage is cleared by files/). */
+export function forgetConversations() {
+  active?.forgetConversations();
+}
+
+/* The open document changed: the list above the box shows its conversation. */
+export function showConversation() {
+  active?.refreshConversation();
+}
+
+/* The next step in the box: the placeholder, one short line and its chips for the state of the main button
+   (fill, missing, sign, send or download; opts: { canSend, photo }). */
+export function showNext(mode, opts) {
+  active?.next.show(nextFor(mode, opts));
+}
+
+/* Sends request through the box, as if typed: a chip or the main button. action is the step the API's rules plan for it
+   («rellénalo» is fill), so the box runs that step here, without the API, and keeps the turn in the conversation the same way. */
+export function askNow(request, action) {
+  active?.askNow(request, action);
+}
+
+/* A question of the app inside the conversation, answered with a chip or by typing: options [{ label, fn }]; close runs when
+   it ends without an answer. Returns the function that ends it, or null when the box is not there. */
+export function chatQuestion(text, options, close) {
+  return active ? active.next.ask(text, options, close) : null;
+}
+
+export const isChatAsking = () => Boolean(active?.next.isAsking());
+
 /* Forget: removes the saved own key and leaves its panel empty. */
 export function forgetOwnKey() {
   if (active) active.forgetOwnKey();
@@ -45,8 +81,11 @@ const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 /* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
    (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent;
    items(): what the person added to the pages, [{ type, page, id, text? }] (optional); intercept(request): the guided fill of fill/ (#224),
-   which takes the answers to its questions first and resolves true when it took the request (optional). */
-export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember }) {
+   which takes the answers to its questions first and resolves true when it took the request (optional); resume(): runs after a request
+   the intercept left to the box, so the guide's question comes back under the answer.
+   documentKey(): which document is open, the same across reloads for a saved file; conversations: { find(key), save(key, conversation) }
+   keeps each document's conversation with the document (#211); onPage(n) goes to page n from a quote of the list. */
+export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -70,6 +109,9 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
     },
     onTip: toast,
   });
+  // The model the person chose (Haiku by default), remembered in this browser.
+  const models = createModelStore();
+  createModelView(document, { lang, current: models.find, onChoose: models.save });
   // Only a 429 of the API turns the field to «only questions»; with an own key the free requests are not spent.
   const showLimited = () => view.showLimited(!ownKeys.find() && isLimited(store.load(), utcDay()));
 
@@ -89,16 +131,17 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
     feedbackClient.record({ traceId: next.traceId, value });
   }
 
-  // Counts the answer and drops the waiting dots as soon as the API replies.
+  // Counts the answer and drops the waiting line as soon as the API replies.
   // The API is taken as awake once /healthz or any request got an answer from it.
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const countingClient = {
     async ask(args) {
       const usedOwnKey = ownKeys.find() !== '';
+      view.showThinking();
       const wakingTimer = isApiAwake() ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
       let result;
       try {
-        result = await askUntilAwake(client.ask, args, { now: Date.now, sleep, onWaking: view.showWaking });
+        result = await askUntilAwake(client.ask, { ...args, model: models.find() }, { now: Date.now, sleep, onWaking: view.showWaking, onEvent: view.showProgress });
       } finally {
         clearTimeout(wakingTimer);
       }
@@ -128,6 +171,44 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
     toast(question, false, { buttons: [{ label: view.texts.cancel, fn: () => resolve(false) }, { label: view.texts.change, fn: () => resolve(true) }], stay: true, gone: () => resolve(false) });
   });
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
+  // The conversation of each document (#211): in memory by documentKey, loaded from and saved with the document.
+  const talks = new Map();
+  let forgets = 0;
+  const convoView = createConversationView(document, {
+    lang,
+    stepNames: view.stepNames,
+    cancelledName: step => {
+      const [name] = view.stepNames([step]);
+      return name ? `${name[0].toUpperCase()}${name.slice(1)} · ${view.texts.cancelled}` : '';
+    },
+    onPage,
+  });
+  const shown = conversation => {
+    const read = readConversation(conversation);
+    convoView.show(read.turns.map(turn => unmaskDetails(turn, details())), read.dropped);
+  };
+  async function conversationOf(key) {
+    if (talks.has(key)) return talks.get(key);
+    const epoch = forgets;
+    let found = null;
+    try { found = conversations ? await conversations.find(key) : null; } catch (error) { captureError(error); }
+    if (epoch !== forgets) return emptyConversation();
+    if (!talks.has(key)) talks.set(key, readConversation(found));
+    return talks.get(key);
+  }
+  async function refreshConversation() {
+    const key = documentKey();
+    const conversation = await conversationOf(key);
+    if (key === documentKey()) shown(conversation);
+  }
+  async function keepTurn(key, request, outcome) {
+    const turn = turnOf(request, outcome);
+    if (!turn) return;
+    const next = addTurn(await conversationOf(key), turn);
+    talks.set(key, next);
+    if (key === documentKey()) shown(next);
+    try { await conversations?.save(key, next); } catch (error) { captureError(error); }
+  }
   const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange, confirmDetail };
   let sending = false;
 
@@ -152,7 +233,7 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
         translateOnServer: true,
       });
       if (result.ok && result.translation) {
-        made = await makeTranslation({ language: code, translation: unmaskDetails({ ...result.translation, model: result.model }, details()) }, { device, pageText: rawText });
+        made = await makeTranslation({ language: code, translation: unmaskDetails({ ...result.translation, model: result.translation.model ?? result.model }, details()) }, { device, pageText: rawText });
       } else if (!result.ok && (result.reason === 'limited' || result.reason === 'actions_limited')) {
         return { ok: false, reason: 'limited', message: result.message };
       }
@@ -165,7 +246,31 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
     keyView.refresh();
     showLimited();
   }
-  active = { translateDocument, forgetOwnKey };
+  function forgetConversations() {
+    forgets += 1;
+    talks.clear();
+    convoView.show([]);
+  }
+  // A chip or the main button: its request goes through submit like a typed one; quick is the step it stands for.
+  let quick = null;
+  let running = ''; // the request the box is running
+  const next = createNextStep(document, { form: view.form, input: view.input, convo: convoView, send: (request, action) => askNow(request, action), pending: () => (sending ? running : '') });
+  function askNow(request, action) {
+    if (sending) return;
+    quick = { request, action };
+    view.input.value = request;
+    view.form.requestSubmit();
+  }
+  const QUICK_INPUT = { download: { format: 'pdf' } };
+  // The step of a chip run here, without the API: the same action the rules of the API plan for its request.
+  async function runHere(action) {
+    view.stopWaiting();
+    const input = QUICK_INPUT[action] ?? {};
+    const result = await run(action, input);
+    if (result?.ok === false && result.reason === 'cancelled') return { kind: 'stopped', ran: [], cancelled: { name: action, input }, result: { toolCalls: [] } };
+    return { kind: 'done', steps: 1, ran: [{ name: action, input }], result: { toolCalls: [] } };
+  }
+  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next };
 
   // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {
@@ -179,25 +284,38 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
   async function submit(event) {
     event.preventDefault();
     const request = view.input.value.trim();
+    const action = quick?.request === request ? quick.action : null;
+    quick = null;
     if (!request || sending) return;
     sending = true;
+    running = request;
     remember(request);
     view.clearInput();
     view.startWaiting();
     const start = undoDepth();
+    const key = documentKey();
+    let declined = false; // the guided fill had a question waiting and left this request to the box
     try {
+      if (action) { // the API plans these requests by rules into this same step: run it here, at once and offline too
+        await keepTurn(key, request, await runHere(action));
+        return;
+      }
       if (intercept && await intercept(request)) {
         view.stopWaiting();
         return;
       }
+      declined = Boolean(intercept);
       const features = await device.features();
-      const local = await runOnDevice(request, { device, features, pageText: askText, lang });
+      const local = action ? null : await runOnDevice(request, { device, features, pageText: askText, lang });
       if (local) {
         await answerOnDevice(local);
+        await keepTurn(key, request, local);
         return;
       }
       const translateOnServer = !(features.translator && features.detector);
-      const outcome = await runAsk(request, { ...deps, translateOnServer });
+      const conversation = await conversationOf(key);
+      const outcome = await runAsk(request, { ...deps, translateOnServer, conversation: saved => conversationPayload(conversation, saved) });
+      await keepTurn(key, request, outcome);
       if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
       else if (outcome.kind === 'paused') view.showNotice(view.texts.paused, { label: view.texts.useOwnKey, onClick: keyView.open });
       else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
@@ -220,10 +338,13 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
       toast(GENERIC_WARNING);
     } finally {
       sending = false;
+      // the guided fill's question comes back once, under the answer
+      if (declined) resume();
     }
   }
 
   view.form.addEventListener('submit', submit);
   showLimited();
+  refreshConversation();
   healthClient.wake().then(ok => { if (ok) markApiAwake(); });
 }

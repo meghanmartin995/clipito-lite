@@ -6,7 +6,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 
 | # | Situación | Qué hace | Qué tiene que pasar |
 |---|---|---|---|
-| H1 | Laura, autónoma, firma un contrato con un cliente | Abre el contrato, rellena, firma, copia el enlace y se lo manda por WhatsApp; Juan firma en el móvil | Ve "Esperando a Juan", luego "Juan ha firmado"; descarga el PDF firmado |
+| H1 | Laura, autónoma, firma un contrato con un cliente | Abre el contrato, rellena, firma, copia el enlace y se lo manda por WhatsApp; Juan firma en el móvil o en el ordenador | Ve "Esperando a Juan", luego "Juan ha firmado"; descarga el PDF firmado |
 | H2 | Marta firma el contrato de alquiler que le mandó el casero | Suelta el PDF, rellena, firma, descarga | Nunca le obliga a enviar; la sugerencia de enviar se puede ocultar con la × de "Enviar a…" |
 | H3 | Un padre firma la autorización de una excursión | + → Firma, Fecha y Marca donde tocan, descarga | Cada cosa queda donde hizo clic; se puede mover y quitar |
 | H4 | Una pequeña empresa sella y firma un presupuesto | + → Sello de empresa (primera vez), firma, envía | El sello pide los datos una vez y la siguiente vez ya los recuerda |

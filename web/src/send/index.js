@@ -9,11 +9,15 @@ import { createSendView } from './send-view.js';
 import { copyLink } from './copy-link.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
+import { lineOfSite } from './site-fit.js';
 import {
-  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, cleanReason, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, sendModes,
+  signLink, signatureItem, viewLink,
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
+/* Why a signing link opened in the app does not open, and why her answer did not go: the words of /firmar/. */
+export { PROBLEMS as SIGNING_PROBLEMS, SEND_FAILED as SIGNING_FAILED } from './signer-view.js';
 
 /* The signature record of a signed send as a PDF of one page, for the download window. */
 export const recordPdf = (record, { lang = 'es' } = {}) => recordPagePdf(record, { lang });
@@ -29,6 +33,35 @@ const markingAwake = client => Object.fromEntries(Object.entries(client).map(([n
   return result;
 }]));
 
+/* The document of a signing link opened in the app on a computer (/app/#firmar=<token>): the same calls as the page of /firmar/.
+   load() -> { ok, info, bytes } | { ok: false, reason }; sign(bytes) and decline(reason) -> { ok } | { ok: false, reason }.
+   Who signs has no client id, as on /firmar/. deps (tests): client. */
+export function startSigning(token, deps = {}) {
+  const client = markingAwake(deps.client ?? createSignRequestsClient({
+    baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
+    fetch: (...args) => globalThis.fetch(...args),
+    clientId: () => '',
+  }));
+  return {
+    async load() {
+      const info = await client.findForSigner(token);
+      if (!info.ok) return info;
+      if (info.status !== 'waiting') return { ok: false, reason: 'already_answered' };
+      if (info.kind !== 'document') return { ok: false, reason: 'not_found' };
+      const original = await client.findDocument(token);
+      if (!original.ok) return original;
+      return { ok: true, info, bytes: original.bytes };
+    },
+    /* Her signature as the item pdf/ draws on the page of her site, fitted to its line as on /firmar/ (signatureItem); null for a PNG that cannot be read.
+       pages: the pages of the PDF that goes back; at: { page (1-based in pages), x, y }. */
+    async signatureItem(pages, at, png) {
+      return signatureItem(at, png, await lineOfSite(pages, at));
+    },
+    sign: bytes => client.signDocument(token, bytes),
+    decline: reason => client.declineToSign(token, cleanReason(reason)),
+  };
+}
+
 /* Forgets what this browser kept about its sends (Olvidar). */
 export const forgetSends = () => createSendStore().clear();
 
@@ -37,7 +70,7 @@ export const hasSends = () => createSendStore().count() > 0;
 
 /* host: what the prototype gives (all about the open file):
    fileId() the id of the file in Archivos, isReal(), hasCert(), signed() true when I signed, docName(), senderName(), lang(),
-   sentPdf() -> Promise<Uint8Array> the bytes as Descargar PDF gives them, signSites() -> Promise<{ spots, mine }>, blanks() -> { pages, fills },
+   sentPdf() -> Promise<Uint8Array> the bytes as Descargar PDF gives them, shrinkPdf(bytes, maxBytes) -> Promise<Uint8Array> a smaller copy (optional), signSites() -> Promise<{ spots, mine }>, blanks() -> { pages, fills },
    pagesKey() a key of the pages, contentKey() a key of the content,
    applySigned({ fileId, bytes, name, record, changed }) -> Promise: the file fileId becomes the signed copy, open or not (false when it was not applied), setTheirs(patch | null): patch { status, name, sentAt, reason, record },
    toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
@@ -58,7 +91,7 @@ export function startSend(host, deps = {}) {
   const phoneView = createPhoneView();
 
   const sentKeys = new Map(); // the content of the file at the moment it was sent: memory only
-  const site = { key: null, spot: null };
+  const site = { key: null, spot: null, ready: false }; // ready: spot is the answer for key (refresh finished)
   let watched = null;
   let timer = null;
   let checking = false;
@@ -67,7 +100,8 @@ export function startSend(host, deps = {}) {
 
   const entryOf = fileId => (fileId ? store.find(fileId) : null);
   const current = () => entryOf(host.fileId());
-  const patchOf = entry => (entry ? { status: entry.status, name: entry.signer, sentAt: entry.sentAt, reason: entry.reason ?? '', record: entry.record ?? null } : null);
+  // a file only sent to read has nothing the document shows: no one is to sign it
+  const patchOf = entry => (entry && entry.status !== 'shared' ? { status: entry.status, name: entry.signer, sentAt: entry.sentAt, reason: entry.reason ?? '', record: entry.record ?? null } : null);
 
   /* Puts the state of the open file's send in the prototype; called when a file opens. */
   const sync = () => host.setTheirs(patchOf(current()));
@@ -82,23 +116,22 @@ export function startSend(host, deps = {}) {
   /* Copiar enlace in the window Enviar. The copy starts here, inside the click, before the first await: the browser
      only lets a page write to the clipboard right after a click, and the send can take seconds (the API may be waking up).
      It gets the link once the request answers. */
-  async function submit(rawName) {
+  async function submit(rawName, mode = 'sign', { onStage = () => {} } = {}) {
     let deliver;
     const linkReady = new Promise(resolve => { deliver = resolve; });
     const copied = copy(linkReady);
     let result;
     try {
-      result = await upload(rawName);
+      result = await (mode === 'share' ? share(rawName, onStage) : upload(rawName, onStage));
     } finally {
       deliver(result?.ok ? result.link : null);
     }
     return result.ok ? { ...result, copied: await copied } : result;
   }
 
-  /* Uploads the document; { ok: true, link } or { ok: false, reason }. */
-  async function upload(rawName) {
-    const fileId = host.fileId();
-    const signer = cleanName(rawName);
+  /* The PDF as Descargar PDF gives it: { bytes } or { ok: false, reason }. Over the limit it is compressed first
+     (host.shrinkPdf: Recomendada, then Máxima), and onStage('compress') then onStage('send') let the window say so. */
+  async function pdfToSend(onStage = () => {}) {
     let bytes;
     try {
       bytes = await host.sentPdf();
@@ -106,7 +139,42 @@ export function startSend(host, deps = {}) {
       host.onError(error);
       return { ok: false, reason: 'bad_document' };
     }
+    if (bytes.length > MAX_DOCUMENT_BYTES && host.shrinkPdf) {
+      onStage('compress');
+      try {
+        bytes = await host.shrinkPdf(bytes, MAX_DOCUMENT_BYTES);
+      } catch (error) {
+        host.onError(error);
+      }
+      onStage('send');
+    }
     if (bytes.length > MAX_DOCUMENT_BYTES) return { ok: false, reason: 'too_large' };
+    return { bytes };
+  }
+
+  /* Solo enviar: uploads the document only to read and download; { ok: true, link } or { ok: false, reason }.
+     Nothing is watched: the card says «Enviado a X» until the link expires (7 days). */
+  async function share(rawName, onStage) {
+    const fileId = host.fileId();
+    const to = cleanName(rawName);
+    const pdf = await pdfToSend(onStage);
+    if (!pdf.bytes) return pdf;
+    const result = await client.shareDocument({ document: pdf.bytes, documentName: String(host.docName()).slice(0, 200), senderName: cleanName(host.senderName()) });
+    if (!result.ok) return result;
+    // the window only opens when nothing waits for a signature, so this replaces at most a refused or an older share
+    store.save(fileId, { viewToken: result.token, signer: to, sentAt: Date.now(), status: 'shared', expiresAt: result.expiresAt });
+    sentKeys.delete(fileId);
+    sync();
+    return { ok: true, link: viewLink(origin(), result.token) };
+  }
+
+  /* Uploads the document; { ok: true, link } or { ok: false, reason }. */
+  async function upload(rawName, onStage) {
+    const fileId = host.fileId();
+    const signer = cleanName(rawName);
+    const pdf = await pdfToSend(onStage);
+    if (!pdf.bytes) return pdf;
+    const { bytes } = pdf;
     let sites = { spots: [], mine: null };
     try { sites = await host.signSites(); } catch (error) { host.onError(error); }
     const { pages, fills } = host.blanks();
@@ -124,13 +192,29 @@ export function startSend(host, deps = {}) {
     return { ok: true, link };
   }
 
-  /* Enviar: the record if she signed, the link again if it is waiting, the window otherwise. */
-  function open(prefWho) {
+  /* Whether the open document has a site for someone else: { now } when it is known (refresh), and otherwise { later }, a Promise of it. */
+  function siteForWindow() {
+    if (site.ready && site.key !== null && site.key === host.pagesKey()) return { now: Boolean(site.spot) };
+    const later = Promise.resolve().then(() => host.signSites()).then(sites => Boolean(pickSignerSpot(sites)), error => { host.onError(error); return null; });
+    return { later };
+  }
+
+  /* Enviar: the record if she signed, the link again if it is waiting, the window otherwise: «Para que firme» first when the document
+     has a site for someone else, «Solo enviar» first otherwise. A document signed with a certificate can only be shared.
+     mode 'sign' (the action send, which asks for a signature) opens on «Para que firme» whatever the document has. */
+  function open(prefWho, mode = null) {
     const entry = current();
     const action = sendAction(entry);
     if (action === 'record' && entry.record) return view.showRecord(entry);
     if (action === 'copy') return copyAgain(entry);
-    return view.showSend({ name: cleanName(prefWho) || entry?.signer || '', onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS });
+    const certified = blocksSend({ hasCert: host.hasCert(), entry });
+    const known = mode === 'sign' ? { now: true } : siteForWindow();
+    // until it is known, the window opens as it always did (Para que firme) and switches if the document has no site for someone else
+    const ways = sendModes({ hasSite: known.now ?? true, certified });
+    const later = certified || known.later === undefined ? null : known.later.then(has => (has === null ? null : sendModes({ hasSite: has }).mode));
+    return view.showSend({
+      name: cleanName(prefWho) || entry?.signer || '', mode: ways.mode, modes: ways.modes, later, onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS,
+    });
   }
 
   /* One look at the state of one file's send: it is forgotten when it no longer exists, saved when it was refused, and when it was signed
@@ -266,16 +350,19 @@ export function startSend(host, deps = {}) {
       const changed = Boolean(site.spot);
       site.key = null;
       site.spot = null;
+      site.ready = false;
       return changed;
     }
     const key = host.pagesKey();
     if (key === site.key) return false;
     site.key = key;
+    site.ready = false;
     let spot = null;
     try { spot = pickSignerSpot(await host.signSites()); } catch (error) { host.onError(error); }
     if (site.key !== key) return false;
     const changed = Boolean(spot) !== Boolean(site.spot);
     site.spot = spot;
+    site.ready = true;
     return changed;
   }
 

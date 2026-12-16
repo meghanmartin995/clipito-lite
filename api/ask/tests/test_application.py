@@ -597,6 +597,7 @@ def test_translation_runs_in_the_request_when_asked(harness):
         "language": "en",
         "text": "Rent: 850",
         "partial": False,
+        "model": "claude-haiku-5-5",
     }
     text, language = translator.calls[0]
     assert language == "en"

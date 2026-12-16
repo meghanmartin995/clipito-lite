@@ -1,5 +1,6 @@
 /* What this browser keeps of the documents it sent to be signed: localStorage, by file id.
    An entry is { signerToken, senderToken, signer, sentAt, status, reason, record, expiresAt }; status is waiting, signed or declined.
+   A document only sent to read (Solo enviar) is { viewToken, signer (who it went to), sentAt, status: shared, expiresAt }.
    If the storage is unavailable the entries live in memory for the visit. */
 export const SENDS_KEY = 'clipito.sends';
 

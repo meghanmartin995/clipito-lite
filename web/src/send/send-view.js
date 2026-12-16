@@ -1,5 +1,6 @@
 /* The windows of the side that sends: Enviar, the signature record, and the text of the button in the top bar. Presentation. */
 import { NO_STAMP, buttonText, recordRows } from './service.js';
+import { showStatus, SENDING, COMPRESSING_TO_SEND, LONG_HINT, SLOW_HINT, WAKING_HINT } from '../status/index.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -8,11 +9,23 @@ const CHECK_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" 
 
 /* Why a send failed, in the words of the window. */
 export const SEND_ERRORS = {
-  too_large: 'El documento pesa más de 10 MB. Quita páginas o comprímelo.',
+  too_large: 'Pesa más de 10 MB incluso comprimido. Quita algunas páginas.',
   bad_document: 'Este documento no se puede enviar.',
   rate_limited: 'Has llegado al límite de envíos de hoy. Vuelve mañana.',
   unavailable: 'El servicio de envío no está disponible ahora. Inténtalo más tarde.',
   network: 'No se ha podido enviar. Comprueba la conexión e inténtalo de nuevo.',
+};
+
+/* The words of the window Enviar in each way. */
+const MODES = {
+  sign: {
+    tab: 'Para que firme', title: 'Enviar a firmar', who: 'Quién firma', link: 'Enlace para firmar', noName: 'Escribe quién firma',
+    note: 'Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.', copied: 'Enlace copiado. Mándaselo a quien firma.',
+  },
+  share: {
+    tab: 'Solo enviar', title: 'Enviar', who: 'Para quién', link: 'Enlace para ver', noName: 'Escribe para quién es',
+    note: 'Lo verá y podrá descargarlo durante 7 días.', copied: 'Enlace copiado. Caduca en 7 días.',
+  },
 };
 
 const dateText = (iso, lang) => {
@@ -22,13 +35,19 @@ const dateText = (iso, lang) => {
 
 /* host: { modal(html) -> element, close(), lang(), copy(link, { field }) -> Promise<boolean> }. */
 export function createSendView(host) {
-  /* The window Enviar. onSubmit(name) -> Promise<{ ok: true, link, copied } | { ok: false, reason }>; it runs only when Copiar enlace is pressed.
+  /* The window Enviar. Two ways in a segmented control at the top: «Para que firme» (sign) and «Solo enviar» (share), when modes has both.
+     onSubmit(name, mode) -> Promise<{ ok: true, link, copied } | { ok: false, reason }>; it runs only when Copiar enlace is pressed.
+     later (optional): a Promise of the mode to show first, for when it is only known after the window opens; it applies only if she
+     has not picked one and nothing was sent.
      awake() says whether the API has answered on this page; while it has not, the button says «Despertando…» after wakingAfterMs. */
-  function showSend({ name = '', onSubmit, awake = () => true, wakingAfterMs = 4000 }) {
-    const root = host.modal(`<h2>Enviar a firmar</h2>
-      <div class="field"><label for="sendWho">Quién firma</label><input id="sendWho" maxlength="80" autocomplete="off" value="${esc(name)}"></div>
-      <div class="field" id="sendLinkField" hidden><label for="sendLink">Enlace para firmar</label><input id="sendLink" readonly></div>
-      <p class="muted sd-note" id="sendNote">Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.</p>
+  function showSend({ name = '', mode: firstMode = 'sign', modes = ['sign', 'share'], later = null, onSubmit, awake = () => true, wakingAfterMs = 4000 }) {
+    const seg = modes.length > 1
+      ? `<div class="sd-seg" role="radiogroup" aria-label="Cómo enviarlo">${modes.map(m => `<button type="button" role="radio" data-mode="${m}">${MODES[m].tab}</button>`).join('')}</div>`
+      : '';
+    const root = host.modal(`<h2>${MODES[firstMode].title}</h2>${seg}
+      <div class="field"><label for="sendWho">${MODES[firstMode].who}</label><input id="sendWho" maxlength="80" autocomplete="off" value="${esc(name)}"></div>
+      <div class="field" id="sendLinkField" hidden><label for="sendLink">${MODES[firstMode].link}</label><input id="sendLink" readonly></div>
+      <p class="muted sd-note" id="sendNote">${MODES[firstMode].note}</p>
       <p class="sd-error" id="sendError" role="alert" hidden></p>
       <div class="actions"><button class="btn g" type="button" id="sendCancel">Cancelar</button><button class="btn primary" type="button" id="sendGo">Copiar enlace</button></div>`);
     const who = root.querySelector('#sendWho');
@@ -37,10 +56,45 @@ export function createSendView(host) {
     const error = root.querySelector('#sendError');
     const note = root.querySelector('#sendNote');
     const link = root.querySelector('#sendLink');
+    const tabs = [...root.querySelectorAll('.sd-seg [data-mode]')];
     let busy = false;
     let sent = false;
+    let mode = firstMode;
+    let picked = false; // she chose a way, or pressed Copiar enlace: the later default no longer applies
 
     const showError = text => { error.textContent = text; error.hidden = !text; };
+    const setMode = next => {
+      mode = next;
+      const words = MODES[mode];
+      root.querySelector('h2').textContent = words.title;
+      root.querySelector('label[for="sendWho"]').textContent = words.who;
+      root.querySelector('label[for="sendLink"]').textContent = words.link;
+      note.textContent = words.note;
+      tabs.forEach(tab => {
+        const on = tab.dataset.mode === mode;
+        tab.setAttribute('aria-checked', String(on));
+        tab.tabIndex = on ? 0 : -1;
+      });
+    };
+    const locked = () => busy || Boolean(link.value);
+    tabs.forEach((tab, i) => {
+      tab.onclick = () => {
+        if (locked()) return;
+        picked = true;
+        showError('');
+        setMode(tab.dataset.mode);
+      };
+      tab.onkeydown = e => { // arrows move between the two, as in any group of radio buttons
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+        e.preventDefault();
+        const next = tabs[(i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? tabs.length - 1 : 1)) % tabs.length];
+        next.focus();
+        next.click();
+      };
+    });
+    setMode(firstMode);
+    later?.then(next => { if (next && MODES[next] && modes.includes(next) && !picked && !locked() && root.isConnected) setMode(next); }, () => {});
+
     cancel.onclick = host.close;
     link.onfocus = () => link.select();
     who.oninput = () => showError('');
@@ -49,6 +103,7 @@ export function createSendView(host) {
        the link exists now, so that click copies at once. Only if that fails too does it ask to copy it by hand. */
     const showSent = copied => {
       who.readOnly = true;
+      tabs.forEach(tab => { tab.disabled = true; });
       root.querySelector('#sendLinkField').hidden = false;
       cancel.hidden = true;
       if (copied === null) {
@@ -56,7 +111,7 @@ export function createSendView(host) {
         return go.focus();
       }
       sent = true;
-      note.textContent = copied ? 'Enlace copiado. Mándaselo a quien firma.' : 'No se ha podido copiar. Cópialo a mano.';
+      note.textContent = copied ? MODES[mode].copied : 'No se ha podido copiar. Cópialo a mano.';
       go.innerHTML = `${CHECK_ICON}Listo`;
       link.focus();
       link.select(); // CB-02: if the clipboard failed, the link is already selected
@@ -72,8 +127,9 @@ export function createSendView(host) {
         if (root.isConnected) showSent(copied);
         return;
       }
+      picked = true;
       if (!who.value.trim()) { // CB-06: nothing is sent without a name
-        showError('Escribe quién firma');
+        showError(MODES[mode].noName);
         who.focus();
         return;
       }
@@ -82,13 +138,21 @@ export function createSendView(host) {
       showError('');
       go.textContent = 'Enviando…';
       const waking = setTimeout(() => { if (!awake()) go.textContent = 'Despertando…'; }, wakingAfterMs);
+      // the status line takes the place of the note while it sends, and says why when it takes long
+      const status = showStatus({ text: SENDING, hint: awake() ? SLOW_HINT : WAKING_HINT, mount: root });
+      root.querySelector('.actions').before(status.el);
+      note.hidden = true;
       let result;
       try {
-        result = await onSubmit(who.value);
+        // a PDF over the limit is compressed first: the line says so, then goes back to sending
+        const onStage = stage => status.update(stage === 'compress' ? { text: COMPRESSING_TO_SEND, hint: LONG_HINT } : { text: SENDING, hint: awake() ? SLOW_HINT : WAKING_HINT });
+        result = await onSubmit(who.value, mode, { onStage });
       } catch {
         result = { ok: false, reason: 'network' };
       }
       clearTimeout(waking);
+      status.close();
+      note.hidden = false;
       busy = false;
       go.disabled = false;
       if (!root.isConnected) return;

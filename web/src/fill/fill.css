@@ -2,6 +2,14 @@
 .filllayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; line-height: 1.2; font-family: Helvetica, Arial, sans-serif; }
 .filllayer > * { position: absolute; box-sizing: border-box; transform-origin: center; }
 .filllayer .blank.fillspot { display: flex; align-items: center; min-width: 0; padding: 0 .15em; white-space: pre; overflow: hidden; pointer-events: auto; }
+/* the page draws its own underline: a filled value adds none, so nothing shows under the blank's line */
+.filllayer .blank.fillspot:not(.missing) { border-bottom: 0; }
+/* one line in a blank: its box runs from 1 em above the label's baseline to .2 em below it (ASCENT, DESCENT in service.js).
+   An empty inline-block as tall as the box less .2 em sets the line's baseline at its bottom, with no line height of its own,
+   so the value stands on the label's baseline, where the downloaded PDF writes it, whatever the font's ascent and descent
+   (centring it depended on them: right with Helvetica on a Mac, 1 to 1.5 px off with the fonts of Linux) */
+.filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut) { display: block; line-height: 0; }
+.filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut)::before { content: ''; display: inline-block; height: calc(100% - .2em); vertical-align: baseline; }
 .filllayer .blank.fillspot.multi { display: block; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .filllayer .blank.fillspot.missing { min-width: 0; }
 /* a value in a table cell: the cell's own borders frame it */
@@ -9,7 +17,7 @@
 /* a value that does not fit whole: tinted, and a blank shows its lines up to the last one with «…» (--lines is how many fit) */
 .filllayer .blank.fillspot.cut { background: rgba(255, 200, 60, .16); }
 .filllayer .blank.fillspot.cut:not([data-kind="field"]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); line-clamp: var(--lines, 1); white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.filllayer .cover { background: #fff; }
+.filllayer .cover { background: #fff no-repeat 0 0 / 100% 100%; }
 .filllayer .edited { display: flex; align-items: center; white-space: pre; color: #111; cursor: text; pointer-events: auto; }
 .filllayer mark.hit { padding: 0; mix-blend-mode: multiply; }
 .pdftext span.editing, .filllayer .edited.editing { color: #111; background: #fff; outline: 1.5px solid #6c63e6; border-radius: 2px; overflow: visible; z-index: 2; }
@@ -31,3 +39,4 @@
 .answer.guide .guidebtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .answer.guide .guidebtns:empty { display: none; }
 .answer.guide .guidebtns .btn.sm { padding: 4px 10px; font-size: 12px; }
+.answer + .answer.guide { margin-top: 8px; } /* the guide's question again, under an answer of the box */

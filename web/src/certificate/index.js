@@ -14,6 +14,7 @@ import { touchIdAvailable, createPasskey, unlockPasskey } from './passkey.js';
 import { wrapKey, unwrapKey } from './key-wrap.js';
 import { notCertificate, touchFailed, CertificateError, STORAGE_FAILED, TOUCH_CANCELLED, TOUCH_FAILED } from './errors.js';
 import { captureError } from '../sentry.js';
+import { showStatus, CHECKING_CERTIFICATE, CHECKING_HINT, SIGNING, LONG_HINT, TIMESTAMPING, TIMESTAMP_HINT } from '../status/index.js';
 import { TITLE, SIGN, CANCEL, SIGNED, SIGNED_NOT_SAVED, SIGNED_NO_TIMESTAMP, SIGNED_NOT_SAVED_NO_TIMESTAMP, INVALID, ERROR_TEXT, GENERIC } from './strings.js';
 
 export { CERT_EN } from './strings.js';
@@ -153,8 +154,17 @@ async function keepWrapped(record, stored) {
   try { await storeWrappedKey(record); } catch (e) { if (!(e instanceof CertificateError) || e.code !== STORAGE_FAILED) captureError(e); }
 }
 
-/* touch: true, or the encrypted key already read, to sign with Touch ID instead of the password. */
-async function signWith({ file, password, at, placeByHand, remember, touch }) {
+/* The status line while signing, in the window (mount) or floating (null): say(text, hint) shows or changes it, say() removes it. */
+function signingStatus(mount) {
+  let status = null;
+  return (text, hint = '') => {
+    if (!text) { status?.close(); status = null; } else if (status) status.update({ text, hint }); else status = showStatus({ text, hint, mount: mount ?? undefined });
+  };
+}
+
+/* touch: true, or the encrypted key already read, to sign with Touch ID instead of the password.
+   say(text, hint) tells each step (checking the certificate, signing, the timestamp); say() while it waits for the person. */
+async function signWith({ file, password, at, placeByHand, remember, touch, say = () => {} }) {
   let source;
   let cert;
   let wrapped = null;
@@ -171,10 +181,12 @@ async function signWith({ file, password, at, placeByHand, remember, touch }) {
     if (!isCertificateName(source.fileName)) throw notCertificate();
     cert = readCertificate(source.bytes, password);
   }
+  say(CHECKING_CERTIFICATE, CHECKING_HINT);
   checkValidity(cert, new Date());
   // every route to a certificate signature comes here: revoked (or expired for the issuer) stops it, unknown signs with a note
   const [leaf, issuer] = chainBytes(cert.chain);
   const unchecked = (await checkRevocation(cert, { leaf, issuer: issuer ?? null })) === 'unknown';
+  say();
   if (remember && !touch) wrapped = await rememberKey(cert);
   if (!host.isReal()) {
     const stored = await keep(source, cert);
@@ -193,8 +205,11 @@ async function signWith({ file, password, at, placeByHand, remember, touch }) {
   const item = host.addStamp({ page: place.page, x: place.x, y: place.y, s: place.s, lines });
   let timestamped = false;
   try {
+    say(SIGNING, LONG_HINT);
     const { bytes, page } = await host.pdfFor();
-    const out = await signPdf(bytes, { key: cert.key, chain: cert.chain, page, name: cert.holder, signedAt, timestamp: timestampFunction() });
+    const stamp = timestampFunction();
+    const timestamp = digest => { say(TIMESTAMPING, TIMESTAMP_HINT); return stamp(digest); };
+    const out = await signPdf(bytes, { key: cert.key, chain: cert.chain, page, name: cert.holder, signedAt, timestamp });
     timestamped = out.timestamped;
     signed = { key: host.docKey(), docId: host.docId(), bytes: out.bytes };
     noticed = null;
@@ -234,8 +249,9 @@ export function certificatePanel(root, button, file, opts = {}) {
     button.disabled = true;
     view.clearError();
     const { file: chosen, password, remember, touch } = view.current();
+    const say = signingStatus(root);
     try {
-      const ok = await signWith({ file: chosen, password, at: opts.at, placeByHand: opts.placeByHand, remember, touch });
+      const ok = await signWith({ file: chosen, password, at: opts.at, placeByHand: opts.placeByHand, remember, touch, say });
       if (ok) { view.clearPassword(); if (root.isConnected) host.close(); }
       return ok;
     } catch (e) {
@@ -248,6 +264,7 @@ export function certificatePanel(root, button, file, opts = {}) {
       else host.toast(text);
       return false;
     } finally {
+      say();
       busy = false;
       button.disabled = !ready;
     }
@@ -323,8 +340,9 @@ export async function askCertificate() {
     if (busy || done) return;
     busy = true;
     view.setBusy(true);
+    const say = signingStatus(null);
     try {
-      const ok = await signWith({ file: null, at, ...how });
+      const ok = await signWith({ file: null, at, ...how, say });
       if (ok) finish();
     } catch (e) {
       if (e instanceof CertificateError && e.code === TOUCH_CANCELLED) return; // nothing signed, the field stays as it was
@@ -335,6 +353,7 @@ export async function askCertificate() {
       if (view.connected()) view.showError(text);
       else { host.toast(text); finish(); }
     } finally {
+      say();
       busy = false;
       if (!done) view.setBusy(false);
     }

@@ -5,6 +5,7 @@ export const MAX_REASON = 500;
 export const MAX_BLANKS = 20;
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const SIGN_PATH = '/firmar/';
+export const VIEW_PATH = '/ver/';
 export const PHONE_POLL_MS = 2000; // how often the computer asks whether the phone has sent the signature
 export const PHONE_MAX_BYTES = 300 * 1024;
 const PNG_BASE64_START = 'iVBORw0KGgo'; // the 8 bytes every PNG starts with, in base64
@@ -27,6 +28,9 @@ const isBlank = value => value === undefined || value === null || String(value).
 
 /* The link of a request: the token goes after the #, so it never reaches the server hosting the page. */
 export const signLink = (origin, token) => `${String(origin).replace(/\/+$/, '')}${SIGN_PATH}#${token}`;
+
+/* The link of a document sent only to read and download (Solo enviar), with the token after the # as well. */
+export const viewLink = (origin, token) => `${String(origin).replace(/\/+$/, '')}${VIEW_PATH}#${token}`;
 
 /* The token of a link opened by the person who signs: what follows the #. */
 export const tokenOf = hash => String(hash ?? '').replace(/^#/, '').trim();
@@ -110,28 +114,6 @@ export function pngSize(bytes) {
   return { w: read(16), h: read(20) };
 }
 
-/* The box of the ink in an RGBA image (pixels with some alpha), widened by margin pixels on each side and kept inside the image;
-   null when nothing is drawn. The signature made on a computer is cut to it, so it fits its line by the ink and not by the empty pad. */
-export function inkBounds(rgba, width, height, margin = 0) {
-  let x0 = width;
-  let y0 = height;
-  let x1 = -1;
-  let y1 = -1;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (rgba[(y * width + x) * 4 + 3] < 8) continue;
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
-    }
-  }
-  if (x1 < 0) return null;
-  const left = Math.max(0, x0 - margin);
-  const top = Math.max(0, y0 - margin);
-  return { x: left, y: top, w: Math.min(width, x1 + 1 + margin) - left, h: Math.min(height, y1 + 1 + margin) - top };
-}
-
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const floor2 = value => Math.floor(value * 100 + 1e-9) / 100;
 
@@ -210,12 +192,17 @@ export function buttonText(entry) {
   return 'Enviar';
 }
 
-/* The main button when sending is the next step: «Enviar a Laura» when the name is known; after a refusal, the same text as Enviar. */
-export const mainText = entry => (entry?.status === 'declined' ? buttonText(entry) : entry?.signer ? `Enviar a ${entry.signer}` : 'Enviar');
+/* The main button when sending is the next step: «Enviar a Laura» when the name is known; after a refusal, the same text as Enviar.
+   A file only sent to read (shared) says Enviar: the name was not someone who signs. */
+export const mainText = entry => (entry?.status === 'declined' ? buttonText(entry) : entry?.signer && entry.status !== 'shared' ? `Enviar a ${entry.signer}` : 'Enviar');
 
-/* The state of the send on the card of a file; '' when it was not sent. */
-export function cardText(entry) {
+/* Whether a document only sent to read still has its link: it expires after 7 days. */
+export const shareAlive = (entry, now = Date.now()) => entry?.status === 'shared' && !(Date.parse(entry.expiresAt) <= now);
+
+/* The state of the send on the card of a file; '' when it was not sent. now: for a share, which says nothing once its link expired. */
+export function cardText(entry, now = Date.now()) {
   if (!entry) return '';
+  if (entry.status === 'shared') return shareAlive(entry, now) ? `Enviado a ${entry.signer}` : '';
   if (entry.status === 'waiting') return `Esperando a ${entry.signer}`;
   if (entry.status === 'signed') return 'Firmado';
   if (entry.status === 'declined') return 'No firmado';
@@ -239,9 +226,10 @@ export function momentText(value) {
 /* The state of one document's send as the ask box reads it, after the pages: who it went to and when, and whether they signed
    (and when), are still to sign, or will not sign (and why). '' when the document was not sent. Only this entry: never other documents. */
 export function sendContext(entry) {
-  if (!entry || !['waiting', 'signed', 'declined'].includes(entry.status)) return '';
+  if (!entry || !['waiting', 'signed', 'declined', 'shared'].includes(entry.status)) return '';
   const who = cleanName(entry.signer) || 'La otra persona';
   const sent = momentText(entry.sentAt);
+  if (entry.status === 'shared') return ['Estado del envío de este documento:', `Enviado a ${who}${sent ? ` el ${sent}` : ''} solo para verlo y descargarlo, sin firma.`].join('\n');
   const lines = ['Estado del envío a firmar de este documento:', `Enviado a ${who}${sent ? ` el ${sent}` : ''}.`];
   if (entry.status === 'waiting') lines.push(`${who} aún no ha firmado.`);
   if (entry.status === 'signed') {
@@ -255,10 +243,15 @@ export function sendContext(entry) {
   return lines.join('\n');
 }
 
-/* The main button is Enviar when I signed, the document has a site that is not mine and it was not sent (or was refused). */
+/* The main button is Enviar when I signed, the document has a site that is not mine and it was not sent to be signed
+   (or was refused, or was only sent to read). Without a site for someone else the main button never becomes Enviar. */
 export function offersSend({ isReal, hasCert, signed, hasSite, entry }) {
-  return Boolean(isReal && !hasCert && signed && hasSite && (!entry || entry.status === 'declined'));
+  return Boolean(isReal && !hasCert && signed && hasSite && (!entry || entry.status === 'declined' || entry.status === 'shared'));
 }
+
+/* The two ways of the window Enviar: «Para que firme» (sign) when the document has a site for someone else, «Solo enviar» (share) otherwise.
+   A document signed with a certificate can only be shared. */
+export const sendModes = ({ hasSite, certified = false }) => (certified ? { modes: ['share'], mode: 'share' } : { modes: ['sign', 'share'], mode: hasSite ? 'sign' : 'share' });
 
 /* The certificate goes last: a document signed with a certificate is not sent, because the other signature would make mine invalid.
    Once it is waiting or signed there is nothing to block: the link is copied again or the record is shown. */

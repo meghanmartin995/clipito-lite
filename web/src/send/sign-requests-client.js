@@ -62,6 +62,11 @@ export function createSignRequestsClient({ baseUrl, fetch, clientId }) {
       method: 'POST', owner: true, read: created,
       body: { document: toBase64(document), document_name: documentName, signer_name: signerName, sender_name: senderName, spot, blanks },
     }),
+    /* Only to read and download, no signature: the PDF as it would be downloaded and who sends it; the link expires after 7 days. */
+    shareDocument: ({ document, documentName, senderName }) => call('/share', {
+      method: 'POST', owner: true, read: body => ({ token: body.token, expiresAt: body.expires_at }),
+      body: { document: toBase64(document), document_name: documentName, sender_name: senderName },
+    }),
     requestPhoneSignature: () => call('/phone', { method: 'POST', owner: true, read: created }),
     findForSender: token => call('/sender', {
       token,
@@ -81,6 +86,11 @@ export function createSignRequestsClient({ baseUrl, fetch, clientId }) {
       }),
     }),
     findDocument: token => call('/signer/document', { token, binary: true, read: bytes => ({ bytes }) }),
+    /* Who opens a link to read. */
+    findShared: token => call('/shared', {
+      token, read: body => ({ documentName: body.document_name, senderName: body.sender_name ?? '', expiresAt: body.expires_at }),
+    }),
+    findSharedDocument: token => call('/shared/document', { token, binary: true, read: bytes => ({ bytes }) }),
     signDocument: (token, document) => call('/signer/sign', {
       method: 'POST', token, body: { document: toBase64(document) },
       read: body => ({ signedAt: body.signed_at, documentSha256: body.document_sha256, signedSha256: body.signed_sha256 }),

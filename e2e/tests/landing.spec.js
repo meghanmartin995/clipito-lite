@@ -120,7 +120,7 @@ test.describe('la landing', () => {
       const [free, key] = [page.locator('.plan-free'), page.locator('.plan-pro')];
       await expect(free.locator('.alt')).toHaveCount(1);
       await expect(key.locator('.alt')).toHaveCount(1);
-      const per = lang ? /50 requests a day to the AI box on this demo/ : /50 peticiones al día a la caja de IA en esta demo/;
+      const per = lang ? /50 requests a day to the AI box in this demo/ : /50 peticiones al día a la caja de IA en esta demo/;
       const hundred = lang ? /100 requests a day/ : /100 peticiones al día/;
       await expect(free).toContainText(per);
       await expect(key).toContainText(hundred);

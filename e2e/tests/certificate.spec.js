@@ -24,7 +24,7 @@ const quickField = page => page.locator('#pages .certquick');
 
 /* The contract names «Fdo. El cliente» and «Fdo. El profesional» and no details here decide: signing asks the side first. */
 async function answerSide(page, name = 'profesional') {
-  const question = page.locator('.toast');
+  const question = page.locator('.convo-ask');
   await expect(question).toContainText('¿Firmas como cliente o como profesional?');
   await question.getByRole('button', { name, exact: true }).click();
 }

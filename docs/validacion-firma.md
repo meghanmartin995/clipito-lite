@@ -13,11 +13,13 @@ El test comprueba:
 - **Sello de tiempo:** está, está intacto y llega a la raíz de la autoridad de prueba (`tsa-root.pem`).
 - **Datos del certificado:** filtro `Adobe.PPKLite`, subfiltro `ETSI.CAdES.detached`, resumen SHA-256, el atributo `signing-certificate-v2`, el firmante «Ada Prueba» (ES) y su cadena dentro de la firma.
 
+Antes de firmar, la web manda a `POST /api/cert-status` solo los certificados públicos (el del firmante y el de su emisor), nunca la clave, y la API pregunta al OCSP del emisor (o a su CRL si el certificado no trae OCSP) si está revocado. Si está revocado, no firma y dice «Este certificado está revocado (sustituido el 05/06/2026). Pide uno nuevo a la FNMT.»; si ha caducado, da el aviso de caducado. Si el OCSP no responde, firma y el aviso de firmado añade «No se pudo comprobar si el certificado está revocado».
+
 Lo que no puede comprobar: que Adobe Acrobat y VALIDe aceptan la firma de un certificado de la FNMT real con el sello real de DigiCert. Un certificado real no puede ir en el repositorio, así que eso es una comprobación a mano.
 
 ## Validación a mano
 
-Hace falta un certificado de persona física de la FNMT en `.p12` o `.pfx`, con su contraseña. El PDF firmado tiene los datos del certificado: no lo subas al repositorio.
+Hace falta un certificado de persona física de la FNMT en `.p12` o `.pfx`, vigente y sin revocar, con su contraseña. Una firma hecha con un certificado revocado queda intacta y con su sello de tiempo, pero no es válida: la firma de prueba del 16/12/2026 usó un certificado revocado el 05/06/2026, así que no sirve como firma válida. El PDF firmado tiene los datos del certificado: no lo subas al repositorio.
 
 ### 1. Firmar un PDF de prueba
 
