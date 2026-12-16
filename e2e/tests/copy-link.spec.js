@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { fillFirstTime, openApp, openPdf, pressMain, drawSignature } from '../fixtures/app.js';
 
 /* Issue #164: Copiar enlace with an API that takes seconds to answer (asleep). The browser only lets a page write to the clipboard
    right after a click; the copy must start in the click and still put the link there once the request answers. */
@@ -52,6 +52,7 @@ test('Copiar enlace puts the link in the clipboard even when the send takes 6 s'
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
 

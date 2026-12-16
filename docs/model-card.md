@@ -208,7 +208,7 @@ Gasto de todas las corridas de #182 con Haiku (dos de la prueba realista, examen
 
 #### Peticiones reales de producción (#212)
 
-Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `production` de Langfuse, sin evaluaciones, pruebas de carga ni local) están en `evals/realistic.jsonl` como r-246 a r-258, sobre los mismos PDF de demo y sin datos personales. Cinco no hicieron lo pedido por causas que no son #210 ni #211:
+Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `production` de Langfuse, sin evaluaciones, pruebas de carga ni local) están en `evals/realistic.jsonl` como r-250 a r-262, sobre los mismos PDF de demo y sin datos personales. Cinco no hicieron lo pedido por causas que no son #210 ni #211:
 
 | Petición | Qué hizo | Causa | Arreglo |
 |---|---|---|---|
@@ -222,7 +222,7 @@ Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `produc
 
 Ruta de reglas sin el documento: en producción, la latencia de la ruta de reglas crece unos 0,3 s por cada 1.000 caracteres del documento (0,09 s sin documento, hasta 1,09 s con 2.166 caracteres), que es lo que tarda Presidio en enmascararlo en Render. Una orden que las reglas planean sin responder, traducir, enviar ni cambiar un dato no usa el documento, así que ahora se enmascara solo la petición y la traza va sin el texto del documento.
 
-Examen de ajuste con `v8`: `20261216T160139Z`, 45 de 45. Prueba realista con los 258 casos: `realistic/run-20261216T155655Z.json`, 252 de 258, con la redacción de `v8` anterior a la frase «Una página en blanco no es una copia», que se añadió porque r-098 («añade una página en blanco») pasó a `duplicate_pages`. Fallan r-098, r-116, r-183, r-193, r-217 y r-256. Una comprobación suelta, fuera de la corrida, de esos cinco primeros con la redacción final, dos veces cada uno, pasa r-098, r-116 y r-193 en las dos; r-183 («cuánto es el IBI», bloqueada) y r-217 (`ask_user` con `signature` teniendo firma) fallan igual con `v7`, y r-256 es #210.
+Examen de ajuste con `v8`: `20261216T160139Z`, 45 de 45. Prueba realista con los 258 casos: `realistic/run-20261216T155655Z.json`, 252 de 258 (antes de fusionar los 4 casos de #210, así que en la corrida los de #212 van de r-246 a r-258), con la redacción de `v8` anterior a la frase «Una página en blanco no es una copia», que se añadió porque r-098 («añade una página en blanco») pasó a `duplicate_pages`. Fallan r-098, r-116, r-183, r-193, r-217 y r-260. Una comprobación suelta, fuera de la corrida, de esos cinco primeros con la redacción final, dos veces cada uno, pasa r-098, r-116 y r-193 en las dos; r-183 («cuánto es el IBI», bloqueada) y r-217 (`ask_user` con `signature` teniendo firma) fallan igual con `v7`, y r-260 es #210.
 
 Haiku 5.5 frente a Sonnet 5.5, sin cambiar el modelo por defecto: 27 casos de la prueba realista que llaman al modelo (los que fallaron en la corrida y una muestra al azar), con la API en el mismo proceso, `v8` y sin Langfuse. Sonnet 5.5 rechaza `tool_choice: any` y `thinking: disabled`, así que va con `tool_choice: auto`, `thinking: between_tools` y esfuerzo `low`; la prueba paró al llegar a 0,09 $ de gasto con Sonnet. Los dos resuelven 26 de 27 (falla r-183 en los dos). Sonnet tarda 1,59 s de mediana y 2,17 s de p95 en la llamada, frente a 0,68 s y 0,98 s de Haiku, y cuesta 0,0030 $ por petición sin contar la primera escritura de caché, unas 24 veces los 0,000125 $ de Haiku. En esta muestra no acierta más, así que no compensa.
 

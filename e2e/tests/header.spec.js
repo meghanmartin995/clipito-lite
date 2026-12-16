@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, openApp, openPdf, drawSignature } from '../fixtures/app.js';
 
 async function ask(page, request) {
   await askBox(page).fill(request);
@@ -44,7 +44,7 @@ test('while a request runs, the steps bar crosses nothing in the document header
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(question).toHaveCount(1);
   await page.keyboard.press('Escape');
