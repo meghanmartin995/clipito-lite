@@ -18,7 +18,7 @@ async function sendToLaura(page) {
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await drawSignature(page); // «Tu firma» opens on Dibujar (#196)
+  await drawSignature(page); // Tu firma opens on Dibujar (#196): Firmar waits for a drawing
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
   await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
