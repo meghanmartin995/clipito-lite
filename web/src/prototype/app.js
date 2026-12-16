@@ -510,10 +510,10 @@ const fab=$('#fab'), addMenu=$('#addMenu');
 function setAddMenu(open){ addMenu.hidden=!open; fab.setAttribute('aria-expanded',open); }
 fab.onclick=()=>{ cancelPlace(true); endEditText(); setAddMenu(addMenu.hidden); };
 document.addEventListener('click',e=>{ if(!e.target.closest?.('#fab,#addMenu')) setAddMenu(false); });
-addMenu.onclick=e=>{ const b=e.target.closest?.('[data-add]'); if(!b) return; setAddMenu(false); addKind(b.dataset.add); };
-/* a letter for each row (plus-keys.js): it does what choosing the row does, with the menu open or closed */
+addMenu.onclick=e=>{ const b=e.target.closest?.('[data-add]'); if(!b) return; const back=addMenu.contains(document.activeElement); setAddMenu(false); if(back) fab.focus(); addKind(b.dataset.add); };
+/* a letter for each row (plus-keys.js): it does what choosing the row does, only with the menu open or the focus on + (#240) */
 addMenu.querySelectorAll('[data-add]').forEach(b=>{ const k=plusLetter(b.dataset.add); if(!k) return; b.setAttribute('aria-keyshortcuts',k); b.insertAdjacentHTML('beforeend',`<kbd aria-hidden="true">${k}</kbd>`); });
-document.addEventListener('keydown',e=>{ if(e.defaultPrevented) return; const k=plusKey(e,{doc:$('#doc').classList.contains('on'),dialog:Boolean($('#layer .modal'))}); if(!k) return;
+document.addEventListener('keydown',e=>{ if(e.defaultPrevented) return; const k=plusKey(e,{doc:$('#doc').classList.contains('on'),dialog:Boolean($('#layer .modal')),menu:!addMenu.hidden||document.activeElement===fab}); if(!k) return;
   const b=addMenu.querySelector(`[data-add="${k}"]`); if(!b||b.hidden||b.disabled) return; e.preventDefault(); if(addMenu.hidden){ cancelPlace(true); endEditText(); } b.click(); });
 function addKind(t){
   if(t==='edit') return startEditText();
@@ -671,7 +671,7 @@ document.addEventListener('click',e=>{ const d=e.target.closest?.('.pldel'); if(
 document.addEventListener('focusout',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t||t.textContent.trim()) return; const el=t.closest('.pl'); setTimeout(()=>{ if(!el.isConnected) return; S.pages[+el.dataset.p].adds.splice(+el.dataset.j,1); selPl=null; render(); },0); });
 document.addEventListener('input',e=>{ const t=e.target.closest?.('#pages .pltext'); if(!t) return; const el=t.closest('.pl'); S.pages[+el.dataset.p].adds[+el.dataset.j].text=t.textContent; });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){ cancelPlace(); setAddMenu(false); select(null); endEditText(); clearPicks(); }
+  if(e.key==='Escape'){ const a=document.activeElement, back=(!addMenu.hidden||placing)&&!$('#layer .modal')&&(addMenu.contains(a)||!a||a===document.body); cancelPlace(); setAddMenu(false); select(null); endEditText(); clearPicks(); if(back) fab.focus(); }
   if((e.key==='Backspace'||e.key==='Delete')&&selPl&&!e.target.closest?.('[contenteditable],input')){ e.preventDefault(); removePl(selPl); }
   if((e.key==='Backspace'||e.key==='Delete')&&GROUP.size&&!e.target.closest?.('[contenteditable],input,textarea')){ e.preventDefault(); removePls(groupEls()); }
   const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -808,9 +808,15 @@ function toast(msg,canUndo,action){
 }
 
 /* ---------- modals ---------- */
+/* the element that had the focus before a window opened; it gets it back when the layer empties (#235). A window that replaces another keeps the first opener. */
+let opener=null, dlgSeq=0;
+new MutationObserver(()=>{ if($('#layer').firstChild) return; const o=opener; opener=null; const a=document.activeElement;
+  if(o?.isConnected&&(!a||a===document.body)) (o.closest('#addMenu')?fab:o).focus(); }).observe($('#layer'),{childList:true});
 function modal(html){
-  const l=$('#layer'); l.innerHTML=`<div class="scrim"><div class="modal glass" role="dialog" aria-modal="true">${html}</div></div>`;
-  const s=l.firstChild, t0=Date.now(); s.onclick=e=>{if(e.target===s&&Date.now()-t0>400) close()};
+  const l=$('#layer'), a=document.activeElement; if(a&&a!==document.body&&!l.contains(a)) opener=a;
+  l.innerHTML=`<div class="scrim"><div class="modal glass" role="dialog" aria-modal="true">${html}</div></div>`;
+  const s=l.firstChild, t0=Date.now();
+  const h=s.querySelector('.modal h2, .modal h1'); if(h){ h.id||=`dlgT${++dlgSeq}`; s.firstChild.setAttribute('aria-labelledby',h.id); } s.onclick=e=>{if(e.target===s&&Date.now()-t0>400) close()};
   /* the initial focus is set once, a frame after opening, and never takes the focus from a field the person already touched or from one that has it */
   let touched=false; for(const n of ['pointerdown','focusin','input']) s.addEventListener(n,()=>{ touched=true; });
   requestAnimationFrame(()=>{ if(touched||!s.isConnected||s.contains(document.activeElement)) return; const f=s.querySelector('input:not([type=checkbox]):not([type=file]):not([readonly])')||s.querySelector('.btn.primary'); f?.focus(); });

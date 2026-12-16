@@ -225,8 +225,9 @@ function keepTabsOnSheet(buttons, sheet) {
 }
 
 /* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there.
-   live(): false once the previews are no longer wanted (the question ended, another render), so they are not drawn late. */
-async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
+   live(): false once the previews are no longer wanted (the question ended, another render), so they are not drawn late.
+   sideOf(spot): the party of a site, when the question names them, so each preview is named by its side («Firma aquí: arrendatario»). */
+async function showPreview(spots, live, onPick = (spot, s) => place(spot, s), sideOf = () => null) {
   const fitted = await Promise.all(spots.map(geometry));
   if (!live()) return null;
   clearPreview();
@@ -241,7 +242,8 @@ async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
     b.style.left = `${s.x}%`;
     b.style.top = `${s.y}%`;
     if (s.s !== 1) b.style.setProperty('--s', s.s);
-    b.setAttribute('aria-label', 'Firma aquí');
+    const side = sideOf(spot);
+    b.setAttribute('aria-label', side ? `Firma aquí: ${side}` : 'Firma aquí');
     b.title = 'Firma aquí';
     b.innerHTML = host.signatureHtml() + signTab();
     b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); onPick(spot, s); };
@@ -297,8 +299,9 @@ function question(choice, preview, ask = askSide) {
     asking = end;
     const close = () => end(null);
     if (preview) {
-      asked = { spots: choice.ask, onPick: (spot, fitted) => end({ spot, fitted }), live: () => asking === end };
-      showPreview(asked.spots, asked.live, asked.onPick).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
+      const sideOf = spot => choice.roles?.find(r => r.spots.includes(spot))?.name ?? null;
+      asked = { spots: choice.ask, onPick: (spot, fitted) => end({ spot, fitted }), live: () => asking === end, sideOf };
+      showPreview(asked.spots, asked.live, asked.onPick, asked.sideOf).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
     }
     if (!choice.roles) return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: close, stay: true, gone: close });
     const buttons = choice.roles.map(party => ({ label: party.name, fn: () => end({ party }) }));
@@ -384,7 +387,7 @@ export async function askSignSite() {
 export async function showSignPreview() {
   const run = ++previewRun;
   if (asking) {
-    if (asked) await showPreview(asked.spots, asked.live, asked.onPick);
+    if (asked) await showPreview(asked.spots, asked.live, asked.onPick, asked.sideOf);
     return;
   }
   const state = host?.state();
