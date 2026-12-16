@@ -1,0 +1,84 @@
+import { test, expect } from '../fixtures/fake-api.js';
+import { FUNNY } from '../fixtures/samples.js';
+import { drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp } from '../fixtures/app.js';
+
+/* The code to sign: who sends asks for a code to Laura's mobile; Laura types it before she sees the document. */
+const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
+
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'The code to sign is tried in Chromium; the window and the page are the same code elsewhere');
+});
+
+/* The storage contract signed by the sender; the main button is then Enviar. */
+async function signedByMe(page) {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+const lookAtTheSend = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+test('without keys for SMS or email, Enviar has no code row', async ({ page }) => {
+  await signedByMe(page);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await expect(dialog.getByLabel('Quién firma')).toBeVisible();
+  await expect(dialog.getByText('Pedir un código para firmar')).toBeHidden();
+});
+
+test('the sender asks for a code by SMS and Laura types it before signing', async ({ page, context, api }) => {
+  api.signRequests.codeChannels = ['sms', 'email'];
+  await signedByMe(page);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await dialog.getByLabel('Quién firma').fill('Laura');
+
+  // one row, off by default; the (i) says when it is needed
+  const ask = dialog.getByLabel('Pedir un código para firmar');
+  await expect(ask).not.toBeChecked();
+  await expect(dialog.getByLabel('Móvil o correo')).toBeHidden();
+  await dialog.getByRole('button', { name: 'Cuándo usarlo' }).hover();
+  await expect(dialog.getByRole('tooltip')).toHaveText(/contratos o documentos importantes/);
+  await ask.check();
+  await dialog.getByLabel('Móvil o correo').fill('612 345 678');
+  await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
+  const field = dialog.getByLabel('Enlace para firmar');
+  await expect(field).toHaveValue(/\/firmar\/#\S+/);
+  const link = await field.inputValue();
+  await dialog.getByRole('button', { name: /Cancelar|Cerrar|Listo/ }).first().click();
+  expect(api.callsTo('POST', '/api/sign-requests/sender/code').map(call => call.body)).toEqual([{ channel: 'sms', to: '+34612345678' }]);
+
+  // Laura: the code first, the document only after it
+  const laura = await context.newPage();
+  await api.serve(laura);
+  await laura.goto(link);
+  await expect(laura.getByText('Te hemos enviado un código a ···678')).toBeVisible({ timeout: 15_000 });
+  expect(api.callsTo('GET', '/api/sign-requests/signer/document')).toHaveLength(0);
+  const code = laura.getByLabel('Te hemos enviado un código a ···678');
+  await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+  await expect(code).toHaveAttribute('inputmode', 'numeric');
+  await expect(laura.getByRole('button', { name: /Reenviar/ })).toBeDisabled();
+
+  await code.fill('111111');
+  await expect(laura.getByRole('alert')).toHaveText('El código no es correcto. Te quedan 4 intentos.');
+  await code.fill(api.signRequests.code);
+  // on a computer the document opens in the app once the code is right
+  await expect(laura.locator('#doc')).toBeVisible({ timeout: 15_000 });
+  await signBackInApp(laura);
+  await expect.poll(() => api.callsTo('POST', '/api/sign-requests/signer/sign').length).toBe(1);
+  await laura.close();
+
+  // the record has the code: sent and verified, by SMS to ···678
+  await lookAtTheSend(page);
+  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  const record = page.getByRole('dialog');
+  await expect(record.getByText('Código enviado')).toBeVisible();
+  await expect(record.getByText('Código verificado')).toBeVisible();
+  await expect(record.getByText('SMS a ···678').first()).toBeVisible();
+});
