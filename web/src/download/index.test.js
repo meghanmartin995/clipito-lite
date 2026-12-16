@@ -54,9 +54,11 @@ describe('the window, as Exportar on the Mac', () => {
   test('format grid, pages, compression, the PDF options and one button', () => {
     start().openDownload('pdf');
     expect(q('h2').textContent).toBe('Descargar');
-    expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'JPG', 'PNG', 'HEIC', 'Word', 'Excel', 'PowerPoint', 'Texto', 'Markdown', 'HTML', 'EPUB']);
-    expect(fmt('heic').disabled).toBe(true);
-    expect(fmt('heic').title).toBe('No disponible en el navegador');
+    expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'JPG', 'PNG', 'Word', 'Excel', 'PowerPoint', 'Texto', 'Markdown', 'HTML', 'EPUB']);
+    expect(fmt('heic')).toBeNull();
+    expect(q('.dl-more').open).toBe(false);
+    expect(q('.dl-more > summary').textContent).toBe('Más opciones');
+    expect(q('.dl-more').contains(opt('pageNumbers'))).toBe(true);
     expect(q('.dl-close').getAttribute('aria-label')).toBe('Cerrar');
     expect(fmt('pdf').getAttribute('aria-checked')).toBe('true');
     expect([...layer.querySelectorAll('input[name="dlScope"]')].map(r => r.value)).toEqual(['all', 'range']);
@@ -133,11 +135,10 @@ describe('the window, as Exportar on the Mac', () => {
     expect(document.activeElement).toBe(fmt('jpg'));
   });
 
-  test('HEIC cannot be chosen, also when asked for', () => {
+  test('HEIC is not offered, also when asked for', () => {
     start().openDownload('heic');
     expect(fmt('pdf').getAttribute('aria-checked')).toBe('true');
-    fmt('heic').click();
-    expect(fmt('heic').getAttribute('aria-checked')).toBe('false');
+    expect(fmt('heic')).toBeNull();
   });
 
   test('the close button closes without saving', async () => {

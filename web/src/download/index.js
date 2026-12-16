@@ -79,7 +79,7 @@ export function startDownload(host) {
     let busy = false;
     let splitMode = '';
 
-    const formats = [...FORMATS, ...(record ? [['record', 'Registro de firma']] : [])];
+    const formats = [...FORMATS.filter(([f]) => !UNAVAILABLE[f]), ...(record ? [['record', 'Registro de firma']] : [])]; // what the browser cannot write is not shown
     const options = (list, value) => list.map(([v, label]) => (label === 'No'
       ? `<option value="${v}" class="a-noi18n"${v === value ? ' selected' : ''}>${lang === 'en' ? 'Off' : 'No'}</option>`
       : `<option value="${v}"${v === value ? ' selected' : ''}>${label}</option>`)).join('');
@@ -107,6 +107,8 @@ export function startDownload(host) {
             <figure><canvas class="dl-before"></canvas><figcaption>Original</figcaption></figure>
             <figure><canvas class="dl-after"></canvas><figcaption class="dl-after-label">Comprimido</figcaption></figure>
           </div>
+          ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate"><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
+          <details class="dl-more"><summary>Más opciones</summary>
           <div class="dl-opts">
             <label class="dl-opt"><span>Números de página</span><select class="dl-select" data-opt="pageNumbers">${options(NUMBERS, '')}</select></label>
             <label class="dl-opt"><span>Marca de agua</span><input type="text" class="dl-input" data-opt="watermark" placeholder="Ninguna" spellcheck="false" autocomplete="off"></label>
@@ -116,8 +118,8 @@ export function startDownload(host) {
             <p class="dl-hint dl-gov-note" hidden>${GOV_NOTE}</p>
           </div>
           <label class="dl-check"><input type="checkbox" data-opt="searchable"><span>Hacer buscables las páginas escaneadas</span></label>
-          ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate"><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
           <label class="dl-opt dl-split"><span>Dividir</span><span class="dl-split-ctl"><select class="dl-select" data-opt="split">${options(SPLIT, '')}</select><input type="text" class="dl-input dl-split-arg" spellcheck="false" autocomplete="off" aria-label="Páginas por archivo" hidden></span></label>
+          </details>
         </div>
         <p class="dl-note" hidden></p><div class="dl-status"></div>
       </div>
