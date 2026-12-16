@@ -29,7 +29,7 @@
 <li><code>clipito.sends</code> (localStorage): por cada archivo que envías a firmar, sus dos enlaces (el tuyo y el de quien firma), a quién, cuándo, el estado, el motivo si no firma y el registro de firma. Se borra al quitar el archivo o con <i>Olvidar</i>.</li>
 <li><code>clipito.own-key</code> (localStorage): tu clave de Anthropic, si la guardas en la caja de peticiones.</li>
 <li><code>clipito</code> (IndexedDB): tus archivos y lo que rellenas o añades en ellos.</li>
-<li><code>clipito-certificate</code> (IndexedDB): el certificado digital (.p12/.pfx) tras la primera firma con él. La contraseña no se guarda.</li>
+<li><code>clipito-certificate</code> (IndexedDB): el certificado digital (.p12/.pfx) tras la primera firma con él y, con <i>Recordar con Touch ID</i>, su clave privada cifrada con una clave que solo Touch ID desbloquea. La contraseña no se guarda.</li>
 <li><code>keyval-store</code> (IndexedDB): los datos de idioma de Tesseract para leer fotos y escaneos, sin datos tuyos.</li>
 </ul>
 <p>En la pantalla de quien firma (<code>/firmar/</code>), el documento pasa por <code>clipito</code> (IndexedDB) al abrirse y se borra en cuanto la página lo tiene en memoria. Al abrir un PDF, la web pide al navegador que no borre su almacenamiento; Firefox lo pregunta y guarda la respuesta como permiso del sitio.</p>
@@ -53,7 +53,7 @@
 <li><code>clipito.sends</code> (localStorage): for each file you send for signature, its two links (yours and the signer's), to whom, when, the status, the reason if they decline and the signing record. Deleted when you remove the file or with <i>Forget</i>.</li>
 <li><code>clipito.own-key</code> (localStorage): your Anthropic key, if you save it in the request box.</li>
 <li><code>clipito</code> (IndexedDB): your files and what you fill in or add to them.</li>
-<li><code>clipito-certificate</code> (IndexedDB): your digital certificate (.p12/.pfx) after your first signature with it. The password is never saved.</li>
+<li><code>clipito-certificate</code> (IndexedDB): your digital certificate (.p12/.pfx) after your first signature with it and, with <i>Remember with Touch ID</i>, its private key encrypted with a key only Touch ID unlocks. The password is never saved.</li>
 <li><code>keyval-store</code> (IndexedDB): Tesseract's language data to read photos and scans, with no data of yours.</li>
 </ul>
 <p>On the signer's screen (<code>/firmar/</code>), the document goes through <code>clipito</code> (IndexedDB) when it opens and is deleted as soon as the page has it in memory. When it opens a PDF, the site asks the browser not to clear its storage; Firefox asks you and keeps the answer as a site permission.</p>
