@@ -88,13 +88,14 @@ export function flattenAnnotations(doc) {
   return drawn;
 }
 
-/* bytes: an unencrypted PDF. Returns the bytes of the locked copy; options.password sets the owner password (tests). */
-export async function lockPdf(bytes, { password = randomPassword() } = {}) {
+/* bytes: an unencrypted PDF. Returns the bytes of the locked copy; options.password sets the owner password (tests),
+   options.userPassword the password that opens it (none by default). */
+export async function lockPdf(bytes, { password = randomPassword(), userPassword = '' } = {}) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   // pdf-lib writes the fields' appearances first and draws them; a form it cannot read is drawn below with the other annotations
   try { doc.getForm().flatten({ updateFieldAppearances: true }); } catch { /* drawn as annotations */ }
   flattenAnnotations(doc);
   doc.catalog.delete(PDFName.of('AcroForm'));
-  doc.encrypt({ ownerPassword: password, userPassword: '', permissions: LOCKED_PERMISSIONS });
+  doc.encrypt({ ownerPassword: password, userPassword, permissions: LOCKED_PERMISSIONS });
   return doc.save({ updateFieldAppearances: false });
 }
