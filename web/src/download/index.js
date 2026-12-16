@@ -75,7 +75,7 @@ export function startDownload(host) {
     const showSelected = count.selected > 1;
     const holder = host.certificate?.() || '';
     const lang = host.lang() === 'en' ? 'en' : 'es';
-    const c = plain({ format: format === 'record' && record ? 'record' : lastFormat, pages: showSelected ? 'selected' : 'all' });
+    const c = plain({ format: format === 'record' && record ? 'record' : lastFormat, pages: showSelected && !holder ? 'selected' : 'all', certificate: !!holder }); // a saved certificate signs by default
     let busy = false;
     let splitMode = '';
 
@@ -107,7 +107,7 @@ export function startDownload(host) {
             <figure><canvas class="dl-before"></canvas><figcaption>Original</figcaption></figure>
             <figure><canvas class="dl-after"></canvas><figcaption class="dl-after-label">Comprimido</figcaption></figure>
           </div>
-          ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate"><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
+          ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate" checked><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
           <details class="dl-more"><summary>Más opciones</summary>
           <div class="dl-opts">
             <label class="dl-opt"><span>Números de página</span><select class="dl-select" data-opt="pageNumbers">${options(NUMBERS, '')}</select></label>
