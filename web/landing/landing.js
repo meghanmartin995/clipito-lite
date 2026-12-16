@@ -16,6 +16,10 @@ export function applyLang(doc, lang) {
   for (const open of doc.querySelectorAll('a[data-open], a[data-l="open"]')) {
     open.setAttribute('href', en ? '/app/?lang=en' : '/app/');
   }
+  for (const link of doc.querySelectorAll('a[data-href-en]')) {
+    if (!link.dataset.hrefEs) link.dataset.hrefEs = link.getAttribute('href');
+    link.setAttribute('href', en ? link.dataset.hrefEn : link.dataset.hrefEs);
+  }
   for (const el of doc.querySelectorAll('[data-l-label]')) {
     const text = STRINGS[lang][el.dataset.lLabel];
     if (text !== undefined) el.setAttribute('aria-label', text);

@@ -19,7 +19,7 @@ const netlify = readFileSync(resolve(__dirname, '../../netlify.toml'), 'utf8');
 const AI_URL = 'https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md';
 const REPO_URL = 'https://github.com/meghanmartin995/clipito-lite';
 const LEGAL = ['/legal', '/privacidad', '/cookies', '/condiciones'];
-const SHEETS = ['overview', 'features', 'free', 'faq'];
+const SHEETS = ['overview', 'features', 'free', 'faq', 'project'];
 const TILES = ['pic-fill', 'pic-cert', 'pic-sign', 'pic-ask', 'pic-scan', 'pic-open'];
 
 function load() {
@@ -51,7 +51,7 @@ function csp() {
 describe('estructura', () => {
   it('las hojas, pestañas, imágenes, tarjetas y columnas son las de la tabla', () => {
     load();
-    // Hojas: cuatro con pestaña de índice más el cierre; la pestaña de cada hoja apunta a ella.
+    // Hojas: cinco con pestaña de índice más el cierre; la pestaña de cada hoja apunta a ella.
     const leaves = [...document.querySelectorAll('main > section.leaf')];
     expect(leaves.map((s) => s.id).filter(Boolean)).toEqual(SHEETS);
     expect(leaves.length).toBe(SHEETS.length + 1);
@@ -97,7 +97,9 @@ describe('estructura', () => {
     for (const gone of ['.platforms', '.priv-row', '.priv-link', '.plan-plus', 'video', 'figure.shot', '#compare', '[data-compare]', '[data-soon]', 'script:not([src])', '[data-spaces]']) {
       expect(document.querySelectorAll(gone).length, gone).toBe(0);
     }
-    expect(html).not.toMatch(/application\/ld\+json|hreflang|og:image|<video|\.mp4|\.webm|\/landing\/media\//);
+    expect(html).not.toMatch(/application\/ld\+json|hreflang|og:image|<video|<source|\.webm|\/landing\/media\//);
+    // El único .mp4 es el enlace al vídeo de la demo en la hoja Proyecto, nunca un vídeo incrustado.
+    expect([...html.matchAll(/[^"]*\.mp4/g)].map((m) => m[0])).toEqual(['https://lite.clipito.app/demo/clipito-demo.mp4']);
   });
 
   it('tres clips, uno en cada sitio de la fuente, decorativos', () => {
@@ -533,9 +535,9 @@ describe('RF-10: botones y pestañas sin subrayado', () => {
     const base = rules.find((r) => r.sel === 'a');
     expect(base.body).toMatch(/text-decoration:\s*none/);
     const buttons = [...document.querySelectorAll('a.btn, .lang, .folder-tab, .itab, footer a')];
-    // Cuatro botones (hero, dos tarjetas y cierre), la pestaña de la carpeta, cuatro de índice y los enlaces del pie, con el de idioma entre ellos.
+    // Cuatro botones (hero, dos tarjetas y cierre), la pestaña de la carpeta, cinco de índice y los enlaces del pie, con el de idioma entre ellos.
     expect(document.querySelectorAll('footer a').length).toBe(12);
-    expect(buttons.length).toBe(4 + 1 + 4 + 12);
+    expect(buttons.length).toBe(4 + 1 + 5 + 12);
     for (const cls of ['.btn', '.lang', '.folder-tab', '.itab']) expect(buttons.some((b) => b.matches(cls)), cls).toBe(true);
     expect(buttons.some((b) => b.matches('footer .lang[data-lang-switch]'))).toBe(true);
     expect(buttons.some((b) => b.matches('.more-link'))).toBe(false);
@@ -845,5 +847,60 @@ describe('arranques', () => {
     resetApiWake();
     await expect(startWake(document, { fetch: async () => { throw new TypeError('offline'); } })).resolves.toBe(false);
     expect(isApiAwake()).toBe(false);
+  });
+});
+
+describe('la hoja Proyecto', () => {
+  const G = 'https://github.com/meghanmartin995/clipito-lite';
+  const LINKS = [
+    ['App', 'App', 'https://lite.clipito.app/app/', 'https://lite.clipito.app/app/?lang=en'],
+    ['Vídeo de la demo', 'Demo video', 'https://lite.clipito.app/demo/clipito-demo.mp4'],
+    ['Presentación', 'Presentation', 'https://claude.ai/artifact/FrCbwe3WpbYLEKWHgvZT19'],
+    ['Código (GitHub)', 'Code (GitHub)', G],
+    ['PRD', 'PRD', `${G}/blob/main/PRD.es.md`, `${G}/blob/main/PRD.md`],
+    ['Guion de la demo', 'Demo script', `${G}/blob/main/docs/demo.md`],
+    ['Evals y model card', 'Evals and model card', `${G}/blob/main/docs/model-card.md`],
+    ['Uso de la IA', 'AI usage', `${G}/blob/main/docs/ai-usage.md`],
+    ['Prueba de carga', 'Load test', `${G}/blob/main/docs/load-test.md`],
+    ['Tareas (delivery workflow)', 'Tasks (delivery workflow)', `${G}/issues?q=is%3Aissue`],
+  ];
+
+  it('tiene su pestaña al final, la línea del bootcamp y un enlace por fila en cada idioma', () => {
+    const want = { es: ['Proyecto', 'Proyecto final del bootcamp de AI Engineering.'], en: ['Project', 'Final project of the AI Engineering bootcamp.'] };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      const tab = [...document.querySelectorAll('.itabs .itab')].at(-1);
+      expect(tab.getAttribute('href'), lang).toBe('#project');
+      expect(tab.textContent.trim(), lang).toBe(want[lang][0]);
+      const sheet = document.getElementById('project');
+      expect(sheet.querySelector('h2').textContent, lang).toBe(want[lang][0]);
+      expect(sheet.querySelector('.proj-lede').textContent, lang).toBe(want[lang][1]);
+      const rows = [...sheet.querySelectorAll('.proj > li')];
+      expect(rows.length, lang).toBe(LINKS.length);
+      rows.forEach((row, i) => {
+        const [es, en, href, hrefEn] = LINKS[i];
+        const a = row.querySelectorAll('a');
+        expect(a.length, es).toBe(1);
+        expect(a[0].querySelector('.proj-t').textContent, es).toBe(lang === 'en' ? en : es);
+        expect(a[0].querySelector('.proj-d').textContent.trim(), es).not.toBe('');
+        expect(a[0].getAttribute('href'), `${lang} ${es}`).toBe(lang === 'en' && hrefEn ? hrefEn : href);
+        const external = !a[0].getAttribute('href').startsWith('https://lite.clipito.app/');
+        expect(a[0].getAttribute('target'), es).toBe(external ? '_blank' : null);
+        expect(a[0].getAttribute('rel'), es).toBe(external ? 'noopener' : null);
+      });
+    }
+    // Y vuelta al español: los enlaces que cambian con el idioma vuelven a los suyos.
+    applyLang(document, 'es');
+    expect(document.querySelector('#project a[data-href-en*="PRD"]').getAttribute('href')).toBe(`${G}/blob/main/PRD.es.md`);
+  });
+
+  it('startFolder la vigila y pone delante su pestaña', () => {
+    load();
+    const watchers = [];
+    const IO = class { constructor(fn) { this.fn = fn; this.seen = []; watchers.push(this); } observe(el) { this.seen.push(el); } };
+    startFolder(document, { IntersectionObserver: IO });
+    watchers[0].fn([{ isIntersecting: true, target: document.getElementById('project') }]);
+    expect([...document.querySelectorAll('.itab.on')].map((t) => t.dataset.sheet)).toEqual(['project']);
   });
 });

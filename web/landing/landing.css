@@ -880,3 +880,20 @@ body:not(.lp) .foot a:hover { color: var(--text); }
   .tl li:last-child i { background: #2f9a63; box-shadow: 0 0 0 3px rgba(40, 160, 100, 0.15); }
   .tool.wait { background: rgba(104, 94, 230, 0.12); color: #4b43c9; }
 }
+
+/* The Project sheet: the heading and its line on the left, one link per row on the right, as in the questions. */
+.proj-lede { margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.proj { margin: 0; padding: 0; list-style: none; }
+.proj li { border-bottom: 1px solid var(--line); }
+.proj li:first-child { border-top: 1px solid var(--line); }
+.proj a { display: grid; grid-template-columns: minmax(0, 220px) 1fr 16px; align-items: baseline; gap: 4px 24px; padding: 18px 0; color: var(--text); text-decoration: none; }
+.proj-t { font-size: 15.5px; font-weight: 500; letter-spacing: -0.01em; transition: color 0.2s ease; }
+.proj-d { font-size: 14.5px; color: var(--muted); }
+.proj a svg { align-self: center; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.3s var(--eo), stroke 0.2s ease; }
+.proj a:hover .proj-t { color: #fff; }
+.proj a:hover svg { stroke: var(--text); transform: translateX(2px); }
+@media (max-width: 640px) {
+  .proj a { grid-template-columns: 1fr 16px; padding: 16px 0; }
+  .proj-d { grid-column: 1; grid-row: 2; font-size: 14px; }
+  .proj a svg { grid-column: 2; grid-row: 1 / span 2; }
+}
