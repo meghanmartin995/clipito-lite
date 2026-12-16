@@ -251,7 +251,7 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
       const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
       const at = (x0, x1, base) => {
         const rect = { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size };
-        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), ...extra });
+        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: normalize(m[1]), ...extra });
       };
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
@@ -404,6 +404,37 @@ export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, m
   const free = s => !fields.some(f => overlaps(s, f));
   if (!fields.some(f => f.kind === 'text')) return [...[...gapSpots(lines, text, size, { skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
   return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
+}
+
+/* Saved fills placed again on the spots found now, so a document filled by another version of the app (or saved before a fix)
+   shows and writes its values where this version puts them. A fill takes the spot with its id, else the nearest unused spot
+   with its key, kind, label, name and part; it keeps its value (and theirs). A fill with no such spot stays where it was.
+   { fills, moved }: moved is true when a fill changed place. */
+export function realignFills(fills, spots) {
+  const used = new Set();
+  const same = (f, s) => s.key === f.key && s.kind === f.kind && (s.name ?? null) === (f.name ?? null) && (s.part ?? null) === (f.part ?? null)
+    && (!f.label || !s.label || f.label === s.label);
+  const byId = new Map(spots.map(s => [s.id, s]));
+  const picks = fills.map(f => {
+    const s = byId.get(f.id);
+    if (s && same(f, s)) { used.add(s); return s; }
+    return null;
+  });
+  let moved = false;
+  const out = fills.map((f, i) => {
+    let s = picks[i];
+    if (!s) {
+      s = spots.filter(c => !used.has(c) && same(f, c))
+        .sort((a, b) => Math.hypot(a.x - f.x, a.base - f.base) - Math.hypot(b.x - f.x, b.base - f.base))[0];
+      if (!s) return f;
+      used.add(s);
+    }
+    const { value, theirs } = f;
+    const next = { ...s, value, ...(theirs ? { theirs } : {}) };
+    if (['id', 'x', 'y', 'w', 'h', 'size', 'base'].some(k => next[k] !== f[k])) moved = true;
+    return next;
+  });
+  return { fills: out, moved };
 }
 
 export const neededKeys = spots => DETAIL_KEYS.filter(key => spots.some(s => s.key === key));

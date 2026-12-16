@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
+  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -475,3 +475,34 @@ describe('the room of a blank', () => {
   });
 });
 
+
+describe('realignFills', () => {
+  const page = { w: 595, h: 842 };
+  const text = [
+    { str: 'Nombre: ______________________', x: 64, y: 620.8, w: 284, size: 11 },
+    { str: 'DNI/NIE: _____________________', x: 64, y: 601.6, w: 283, size: 11 },
+  ];
+  const spots = () => findSpots({ text, size: page });
+
+  test('a fill saved one line below its blank (an older build) goes back onto the line of its label, with its value', () => {
+    const [name, dni] = spots();
+    const old = [{ ...name, id: 'gap:name:64:603', x: 64, base: name.base - 1.6 * 11, y: name.y - 1.6 * 11, label: undefined, room: undefined, value: 'Meghan Martin' },
+      { ...dni, id: 'gap:dni:64:584', x: 64, base: dni.base - 1.6 * 11, y: dni.y - 1.6 * 11, value: '12345678Z', theirs: true }];
+    const { fills, moved } = realignFills(old, spots());
+    expect(moved).toBe(true);
+    expect(fills.map(f => [f.id, f.base, f.value, f.theirs])).toEqual([[name.id, 620.8, 'Meghan Martin', undefined], [dni.id, 601.6, '12345678Z', true]]);
+  });
+
+  test('fills already in place do not move, and a fill with no spot of its key stays where it was', () => {
+    const now = spots().map(s => ({ ...s, value: 'x' }));
+    expect(realignFills(now, spots()).moved).toBe(false);
+    const lone = { id: 'gap:email:64:500', key: 'email', kind: 'gap', x: 64, y: 498, w: 200, h: 13, size: 11, base: 500, value: 'a@b.es' };
+    expect(realignFills([lone], spots())).toEqual({ fills: [lone], moved: false });
+  });
+
+  test('a saved label must match the label of the spot', () => {
+    const [name] = spots();
+    const other = { ...name, id: 'old', base: 400, y: 398, label: 'nombre del alumno', value: 'Ana' };
+    expect(realignFills([other], spots()).fills[0]).toBe(other);
+  });
+});

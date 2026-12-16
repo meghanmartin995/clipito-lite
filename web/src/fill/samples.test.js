@@ -136,3 +136,24 @@ describe('a 146-character address in the samples with underscore blanks', () => 
     }
   });
 });
+
+describe('the values of «label ____» blanks', () => {
+  const BLANKS = ['demo/01-contrato-alquiler-habitacion.pdf', 'demo/02-autorizacion-excursion.pdf', 'demo/03-presupuesto-mural.pdf', 'contrato-servicios.pdf', 'funny/alquiler-trastero-gnomos.pdf'];
+
+  test('sit on the line of their label, over the underscores, not below it', async () => {
+    let checked = 0;
+    for (const name of BLANKS) {
+      for (const { items, spots } of await read(name)) {
+        for (const s of spots.filter(s => s.kind === 'gap' && s.key !== 'check' && s.key !== 'date')) {
+          const label = items.filter(it => /_{2,}/.test(it.str) && it.x < s.x + 1 && it.x + it.w > s.x)
+            .sort((a, b) => Math.abs(a.y - s.base) - Math.abs(b.y - s.base))[0];
+          if (!label) continue;
+          const mid = s.y + s.h / 2;
+          expect(Math.abs(mid - label.y), `${name} ${s.key}`).toBeLessThanOrEqual(0.5 * s.size);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(6);
+  });
+});
