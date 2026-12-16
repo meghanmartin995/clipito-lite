@@ -70,10 +70,17 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
   }
 
   /* The suggestions of a state, from nextFor. While a question is open the question goes first and they wait. */
+  let posted = '';
+  const QUESTION = { 'Firmado.': 'Firmado. ¿Lo descargas o lo envías?', 'Ahora, la firma.': 'Ahora, la firma. ¿Lo firmas tú o se lo envías a alguien?' };
   function show(next) {
     last = next;
     input.placeholder = asked ? 'Elige o escríbelo aquí' : next.placeholder;
     paint(next);
+    // the next step is a message of the chat, with its chips, once per state (never a row above the box)
+    const key = next.line ? next.line + next.chips.map(c => c.label).join() : '';
+    if (!key || asked || key === posted) return;
+    posted = key;
+    convo.ask?.(QUESTION[next.line] || next.line, next.chips.map(chip => ({ label: chip.label, fn: () => { convo.endAsk?.({ answered: true }); send(chip.request, chip.action); } })), '');
   }
 
   /* A question in the conversation with one chip per answer: options [{ label, fn }]; close runs when it ends without one

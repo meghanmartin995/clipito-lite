@@ -44,6 +44,18 @@ Dónde está cada requisito del curso en este repositorio.
 | Presentación adjunta | [docs/presentacion.pdf](docs/presentacion.pdf) |
 | Vídeo (12 min + 3 min de preguntas) | Se entrega aparte del repositorio. Guion minuto a minuto: [docs/demo.md](docs/demo.md) |
 
+## Latest changes (17 Dec 2026)
+
+These change parts of the list below; the PRD will follow.
+
+- **One chat panel.** The ask box is one panel: the conversation sits above the field, her answers on the right, the app's questions with their buttons on the left. You can tap a button or type the answer. × folds the panel and ^ opens it again; each document keeps its conversation until *Borrar conversación*. The next step («Firmado. ¿Lo descargas o lo envías?») is a chat message, never a row above the box.
+- **Fill for me in the chat.** It asks your side first. Your saved details go only into your side's blanks; every other labelled blank (price, plate, salary…) is asked by its label, naming whose it is. You can paste all the details at once, messy, and it fills what it finds (`web/src/fill/extract.js`). Nothing is filled before you say *Usar*.
+- **Model menu.** *Haiku ▾* holds Sonnet, Haiku and *Tu clave de API*.
+- **Sign.** «Firma aquí» is a purple button. Firmar scrolls to the signature line. *Firma digital* is never ticked by default in Descargar, downloads the signed file, and offers Touch ID once the key is remembered.
+- **+ menu.** Company stamp drawn like Clipito for the Mac (rectangular, round or oval; four inks). *Dibujar*, *Resaltar*, *Tapar* and *Tachar*; a page with *Tachar* is flattened to an image on download, so the text under it is gone.
+- **Send.** *Enviar* opens on *Para que firme*. The signer ticks «Acepto firmar este documento de forma electrónica». Each step (sent, opened, consent, signed, declined) is kept with time, IP and browser. The signing record is kept apart from the signed PDF: *Descargar registro* in *Enviar*, or *Registro de firma* in Descargar. An optional 6-digit code by SMS or email is built; it can be ticked once a provider key is set (`RESEND_API_KEY`, `LLEIDA_USER` + `LLEIDA_KEY_SMS`, or `SMS_PROVIDER` + `SMS_KEY`).
+- **Other.** A document always opens on page 1. Filled values sit on their line in Safari too. Daily limits are set with `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `SIGN_LIMIT_PER_CLIENT` and `CONVERT_LIMIT_PER_IP` (code default 50 AI requests a day; raised on Render for the demo).
+
 ## Features
 
 In build order. The [PRD](PRD.md) lists what each one must do now and what waits.

@@ -46,6 +46,14 @@ export function createModelView(root = document, { lang = 'es', current = () => 
     menu.append(item);
     return item;
   });
+  // the own API key lives in this menu, last, after a hairline; it opens the same window as the old key button (now hidden)
+  const keyItem = root.createElement('button');
+  keyItem.type = 'button';
+  keyItem.setAttribute('role', 'menuitem');
+  keyItem.className = 'model-key';
+  keyItem.innerHTML = lang === 'en' ? '<b>Your API key</b><small>Optional</small>' : '<b>Tu clave de API</b><small>Opcional</small>';
+  keyItem.addEventListener('click', () => { close(); form.querySelector('.ownkey-btn')?.click(); });
+  menu.append(keyItem);
   form.parentElement.insertBefore(menu, form);
 
   function refresh() {
