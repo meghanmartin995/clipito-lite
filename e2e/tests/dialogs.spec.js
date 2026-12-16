@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { FORM } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { askBox, openApp, openPdf } from '../fixtures/app.js';
 
 /* The alpha of a computed colour: 1 for rgb(), the fourth value for rgba(). */
 const alphaOf = color => {
@@ -25,7 +25,11 @@ test('the ask box shows its focus on the pill, without a square ring on its fiel
 
 test('a dialog or a sheet covers the ask bar: it is opaque and on top', async ({ page }) => {
   const dialog = page.getByRole('dialog');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  // Rellenar por mí asks in the box now; the download window is a dialog over the bar
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 10_000 });
   expect(alphaOf(await dialog.evaluate(el => getComputedStyle(el).backgroundColor))).toBe(1);
   // whatever of the ask bar is under the dialog is hidden by it
   const covered = await page.evaluate(() => {

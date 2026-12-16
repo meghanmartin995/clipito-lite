@@ -1,7 +1,7 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
-import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -868,7 +868,8 @@ function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='
   o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); g.querySelector('.anstext').textContent=txt;
   const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>b.fn(); row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
-function sayInBox(txt){ answer(txt); if(txt.startsWith('Listo. Revisa los huecos.')) setTimeout(doneChips,0); }
+/* the end of a fill folds the chat the fill expanded: «Listo» or «Vale, lo dejo aquí» stays as the answer of the box */
+function sayInBox(txt){ const end=txt.startsWith('Listo. Revisa los huecos.')||txt==='Vale, lo dejo aquí.'; if(end) foldChat(); answer(txt); if(txt.startsWith('Listo. Revisa los huecos.')) setTimeout(doneChips,0); }
 /* the end of a fill in the box: «Listo» carries the chips of the next step (Firmar, Enviar…), the same the box offers */
 function doneChips(){ const body=$('#askOut .answer .ansbody'), from=[...document.querySelectorAll('#nextStep button')]; if(!body||!from.length||body.querySelector('.guidebtns')) return;
   const row=document.createElement('div'); row.className='guidebtns'; from.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.textContent; x.onclick=()=>b.click(); row.append(x); }); body.append(row); }

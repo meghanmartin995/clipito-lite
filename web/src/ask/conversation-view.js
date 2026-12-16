@@ -96,15 +96,24 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   }
 
   /* Expands the box. force: also without turns yet, for a fill that runs as a conversation in it. */
+  let byApp = false; // the app expanded it (a fill), and the person has not touched the icon since
   function open({ force = false } = {}) {
     if (!force && !hasTurns() && !asking) return;
+    byApp = force;
     wide = true;
     render();
     layout();
     list.scrollTop = list.scrollHeight; // the latest turn, next to the field
   }
 
+  /* Folds the panel only when the app expanded it: what the person expanded stays. */
+  function foldIfApp() {
+    if (byApp) close();
+    byApp = false;
+  }
+
   toggle.addEventListener('click', () => {
+    byApp = false;
     const had = root.activeElement === toggle;
     if (wide) close();
     else open();
@@ -238,5 +247,5 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   }
 
   paintToggle();
-  return { show, open, close, isOpen, toggle, list, ask, endAsk };
+  return { show, open, close, foldIfApp, isOpen, toggle, list, ask, endAsk };
 }

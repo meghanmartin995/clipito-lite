@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '../fixtures/fake-api.js';
-import { DETAILS, openApp, pressMain, drawSignature } from '../fixtures/app.js';
+import { DETAILS, answerInChat, detailAsk, openApp, pressMain, drawSignature } from '../fixtures/app.js';
 
 /* A phone photo of a printed form lying on a table: perspective, the shadow of the phone, grain, JPEG (made by fixtures/make-form-photo.mjs). */
 const PHOTO = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'formulario-foto.jpg');
@@ -18,7 +18,7 @@ test.describe('phone photo of a paper form', () => {
   });
 
   test('a phone photo of a paper form is read, filled with one press and signed beside «Firma:»', async ({ page }) => {
-    // The second time: the details are already saved in this browser, so one press fills (PRD «Done when»).
+    // The second time: the details are already saved in this browser; the box shows them («Voy a usar») and one Usar fills.
     await page.addInitScript(saved => { if (!localStorage.getItem('clipito.details')) localStorage.setItem('clipito.details', saved); }, JSON.stringify(SAVED));
     const sent = [];
     page.on('request', request => { if (request.method() !== 'GET') sent.push(request.url()); });
@@ -29,7 +29,9 @@ test.describe('phone photo of a paper form', () => {
     await expect(page.locator('#fname')).toHaveText('formulario-foto');
     await expect(page.getByText('Texto leído. Ya se puede rellenar.')).toBeVisible({ timeout: 90_000 });
 
-    await pressMain(page, 'Rellenar por mí', () => expect(page.locator('#pages .fillspot').first()).toBeVisible({ timeout: 2000 }));
+    await pressMain(page, 'Rellenar por mí', () => expect(detailAsk(page)).toContainText('Voy a usar:', { timeout: 2000 }));
+    await expect(page.locator('#pages .fillspot[data-k="name"]')).toHaveCount(0); // nothing before Usar
+    await answerInChat(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     const spots = page.locator('#pages .fillspot');
     for (const [key, value] of Object.entries(SAVED).filter(([key]) => key !== 'iban')) {

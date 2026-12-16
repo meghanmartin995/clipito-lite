@@ -54,6 +54,11 @@ export function openChat() {
   active?.openChat();
 }
 
+/* Folds it again when the fill ends, unless the person expanded it herself. */
+export function foldChat() {
+  active?.foldChat();
+}
+
 /* The next step in the box: the placeholder, one short line and its chips for the state of the main button
    (fill, missing, sign, send or download; opts: { canSend, photo }). */
 export function showNext(mode, opts) {
@@ -275,7 +280,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     if (result?.ok === false && result.reason === 'cancelled') return { kind: 'stopped', ran: [], cancelled: { name: action, input }, result: { toolCalls: [] } };
     return { kind: 'done', steps: 1, ran: [{ name: action, input }], result: { toolCalls: [] } };
   }
-  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next, openChat: () => convoView.open({ force: true }) };
+  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next, openChat: () => convoView.open({ force: true }), foldChat: () => convoView.foldIfApp() };
 
   // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {

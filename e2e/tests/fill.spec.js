@@ -37,7 +37,11 @@ test('the box shows the first step and its Rellenar chip fills, kept as a turn o
   await expect(page.locator('#pages').getByText(DETAILS.Nombre)).toBeVisible();
   await expect(box).toHaveAttribute('placeholder', '¿Lo firmas o lo envías?');
   await expect(chips).toHaveText(['Firmar', 'Enviar']);
-  await expect(page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' }).locator('.convo-req')).toHaveText(['Rellénalo']); // the fill ran in the expanded chat, kept as a turn
+  // the fill ran in the expanded chat, which folds at «Listo»; Ampliar shows it again, kept as a turn
+  await expect(page.locator('#askOut')).toContainText('Listo. Revisa los huecos.');
+  await expect(page.locator('.ask')).not.toHaveClass(/convo-wide/);
+  await page.getByRole('button', { name: 'Ampliar' }).click();
+  await expect(page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' }).locator('.convo-req')).toHaveText(['Rellénalo']);
   expect(api.callsTo('POST', '/api/ask')).toHaveLength(0); // the API plans «Rellénalo» by rules into this same step: it runs here
 });
 
