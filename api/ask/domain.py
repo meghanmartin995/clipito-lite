@@ -590,24 +590,28 @@ _DOUBT_WORDS = re.compile(
     r"not|never|don['’]?t|do not|without|if|unless|but|except|when|only)\b"
 )
 _STEP_SEPARATORS = re.compile(r",|;|\by\b|\band\b|\bthen\b")
-_POLITE = re.compile(r"\b(por favor|please)\b")
+# Palabras que abren un paso sin cambiar la orden: «…, y luego descárgalo».
+_STEP_OPENERS = re.compile(r"^(?:luego|despues|tambien|ademas|then|also) ")
+_POLITE = re.compile(r"\b(por favor|porfa|porfi|please|pls|plz)\b")
 
+_DOC = r"(?: (?:el|la|este|esta) (?:documento|contrato|formulario|autorizacion|solicitud))?"
+_DOC_EN = r"(?: it| (?:the|this) (?:document|contract|form|authorization))?"
 _FILL_STEP = re.compile(
-    r"(rellen(a|alo|ala|ar)"
-    r"( (el|la|este|esta) (formulario|contrato|documento|autorizacion|solicitud))?"
-    r"( (con )?(mis|los) datos( guardados)?)?"
-    r"|fill( it)?( (in|out))?( the (form|contract|document))?"
-    r"( with my (details|data|information))?)"
+    rf"(?:rellen|complet)(?:a|alo|ala|ar|amelo|amela){_DOC}"
+    r"(?: (?:con )?(?:mis|los) datos(?: guardados)?)?"
+    r"|(?:pon|ponle|mete|metele|usa) (?:mis|los) datos(?: guardados)?"
+    rf"|fill{_DOC_EN}(?: (?:in|out))?(?: the (?:form|contract|document))?"
+    r"(?: with my (?:details|data|information))?"
+    rf"|complete{_DOC_EN}(?: with my (?:details|data|information))?"
+    r"|use my (?:saved )?details"
 )
 _SIGN_STEP = re.compile(
-    r"(firma(r|lo|la)?"
-    r"( (el|la|este|esta) (documento|contrato|formulario|autorizacion|solicitud))?"
-    r"|sign( it)?( (the|this) (document|contract|form|authorization))?)"
+    rf"firma(?:r|lo|la|melo|mela)?{_DOC}(?: por mi)?"
+    r"|(?:pon|ponle|anade|anadele|agrega) mi firma"
+    rf"|sign{_DOC_EN}(?: for me)?|(?:add|put) my signature(?: on it)?"
 )
 # Firmar con certificado: la ventana del certificado, nunca la firma guardada. La persona
 # elige el certificado o escribe su contraseña y pulsa; la ruta no firma.
-_DOC = r"(?: (?:el|la|este|esta) (?:documento|contrato|formulario|autorizacion|solicitud))?"
-_DOC_EN = r"(?: it| (?:the|this) (?:document|contract|form|authorization))?"
 _CERTIFICATE = (
     r"(?:(?:mi|el|tu|un) )?(?:certificado(?: digital| electronico)?"
     r"(?: (?:de la|del|de) fnmt)?|fnmt|firma digital|firma electronica)"
@@ -623,26 +627,92 @@ _CERT_STEP = re.compile(
     rf"|digitally sign{_DOC_EN}|sign{_DOC_EN} digitally"
     r"|(?:add|use|apply|put) (?:my |a |the )?digital signature|digital signature"
 )
+# «… en la página 2», «… en todas las páginas»: dónde va un elemento.
+_WHERE = r"(?: (?:en|on|to) (?P<where>.+))?"
 _DATE_STEP = re.compile(
-    r"(pon(er)?|anade|anadir|agrega) (la )?fecha( de hoy)?"
-    r"|(add|put|insert) (the )?(today's |todays )?date( of today)?"
+    r"(?:(?:pon|ponle|poner|anade|anadele|anadir|agrega|agregale) (?:la )?fecha"
+    r"(?: de hoy| actual)?"
+    r"|(?:add|put|insert) (?:the )?(?:today's |todays )?date(?: of today)?)"
+    rf"{_WHERE}"
 )
 _CHECK_STEP = re.compile(
     r"marc(a|ar) (la )?casilla\b.*|marc(a|ar) que .+"
     r"|(tick|check) (the|a) ([a-z]+ )?(box|checkbox)\b.*|tick .+"
 )
+_INITIALS_STEP = re.compile(
+    r"(?:(?:pon|ponle|poner|anade|anadele|anadir|agrega|mete) (?:mis |las )?iniciales"
+    r"|(?:pon|poner|anade|anadir|agrega) (?:mi |la )?rubrica"
+    r"|(?:add|put) (?:my )?initials)"
+    rf"{_WHERE}"
+    r"|(?:rubrica|rubricar|initial) (?P<ref>.+)"
+)
 _DOWNLOAD_STEP = re.compile(
-    r"(descarga(lo|la)?|descargar)( (en|como) pdf)?"
-    r"|download( it)?( (as|in) (a )?pdf)?"
+    r"(?:descarga(?:lo|la|melo|mela)?|descargar|bajalo|bajamelo|bajala|bajamela)"
+    r"(?: (?:en|como|a) pdf)?|exporta(?:lo|la)? (?:en|como|a) pdf"
+    r"|download(?: it)?(?: (?:as|in) (?:a )?pdf)?|export it (?:as|to) (?:a )?pdf"
 )
+_IMAGES = r"(?:imagen|imagenes|png|pngs)"
+_DOWNLOAD_IMAGES_STEP = re.compile(
+    r"(?:descarga(?:lo|la|melo|mela)?|descargar|exporta(?:lo|la)?|bajalo|bajamelo)"
+    r"(?: (?:cada|todas las|las) (?:pagina|paginas|hoja|hojas))? (?:como|en) "
+    rf"(?:una )?{_IMAGES}"
+    r"|(?:download|export)(?: it| each page| every page| all(?: the)? pages| the pages)?"
+    r" as (?:an )?(?:image|images|png|pngs|pictures)"
+)
+_DOWNLOAD_PAGE_STEP = re.compile(
+    r"(?:descarga|descargar|descargame|exporta|bajame) "
+    r"(?:esta pagina|esta hoja|la pagina actual|la hoja actual)(?: (?:en|como) pdf)?"
+    r"|download (?:this|the current) page(?: (?:as|in) (?:a )?pdf)?"
+)
+_UNDO_STEP = re.compile(
+    r"(?:deshaz(?:lo)?|deshacer)(?: (?:lo ultimo|el ultimo cambio|eso|ese cambio))?"
+    r"|undo(?: (?:it|that|the last change|last change))?"
+)
+_REDO_STEP = re.compile(
+    r"(?:rehaz(?:lo)?|rehacer)(?: (?:lo ultimo|el ultimo cambio|eso|ese cambio))?"
+    r"|redo(?: (?:it|that|the last change|last change))?"
+)
+_ANOTHER_FILE = r"(?:otro|un) (?:documento|pdf|archivo|fichero)"
+_ADD_FILE_STEP = re.compile(
+    rf"(?:anade|anadele|anadir|agrega|agregale|adjunta|mete) {_ANOTHER_FILE}"
+    r"(?: (?:al final|detras|despues))?"
+    rf"|(?:une|unelo|unela|junta|juntalo|juntala|combina|combinalo) con {_ANOTHER_FILE}"
+    r"|(?:add|append) (?:another|a) (?:document|pdf|file)(?: at the end)?"
+    r"|merge (?:it |this )?with another (?:document|pdf|file)"
+)
+_OPEN_FILE_STEP = re.compile(
+    rf"abre {_ANOTHER_FILE}|open (?:another|a new|a) (?:document|pdf|file)"
+)
+# Enviar a firmar abre Enviar; la persona pulsa. El nombre va tal como lo escribió.
+_SEND_STEP = re.compile(
+    r"(?:envialo|mandalo|enviar|mandar) (?:a|para) firmar"
+    r"|send (?:it|this|the document) (?:out )?(?:for (?:signature|signing)|to be signed)"
+    r"|(?:enviaselo|envialo|enviala|mandaselo|mandalo|mandala|pasaselo|pasalo|pasala)"
+    r" a (?P<name>[^,;]+?) para que (?:lo |la )?firmen?(?: el| ella| ellos)?"
+    r"|send (?:it|this|the document) to (?P<name_en>[^,;]+?)"
+    r" (?:to sign|for (?:signature|signing))"
+)
+_NOT_A_NAME = re.compile(
+    r"^(?:mi|mis|tu|tus|su|sus|el|la|los|las|un|una|unos|unas|este|esta|ese|esa|"
+    r"my|your|his|her|their|the|a|an|this|that)\b"
+)
+_NAME = re.compile(r"[^\W\d_][\w.'&-]*(?: [^\W\d_][\w.'&-]*){0,4}")
 _DELETE_STEP = re.compile(
-    r"(?:borra|borrar|elimina|eliminar|quita|quitar) la pagina (?P<es>\d+)"
-    r"|(?:delete|remove) page (?P<en>\d+)"
+    r"(?:borra|borrar|elimina|eliminar|quita|quitar|suprime|suprimir)(?:me)? (?P<ref>.+)"
+    r"|(?:delete|remove) (?P<ref_en>.+)"
 )
+_SIDE_ES = r"(?:a|hacia) la (?P<side>derecha|izquierda)"
+_TURN_ES = r"en sentido (?P<turn>horario|antihorario|contrario a las agujas del reloj)"
+_DEGREES_ES = (
+    r"(?P<deg>90|180|270|noventa|ciento ochenta|doscientos setenta)(?: grados)?"
+)
+_SIDE_EN = r"(?:to the )?(?P<side_en>right|left)"
+_TURN_EN = r"(?P<turn_en>clockwise|counter-?clockwise|anti-?clockwise)"
+_DEGREES_EN = r"(?:by )?(?P<deg_en>90|180|270)(?: degrees)?"
 _ROTATE_STEP = re.compile(
-    r"(?:gira|girar|rota|rotar) la pagina (?P<es>\d+)"
-    r"(?: (?P<es_deg>90|180|270|noventa|ciento ochenta|doscientos setenta))?(?: grados)?"
-    r"|rotate page (?P<en>\d+)(?: (?:by )?(?P<en_deg>90|180|270))?(?: degrees)?"
+    r"(?:gira|girar|girame|rota|rotar|voltea|voltear) (?P<ref>.+?)"
+    rf"(?: {_DEGREES_ES})?(?: (?:{_SIDE_ES}|{_TURN_ES}))?"
+    rf"|rotate (?P<ref_en>.+?)(?: {_DEGREES_EN})?(?: (?:{_SIDE_EN}|{_TURN_EN}))?"
 )
 _DEGREES = {
     "90": 90,
@@ -652,6 +722,125 @@ _DEGREES = {
     "270": 270,
     "doscientos setenta": 270,
 }
+_LEFT = frozenset(
+    {
+        "izquierda",
+        "antihorario",
+        "contrario a las agujas del reloj",
+        "left",
+        "counterclockwise",
+        "counter-clockwise",
+        "anticlockwise",
+        "anti-clockwise",
+    }
+)
+_MOVE_STEP = re.compile(
+    r"(?:mueve|mover|pasa|pasar|lleva|llevar|pon|poner|coloca|colocar) (?P<ref>.+?)"
+    r" (?:(?P<first>al principio|al inicio|al comienzo|delante del todo|en primer lugar)"
+    r"|(?P<last>al final|detras del todo|en ultimo lugar)"
+    r"|(?:a|en) la (?:posicion |pagina )?(?P<to>\d{1,4}))"
+    r"|move (?P<ref_en>.+?) to (?:the )?(?:(?P<first_en>start|beginning|front|top)"
+    r"|(?P<last_en>end|back|bottom)|(?:position|page) (?P<to_en>\d{1,4}))"
+)
+
+# Páginas de una orden: «la página 2», «las páginas 2 y 3», «de la 2 a la 4», «la 3»,
+# «la última», «todas», "pages 1-3", "the last page", "every page".
+_NUMBER_WORDS = {
+    "uno": 1,
+    "una": 1,
+    "dos": 2,
+    "tres": 3,
+    "cuatro": 4,
+    "cinco": 5,
+    "seis": 6,
+    "siete": 7,
+    "ocho": 8,
+    "nueve": 9,
+    "diez": 10,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_ORDINALS = {
+    "primera": 1,
+    "segunda": 2,
+    "tercera": 3,
+    "cuarta": 4,
+    "quinta": 5,
+    "sexta": 6,
+    "septima": 7,
+    "setima": 7,
+    "octava": 8,
+    "novena": 9,
+    "decima": 10,
+    "first": 1,
+    "second": 2,
+    "third": 3,
+    "fourth": 4,
+    "fifth": 5,
+    "sixth": 6,
+    "seventh": 7,
+    "eighth": 8,
+    "ninth": 9,
+    "tenth": 10,
+    "ultima": -1,
+    "last": -1,
+    "penultima": -2,
+}
+_NUM = r"(?:\d{1,4}|" + "|".join(_NUMBER_WORDS) + ")"
+_ORD = "(?:" + "|".join(sorted(_ORDINALS, key=len, reverse=True)) + ")"
+_PAGE_WORD = r"(?:paginas?|pags?|hojas?|pages?)"
+_RANGE = rf"(?P<a>{_NUM})(?: ?- ?| a la | a | to )(?P<b>{_NUM})"
+_ALL_PAGES = re.compile(
+    rf"todas(?: las {_PAGE_WORD})?|cada {_PAGE_WORD}"
+    rf"|all(?: the)? {_PAGE_WORD}|all of them|every {_PAGE_WORD}|each {_PAGE_WORD}"
+)
+_PAGE_REF = re.compile(
+    rf"(?:(?:la|las|the) )?{_PAGE_WORD} (?P<list>{_NUM}(?:\+{_NUM})*)"
+    rf"|la (?P<bare>\d{{1,4}})"
+    rf"|(?:(?:la|las|the) )?(?:de )?(?:{_PAGE_WORD} )?(?:de la |from )?{_RANGE}"
+    rf"|(?:la |the )?(?P<ord>{_ORD})(?: {_PAGE_WORD})?"
+)
+# Una lista de páginas, unida antes de partir la petición en pasos: «2, 3 y 4» → «2+3+4».
+_PAGE_LIST = re.compile(
+    rf"\b(?P<word>{_PAGE_WORD}) (?P<list>{_NUM}(?:(?:, ?| y | and ){_NUM})+)\b"
+)
+
+# Preguntas fijas: no tratan del contenido y su respuesta sale de lo que la API ya sabe.
+_PAGE_COUNT_ES = re.compile(
+    r"(?:y )?cuantas (?:paginas|hojas) (?:tiene|hay|son)"
+    r"(?: (?:el|este|la|esta) (?:documento|contrato|pdf|archivo|formulario))?"
+)
+_PAGE_COUNT_EN = re.compile(
+    r"how many pages(?: (?:does (?:it|this|the (?:document|file|pdf))"
+    r"(?: (?:document|file|pdf))? have|are there|is it|has it))?"
+)
+_CAPABILITIES_ES = re.compile(
+    r"(?:que (?:puedes|sabes) hacer|en que me (?:puedes )?ayudar|como me (?:puedes )?ayudar"
+    r"|para que sirves)(?: (?:por mi|con (?:este|el) (?:documento|pdf|archivo)))?|ayuda"
+)
+_CAPABILITIES_EN = re.compile(
+    r"(?:what can you do|how can you help(?: me)?)"
+    r"(?: for me| with (?:this|the) (?:document|file|pdf))?|help"
+)
+CAPABILITIES_ANSWER_ES = (
+    "Puedo rellenarlo con tus datos, firmarlo, poner la fecha, iniciales o una marca, "
+    "borrar, girar o mover páginas, cambiar o resaltar texto, traducirlo, descargarlo "
+    "y enviarlo a otra persona para que firme. También respondo preguntas sobre el "
+    "documento."
+)
+CAPABILITIES_ANSWER_EN = (
+    "I can fill it in with your details, sign it, add the date, initials or a tick, "
+    "delete, rotate or move pages, replace or highlight text, translate it, download it "
+    "and send it to someone else to sign. I also answer questions about the document."
+)
 
 
 def _plain(text: str) -> str:
@@ -661,20 +850,118 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", stripped).strip(" .!¡")
 
 
-def _page_step(
-    name: str, number: str, page_count: int, extra: dict[str, Any]
-) -> dict[str, Any] | None:
-    page = int(number)
-    if not 1 <= page <= page_count:
+def _page_number(word: str, page_count: int) -> int | None:
+    if word.isdigit():
+        page = int(word)
+    elif word in _NUMBER_WORDS:
+        page = _NUMBER_WORDS[word]
+    else:
+        page = _ORDINALS[word]
+        if page < 0:
+            page = page_count + 1 + page
+    return page if 1 <= page <= page_count else None
+
+
+def _pages_of(ref: str, page_count: int) -> list[int] | None:
+    """Las páginas que nombra `ref` entera, en orden y sin repetir; `None` si `ref` no
+    es una referencia clara a páginas o nombra una que no está en el documento."""
+    if _ALL_PAGES.fullmatch(ref):
+        return list(range(1, page_count + 1))
+    found = _PAGE_REF.fullmatch(ref)
+    if not found:
         return None
-    return {"name": name, "input": {"pages": [page], **extra}}
+    if found.group("a"):
+        first = _page_number(found.group("a"), page_count)
+        last = _page_number(found.group("b"), page_count)
+        if first is None or last is None or first >= last:
+            return None
+        return list(range(first, last + 1))
+    words = (found.group("list") or found.group("bare") or found.group("ord")).split(
+        "+"
+    )
+    pages = [_page_number(word, page_count) for word in words]
+    if None in pages or len(set(pages)) != len(pages):
+        return None
+    return [page for page in pages if page is not None]
+
+
+def _join_page_lists(text: str) -> str:
+    """Une las listas de páginas para que «y» y las comas no las partan en pasos."""
+    return _PAGE_LIST.sub(
+        lambda m: (
+            f"{m.group('word')} "
+            + "+".join(re.split(r", ?| y | and ", m.group("list")))
+        ),
+        text,
+    )
+
+
+def _item_place(
+    where: str | None, page_count: int, *, all_pages: bool
+) -> dict[str, Any] | None:
+    """Dónde va un elemento: sin sitio, la página 1 en un documento de una página; una
+    página; o todas, si el elemento lo admite. `None` si el sitio no es claro."""
+    if where is None:
+        return {"page": 1} if page_count == 1 else {}
+    pages = _pages_of(where, page_count)
+    if pages is None:
+        return None
+    if all_pages and _ALL_PAGES.fullmatch(where) and page_count > 1:
+        return {"all_pages": True}
+    if len(pages) == 1:
+        return {"page": pages[0]}
+    return None
+
+
+def _signer(name: str, request: str) -> str | None:
+    """El nombre de quien firma tal como lo escribió la persona, o `None` si no es un
+    nombre claro (un posesivo, un artículo, cifras o más de cinco palabras)."""
+    if _NOT_A_NAME.match(name) or not _NAME.fullmatch(name):
+        return None
+    for found in re.finditer(
+        r"(?=\b(?:a|to) (.+?) (?:para|to|for)\b)", request, re.IGNORECASE
+    ):
+        written = found.group(1).strip()
+        if _plain(written) == name and len(written) <= 80:
+            return written
+    return None
+
+
+def _rotate(found: re.Match, page_count: int) -> dict[str, Any] | None:
+    pages = _pages_of(found.group("ref") or found.group("ref_en"), page_count)
+    if pages is None:
+        return None
+    degrees = _DEGREES.get(found.group("deg") or found.group("deg_en") or "", 90)
+    side = (
+        found.group("side")
+        or found.group("turn")
+        or found.group("side_en")
+        or found.group("turn_en")
+    )
+    if side in _LEFT:
+        degrees = 360 - degrees
+    return {"name": "rotate_pages", "input": {"pages": pages, "degrees": degrees}}
+
+
+def _move(found: re.Match, page_count: int) -> dict[str, Any] | None:
+    pages = _pages_of(found.group("ref") or found.group("ref_en"), page_count)
+    if pages is None or len(pages) != 1 or page_count < 2:
+        return None
+    if found.group("first") or found.group("first_en"):
+        to = 1
+    elif found.group("last") or found.group("last_en"):
+        to = page_count
+    else:
+        to = int(found.group("to") or found.group("to_en"))
+    if not 1 <= to <= page_count or to == pages[0]:
+        return None
+    return {"name": "move_page", "input": {"from": pages[0], "to": to}}
 
 
 def _rule_for_step(
-    step: str, page_count: int, has_signature: bool | None
+    step: str, page_count: int, has_signature: bool | None, request: str
 ) -> dict[str, Any] | None:
     """La llamada de una orden que encaja entera con `step`, o `None`."""
-    item_page = {"page": 1} if page_count == 1 else {}
     if _FILL_STEP.fullmatch(step):
         return {"name": "fill", "input": {}}
     if _CERT_STEP.fullmatch(step):
@@ -683,24 +970,85 @@ def _rule_for_step(
         if has_signature is False:
             return {"name": "ask_user", "input": {"window": "signature"}}
         return {"name": "sign", "input": {}}
-    if _DATE_STEP.fullmatch(step):
-        return {"name": "add_item", "input": {"type": "date", **item_page}}
+    found = _DATE_STEP.fullmatch(step)
+    if found:
+        place = _item_place(found.group("where"), page_count, all_pages=False)
+        return (
+            None
+            if place is None
+            else {"name": "add_item", "input": {"type": "date", **place}}
+        )
     if _CHECK_STEP.fullmatch(step):
-        return {"name": "add_item", "input": {"type": "check", **item_page}}
+        place = {"page": 1} if page_count == 1 else {}
+        return {"name": "add_item", "input": {"type": "check", **place}}
+    found = _INITIALS_STEP.fullmatch(step)
+    if found:
+        where = found.group("where") or found.group("ref")
+        place = _item_place(where, page_count, all_pages=True)
+        if place is None:
+            return None
+        return {"name": "add_item", "input": {"type": "initials", **place}}
     if _DOWNLOAD_STEP.fullmatch(step):
         return {"name": "download", "input": {"format": "pdf"}}
+    if _DOWNLOAD_IMAGES_STEP.fullmatch(step):
+        return {"name": "download", "input": {"format": "images"}}
+    if _DOWNLOAD_PAGE_STEP.fullmatch(step):
+        return {"name": "download", "input": {"format": "page"}}
+    if _UNDO_STEP.fullmatch(step):
+        return {"name": "undo", "input": {}}
+    if _REDO_STEP.fullmatch(step):
+        return {"name": "redo", "input": {}}
+    if _ADD_FILE_STEP.fullmatch(step):
+        return {"name": "open_file", "input": {"mode": "add"}}
+    if _OPEN_FILE_STEP.fullmatch(step):
+        return {"name": "open_file", "input": {"mode": "open"}}
+    found = _SEND_STEP.fullmatch(step)
+    if found:
+        name = found.group("name") or found.group("name_en")
+        if name is None:
+            return {"name": "send", "input": {}}
+        signer = _signer(name, request)
+        return None if signer is None else {"name": "send", "input": {"signer": signer}}
     found = _DELETE_STEP.fullmatch(step)
     if found:
-        number = found.group("es") or found.group("en")
-        return _page_step("delete_pages", number, page_count, {})
+        pages = _pages_of(found.group("ref") or found.group("ref_en"), page_count)
+        # Borrar todas las páginas deja el documento vacío: lo explica el modelo.
+        if pages is None or len(pages) == page_count:
+            return None
+        return {"name": "delete_pages", "input": {"pages": pages}}
+    found = _MOVE_STEP.fullmatch(step)
+    if found:
+        return _move(found, page_count)
     found = _ROTATE_STEP.fullmatch(step)
     if found:
-        number = found.group("es") or found.group("en")
-        degrees = found.group("es_deg") or found.group("en_deg")
-        return _page_step(
-            "rotate_pages", number, page_count, {"degrees": _DEGREES.get(degrees, 90)}
-        )
+        return _rotate(found, page_count)
     return None
+
+
+def _fixed_answer(request: str, page_count: int) -> list[dict[str, Any]] | None:
+    """La respuesta a una pregunta fija (cuántas páginas tiene, qué puede hacer), o
+    `None`. Sale de `page_count` o de un texto fijo, nunca del contenido."""
+    text = _POLITE.sub(" ", _plain(request).strip(" ¿?.!¡"))
+    text = re.sub(r"\s+", " ", text).strip(" ,")
+    if _PAGE_COUNT_ES.fullmatch(text):
+        answer = (
+            "El documento tiene una página."
+            if page_count == 1
+            else f"El documento tiene {page_count} páginas."
+        )
+    elif _PAGE_COUNT_EN.fullmatch(text):
+        answer = (
+            "The document has one page."
+            if page_count == 1
+            else f"The document has {page_count} pages."
+        )
+    elif _CAPABILITIES_ES.fullmatch(text):
+        answer = CAPABILITIES_ANSWER_ES
+    elif _CAPABILITIES_EN.fullmatch(text):
+        answer = CAPABILITIES_ANSWER_EN
+    else:
+        return None
+    return [{"name": "answer", "input": {"text": answer}}]
 
 
 def plan_by_rules(
@@ -708,23 +1056,34 @@ def plan_by_rules(
 ) -> list[dict[str, Any]] | None:
     """Plan de una petición de órdenes comunes y sin ambigüedad, sin llamar al modelo.
 
-    Parte la petición en pasos (comas, «y», «and», «then») y exige que cada uno encaje
-    entero en una orden cerrada: rellenar, firmar, firmar con certificado (la ventana del
-    certificado), poner la fecha, marcar una casilla, descargar en PDF, borrar o girar una
-    página. Ante cualquier duda devuelve `None` y
-    la petición va al modelo: negación, condición, pregunta, marcador de dato personal,
-    página fuera del documento, más de `RULES_MAX_STEPS` pasos o un paso sin orden.
+    Responde dos preguntas fijas con lo que ya sabe: cuántas páginas tiene el documento
+    y qué puede hacer la caja. Si no, parte la petición en pasos (comas, «y», «and»,
+    «then»; una lista de páginas como «2 y 3» no se parte) y exige que cada uno encaje
+    entero en una orden cerrada: rellenar, firmar, firmar con certificado (la ventana
+    del certificado), poner la fecha, las iniciales o la rúbrica, marcar una casilla,
+    descargar en PDF, como imágenes o la página actual, deshacer, rehacer, añadir o abrir
+    otro documento, enviar a firmar, y borrar, girar o mover páginas. Ante cualquier duda
+    devuelve `None` y la petición va al modelo: negación, condición, otra pregunta,
+    marcador de dato personal, página fuera del documento, borrar todas las páginas,
+    más de `RULES_MAX_STEPS` pasos, dos pasos iguales o un paso sin orden.
     """
-    if "{{" in request or "?" in request or "¿" in request:
+    if "{{" in request:
         return None
     if _DOUBT_WORDS.search(request.casefold()):
         return None
-    text = _POLITE.sub(" ", _plain(request))
-    steps = [_plain(part) for part in _STEP_SEPARATORS.split(text)]
+    fixed = _fixed_answer(request, page_count)
+    if fixed is not None:
+        return fixed
+    if "?" in request or "¿" in request:
+        return None
+    text = _join_page_lists(_POLITE.sub(" ", _plain(request)))
+    steps = [
+        _STEP_OPENERS.sub("", _plain(part)) for part in _STEP_SEPARATORS.split(text)
+    ]
     steps = [step for step in steps if step]
     if not steps or len(steps) > RULES_MAX_STEPS:
         return None
-    calls = [_rule_for_step(step, page_count, has_signature) for step in steps]
+    calls = [_rule_for_step(step, page_count, has_signature, request) for step in steps]
     if any(call is None for call in calls):
         return None
     if len({str(call) for call in calls}) != len(calls):
