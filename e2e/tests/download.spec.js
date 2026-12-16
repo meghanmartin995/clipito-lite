@@ -5,7 +5,7 @@ import { PDFDocument } from '@cantoo/pdf-lib';
 import { devices } from '@playwright/test';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY, corpus } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain, thumbnails } from '../fixtures/app.js';
+import { fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature } from '../fixtures/app.js';
 
 /* The download window's PDF kinds and the signature record, in Chromium and WebKit (Safari). */
 test.beforeEach(({}, testInfo) => {
@@ -122,6 +122,7 @@ async function signedSend(page, browser, api, project) {
   await open(page, STORAGE);
   await fillFirstTime(page);
   await pressMain(page, 'Firmar por mí', () => expect(dialog(page)).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog(page).getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog(page)).toBeHidden();
   await pressMain(page, 'Enviar', () => expect(dialog(page)).toBeVisible({ timeout: 2000 }));

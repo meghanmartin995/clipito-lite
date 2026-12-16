@@ -127,6 +127,7 @@ svg{flex:none}
 .sig{font-family:var(--hand);font-size:7cqw;color:var(--pen);line-height:1;margin-bottom:.1em}
 .mini .sig{font-size:44px}
 .sig img{height:11cqw;display:block}
+.sig.sigempty{display:inline-flex;align-items:center;justify-content:center;min-width:22cqw;min-height:5cqw;font-family:inherit;font-size:max(11px,1.5cqw);color:#6c63e6}
 .ghost{opacity:.35;outline:1.5px dashed #6c63e6;outline-offset:6px;border-radius:4px;cursor:pointer}
 .stamp{animation:stamp .35s cubic-bezier(.34,1.56,.64,1)}
 @keyframes stamp{from{transform:scale(1.4);opacity:0}to{transform:none;opacity:1}}

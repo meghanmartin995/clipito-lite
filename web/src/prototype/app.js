@@ -103,7 +103,8 @@ function pageHTML(id){
   if(String(id).startsWith('blank')) return '<div class="pg"></div>';
   if(id==='nda') return `<div class="pg"><h1>ACUERDO DE CONFIDENCIALIDAD</h1><p>Entre Estudio Pérez, S.L. y Laura Martín Ruiz.</p><h2>1. Información confidencial</h2><p>Toda información técnica o comercial que una parte comparta con la otra.</p><h2>2. Duración</h2><p>Dos años desde la firma.</p><div class="sigrow"><div class="sigbox"><span class="sig">J. Pérez</span></div><div class="sigbox"><span class="sig">Laura Martín</span></div></div></div>`;
 }
-function sigInner(cls){ return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
+/* a preview with nothing saved shows the empty spot and «Firma aquí», never a name typed for the person (#196) */
+function sigInner(cls){ if(cls==='ghost'&&!mySig&&!SIGTXT) return `<span class="sig ghost sigempty">${LANG==='en'?'Sign here':'Firma aquí'}</span>`; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
 
 /* ---------- render ---------- */
 /* Functions that come later: change a value to true to show one again. */
@@ -867,11 +868,11 @@ const phoneTabOffered=()=>LATER.phone&&Boolean(window.matchMedia?.('(pointer: fi
 function fitSig(pv){ pv.style.fontSize=''; let f=parseFloat(getComputedStyle(pv).fontSize)||42; while(f>16&&pv.scrollWidth>pv.clientWidth){ f-=2; pv.style.fontSize=f+'px'; } }
 function openSigPad(opts={}){
   const s=modal(`<h2>Tu firma</h2>
-    <div class="seg3" role="tablist"><button type="button" class="on" data-m="write">Escribir</button><button type="button" data-m="draw">Dibujar</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
+    <div class="seg3" role="tablist"><button type="button" class="on" data-m="draw">Dibujar</button><button type="button" data-m="write">Escribir</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
     <div class="actions"><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
-  let mode='write', p=null, ink=INK, certP=null, phoneH=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
+  let mode='draw', p=null, ink=INK, certP=null, phoneH=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
   const finish=(msg)=>{ phoneH?.stop(); INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
   const show=m=>{ phoneH?.stop(); phoneH=null; mode=m; s.querySelectorAll('.seg3 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); s.querySelector('#inks').hidden=m==='phone'||m==='cert'; ps.hidden=false; ps.textContent=opts.label||(opts.then?'Firmar':'Guardar');
     if(m==='cert'){ if(S.theirs==='waiting'){ body.innerHTML=`<p class="muted" style="margin:4px 0">Firma con certificado cuando firme ${esc(WHO)}</p>`; ps.hidden=true; return; }
@@ -885,7 +886,7 @@ function openSigPad(opts={}){
   s.querySelector('#px').onclick=()=>{ phoneH?.stop(); close(); };
   ps.onclick=()=>{ if(mode==='cert') return certP?.submit(); if(mode==='write'){ const v=s.querySelector('#sigTxt').value.trim(); if(!v) return; SIGTXT=v; mySig=null; finish('Firma guardada'); }
     else if(p?.inked){ mySig=p.data(); finish('Firma guardada'); } };
-  show('write');
+  show('draw'); // a drawn signature is the default; Escribir stays as the other option
 }
 
 /* ---------- signature pads ---------- */
