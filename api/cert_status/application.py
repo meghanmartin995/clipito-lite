@@ -61,8 +61,19 @@ class CheckCertStatus:
         usage = self._usage.find(day, command.client_id, command.ip)
         if not allows(usage, self._limits):
             raise limit_reached()
-        result = self._checker.check(command.leaf, command.issuer)
+        # Se apunta antes de preguntar al emisor y no se devuelve: las comprobaciones en curso
+        # también cuentan, aunque acaben en error o se agote el plazo.
         self._usage.record(day, command.client_id, command.ip)
+        result = self._checker.check(command.leaf, command.issuer)
         # Solo el emisor y el estado: nunca el certificado ni a quién pertenece.
-        logger.info("cert-status %s: %s", result.issuer_name, result.status)
+        logger.info("cert-status %s: %s", _printable(result.issuer_name), result.status)
         return result
+
+
+def _printable(text: str, limit: int = 200) -> str:
+    """El CN del emisor lo escribe quien hizo el certificado: sin saltos de línea ni controles."""
+    escaped = "".join(
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+        for c in text[:limit]
+    )
+    return escaped + ("…" if len(text) > limit else "")
