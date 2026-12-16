@@ -602,6 +602,15 @@ def _performance_block(run: dict) -> str:
             if m.get("first_event_p50") is not None
             else []
         ),
+        *(
+            [
+                ("| Respuesta entera, p50 / p95 (cliente, streaming) | "
+                f"{_decimal(m['client_latency_p50'], 2)} s / "
+                f"{_decimal(m['client_latency_p95'], 2)} s |")
+            ]
+            if m.get("client_latency_p50") is not None
+            else []
+        ),
         f"| Coste por petición que llama a Haiku (Langfuse) | {cost_text} $ |",
         f"| Coste por petición, media de todas (Langfuse) | {cost_all_text} |",
         f"| Tokens por petición que llega a Haiku (Langfuse) | {_tokens_cell(m)} |",

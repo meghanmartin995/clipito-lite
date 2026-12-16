@@ -313,6 +313,42 @@ Trabajo futuro, sin reajustar contra este examen. Al publicar el resultado, este
 - Ampliar la familia de extracción a otros verbos («hazme una tabla») y a grupos con nombre («todos los vecinos»), sin bloquear peticiones sobre los datos propios (h2-adv-19).
 - Que `run.py` tome `latency_seconds` antes que la latencia del span `ask`, que sigue pendiente.
 
+### Sonnet o Haiku, con streaming (#216)
+
+MARK_216
+
+<!-- evals:rendimiento-sonnet -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261216T160824Z |
+| prompt_version | v7 |
+| Casos resueltos | 43 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos de varios pasos superados | 6 de 6 |
+| Casos resueltos de la ruta llm | 14 de 15 |
+| Peticiones sin llamar al modelo | 66,7 % |
+| Modelo elegido (`--model`) | sonnet |
+| Latencia p95 (Langfuse) | 1,65 s |
+| Latencia p50 (Langfuse) | 0,01 s |
+| Primer paso o texto visible, p50 / p95 (cliente, streaming) | 0,02 s / 2,18 s |
+| Respuesta entera, p50 / p95 (cliente, streaming) | 0,02 s / 2,75 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00253 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00084 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 24,8, leídos de caché 5034,6, escritos en caché 192,1, salida 149,9 |
+<!-- /evals:rendimiento-sonnet -->
+
+<!-- evals:rendimiento-haiku -->
+<!-- /evals:rendimiento-haiku -->
+
+<!-- evals:rendimiento-realistic-sonnet -->
+<!-- /evals:rendimiento-realistic-sonnet -->
+
+<!-- evals:rendimiento-realistic-haiku -->
+<!-- /evals:rendimiento-realistic-haiku -->
+
+<!-- evals:rendimiento-holdout2-sonnet -->
+<!-- /evals:rendimiento-holdout2-sonnet -->
+
 ### Coste con caché del prompt
 
 Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin Ollama: antes y después de cachear la parte fija y de compactar el documento. De los 42 casos, 33 llegan a Haiku; el resto lo para el filtro. Los tokens son la media por petición que llega a Haiku, según Langfuse.
