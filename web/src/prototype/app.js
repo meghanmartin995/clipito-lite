@@ -1070,13 +1070,15 @@ async function applySigned({fileId,bytes,name,record,changed}){
     if(changed) setTimeout(()=>toast('Los cambios hechos después de enviar no están en la copia firmada'),5200); },250);
   return true;
 }
-/* the tab Móvil is for a computer: a phone can open the camera itself, and it needs a pointer to sit beside a phone */
+/* the tab Móvil is for a computer: a phone can open the camera itself, and it needs a pointer to sit beside a phone.
+   Who signs a sent document in the app has it too: the phone's request is a signature-only one of this browser, as the owner's.
+   Certificado stays out while she signs: the document goes back as one PDF built here, which would undo a certificate signature. */
 const phoneTabOffered=()=>LATER.phone&&Boolean(window.matchMedia?.('(pointer: fine)').matches);
 /* a long typed name shrinks until it fits the preview, never cut at its ends */
 function fitSig(pv){ pv.style.fontSize=''; let f=parseFloat(getComputedStyle(pv).fontSize)||42; while(f>16&&pv.scrollWidth>pv.clientWidth){ f-=2; pv.style.fontSize=f+'px'; } }
 function openSigPad(opts={}){
   const s=modal(`<h2>Tu firma</h2>
-    <div class="seg3" role="tablist"><button type="button" class="on" data-m="draw">Dibujar</button><button type="button" data-m="write">Escribir</button>${phoneTabOffered()&&!signingHere()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then&&!signingHere()?'<button type="button" data-m="cert">Certificado</button>':''}</div>
+    <div class="seg3" role="tablist"><button type="button" class="on" data-m="draw">Dibujar</button><button type="button" data-m="write">Escribir</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then&&!signingHere()?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
     <div class="actions"><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
