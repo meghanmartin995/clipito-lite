@@ -2,6 +2,9 @@ import { test, expect } from '../fixtures/fake-api.js';
 import { DEMO } from '../fixtures/samples.js';
 import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
 
+// a Mac screen: two device pixels per CSS pixel, so the ink check below sees half a CSS pixel
+test.use({ deviceScaleFactor: 2 });
+
 const ROOM = DEMO.find(path => path.endsWith('01-contrato-alquiler-habitacion.pdf'));
 
 test('Rellenar por mí writes each value on the line of its label, over the underscores (demo contract)', async ({ page }, info) => {
@@ -22,6 +25,34 @@ test('Rellenar por mí writes each value on the line of its label, over the unde
     expect(await spot.evaluate(el => getComputedStyle(el).borderBottomWidth), key).toBe('0px');
   }
   await sheet.screenshot({ path: info.outputPath('demo-contract-filled.png') });
+
+  // The ink: the value's letters stand on the baseline of «Nombre:», within a CSS pixel
+  for (const [key, label] of [['name', /^Nombre:/], ['dni', /^DNI\/NIE:/]]) {
+    const spot = await sheet.locator(`.fillspot[data-k="${key}"]`).boundingBox();
+    const text = await sheet.locator('.pdftext span', { hasText: label }).first().boundingBox();
+    const clip = { x: text.x, y: spot.y, width: spot.x + spot.width - text.x, height: spot.height };
+    const png = await page.screenshot({ clip, scale: 'device' });
+    const [lab, val] = await page.evaluate(async ({ bytes, cut }) => {
+      const img = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+      const c = new OffscreenCanvas(img.width, img.height);
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      const px = g.getImageData(0, 0, img.width, img.height).data;
+      // the lowest row with a quarter of the busiest row's ink: the baseline, without descenders or a line across
+      const base = (x0, x1, ink) => {
+        const rows = [];
+        for (let y = 0; y < img.height; y++) {
+          let n = 0;
+          for (let x = x0; x < x1; x++) { const i = (y * img.width + x) * 4; if (ink(px[i], px[i + 1], px[i + 2])) n++; }
+          rows.push(n > 0.6 * (x1 - x0) ? 0 : n);
+        }
+        const peak = Math.max(...rows);
+        return rows.findLastIndex(n => n >= 0.25 * peak);
+      };
+      return [base(0, cut - 4, (r, g, b) => r < 110 && g < 110 && b < 110), base(cut + 6, img.width, (r, g, b) => b > 100 && b - r > 40)];
+    }, { bytes: [...png], cut: Math.round(spot.x - text.x) });
+    expect(Math.abs(val - lab), `${key} baseline in device pixels: value ${val}, label ${lab}`).toBeLessThanOrEqual(1);
+  }
 });
 
 /* The fills saved in this browser, changed by fn(fill) (as an older build might have saved them); resolves how many it changed. */
