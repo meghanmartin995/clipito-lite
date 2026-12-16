@@ -17,6 +17,9 @@ const reply = (body, status = 200) => ({ status, body });
 export const answer = text => reply({ blocked: false, message: null, tool_calls: [{ name: 'answer', input: { text } }] });
 export const actions = (...tool_calls) => reply({ blocked: false, message: null, tool_calls });
 export const blocked = () => reply({ blocked: true, message: BLOCKED_MESSAGE, tool_calls: [] });
+/* A streamed answer of /api/ask (#216), as the API sends it with Accept: text/event-stream: the progress events, then the result. */
+const sseEvent = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+export const streamed = (events, result) => ({ status: 200, sse: [...events.map(e => sseEvent(e.type, e)), sseEvent('result', result.body)].join('') });
 
 /* Answers of POST /api/convert: the PDF it returns (the form sample by default) or an error with its code. */
 export const converted = (path = FORM) => ({ status: 200, pdf: readFileSync(path) });
@@ -130,6 +133,7 @@ export const test = base.extend({
       calls.push({ method, path, headers: request.headers(), body, raw: path === '/api/convert' ? request.postDataBuffer() : undefined });
       if (method === 'POST' && path === '/api/ask') {
         const next = queue.shift() ?? answer('Respuesta de prueba');
+        if (next.sse) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/event-stream', body: next.sse });
         return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
       }
       if (method === 'POST' && path === '/api/convert') {

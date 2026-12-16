@@ -315,6 +315,7 @@ class ClaudeModel:
         try:
             with self._client.messages.stream(model=self._model, **kwargs) as stream:
                 current = ""
+                shown = ""
                 for event in stream:
                     if event.type == "content_block_start":
                         block = event.content_block
@@ -326,10 +327,13 @@ class ClaudeModel:
                             event.snapshot if isinstance(event.snapshot, dict) else {}
                         )
                         text = draft.get("text")
-                        if isinstance(text, str) and text:
+                        # Solo cuando el texto crece: `evidence` llega después y no lo cambia.
+                        if isinstance(text, str) and text and text != shown:
+                            shown = text
                             on_event({"type": "text", "text": text})
-                    elif event.type == "text" and event.snapshot:
-                        on_event({"type": "text", "text": event.snapshot})
+                    elif event.type == "text" and event.snapshot != shown:
+                        shown = event.snapshot
+                        on_event({"type": "text", "text": shown})
                 return stream.get_final_message()
         except anthropic.APIError as error:
             raise _model_error(error) from error

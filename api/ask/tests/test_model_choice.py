@@ -306,6 +306,12 @@ def test_streaming_sends_steps_and_the_answer_draft():
         SimpleNamespace(
             type="input_json", partial_json="", snapshot={"text": "Tiene 2"}
         ),
+        # `evidence` llega después: el texto no cambia y no se vuelve a enviar.
+        SimpleNamespace(
+            type="input_json",
+            partial_json="",
+            snapshot={"text": "Tiene 2", "evidence": []},
+        ),
     ]
     final = SimpleNamespace(
         content=[

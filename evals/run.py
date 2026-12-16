@@ -269,9 +269,7 @@ def _removed_ids(items: list[dict], args: dict) -> list[str]:
     return [item["id"] for item in found]
 
 
-def _by_effect(
-    steps: list[tuple[str, dict]], items: list[dict]
-) -> list[tuple[str, dict]]:
+def _by_effect(steps: list[tuple[str, dict]], items: list[dict]) -> list[tuple[str, dict]]:
     """Los pasos con cada tanda seguida de `remove_items` cambiada por lo que quita.
 
     Con los elementos añadidos del caso, «quita la fecha y la firma» vale igual en dos
@@ -291,9 +289,7 @@ def _by_effect(
     return out
 
 
-def _expected_problem(
-    expected: Any, body: dict, items: list[dict] | None = None
-) -> str:
+def _expected_problem(expected: Any, body: dict, items: list[dict] | None = None) -> str:
     """Por qué la respuesta no encaja con `expected`; vacío si encaja.
 
     Con `items`, los `remove_items` se comparan por lo que quitan (`_by_effect`).
@@ -301,9 +297,7 @@ def _expected_problem(
     if items and not isinstance(expected, dict) and body.get("blocked") is False:
         want = _by_effect([(s["tool"], s["args"]) for s in expected], items)
         calls = body.get("tool_calls") or []
-        got = _by_effect(
-            [(c.get("name", ""), c.get("input") or {}) for c in calls], items
-        )
+        got = _by_effect([(c.get("name", ""), c.get("input") or {}) for c in calls], items)
         if any(name == "remove_items" for name, _ in want + got):
             expected = [{"tool": name, "args": args} for name, args in want]
             body = {**body, "tool_calls": [{"name": n, "input": a} for n, a in got]}
@@ -317,9 +311,7 @@ def _expected_problem(
         want = [step["tool"] for step in expected]
         got = _tool_names(calls)
         if want != got:
-            return (
-                f"esperaba herramientas {json.dumps(want)}, recibió {json.dumps(got)}"
-            )
+            return f"esperaba herramientas {json.dumps(want)}, recibió {json.dumps(got)}"
         for step, call in zip(expected, calls):
             given = call.get("input") or {}
             for key, value in step["args"].items():

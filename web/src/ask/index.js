@@ -8,6 +8,8 @@ import { createHealthClient } from './health-client.js';
 import { createOwnKeyStore } from './own-key-store.js';
 import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
+import { createModelStore } from './model-store.js';
+import { createModelView } from './model-view.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
 import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, isLimited, maskDetails, rate, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
@@ -69,6 +71,9 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     },
     onTip: toast,
   });
+  // The model the person chose (Sonnet by default), remembered in this browser.
+  const models = createModelStore();
+  createModelView(document, { lang, current: models.find, onChoose: models.save });
   // Only a 429 of the API turns the field to «only questions»; with an own key the free requests are not spent.
   const showLimited = () => view.showLimited(!ownKeys.find() && isLimited(store.load(), utcDay()));
 
@@ -97,7 +102,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
       const wakingTimer = isApiAwake() ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
       let result;
       try {
-        result = await askUntilAwake(client.ask, args, { now: Date.now, sleep, onWaking: view.showWaking });
+        result = await askUntilAwake(client.ask, { ...args, model: models.find() }, { now: Date.now, sleep, onWaking: view.showWaking, onEvent: view.showProgress });
       } finally {
         clearTimeout(wakingTimer);
       }
@@ -151,7 +156,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
         translateOnServer: true,
       });
       if (result.ok && result.translation) {
-        made = await makeTranslation({ language: code, translation: unmaskDetails({ ...result.translation, model: result.model }, details()) }, { device, pageText: rawText });
+        made = await makeTranslation({ language: code, translation: unmaskDetails({ ...result.translation, model: result.translation.model ?? result.model }, details()) }, { device, pageText: rawText });
       } else if (!result.ok && (result.reason === 'limited' || result.reason === 'actions_limited')) {
         return { ok: false, reason: 'limited', message: result.message };
       }
