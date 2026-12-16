@@ -1,5 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
-import { DETAILS, askBox, askWhenFree, downloadPdf, drawSignature, fillDetails, fillFirstTime, openApp, pressMain, sideQuestion, thumbnails } from '../fixtures/app.js';
+import { FUNNY } from '../fixtures/samples.js';
+import { DETAILS, openPdf, askBox, askWhenFree, downloadPdf, drawSignature, fillDetails, fillFirstTime, openApp, pressMain, sideQuestion, thumbnails } from '../fixtures/app.js';
 
 /* The three documents of «Ejemplos» (web/public/ejemplos/), each through the path the live demo takes (#231).
    The ask box answers are faked here; the live run checks the real ones. */
@@ -52,6 +53,29 @@ test('the start screen shows three examples, and each click opens a fresh copy',
   await openExample(page, 'Contrato del trastero', 3);
   await page.getByRole('button', { name: 'Archivos', exact: true }).click();
   await expect(page.locator('.fgrid [data-open]:visible')).toHaveCount(1);
+});
+
+test('Ejemplos go once a document of your own is in Archivos', async ({ page }) => {
+  await openApp(page);
+  await openExample(page, 'Contrato del trastero', 3);
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.locator('.examples')).toBeVisible();
+  await openPdf(page, FUNNY.find(p => p.endsWith('licencia-pasear-gato.pdf')));
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.locator('.examples')).toBeHidden();
+});
+
+test('the browser back from a document returns to Archivos, inside the app', async ({ page }) => {
+  await openApp(page);
+  await openExample(page, 'Contrato del trastero', 3);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/#start$/);
+  await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  await page.goForward();
+  await expect(page.locator('#fname')).toHaveText('Contrato del trastero');
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/#start$/);
 });
 
 test('in English the row is «Examples»', async ({ page }) => {

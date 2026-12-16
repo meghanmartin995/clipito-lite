@@ -206,7 +206,7 @@ function render(opts={}){
   $('#split').classList.add('solo');
   watchPages(); saveReal(); showSignPreview(); markSignerSite(); if(isReal()) noticeChange(docKey(),curDoc);
 }
-function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('.files').hidden=!vis.length; if(fx) $('#myData').hidden=!fx.hasSavedData(); /* a saved file is something Olvidar deletes */ document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0);
+function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('.files').hidden=!vis.length; const EXN=new Set([...document.querySelectorAll('.excard')].map(b=>b.dataset.name)); $('.examples').hidden=vis.some(c=>!EXN.has(NAMES[c.dataset.open])); /* Ejemplos go once a document of your own is in Archivos */ if(fx) $('#myData').hidden=!fx.hasSavedData(); /* a saved file is something Olvidar deletes */ document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0);
     const st=FILES[c.dataset.open]&&send?send.statusOf(FILES[c.dataset.open]):'', tag=c.querySelector(':scope > .fst'); // the state of its send, if it was sent
     if(!st) tag?.remove(); else if(tag) tag.textContent=st; else c.querySelector('.frm').insertAdjacentHTML('beforebegin',`<small class="fst">${esc(st)}</small>`); });
   document.querySelectorAll('[data-mini]').forEach(el=>{ const rp=(el.dataset.mini===curDoc?S:DOCS[el.dataset.mini])?.pages?.[0]; if(rp?.src){ if(hasSource(rp.src)) mountMini(el,rp); return; } const key=el.dataset.mini==='1'?'contrato':el.dataset.mini, id=key==='nda'?'nda':1; const st=key===curDoc?null:(DOCS[key]||{pages:[{id,rot:0}],fields:{}}); let keep=null; if(st){ keep=snap(); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(st))); } const first=S.pages?.[0]?.id??id; el.innerHTML=`<div>${pageHTML(key==='nda'?'nda':first)}</div>`; applyEdits(el,first); if(keep){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,keep); } const w=el.clientWidth||130; el.firstChild.style.transform=`scale(${w/640})`; }); }
@@ -1126,7 +1126,11 @@ document.querySelectorAll('.excard').forEach(b=>b.addEventListener('click',async
 const views=['start','doc'];
 /* Another screen or document: what belonged to the one on screen goes, so its buttons cannot act on the next one (the side question, a notice with Deshacer or Rehacer, a finished request's bar). */
 function leaveScreen(){ endQuestion(); const t=$('.toast'); if(t){ t.remove(); t._gone?.(); } document.querySelectorAll('.agent').forEach(b=>{ if(b.querySelector('.did')) b.remove(); }); }
-function go(v){ leaveScreen(); show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
+/* Opening a document adds a history entry, so the browser's back (button or swipe) returns to Archivos instead of leaving the app; Archivos replaces the entry, so nothing waits on the browser. */
+function go(v){ leaveScreen();
+  try{ if(v==='doc'&&location.hash!=='#doc') window.history.pushState({clipitoDoc:true},'','#doc');
+    else if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){}
+  show(v); }
 const sweepFirst=()=>sweepPage(document.querySelector('#pages .sheet'));
 function show(v){
   if(!views.includes(v)||(v==='doc'&&!isReal())){ v='start'; try{ if(location.hash!=='#start') window.history.replaceState(null,'','#start'); }catch(e){} } // the sample is never shown: no real PDF, no #doc
