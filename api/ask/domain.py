@@ -719,9 +719,10 @@ _FILL_STEP = re.compile(
     r"|use my (?:saved )?details"
 )
 _SIGN_STEP = re.compile(
-    rf"firma(?:r|lo|la|melo|mela)?{_DOC}(?: por mi)?"
-    r"|(?:pon|ponle|anade|anadele|agrega) mi firma"
-    rf"|sign{_DOC_EN}(?: for me)?|(?:add|put) my signature(?: on it)?"
+    rf"firma(?:r|lo|la|melo|mela)?{_DOC}(?: por mi)?(?: aqui)?"
+    r"|(?:pon|ponle|anade|anadele|agrega|mete) (?:mi|la) firma(?: aqui)?"
+    rf"|sign{_DOC_EN}(?: for me)?(?: here)?"
+    r"|(?:add|put) my signature(?: on it| here)?"
 )
 # Firmar con certificado: la ventana del certificado, nunca la firma guardada. La persona
 # elige el certificado o escribe su contraseña y pulsa; la ruta no firma.
@@ -1401,6 +1402,67 @@ def drop_unnamed_details(
             continue
         kept.append(call)
     return kept, dropped
+
+
+# Sin firma guardada, una petición de firmar nunca acaba en «no puedo» (#210): la caja
+# abre Tu firma y firma al guardar. Firmar con certificado o enviar a otra persona no.
+_ASKS_TO_SIGN = re.compile(
+    r"\bfirm(?:a|alo|ala|amelo|amela|ar|arlo|arla|e|es)\b|\b(?:mi|la) firma\b"
+    r"|\bsign(?: it| this| here| the)?\b|\bmy signature\b"
+)
+_NOT_MY_SIGNATURE = re.compile(
+    r"certificado|digital|para que (?:lo |la )?firme|que firme|to sign|for signature"
+    r"|quita|borra|remove|delete|cambia|change"
+)
+_CANNOT = re.compile(
+    r"\bno (?:puedo|tienes|tengo|hay|has|se puede)\b|\bsin firma\b|can'?t|cannot"
+    r"|don'?t have|do not have|no saved|not saved"
+)
+_MENTIONS_SIGNATURE = re.compile(r"firma|sign")
+
+
+def asks_to_sign(request: str) -> bool:
+    """Dice si la petición pide poner la firma guardada de la persona: «fírmalo»,
+    «firma aquí», «pon mi firma», "sign it". No cuenta una pregunta, firmar con
+    certificado, enviar a otra persona para que firme ni quitar o cambiar la firma."""
+    text = _plain(request)
+    if "?" in request or "¿" in request:
+        return False
+    return bool(_ASKS_TO_SIGN.search(text)) and not _NOT_MY_SIGNATURE.search(text)
+
+
+def ask_for_signature(
+    tool_calls: Sequence[dict], request: str, has_signature: bool | None
+) -> list[dict]:
+    """Sin firma guardada, cambia el `answer` que dice que no puede firmar por
+    `ask_user` con `signature`: la app abre Tu firma, firma al guardar y sigue con los
+    pasos siguientes (#210). Con firma o sin petición de firmar, deja el plan igual."""
+    if has_signature is not False or not asks_to_sign(request):
+        return list(tool_calls)
+    if any(
+        call.get("name") == "sign"
+        or (
+            call.get("name") == "ask_user"
+            and (call.get("input") or {}).get("window") == "signature"
+        )
+        for call in tool_calls
+    ):
+        return list(tool_calls)
+    window = {"name": "ask_user", "input": {"window": "signature"}}
+    fixed: list[dict] = []
+    for call in tool_calls:
+        text = _plain(str((call.get("input") or {}).get("text", "")))
+        refuses = (
+            call.get("name") == "answer"
+            and _MENTIONS_SIGNATURE.search(text)
+            and _CANNOT.search(text)
+        )
+        if refuses:
+            if window not in fixed:
+                fixed.append(window)
+            continue
+        fixed.append(call)
+    return fixed
 
 
 def is_answer_only(tool_calls: Sequence[dict]) -> bool:

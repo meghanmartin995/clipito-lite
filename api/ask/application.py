@@ -23,6 +23,7 @@ from api.ask.domain import (
     SpendRepository,
     UsageRepository,
     actions_limit_reached,
+    ask_for_signature,
     budget_exhausted,
     clip_answers,
     defers_to_history,
@@ -432,6 +433,7 @@ class AnswerAsk:
             clip_answers(reply.tool_calls), command.page_count
         )
         valid, unnamed = drop_unnamed_details(valid, masked.request)
+        valid = ask_for_signature(valid, masked.request, command.has_signature)
         dropped = [*dropped, *unnamed]
         for item in dropped:
             reason = str(item.get("reason", ""))

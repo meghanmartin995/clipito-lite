@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { drawSignature, stubCanvas } from '../test-support/signature.js';
 
 const indexHtml = readFileSync(resolve(__dirname, '../../app/index.html'), 'utf8');
 
@@ -32,6 +33,7 @@ const settle = () => vi.waitFor(() => expect($('#askForm .go').disabled).toBe(tr
 const idle = () => vi.waitFor(() => expect($('#askOut .dots')).toBeNull(), { timeout: 3000 });
 
 beforeAll(async () => {
+  stubCanvas();
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
   doc.body.querySelectorAll('script').forEach(s => s.remove());
   document.body.innerHTML = doc.body.innerHTML;
@@ -72,10 +74,17 @@ describe('ask box with the real actions', () => {
     });
     $('#ds').click();
     await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
+    // nothing saved: the preview is the empty spot with «Firma aquí», never the name in a script font (#196)
+    expect($('#pages .sig.ghost').textContent).toBe('Firma aquí');
+    expect($('#pages .sigrow').textContent).not.toContain('Ana Pérez Ruiz');
     await new Promise(resolve => setTimeout(resolve, 500)); // the button ignores clicks closer than 450 ms
     $('#main').click();
-    await vi.waitFor(() => expect($('#ps')).not.toBeNull());
-    $('#ps').click();
+    // the signature window opens on Dibujar, the first tab
+    await vi.waitFor(() => expect($('#layer #mp')).not.toBeNull());
+    expect($$('#layer .seg3 button').map(b => b.dataset.m).slice(0, 2)).toEqual(['draw', 'write']);
+    expect($('#layer .seg3 .on').dataset.m).toBe('draw');
+    expect($('#ps').disabled).toBe(true);
+    drawSignature();
     await vi.waitFor(() => expect(mainLabel()).toBe(SIGNED_LABEL));
     await actions.run('undo', {});
     await actions.run('undo', {});
