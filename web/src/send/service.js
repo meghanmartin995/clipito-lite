@@ -110,6 +110,28 @@ export function pngSize(bytes) {
   return { w: read(16), h: read(20) };
 }
 
+/* The box of the ink in an RGBA image (pixels with some alpha), widened by margin pixels on each side and kept inside the image;
+   null when nothing is drawn. The signature made on a computer is cut to it, so it fits its line by the ink and not by the empty pad. */
+export function inkBounds(rgba, width, height, margin = 0) {
+  let x0 = width;
+  let y0 = height;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] < 8) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return null;
+  const left = Math.max(0, x0 - margin);
+  const top = Math.max(0, y0 - margin);
+  return { x: left, y: top, w: Math.min(width, x1 + 1 + margin) - left, h: Math.min(height, y1 + 1 + margin) - top };
+}
+
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const floor2 = value => Math.floor(value * 100 + 1e-9) / 100;
 
