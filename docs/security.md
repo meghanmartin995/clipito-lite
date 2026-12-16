@@ -102,6 +102,14 @@ La firma con certificado lleva un sello de tiempo RFC 3161 (PAdES-B-T). La web p
 - **Sello del registro de firma:** al firmar un envío, la API manda a la autoridad de `TIMESTAMP_URL` solo la huella SHA-256 del documento firmado, sin pasar por `POST /api/timestamp` ni gastar su cupo, con las mismas comprobaciones del token. Guarda el sello cifrado con el envío, y el registro de firma lo muestra como «Sello de tiempo RFC 3161 (no cualificado)» con su hora y su autoridad. Si la autoridad no responde en 10 segundos o falla, la firma se guarda igual y el registro dice que no lleva sello.
 - **Valor del sello:** el de DigiCert no es un sello cualificado según eIDAS. Prueba que la firma existía en esa fecha, sin la presunción legal de un sello cualificado.
 
+## Estado de revocación del certificado
+
+Antes de firmar con certificado, la web pide a `POST /api/cert-status` si el certificado está revocado.
+
+- **Qué sale:** solo los certificados públicos, el del firmante y el de su emisor; nunca la clave privada ni la contraseña. La API los manda al OCSP del emisor (el de la FNMT para un certificado de la FNMT) o, si el certificado no trae OCSP, descarga su CRL. Es una llamada saliente de la API a un tercero, con un límite de 5 segundos y respuestas de hasta 64 KB.
+- **Qué guarda:** nada del certificado. El registro solo anota el emisor y el estado; cuenta 50 consultas por persona y 50 por IP al día.
+- **Resultado:** revocado o caducado da «Este certificado está revocado; pide uno nuevo a la FNMT» y no firma. Si el OCSP no responde, la web firma y lo avisa sin parar.
+
 ## Recursos de la web
 
 La web sirve desde su propio origen sus scripts, sus hojas de estilo y sus fuentes (Inter, Caveat y Allura, empaquetadas desde `@fontsource`): ninguna página carga recursos de Google. La CSP de `netlify.toml` no admite otros orígenes en `style-src` ni en `font-src`; cómo se ajusta, en [operations.md](operations.md#ajustar-la-csp).
