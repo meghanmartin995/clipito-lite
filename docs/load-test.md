@@ -185,7 +185,7 @@ Si Anthropic responde 429, el SDK reintenta una vez (`MAX_RETRIES` en `api/ask/i
 
 ## Sonda de Render
 
-Mide la API desplegada sin cambiar su configuración: un primer `GET /healthz` (un arranque en frío si la API dormía), tres `GET /healthz` en caliente y `--asks` peticiones a `POST /api/ask` en serie, con las peticiones de muestra. `--asks` va de 0 a 10, el límite diario por IP de la demo, y es 5 por defecto. La sonda anota en el registro su gasto estimado a 0,002 $ por respuesta del modelo.
+Mide la API desplegada sin cambiar su configuración: un primer `GET /healthz` (un arranque en frío si la API dormía), tres `GET /healthz` en caliente y `--asks` peticiones a `POST /api/ask` en serie, con las peticiones de muestra. `--asks` va de 0 a 10, muy por debajo de los límites diarios de la demo (50 por persona y 300 por IP), y es 5 por defecto. La sonda anota en el registro su gasto estimado a 0,002 $ por respuesta del modelo.
 
 ```sh
 python loadtest/run.py --probe --url https://clipito-lite-api.onrender.com --asks 3 \
@@ -224,4 +224,4 @@ El registro [`loadtest/results/real-spend.json`](../loadtest/results/real-spend.
 
 ## Producción
 
-Ni la prueba simulada ni la real se lanzan contra producción: el script rechaza en esos modos cualquier URL que no sea local. Contra Render solo va la sonda, con como mucho 10 peticiones, el límite diario por IP de la demo.
+Ni la prueba simulada ni la real se lanzan contra producción: el script rechaza en esos modos cualquier URL que no sea local. Contra Render solo va la sonda, con como mucho 10 peticiones, muy por debajo de los límites diarios de la demo.
