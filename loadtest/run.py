@@ -379,12 +379,23 @@ def _blocked(response: httpx.Response) -> bool:
         return False
 
 
+def _route_of(response: httpx.Response) -> str | None:
+    """Ruta que dio la API: `rules` (sin modelo) o `llm`; `None` si no la da."""
+    try:
+        route = response.json().get("route")
+    except (ValueError, AttributeError):
+        return None
+    return route if route in ("rules", "llm") else None
+
+
 class Tally:
-    """Respuestas del modelo y peticiones bloqueadas de una corrida real."""
+    """Respuestas del modelo, de la ruta de reglas y bloqueadas de una corrida real."""
 
     def __init__(self) -> None:
         self.replies = 0
         self.blocked = 0
+        self.rules = 0
+        self.llm = 0
         self._lock = threading.Lock()
 
     def add(self, response: httpx.Response | None) -> bool:
@@ -392,33 +403,55 @@ class Tally:
         if response is None or response.status_code != 200:
             return False
         model = _model_of(response) is not None
+        route = _route_of(response)
         with self._lock:
             self.replies += model
             self.blocked += _blocked(response)
+            self.rules += route == "rules"
+            self.llm += route == "llm"
         return model
 
 
+Check = tuple[float, httpx.Response]
+
+
 def check_ready_real(
-    client: httpx.Client, base: str, payload: dict, client_id: str
-) -> tuple[str | None, httpx.Response | None, float]:
-    """Causa si la API no está preparada para la carga real (o `None`), la respuesta de la
-    petición de prueba y su latencia en milisegundos."""
+    client: httpx.Client, base: str, payloads: list[dict], client_id: str
+) -> tuple[str | None, list[Check]]:
+    """Causa si la API no está preparada para la carga real (o `None`) y las peticiones de
+    prueba, cada una con su latencia en milisegundos.
+
+    Envía las peticiones de muestra en orden hasta que una llega al modelo: las que resuelve
+    la ruta de reglas o para el filtro de tema no dicen qué modelo usa la API.
+    """
     try:
         health = client.get(f"{base}/healthz")
     except httpx.HTTPError as error:
-        return f"/healthz no responde ({type(error).__name__})", None, 0.0
+        return f"/healthz no responde ({type(error).__name__})", []
     if health.status_code != 200:
-        return f"/healthz responde {health.status_code}", None, 0.0
-    start = time.perf_counter()
-    try:
-        first = client.post(
-            f"{base}/api/ask", json=payload, headers={"X-Client-Id": client_id}
-        )
-    except httpx.HTTPError as error:
-        return f"POST /api/ask no responde ({type(error).__name__})", None, 0.0
-    ms = (time.perf_counter() - start) * 1000
-    problem = _real_problem(first)
-    return problem, first, ms
+        return f"/healthz responde {health.status_code}", []
+    checks: list[Check] = []
+    for payload in payloads:
+        start = time.perf_counter()
+        try:
+            response = client.post(
+                f"{base}/api/ask", json=payload, headers={"X-Client-Id": client_id}
+            )
+        except httpx.HTTPError as error:
+            return f"POST /api/ask no responde ({type(error).__name__})", checks
+        checks.append(((time.perf_counter() - start) * 1000, response))
+        if not _answered_without_model(response):
+            return _real_problem(response), checks
+    return "ninguna petición de prueba llegó al modelo", checks
+
+
+def _answered_without_model(response: httpx.Response) -> bool:
+    """200 sin modelo: la planeó la ruta de reglas o la paró el filtro de tema."""
+    return (
+        response.status_code == 200
+        and _model_of(response) is None
+        and (_route_of(response) == "rules" or _blocked(response))
+    )
 
 
 def _real_problem(first: httpx.Response) -> str | None:
@@ -503,6 +536,8 @@ def summarize_real(
     run: str,
     replies: int,
     blocked: int,
+    rules: int,
+    llm: int,
     cost: float,
     cost_source: str,
     cap: float,
@@ -519,6 +554,8 @@ def summarize_real(
             "p99_ms": round(percentile(latencies, 99), 1),
             "model_replies": replies,
             "blocked": blocked,
+            "route_rules": rules,
+            "route_llm": llm,
             "cost_usd": round(cost, 6),
             "cost_source": cost_source,
             "cost_per_request_usd": round(cost / requests, 7) if requests else 0.0,
@@ -593,22 +630,23 @@ def main_real(args: argparse.Namespace, factory: Callable[[], httpx.Client]) -> 
 
     with factory() as client:
         baseline = read_cost_metric(client, base)
-        problem, first, first_ms = check_ready_real(
-            client, base, payloads[0], f"{prefix}-check"
-        )
+        problem, checks = check_ready_real(client, base, payloads, f"{prefix}-check")
     guard = SpendGuard(cap, args.users, baseline)
     tally = Tally()
-    guard.on_reply(tally.add(first))
+    for _, response in checks:
+        guard.on_reply(tally.add(response))
     if problem:
-        if first is not None:
-            _record_spend(ledger_path, ledger, guard, factory, base, run, args.url, 1)
+        if checks:
+            _record_spend(
+                ledger_path, ledger, guard, factory, base, run, args.url, len(checks)
+            )
         return _fail(problem)
 
-    # La petición de prueba es la primera de la corrida: cuenta en latencias y coste.
+    # Las peticiones de prueba son las primeras de la corrida: cuentan en latencias y coste.
     samples, elapsed = run_real_load(
         base, args.users, args.duration, factory, payloads, guard, prefix, tally
     )
-    samples.insert(0, (first_ms, _label(first)))
+    samples[:0] = [(ms, _label(response)) for ms, response in checks]
     stopped = guard.stop.is_set()
     cost = _record_spend(
         ledger_path, ledger, guard, factory, base, run, args.url, len(samples)
@@ -623,6 +661,8 @@ def main_real(args: argparse.Namespace, factory: Callable[[], httpx.Client]) -> 
         run=run,
         replies=tally.replies,
         blocked=tally.blocked,
+        rules=tally.rules,
+        llm=tally.llm,
         cost=cost,
         cost_source=guard.source,
         cap=cap,
@@ -630,6 +670,10 @@ def main_real(args: argparse.Namespace, factory: Callable[[], httpx.Client]) -> 
     )
     print(markdown_row_real(summary))
     print(f"Códigos: {summary['status_codes']}")
+    print(
+        f"Rutas: reglas {summary['route_rules']}, modelo {summary['route_llm']}; "
+        f"bloqueadas {summary['blocked']}"
+    )
     print(
         f"Gasto: {summary['cost_usd']:.6f} $ ({summary['cost_source']}); "
         f"tope {cap:.4f} $; paró por el tope: {'sí' if stopped else 'no'}"
