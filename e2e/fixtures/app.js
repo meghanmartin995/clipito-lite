@@ -13,6 +13,19 @@ export const DETAILS = {
 };
 
 export const askBox = page => page.getByRole('textbox', { name: 'Di lo que necesitas' });
+
+/* Sends a request to the ask box once it takes one: after a step that opens the signature window, the request before
+   finishes only when the window has closed and the signature is placed (#182), and a request sent before that is ignored. */
+export async function askWhenFree(page, api, request) {
+  const before = api.callsTo('POST', '/api/ask').length;
+  const sent = () => api.callsTo('POST', '/api/ask').length > before;
+  await expect(async () => {
+    if (sent()) return; // the request went: the window it opens covers the box now
+    await askBox(page).fill(request, { timeout: 1000 });
+    await page.getByRole('button', { name: 'Enviar petición' }).click({ timeout: 1000 });
+    await expect.poll(sent, { timeout: 1000 }).toBe(true);
+  }).toPass({ intervals: [100], timeout: 8000 });
+}
 export const thumbnails = page => page.locator('#rail').getByLabel(/^Página \d+$/);
 
 /* Opens a PDF from the home screen of the app and waits until the document view shows its pages. */
