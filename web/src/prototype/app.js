@@ -959,6 +959,7 @@ async function openToSign(token){
   toast('Abriendo el documento…');
   let got; try{ got=await signing.load(); }catch{ got={ok:false,reason:'network'}; }
   const problem=reason=>{ const [title,hint]=SIGNING_PROBLEMS[reason]??SIGNING_PROBLEMS.unavailable; toast(`${title} ${hint}`); };
+  if(got.reason==='code_required') return location.replace(`/firmar/#${token}`); // the sender asked for a code: /firmar/ asks it, then comes back here
   if(!got.ok) return problem(got.reason);
   let r; try{ r=await openPdf(new File([got.bytes],`${stemOf(got.info.documentName)}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ captureError(e); return problem('bad_document'); }
   removeUnusedSources([r.srcId]).catch(e=>captureError(e)); // she reads and signs: nothing of the document stays in this browser

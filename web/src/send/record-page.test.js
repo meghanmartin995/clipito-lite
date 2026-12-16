@@ -73,4 +73,19 @@ describe('record page', () => {
     expect(await lastPageText(alone)).toContain('Firmado por Laura Martín');
     expect((await PDFDocument.load(await recordPagePdf(record, { lang: 'en' }))).getTitle()).toBe('Signature record');
   });
+
+  test('with a code to sign, the record says when it was sent and verified, how, and to which masked destination', async () => {
+    const code = [
+      { type: 'code_sent', at: '2026-12-15T10:20:00+00:00', channel: 'sms', to: '···678' },
+      { type: 'code_verified', at: '2026-12-15T10:21:05+00:00', channel: 'sms', to: '···678' },
+    ];
+    const bytes = await makePdf({ pages: 1 });
+    const es = await lastPageText(await addRecordPage(bytes, { ...record, code }));
+    expect(es).toMatch(/Código enviado 15 de diciembre de 2026.{1,8}10:20:00 UTC · SMS a ···678/);
+    expect(es).toMatch(/Código verificado 15 de diciembre de 2026.{1,8}10:21:05 UTC · SMS a ···678/);
+    const en = await lastPageText(await addRecordPage(bytes, { ...record, code: [{ ...code[0], channel: 'email', to: 'l···@example.com' }] }, { lang: 'en' }));
+    expect(en).toContain('Code sent');
+    expect(en).toContain('Email to l···@example.com');
+    expect(await lastPageText(await addRecordPage(bytes, record))).not.toContain('Código');
+  });
 });

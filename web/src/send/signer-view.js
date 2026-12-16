@@ -404,5 +404,5 @@ export function createSignerView(host) {
     frame({}, `<main class="sg-body sg-center"><div class="signed-ok" role="status"><b>${text('Respuesta enviada')}</b><span class="muted">${esc(t(`${who} sabrá que no lo has firmado.`))}</span></div></main>`);
   }
 
-  return { showLoading, showProblem, showDocument, showSigned, showDeclined, showSignaturePad, showSignatureSent };
+  return { showLoading, showProblem, showDocument, showSigned, showDeclined, showSignaturePad, showSignatureSent, frame };
 }

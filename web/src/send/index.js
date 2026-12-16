@@ -97,6 +97,16 @@ export function startSend(host, deps = {}) {
   let checking = false;
   let cards = null; // what Archivos watches: { fileIds, onChange, busy, timer }
   const looking = new Set(); // the files whose send is being looked at
+  let codeChannels = null; // a Promise of the channels of the code to sign, asked once per page
+
+  /* The channels the API can send a code by ([] without keys, or when it does not answer: the window then has no code row). */
+  const channelsOfCode = () => {
+    codeChannels ??= client.codeChannels().then(result => (result.ok ? result.channels : []), () => []).then(list => {
+      if (!list.length) codeChannels = null; // asked again next time, in case the API was asleep
+      return list;
+    });
+    return codeChannels;
+  };
 
   const entryOf = fileId => (fileId ? store.find(fileId) : null);
   const current = () => entryOf(host.fileId());
@@ -116,13 +126,13 @@ export function startSend(host, deps = {}) {
   /* Copiar enlace in the window Enviar. The copy starts here, inside the click, before the first await: the browser
      only lets a page write to the clipboard right after a click, and the send can take seconds (the API may be waking up).
      It gets the link once the request answers. */
-  async function submit(rawName, mode = 'sign', { onStage = () => {} } = {}) {
+  async function submit(rawName, mode = 'sign', { onStage = () => {}, code = null } = {}) {
     let deliver;
     const linkReady = new Promise(resolve => { deliver = resolve; });
     const copied = copy(linkReady);
     let result;
     try {
-      result = await (mode === 'share' ? share(rawName, onStage) : upload(rawName, onStage));
+      result = await (mode === 'share' ? share(rawName, onStage) : upload(rawName, onStage, code));
     } finally {
       deliver(result?.ok ? result.link : null);
     }
@@ -168,8 +178,9 @@ export function startSend(host, deps = {}) {
     return { ok: true, link: viewLink(origin(), result.token) };
   }
 
-  /* Uploads the document; { ok: true, link } or { ok: false, reason }. */
-  async function upload(rawName, onStage) {
+  /* Uploads the document; { ok: true, link } or { ok: false, reason }. code (optional): { channel, to }, the mobile or email
+     the code to sign goes to; if the API does not take it, nothing is kept and the window says why (the request left unused expires). */
+  async function upload(rawName, onStage, code = null) {
     const fileId = host.fileId();
     const signer = cleanName(rawName);
     const pdf = await pdfToSend(onStage);
@@ -183,8 +194,17 @@ export function startSend(host, deps = {}) {
       spot: pickSignerSpot(sites), blanks: blanksOf(pages, fills),
     });
     if (!result.ok) return result;
+    let withCode = null;
+    if (code) {
+      const required = await client.requireCode(result.senderToken, code);
+      if (!required.ok) return required;
+      withCode = { channel: required.channel, to: required.to };
+    }
     const sentAt = Date.now();
-    store.save(fileId, { signerToken: result.signerToken, senderToken: result.senderToken, signer, sentAt, status: 'waiting', reason: '', record: null, expiresAt: result.expiresAt });
+    store.save(fileId, {
+      signerToken: result.signerToken, senderToken: result.senderToken, signer, sentAt, status: 'waiting', reason: '', record: null, expiresAt: result.expiresAt,
+      ...(withCode ? { code: withCode } : {}),
+    });
     sentKeys.set(fileId, host.contentKey());
     sync();
     watch(fileId, { now: false });
@@ -214,6 +234,7 @@ export function startSend(host, deps = {}) {
     const later = certified || known.later === undefined ? null : known.later.then(has => (has === null ? null : sendModes({ hasSite: has }).mode));
     return view.showSend({
       name: cleanName(prefWho) || entry?.signer || '', mode: ways.mode, modes: ways.modes, later, onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS,
+      codeChannels: certified ? null : channelsOfCode(),
     });
   }
 
@@ -245,6 +266,12 @@ export function startSend(host, deps = {}) {
       if (answer.status !== 'signed' || (onScreen && host.fileId() !== fileId)) return 'waiting';
       const signed = await client.findSignedDocument(entry.senderToken);
       if (!signed.ok) return signed.reason === 'rate_limited' ? 'rate_limited' : 'waiting';
+      // with a code to sign, its events (sent, verified) join the record
+      if (entry.code && answer.record) {
+        const log = await client.findCodeRecord(entry.senderToken);
+        if (!log.ok) return log.reason === 'rate_limited' ? 'rate_limited' : 'waiting';
+        answer.record = { ...answer.record, code: log.events };
+      }
       const bytes = await addRecordPage(signed.bytes, answer.record, { lang: host.lang() });
       const changed = sentKeys.has(fileId) && host.fileId() === fileId && sentKeys.get(fileId) !== host.contentKey();
       // saved as signed first, so the page that applySigned paints already says «Firmado por …»; back to waiting if it is not applied

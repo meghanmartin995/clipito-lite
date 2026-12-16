@@ -10,12 +10,14 @@ const TEXT = {
     signed: 'Huella SHA-256 del documento firmado', kind: 'Firma electrónica simple.',
     stamp: 'Sello de tiempo RFC 3161 (no cualificado)', noStamp: 'Sin sello: la autoridad de tiempo no respondió.',
     note: 'La huella del documento firmado es la del archivo que subió quien firma, antes de añadir esta página.',
+    code_sent: 'Código enviado', code_verified: 'Código verificado', via: { sms: 'SMS a', email: 'Correo a' },
   },
   en: {
     title: 'Signature record', signer: 'Signed by', when: 'When (server time)', sent: 'SHA-256 of the document sent',
     signed: 'SHA-256 of the signed document', kind: 'Simple electronic signature.',
     stamp: 'RFC 3161 time stamp (non-qualified)', noStamp: 'No stamp: the time authority did not respond.',
     note: 'The signed document hash is that of the file the signer uploaded, before this page was added.',
+    code_sent: 'Code sent', code_verified: 'Code verified', via: { sms: 'SMS to', email: 'Email to' },
   },
 };
 
@@ -46,7 +48,8 @@ function wrap(font, text, size, width) {
   return lines;
 }
 
-/* Draws the record on a new A4 page at the end of doc. record: { signerName, signedAt, documentSha256, signedSha256, timestamp: { time, authority } | null }. */
+/* Draws the record on a new A4 page at the end of doc. record: { signerName, signedAt, documentSha256, signedSha256, timestamp: { time, authority } | null,
+   code (optional): the events of the code to sign, [{ type: code_sent | code_verified, at, channel, to (masked) }] }. */
 async function drawRecordPage(doc, record, lang) {
   const t = TEXT[lang === 'en' ? 'en' : 'es'];
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -74,7 +77,12 @@ async function drawRecordPage(doc, record, lang) {
   put(t.signed, { font: bold, size: 9, color: rgb(0.4, 0.4, 0.45), gap: 0 });
   put(record.signedSha256, { font: mono, size: 9, gap: 12 });
   put(t.stamp, { font: bold, size: 9, color: rgb(0.4, 0.4, 0.45), gap: 0 });
-  put(record.timestamp ? `${whenText(record.timestamp.time, lang)}, ${record.timestamp.authority}` : t.noStamp, { size: 12, gap: 18 });
+  put(record.timestamp ? `${whenText(record.timestamp.time, lang)}, ${record.timestamp.authority}` : t.noStamp, { size: 12, gap: 12 });
+  for (const event of (record.code ?? []).filter(e => t[e.type])) {
+    put(t[event.type], { font: bold, size: 9, color: rgb(0.4, 0.4, 0.45), gap: 0 });
+    put(`${whenText(event.at, lang)} · ${t.via[event.channel] ?? event.channel} ${event.to}`, { size: 12, gap: 12 });
+  }
+  y -= 6;
   put(t.kind, { font: bold, size: 11, gap: 4 });
   put(t.note, { size: 9, color: rgb(0.4, 0.4, 0.45) });
 }

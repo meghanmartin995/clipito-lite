@@ -34,6 +34,7 @@ async function makeClient({ infoExtra, pdf, results = {} } = {}) {
     findDocument: vi.fn(async () => ({ ok: true, bytes })),
     signDocument: vi.fn(async () => ({ ok: true, signedAt: 's', documentSha256: 'a', signedSha256: 'b' })),
     declineToSign: vi.fn(async () => ({ ok: true, declinedAt: 'd' })),
+    findCode: vi.fn(async () => ({ ok: true, needed: false, verified: false })),
     ...results,
   };
 }
@@ -389,5 +390,83 @@ describe('the page opened from the QR of a computer', () => {
     give.mockResolvedValueOnce({ ok: true, signedAt: 's' });
     $('#sgGive').click();
     await waitFor(() => expect(root.textContent).toContain('Firma enviada'));
+  });
+});
+
+describe('the code to sign', () => {
+  const status = extra => ({ ok: true, needed: true, verified: false, channel: 'sms', to: '···678', sent: false, resendIn: 0, left: 5, ...extra });
+
+  test('without a code waiting, one goes at once and the document waits for it', async () => {
+    const client = await makeClient({
+      results: {
+        findCode: vi.fn(async () => status()),
+        sendCode: vi.fn(async () => status({ sent: true, resendIn: 30 })),
+        verifyCode: vi.fn(async () => status({ verified: true })),
+      },
+    });
+    await open({ hash: '#tok', client });
+    await waitFor(() => expect(root.textContent).toContain('Te hemos enviado un código a ···678'));
+    expect(client.sendCode).toHaveBeenCalledWith('tok', 'es');
+    expect(client.findDocument).not.toHaveBeenCalled();
+    const input = $('#sgCode');
+    expect(input.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(input.getAttribute('inputmode')).toBe('numeric');
+    expect($('#sgResend').disabled).toBe(true);
+    expect($('#sgResend').textContent).toBe('Reenviar en 30 s');
+
+    input.value = '12 34 56';
+    input.dispatchEvent(new Event('input'));
+    await waitFor(() => expect(root.querySelector('.sheet')).not.toBeNull());
+    expect(client.verifyCode).toHaveBeenCalledWith('tok', '123456');
+    expect(client.findDocument).toHaveBeenCalled();
+  });
+
+  test('a code still waiting is not sent again, and a wrong one says how many tries are left', async () => {
+    const client = await makeClient({
+      results: {
+        findCode: vi.fn(async () => status({ sent: true })),
+        sendCode: vi.fn(async () => status({ sent: true, resendIn: 30 })),
+        verifyCode: vi.fn(async () => ({ ok: false, reason: 'wrong_code', left: 3 })),
+      },
+    });
+    await open({ hash: '#tok', client });
+    expect(client.sendCode).not.toHaveBeenCalled();
+    expect($('#sgResend').disabled).toBe(false);
+    $('#sgCode').value = '000000';
+    $('#sgCodeForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    await waitFor(() => expect($('#sgCodeError').textContent).toBe('El código no es correcto. Te quedan 3 intentos.'));
+    expect(root.querySelector('.sheet')).toBeNull();
+
+    $('#sgResend').click();
+    await waitFor(() => expect(client.sendCode).toHaveBeenCalledTimes(1));
+  });
+
+  test('in English', async () => {
+    const client = await makeClient({ results: { findCode: vi.fn(async () => status({ sent: true })) } });
+    await open({ hash: '#tok', client, lang: 'en' });
+    expect(root.textContent).toContain('We sent a code to ···678');
+    expect($('#sgResend').textContent).toBe('Resend');
+  });
+
+  test('a code that could not go says so and lets her ask again', async () => {
+    const client = await makeClient({
+      results: { findCode: vi.fn(async () => status()), sendCode: vi.fn(async () => ({ ok: false, reason: 'code_not_sent' })) },
+    });
+    await open({ hash: '#tok', client });
+    await waitFor(() => expect($('#sgCodeError').textContent).toBe('No se ha podido enviar el código. Inténtalo de nuevo.'));
+    expect(root.textContent).toContain('Te enviaremos un código a ···678');
+    expect($('#sgResend').disabled).toBe(false);
+  });
+
+  test('on a computer the app opens only after the code', async () => {
+    const goTo = vi.fn();
+    const client = await makeClient({
+      results: { findCode: vi.fn(async () => status({ sent: true })), verifyCode: vi.fn(async () => status({ verified: true })) },
+    });
+    await open({ hash: '#tok', client, desktop: true, goTo });
+    expect(goTo).not.toHaveBeenCalled();
+    $('#sgCode').value = '123456';
+    $('#sgCode').dispatchEvent(new Event('input'));
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith('/app/#firmar=tok'));
   });
 });

@@ -8,6 +8,7 @@ import { openPdf, buildPdfBytes, downloadPdfBytes, pageSize, pageGeometry, textW
 import { removeUnusedSources } from '../files/index.js';
 import { createSignRequestsClient, toBase64 } from './sign-requests-client.js';
 import { createSignerView } from './signer-view.js';
+import { createCodeView } from './code-view.js';
 import { lineOfSite } from './site-fit.js';
 import { marksOfBlanks, signatureItem, tokenOf } from './service.js';
 import { translate } from './strings.js';
@@ -56,6 +57,7 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
   document.documentElement.lang = lang;
   document.title = t('Te piden que firmes');
   const view = createSignerView({ root, t, lang, logo: pageLogo() });
+  const codeView = createCodeView({ root, t, frame: view.frame });
   const token = tokenOf(hash);
   if (!token) return view.showProblem('not_found');
 
@@ -73,6 +75,21 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
       });
     }
     if (info.kind !== 'document') return view.showProblem('not_found');
+    // the sender asked for a code: it comes to her mobile or email, and the document opens once she types it
+    const code = await api.findCode(token);
+    if (!code.ok) return problem(code.reason);
+    if (code.needed && !code.verified) {
+      return codeView.showCode({
+        info, status: code,
+        onSend: () => api.sendCode(token, lang),
+        onVerify: value => api.verifyCode(token, value),
+        afterVerified: () => { view.showLoading(); return openDocument(info); },
+      });
+    }
+    return openDocument(info);
+  }
+
+  async function openDocument(info) {
     // on a computer the document opens in the app, as any other document, with Firmar y devolver as its main button
     if (desktop) return goTo(signerAppLink(token));
     const original = await api.findDocument(token);

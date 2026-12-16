@@ -136,4 +136,34 @@ describe('sign requests client', () => {
     const { client } = make({ ok: true, status: 200, json: async () => { throw new Error('html'); } });
     expect(await client.findForSigner('t')).toEqual({ ok: false, reason: 'unavailable' });
   });
+
+  test('the code to sign: channels, asking for one, and the signer sending and checking it', async () => {
+    const channels = make(json(200, { channels: ['sms'] }));
+    expect(await channels.client.codeChannels()).toEqual({ ok: true, channels: ['sms'] });
+    expect(channels.fetch.mock.calls[0][0]).toBe('http://api.test/api/sign-requests/code/channels');
+
+    const required = make(json(201, { channel: 'sms', to: '···678' }));
+    expect(await required.client.requireCode('R', { channel: 'sms', to: '+34612345678' })).toEqual({ ok: true, channel: 'sms', to: '···678' });
+    const [url, init] = required.fetch.mock.calls[0];
+    expect(url).toBe('http://api.test/api/sign-requests/sender/code');
+    expect(init.headers['X-Sign-Token']).toBe('R');
+    expect(JSON.parse(init.body)).toEqual({ channel: 'sms', to: '+34612345678' });
+
+    const status = { needed: true, verified: false, channel: 'sms', to: '···678', sent: true, resend_in: 30, left: 5 };
+    const sent = make(json(200, status));
+    expect(await sent.client.sendCode('S', 'en')).toEqual({ ok: true, needed: true, verified: false, channel: 'sms', to: '···678', sent: true, resendIn: 30, left: 5 });
+    expect(JSON.parse(sent.fetch.mock.calls[0][1].body)).toEqual({ lang: 'en' });
+
+    const record = make(json(200, { channel: 'sms', to: '···678', events: [{ type: 'code_sent' }] }));
+    expect(await record.client.findCodeRecord('R')).toEqual({ ok: true, channel: 'sms', to: '···678', events: [{ type: 'code_sent' }] });
+  });
+
+  test('the failures of the code keep their reason, the tries left and the wait', async () => {
+    const wrong = make(json(422, { error: 'wrong_code', left: 3 }));
+    expect(await wrong.client.verifyCode('S', '000000')).toEqual({ ok: false, reason: 'wrong_code', left: 3 });
+    const soon = make(json(429, { error: 'too_soon', resend_in: 12 }));
+    expect(await soon.client.sendCode('S')).toEqual({ ok: false, reason: 'too_soon', resendIn: 12 });
+    const closed = make(json(403, { detail: 'Falta el código' }));
+    expect(await closed.client.findDocument('S')).toEqual({ ok: false, reason: 'code_required' });
+  });
 });
