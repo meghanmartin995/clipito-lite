@@ -12,17 +12,25 @@ from typing import Any, Protocol
 
 from api.sign_requests.domain import (
     DECLINED,
+    EVENT_CONSENT,
+    EVENT_DECLINED,
+    EVENT_OPENED,
+    EVENT_SENT,
+    EVENT_SIGNED,
     KIND_DOCUMENT,
     KIND_SHARE,
     KIND_SIGNATURE,
     MAX_DOCUMENT_BYTES,
+    MAX_IP,
     MAX_SIGNED_BYTES,
+    MAX_USER_AGENT,
     SIGNED,
     SignRequest,
     SignRequestError,
     already_answered,
     check_pdf,
     check_png,
+    consent_required,
     digest,
     digest_bytes,
     not_found,
@@ -37,6 +45,7 @@ __all__ = [
     "Created",
     "CreationLimit",
     "DeclineToSign",
+    "Event",
     "FindForSender",
     "FindForSigner",
     "FindShared",
@@ -59,6 +68,7 @@ __all__ = [
     "Stamp",
     "Timestamper",
     "TokenSource",
+    "Visit",
 ]
 
 logger = logging.getLogger(__name__)
@@ -183,12 +193,34 @@ class Signed:
 
 
 @dataclass(frozen=True)
+class Visit:
+    """Desde dónde actúa quien firma: la IP y el navegador (User-Agent), como prueba de la firma."""
+
+    ip: str = ""
+    user_agent: str = ""
+
+
+NO_VISIT = Visit()
+
+
+@dataclass(frozen=True)
+class Event:
+    """Un paso del historial: `sent`, `opened`, `consent`, `signed` o `declined`, con hora UTC, IP y navegador."""
+
+    type: str
+    at: datetime
+    ip: str = ""
+    user_agent: str = ""
+
+
+@dataclass(frozen=True)
 class SignRecord:
     signer_name: str
     signed_at: datetime
     document_sha256: str
     signed_sha256: str
     stamp: Stamp | None = None
+    events: tuple[Event, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -228,6 +260,29 @@ def _stamp_from_text(text: str) -> Stamp | None:
     )
 
 
+def _event(type_: str, at: datetime, visit: Visit) -> Event:
+    """Un paso del historial, con la IP y el navegador recortados a lo razonable."""
+    return Event(type_, at, visit.ip[:MAX_IP], visit.user_agent[:MAX_USER_AGENT])
+
+
+def _events_to_text(events: tuple[Event, ...]) -> str:
+    return json.dumps(
+        [
+            {"type": e.type, "at": e.at.isoformat(), "ip": e.ip, "user_agent": e.user_agent}
+            for e in events
+        ]
+    )
+
+
+def _events_from_text(text: str) -> tuple[Event, ...]:
+    if not text:
+        return ()
+    return tuple(
+        Event(e["type"], datetime.fromisoformat(e["at"]), e.get("ip", ""), e.get("user_agent", ""))
+        for e in json.loads(text)
+    )
+
+
 def _alive(request: SignRequest | None, now: datetime, kind: str | None) -> SignRequest:
     """El envío si existe, no ha vencido y es del tipo pedido; si no, `not_found`."""
     if request is None or request.is_gone(now) or (kind and request.kind != kind):
@@ -262,6 +317,14 @@ class _Base:
     def _of_sender(self, token: str, now: datetime, kind: str | None = None) -> SignRequest:
         request = self._store.find_by_sender(digest(token)) if token else None
         return _alive(request, now, kind)
+
+    def _events_of(self, request: SignRequest) -> tuple[Event, ...]:
+        return _events_from_text(self._text_of(request, "events"))
+
+    def _sealed_events(self, request: SignRequest, *added: Event) -> dict[str, bytes]:
+        """El campo sellado `events` con los pasos añadidos al final."""
+        events = (*self._events_of(request), *added)
+        return {"events": self._cipher.seal(_text(_events_to_text(events)))}
 
     def _answer(self, answered: SignRequest) -> None:
         if not self._store.replace(answered):
@@ -319,6 +382,8 @@ class SendForSignature(_Creator):
             "sender_name": self._cipher.seal(_text(command.sender_name)),
             "spot": self._cipher.seal(_text(json.dumps(command.spot))),
             "blanks": self._cipher.seal(_text(json.dumps(list(command.blanks)))),
+            # Solo la hora: la IP de quien envía no hace falta como prueba de la firma.
+            "events": self._cipher.seal(_text(_events_to_text((Event(EVENT_SENT, now),)))),
         }
         return self._create(
             KIND_DOCUMENT,
@@ -360,11 +425,12 @@ class RequestPhoneSignature(_Creator):
 
 
 class FindForSigner(_Base):
-    def find(self, token: str) -> SignerView:
+    def find(self, token: str, visit: Visit = NO_VISIT) -> SignerView:
         now = self._now()
         request = self._of_signer(token, now)
         if request.kind == KIND_SHARE:  # un enlace para ver no es un enlace para firmar
             raise not_found()
+        self._note_opened(request, now, visit)
         spot = self._text_of(request, "spot")
         blanks = self._text_of(request, "blanks")
         return SignerView(
@@ -381,6 +447,17 @@ class FindForSigner(_Base):
     def find_document(self, token: str) -> bytes:
         now = self._now()
         return self._bytes_of(self._of_signer(token, now, KIND_DOCUMENT), "document")
+
+    def _note_opened(self, request: SignRequest, now: datetime, visit: Visit) -> None:
+        """La primera vez que quien firma abre un envío a firmar que espera, al historial. Las demás, nada."""
+        if request.kind != KIND_DOCUMENT or not request.is_waiting():
+            return
+        if any(e.type == EVENT_OPENED for e in self._events_of(request)):
+            return
+        # Si a la vez se respondió, `replace` no escribe: la respuesta ya lleva su historial.
+        self._store.replace(
+            request.note(self._sealed_events(request, _event(EVENT_OPENED, now, visit)))
+        )
 
 
 class FindShared(_Base):
@@ -411,15 +488,25 @@ class SignDocument(_Base):
         super().__init__(store, clock, cipher)
         self._timestamper = timestamper
 
-    def sign(self, token: str, document: bytes) -> Signed:
+    def sign(
+        self, token: str, document: bytes, *, consent: bool, visit: Visit = NO_VISIT
+    ) -> Signed:
+        """Guarda el documento firmado. Sin `consent` (aceptar firmar de forma electrónica) no firma."""
         now = self._now()
         request = self._of_signer(token, now, KIND_DOCUMENT)
         if not request.is_waiting():
             raise already_answered()
         check_pdf(document, MAX_SIGNED_BYTES)
+        if not consent:
+            raise consent_required()
         signed_sha256 = digest_bytes(document)
         stamp = self._stamp(signed_sha256)
-        sealed = {"signed": self._cipher.seal(document)}
+        sealed = {
+            "signed": self._cipher.seal(document),
+            **self._sealed_events(
+                request, _event(EVENT_CONSENT, now, visit), _event(EVENT_SIGNED, now, visit)
+            ),
+        }
         if stamp:
             sealed["stamp"] = self._cipher.seal(_text(_stamp_to_text(stamp)))
         self._answer(request.answer_with_signature(now, sealed, signed_sha256))
@@ -449,12 +536,16 @@ class GivePhoneSignature(_Base):
 
 
 class DeclineToSign(_Base):
-    def decline(self, token: str, reason: str) -> datetime:
+    def decline(self, token: str, reason: str, visit: Visit = NO_VISIT) -> datetime:
         now = self._now()
         request = self._of_signer(token, now, KIND_DOCUMENT)
         if not request.is_waiting():
             raise already_answered()
-        self._answer(request.decline(now, {"reason": self._cipher.seal(_text(reason))}))
+        sealed = {
+            "reason": self._cipher.seal(_text(reason)),
+            **self._sealed_events(request, _event(EVENT_DECLINED, now, visit)),
+        }
+        self._answer(request.decline(now, sealed))
         return now
 
 
@@ -471,6 +562,7 @@ class FindForSender(_Base):
                 request.document_sha256,
                 request.signed_sha256,
                 _stamp_from_text(self._text_of(request, "stamp")),
+                self._events_of(request),
             )
         return SenderView(
             kind=request.kind,
@@ -489,7 +581,6 @@ class FindForSender(_Base):
         if request.status != SIGNED:
             raise not_signed()
         return self._bytes_of(request, "signed")
-
 
 
 class CollectPhoneSignature(_Base):

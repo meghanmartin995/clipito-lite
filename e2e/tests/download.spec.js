@@ -287,6 +287,7 @@ async function signedSend(page, browser, api, project) {
   await laura.mouse.down();
   await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await laura.mouse.up();
+  await laura.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await laura.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   await phone.close();
