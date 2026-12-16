@@ -309,8 +309,15 @@ _DOCUMENT_ANCHORS = (
     r"|env[ií]\w+|send\w*|record\w+|remind\w*|tus datos|mis datos|datos guardados"
     r"|hoja\w*|cl[aá]usula\w*|contrato\w*|contract\w*|factura\w*|invoice\w*"
     r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*"
-    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?"
+    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?|casilla\w*|checkbox\w*"
     r"|secci[oó]n|apartado\w*|clauses?"
+    # Lo que se hace con un documento aunque la app no lo sepa hacer: la respuesta dice
+    # qué sí puede hacer (#182).
+    r"|mand(?:a|alo|ala|aselo|asela|amelo|amela|ar|arlo|arla|arselo|arsela)"
+    r"|pas(?:alo|ala|aselo|asela|amelo|amela)|compart\w+|share\w*|whats\s?app\w*"
+    r"|comprim\w+|compress\w*|contrase[nñ]a\w*|password\w*|protege\w*|protect\w*"
+    r"|conviert\w+|convierte|convert\w*|imprim\w+"
+    r"|(?:a|en|to|into|as) (?:word|docx|excel|jpe?g)"
 )
 # Palabras de los datos del documento que también salen en cualquier otra pregunta
 # («the price of bitcoin», «answer in text»): no bastan para pasar una petición ajena.

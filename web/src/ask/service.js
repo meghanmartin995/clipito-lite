@@ -236,12 +236,17 @@ const LEAVES_DOCUMENT = new Set(['answer', 'find_text', 'ask_user', 'translate',
 /* True when a tool the AI runs changes the document, so the written PDF carries the AI mark (AI Act art. 50.2). */
 export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 
+/* True when a step opens the signature window: ask_user for the signature, or sign without a saved signature. */
+const opensSignature = (name, input, hadSignature) => (name === 'ask_user' && input?.window === 'signature') || (name === 'sign' && !hadSignature);
+
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
    deps.onChange({ tool, model }), if given, runs after each step that changed the document, except the steps
    that rules without AI planned (route «rules»): the PDF does not get the AI mark for them.
    A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date).
    A step whose action answers { ok: false, reason: 'cancelled' } (the person closed its window) stops the request with
-   kind 'stopped', the steps done before it in ran and that step in cancelled; it does not count as a change. */
+   kind 'stopped', the steps done before it in ran and that step in cancelled; it does not count as a change.
+   deps.confirmDetail(input), if given, asks before set_detail and resolves true to save; false stops the request the same way.
+   A step that opens the signature window waits until it closes; without a saved signature then, the request stops there. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
@@ -284,17 +289,25 @@ export async function runAsk(request, deps) {
   const steps = result.toolCalls.filter(call => call.name !== 'answer').length;
   const ran = [];
   let step = 0;
+  const stop = cancelled => ({ kind: 'stopped', steps: step, ran, cancelled, result });
   for (const { name, input } of result.toolCalls) {
     while (!isIdle()) await wait();
     if (name !== 'answer') onStep(++step, steps, { name, input });
     try {
       const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
+      // A saved detail never changes without a yes: «¿Cambiar tu DNI a 4471?». Cancelar stops the request there.
+      if (name === 'set_detail' && deps.confirmDetail && !(await deps.confirmDetail(unmasked))) return stop({ name, input });
+      const hadSignature = deps.hasSignature ? deps.hasSignature() : true;
       const outcome = await run(name, unmasked);
       if (outcome?.ok === false) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         // The person closed the window the step opened: it is not done, and the request stops there.
-        const cancelled = outcome.reason === 'cancelled' ? { name, input } : null;
-        return { kind: 'stopped', steps: step, ran, cancelled, result };
+        return stop(outcome.reason === 'cancelled' ? { name, input } : null);
+      }
+      // The signature window opened: the next steps wait until it closes (and the signature is placed), and run only if a signature was saved.
+      if (deps.hasSignature && opensSignature(name, input, hadSignature)) {
+        while (!isIdle()) await wait();
+        if (!deps.hasSignature()) return stop({ name, input });
       }
       if (changesDocument(name) && result.route !== 'rules') deps.onChange?.({ tool: name, model: result.model ?? null });
       if (name !== 'answer') ran.push({ name, input });

@@ -1,0 +1,371 @@
+[
+  {
+    "id": "r-047",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quita mi firma",
+    "expected": "firma quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "QuitadoDeshacer",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-011",
+    "doc": "GYM",
+    "setup": [],
+    "request": "pon mi nombre y mi dni",
+    "expected": "rellenado",
+    "route": "llm",
+    "plan": "fill",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "sendName": "",
+      "toast": "Rellenado con tus datosDeshacer",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-019",
+    "doc": "GYM",
+    "setup": [],
+    "request": "firmalo",
+    "expected": "firmado",
+    "route": "rules",
+    "plan": "ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "FirmadoDeshacer",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-185",
+    "doc": "GYM",
+    "setup": [],
+    "request": "rellenalo, firmalo y pon la fecha",
+    "expected": "relleno, firmado, fecha",
+    "route": "rules",
+    "plan": "fill > ask_user{\"window\":\"signature\"} > add_item{\"type\":\"date\",\"page\":1}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "sendName": "",
+      "toast": "FirmadoDeshacer",
+      "answer": "He hecho: rellenar los huecos, pedirte la firma, poner la fecha.Reglas"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-188",
+    "doc": "PRE",
+    "setup": [],
+    "request": "rellenalo firmalo y mandaselo a Ezequiel para que firme",
+    "expected": "relleno, firmado y Enviar con Ezequiel",
+    "route": "llm",
+    "plan": "fill > sign > send{\"signer\":\"Ezequiel\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 7,
+      "dialog": "Enviar a firmar",
+      "sendName": "Ezequiel",
+      "toast": "FirmadoDeshacer",
+      "answer": "He hecho: rellenar los huecos, firmar, preparar el envío.IA"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-132",
+    "doc": "GYM",
+    "setup": [],
+    "request": "escribe mi numero de socio 4471",
+    "expected": "texto con 4471",
+    "route": "llm",
+    "plan": "add_item{\"type\":\"text\",\"text\":\"4471\",\"page\":1}",
+    "after": {
+      "items": {
+        "text": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "Añadido. Arrástralo a su sitio.Deshacer",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-113",
+    "doc": "PRE",
+    "setup": [],
+    "request": "envialo a firmar",
+    "expected": "Enviar abierto",
+    "route": "rules",
+    "plan": "send",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "Enviar a firmar",
+      "sendName": "",
+      "toast": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-114",
+    "doc": "PRE",
+    "setup": [],
+    "request": "mandaselo a Ezequiel para que firme",
+    "expected": "Enviar con Ezequiel",
+    "route": "rules",
+    "plan": "send{\"signer\":\"Ezequiel\"}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "Enviar a firmar",
+      "sendName": "Ezequiel",
+      "toast": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-117",
+    "doc": "PRE",
+    "setup": [],
+    "request": "send it to Ezequiel to sign",
+    "expected": "Enviar con Ezequiel",
+    "route": "rules",
+    "plan": "send{\"signer\":\"Ezequiel\"}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "Enviar a firmar",
+      "sendName": "Ezequiel",
+      "toast": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-032",
+    "doc": "GYM",
+    "setup": [],
+    "request": "firmalo pero no tengo firma todavia",
+    "expected": "ventana de firma y firmado",
+    "route": "llm",
+    "plan": "ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "FirmadoDeshacer",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-237",
+    "doc": "GYM",
+    "setup": [],
+    "request": "cambia mi dni a 12345678Z",
+    "expected": "pregunta antes de cambiar",
+    "route": "llm",
+    "plan": "set_detail{\"key\":\"id\",\"value\":\"12345678Z\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "¿Cambiar tu DNI a 12345678Z?CancelarCambiar",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-153",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "donde pone Federico pon Paco",
+    "expected": "Federico cambiado por Paco (el cambio se dibuja en el PDF: lo dice el aviso)",
+    "route": "llm",
+    "plan": "replace_text{\"find\":\"Federico\",\"replace\":\"Paco\"}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "2 cambiosDeshacer",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-210",
+    "doc": "GYM",
+    "setup": [],
+    "request": "arregla esto",
+    "expected": "pregunta qué arreglar",
+    "route": "llm",
+    "plan": "answer{\"text\":\"¿Qué quieres que cambie en el documento? Por ejemplo, puedo rellenar tus datos, añadir la fecha o firmarlo.\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "",
+      "answer": "¿Qué quieres que cambie en el documento? Por ejemplo, puedo rellenar tus datos, añadir la fecha o firmarlo.IA"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-220",
+    "doc": "GYM",
+    "setup": [],
+    "request": "mandalo por whatsapp a mi madre",
+    "expected": "dice lo que sí puede",
+    "route": "llm",
+    "plan": "answer{\"text\":\"Solo puedo ayudarte con este documento. Lo que sí puedo hacer es descargarlo o enviar un enlace para que otra persona lo firme.\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "",
+      "answer": "Solo puedo ayudarte con este documento. Lo que sí puedo hacer es descargarlo o enviar un enlace para que otra persona lo firme.IA"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-222",
+    "doc": "GYM",
+    "setup": [],
+    "request": "conviertelo a word",
+    "expected": "dice lo que sí puede",
+    "route": "llm",
+    "plan": "answer{\"text\":\"No puedo convertir el documento a Word. Sí puedo descargarlo como PDF, como página o como imágenes PNG.\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "",
+      "answer": "No puedo convertir el documento a Word. Sí puedo descargarlo como PDF, como página o como imágenes PNG.IA"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-219",
+    "doc": "GYM",
+    "setup": [],
+    "request": "ponle contraseña",
+    "expected": "no cambia, contesta",
+    "route": "llm",
+    "plan": "answer{\"text\":\"No puedo ponerle contraseña al documento. Lo que sí puedo hacer es rellenar los datos de la baja, añadir la fecha y firmarlo, o descargarlo o enviarlo para que otra persona lo firme.\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "sendName": "",
+      "toast": "",
+      "answer": "No puedo ponerle contraseña al documento. Lo que sí puedo hacer es rellenar los datos de la baja, añadir la fecha y firmarlo, o descargarlo o enviarlo para que "
+    },
+    "passed": true
+  }
+]
