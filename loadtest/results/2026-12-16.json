@@ -1,0 +1,15 @@
+{
+  "url": "http://localhost:8000",
+  "users": 10,
+  "duration_seconds": 60.0,
+  "started_at": "2026-12-16T11:49:02+00:00",
+  "requests": 11016,
+  "errors": 0,
+  "error_rate": 0.0,
+  "rps": 183.6,
+  "p50_ms": 50.7,
+  "p95_ms": 79.9,
+  "status_codes": {
+    "200": 11016
+  }
+}
