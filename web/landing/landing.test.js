@@ -214,7 +214,7 @@ describe('contenido', () => {
       for (const re of must[lang].a) expect(q9.querySelector('.ans').textContent, `${lang} ${re}`).toMatch(re);
       expect(S.a2, lang).toMatch(must[lang].store);
       expect(S.a7, lang).toMatch(must[lang].store);
-      expect(S.a3, lang).toMatch(lang === 'es' ? /salvo que lo envíes a firmar/ : /unless you send it for signature/);
+      expect(S.a3, lang).toMatch(lang === 'es' ? /salvo que lo envíes\./ : /unless you send it\./);
     }
   });
 
