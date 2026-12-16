@@ -8,7 +8,7 @@ const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const keyOf = choice => (choice.format === 'record' ? 'record' : choice.format === 'pdf' ? `pdf:${choice.variant ?? 'plain'}:${choice.pages}` : `${choice.format}:${choice.pages}`);
 
 /* host: { pageCount(), currentPage() (1-based), selectedCount(), prepare(choice) -> Promise<{ blob, filename, skipped, before?, after?, smaller? }> (no blob for a demo document),
-   save(blob, filename), modal(html) -> element, close(), toast(text, canUndo, action), lang(), onError(error), waiting() (optional: name of who has not signed),
+   save(blob, filename), modal(html) -> element, close(owner): owner is the window, closed only while it is open, toast(text, canUndo, action), lang(), onError(error), waiting() (optional: name of who has not signed),
    hasRecord() (optional: the document has a signed send with its record), certified() (optional: it carries a digital signature that a rewritten PDF breaks) }.
    choice: { format: 'pdf' | 'png' | 'record', variant: 'plain' | 'small' | 'locked' (PDF only), pages: 'all' | 'current' | 'selected' }. */
 export function startDownload(host) {
@@ -141,10 +141,10 @@ export function startDownload(host) {
         let result;
         try { result = await (cache.get(keyOf(picked)) ?? begin(picked)); }
         catch (error) { if (!cached) throw error; result = await host.prepare(picked); }
-        host.close();
+        host.close(root); // only this window: another one opened meanwhile stays
         finish(result);
       } catch (error) {
-        host.close();
+        host.close(root);
         host.onError(error);
       }
     });
