@@ -202,7 +202,7 @@ export function createSignerView(host) {
         <p class="sg-error" id="sgError" role="alert" hidden></p>
         <div class="sg-sign" id="sgSign">
           <div class="pad" id="sgPad"><canvas></canvas><div class="hint">${text('Firma aquí con el dedo')}</div></div>
-          <p class="muted sg-tap" id="sgTapHint" hidden>${text('Toca en el documento dónde quieres firmar')}</p>
+          <p class="muted sg-tap" id="sgTapHint" hidden>${text('Toca en el documento donde quieres firmar')}</p>
           <button class="btn primary" type="button" id="sgDone">${text('Firmar')}</button>
           <button class="btn quiet" type="button" id="sgNo">${text('No firmar')}</button>
         </div>
@@ -324,7 +324,7 @@ export function createSignerView(host) {
       requestAnimationFrame(() => pad.size());
       signature = { png: () => pad.png(), missing: () => [root.querySelector('#sgPad'), 'Dibuja tu firma'] };
     }
-    const tapText = desktop ? 'Haz clic en el documento donde quieres firmar' : 'Toca en el documento dónde quieres firmar';
+    const tapText = desktop ? 'Haz clic en el documento donde quieres firmar' : 'Toca en el documento donde quieres firmar';
 
     /* Opens at the first blank of hers, or at the mark where to sign. */
     const first = firstEmptyBlank(blanks, values);

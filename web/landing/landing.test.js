@@ -307,7 +307,7 @@ describe('contenido', () => {
   });
 
   it('las tarjetas Gratis y Con tu clave de IA dicen sus límites (50 y 100) en cada idioma', () => {
-    const per = { es: /50 peticiones al d[ií]a a la caja de IA en esta demo/, en: /50 requests a day to the AI box on this demo/ };
+    const per = { es: /50 peticiones al d[ií]a a la caja de IA en esta demo/, en: /50 requests a day to the AI box in this demo/ };
     const hundred = { es: /100 peticiones al d[ií]a/, en: /100 requests a day/ };
     const cost = { es: /0,001 \$/, en: /\$0\.001/ };
     for (const lang of ['es', 'en']) {
