@@ -166,7 +166,7 @@ test('the translation shows each page in order without page marks or markers', a
   expect(call.body.current_page).toBe(1);
 });
 
-test('cancelling the details window shows the fill step as cancelled and stops the request', async ({ page, api }) => {
+test('stopping the details asked in the box shows the fill step as cancelled and stops the request', async ({ page, api }) => {
   api.replyAsk({
     status: 200,
     body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
@@ -174,8 +174,9 @@ test('cancelling the details window shows the fill step as cancelled and stops t
   await ask(page, 'Rellénalo y fírmalo');
   await page.locator('.convo-ask').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.locator('#askOut .guide')).toContainText('¿Tu nombre completo?');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   const bar = page.locator('.agent');
   await expect(bar).toContainText('Rellenar los huecos · cancelado');

@@ -156,7 +156,7 @@ function setMain(){
   /* the new label slides in only on a page that is shown: a hidden tab does not run the animation, and its first frame would leave the pill empty when it comes back (QA 16 Dec, 05-normas) */
   $('#main').classList.remove('swap'); if(lastLabel&&lastLabel!==L[0]&&document.visibilityState==='visible'){ void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
-  showNext(mainMode,{canSend:LATER.send,photo:!!S.photo}); $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
+  showNext(mainMode,{canSend:LATER.send,photo:!!S.photo}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
 }
 function toMissing(){ const b=document.querySelector('#pages .blank.missing')||[...document.querySelectorAll('#pages .blank[data-k]')].find(x=>!x.textContent.trim()&&NEED.some(([n])=>n===x.dataset.k)); if(!b) return; b.scrollIntoView({behavior:scrollBehavior(),block:'center'}); b.classList.add('hl'); setTimeout(()=>b.classList.remove('hl'),1500); b.focus(); }
 const SELP=new Set(); let lastPick=null;
@@ -870,7 +870,7 @@ function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 function sayInBox(txt){ answer(txt); }
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
-function askPlaceholder(t){ const i=$('#askIn'); if(t){ if(i.dataset.was===undefined) i.dataset.was=i.placeholder; i.placeholder=t; } else if(i.dataset.was!==undefined){ i.placeholder=i.dataset.was; delete i.dataset.was; } }
+let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
 window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); fx.takeDetail(v); },true);
 /* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */

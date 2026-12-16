@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { DEMO } from '../fixtures/samples.js';
-import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
+import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, sideQuestion, answerInChat, detailAsk } from '../fixtures/app.js';
 
 // a Mac screen: two device pixels per CSS pixel, so the ink check below sees half a CSS pixel
 test.use({ deviceScaleFactor: 2 });
@@ -125,8 +125,9 @@ test('the same file uploaded again after a fill saved a line low starts clean an
   const sheet = page.locator('#pages .sheet').first();
   await expect(sheet.locator('.fillspot')).toHaveCount(0);
   const question = sideQuestion(page, 'Rellenas');
-  await pressMain(page, 'Rellenar por mí', () => expect(question.or(sheet.locator('.fillspot[data-k="name"]'))).toBeVisible({ timeout: 3000 }));
+  await pressMain(page, 'Rellenar por mí', () => expect(question.or(detailAsk(page))).toBeVisible({ timeout: 3000 }));
   if (await question.isVisible()) await question.getByRole('button', { name: 'arrendatario', exact: true }).click();
+  await answerInChat(page, { Nombre, 'DNI / NIE': dni, Domicilio }); // the saved details show first («Voy a usar»), then Usar
   await expect(sheet.locator('.fillspot[data-k="name"]')).toHaveText(Nombre);
   for (const [key, label] of [['name', /^Nombre:/], ['dni', /^DNI\/NIE:/], ['address', /^Domicilio:/]]) {
     const [box, text] = [await sheet.locator(`.fillspot[data-k="${key}"]`).boundingBox(), await sheet.locator('.pdftext span', { hasText: label }).first().boundingBox()];
