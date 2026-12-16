@@ -218,7 +218,7 @@ Sobre el commit aa08d49, en un Mac con Apple Silicon (imágenes `linux/arm64`), 
 
 | Paso | Resultado |
 | --- | --- |
-| `docker compose build web api` | 13 s, con la caché de capas de builds anteriores; un build desde cero no se midió |
+| `docker compose build web api` | 13 s, con la caché de capas de builds anteriores. Sin caché, en el job `docker` del CI (Ubuntu, `linux/amd64`), 58 s, con la API en 734 MB y la web en 151 MB |
 | `docker compose up -d --build` | 69 s hasta volver la orden; las cuatro piezas `healthy` a los 81 s. Las imágenes de Ollama y Gotenberg ya estaban descargadas; el modelo no: `ollama pull qwen2.5:1.5b` tardó 61 s en un volumen nuevo |
 | `GET :5173/` y `GET :5173/app/` | 200 en 27 y 26 ms; el JS de la app lleva `http://localhost:8000` |
 | `GET :8000/healthz` | 200 `{"status":"ok"}` en 31 ms |
