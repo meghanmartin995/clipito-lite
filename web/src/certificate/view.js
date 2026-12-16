@@ -100,9 +100,10 @@ export function createPanelView(root, { platform, onReady }) {
 /* The compact field of the ask box at the signature site of the page: the password and Firmar, or, when the saved certificate
    has its key remembered, one fingerprint button Firmar con Touch ID and the small link Usar contraseña. Presentation only.
    root: the element of the page (x and y in % of it). holder names the saved certificate for screen readers.
-   onSubmit(password) on Enter or Firmar; onTouch() on the fingerprint button; onCancel() on Escape. The password stays in the field until it is removed.
+   onSubmit(password, remember) on Enter or Firmar; onTouch() on the fingerprint button; onCancel() on Escape. The password stays in the field until it is removed.
+   offerTouch: the key is not remembered yet and this browser can remember it: a small fingerprint toggle (on) after Firmar, Recordar con Touch ID.
    Returns { focus(), setBusy(busy), showError(text), usePassword(), connected(), remove() }. */
-export function createQuickView(root, { x, y, holder, touch = false, onSubmit, onTouch, onCancel }) {
+export function createQuickView(root, { x, y, holder, touch = false, offerTouch = false, onSubmit, onTouch, onCancel }) {
   const form = document.createElement('form');
   form.className = 'certquick';
   form.style.setProperty('--x', `${x}%`);
@@ -112,6 +113,7 @@ export function createQuickView(root, { x, y, holder, touch = false, onSubmit, o
   let error = null;
   let busy = false;
   let withTouch = touch;
+  let remember = offerTouch;
   const clearError = () => { input.classList.remove('bad'); input.removeAttribute('aria-invalid'); input.placeholder = PASSWORD; error.textContent = ''; };
 
   const draw = () => {
@@ -125,15 +127,17 @@ export function createQuickView(root, { x, y, holder, touch = false, onSubmit, o
       return;
     }
     form.setAttribute('aria-label', holder ? `${PASSWORD}: ${holder}` : PASSWORD);
-    form.innerHTML = `<input type="password" autocomplete="off" aria-label="${esc(PASSWORD)}" placeholder="${esc(PASSWORD)}"><button class="btn primary" type="submit" disabled>${esc(SIGN)}</button><span class="certquick-error" role="alert"></span>`;
+    const toggle = offerTouch ? `<button type="button" class="certremember" aria-pressed="${remember}" aria-label="${esc(REMEMBER_TOUCH)}" title="${esc(REMEMBER_TOUCH)}">${FINGERPRINT}</button>` : '';
+    form.innerHTML = `<input type="password" autocomplete="off" aria-label="${esc(PASSWORD)}" placeholder="${esc(PASSWORD)}"><button class="btn primary" type="submit" disabled>${esc(SIGN)}</button>${toggle}<span class="certquick-error" role="alert"></span>`;
     input = form.querySelector('input');
-    button = form.querySelector('button');
+    button = form.querySelector('button[type=submit]');
+    form.querySelector('.certremember')?.addEventListener('click', e => { remember = !remember; e.currentTarget.setAttribute('aria-pressed', String(remember)); });
     error = form.querySelector('.certquick-error');
     input.addEventListener('input', () => { if (input.value) clearError(); button.disabled = busy || !input.value; });
   };
   draw();
   form.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } });
-  form.addEventListener('submit', e => { e.preventDefault(); if (withTouch) onTouch?.(); else onSubmit(input.value); });
+  form.addEventListener('submit', e => { e.preventDefault(); if (withTouch) onTouch?.(); else onSubmit(input.value, remember); });
   ['pointerdown', 'click', 'dblclick'].forEach(ev => form.addEventListener(ev, e => e.stopPropagation()));
   root.appendChild(form);
   return {
