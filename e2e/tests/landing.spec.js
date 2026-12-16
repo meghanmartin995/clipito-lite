@@ -5,6 +5,7 @@ const H1 = { es: 'Tu asistente para el papeleo.', en: 'Your paperwork assistant.
 const LEGAL = ['/legal', '/privacidad', '/cookies', '/condiciones'];
 const NO_UNDERLINE = ['a.btn', '.lang', '.folder-tab', '.itab', 'footer a'];
 const FAQ = { es: 'Preguntas frecuentes', en: 'FAQ' };
+const PROJECT = { es: 'Proyecto', en: 'Project' };
 
 /* Inter and Caveat come from the page's own origin. Wait for the fonts the page asked for and return the faces that loaded. */
 async function loadedFaces(page) {
@@ -55,8 +56,8 @@ test.describe('la landing', () => {
 
   test('tiene las hojas, imágenes, tarjetas, preguntas y pie de la tabla, y nada de lo que se quitó', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('main > section.leaf')).toHaveCount(5);
-    await expect(page.locator('.itab')).toHaveText(['Inicio', 'Funciones', 'Gratis', FAQ.es]);
+    await expect(page.locator('main > section.leaf')).toHaveCount(6);
+    await expect(page.locator('.itab')).toHaveText(['Inicio', 'Funciones', 'Gratis', FAQ.es, PROJECT.es]);
     await expect(page.locator('#faq h2')).toHaveText(FAQ.es);
     await expect(page.locator('.tile')).toHaveCount(6);
     await expect(page.locator('.plan')).toHaveCount(2);
@@ -99,7 +100,8 @@ test.describe('la landing', () => {
     await page.goto('/?lang=en');
     await expect(page.getByRole('img', { name: /fills in a contract/ })).toBeVisible();
     await expect(page.getByRole('tab').first()).toContainText('Fill');
-    await expect(page.locator('.itab').last()).toHaveText(FAQ.en);
+    await expect(page.locator('.itab').nth(3)).toHaveText(FAQ.en);
+    await expect(page.locator('.itab').last()).toHaveText(PROJECT.en);
     await expect(page.locator('#faq h2')).toHaveText(FAQ.en);
     await expect(page.locator('.lede-l')).toHaveText('Fills in and signs your documents for you.');
     await expect(page.locator('.tile figcaption b').nth(2)).toHaveText('Send it for signature');
@@ -233,12 +235,53 @@ test.describe('las pestañas de pasos de la demo', () => {
   });
 });
 
+test.describe('la pestaña Proyecto', () => {
+  const REPO = 'https://github.com/meghanmartin995/clipito-lite';
+
+  test('se abre con el teclado, lleva a #project y enseña un enlace por fila', async ({ page, isMobile }) => {
+    await page.goto('/');
+    const tab = page.locator('.itab[data-sheet="project"]');
+    await expect(tab).toHaveText(PROJECT.es);
+    if (isMobile) await tab.click();
+    else { await tab.focus(); await page.keyboard.press('Enter'); }
+    await expect(page).toHaveURL(/#project$/);
+    await expect(page.locator('.itab.on')).toHaveText(PROJECT.es);
+    await expect(tab).toHaveAttribute('aria-current', 'true');
+    const sheet = page.locator('#project');
+    await expect(sheet.locator('h2')).toHaveText(PROJECT.es);
+    await expect(sheet.locator('.proj-lede')).toHaveText('Proyecto final del bootcamp de AI Engineering.');
+    const links = sheet.locator('.proj a');
+    await expect(links).toHaveCount(10);
+    await expect(sheet.locator('.proj-t')).toHaveText(['App', 'Vídeo de la demo', 'Presentación', 'Código (GitHub)', 'PRD', 'Guion de la demo', 'Evals y model card', 'Uso de la IA', 'Prueba de carga', 'Tareas (delivery workflow)']);
+    for (const a of await links.all()) {
+      await expect(a).toBeVisible();
+      const href = await a.getAttribute('href');
+      if (href.startsWith('https://lite.clipito.app/')) await expect(a).not.toHaveAttribute('target', /.+/);
+      else { await expect(a).toHaveAttribute('target', '_blank'); await expect(a).toHaveAttribute('rel', 'noopener'); }
+    }
+    await expect(links.nth(4)).toHaveAttribute('href', `${REPO}/blob/main/PRD.es.md`);
+  });
+
+  test('con #project en la dirección abre en su hoja, también en inglés', async ({ page }) => {
+    await page.goto('/?lang=en#project');
+    await expect(page.locator('.itab.on')).toHaveText(PROJECT.en);
+    await expect(page.locator('#project h2')).toHaveText(PROJECT.en);
+    await expect(page.locator('#project .proj-lede')).toHaveText('Final project of the AI Engineering bootcamp.');
+    await expect(page.locator('#project .proj a').nth(0)).toHaveAttribute('href', 'https://lite.clipito.app/app/?lang=en');
+    await expect(page.locator('#project .proj a').nth(4)).toHaveAttribute('href', `${REPO}/blob/main/PRD.md`);
+  });
+});
+
 test.describe('RF-10: botones sin subrayado', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('ningún botón se subraya con hover ni con foco', async ({ page, isMobile, browserName }) => {
     test.skip(isMobile, 'hover y foco con ratón: el móvil no tiene hover');
+    // Recorre unos 25 botones y enlaces con hover, pulsado y foco: en WebKit del runner de CI cada uno tarda alrededor de 1,5 s,
+    // así que el tope de 30 s se queda corto. Mismas comprobaciones, más tiempo solo en WebKit.
+    test.slow(browserName === 'webkit', 'WebKit en CI tarda ~1,5 s por elemento');
     await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
     for (const selector of NO_UNDERLINE) {
       const all = page.locator(selector);
       const n = await all.count();
@@ -247,10 +290,11 @@ test.describe('RF-10: botones sin subrayado', () => {
         const el = all.nth(i);
         const name = `${selector} #${i}`;
         // Reposo.
-        expect(await content(el), `${name} reposo`).toEqual(expect.arrayContaining(['none']));
-        expect((await content(el)).every((d) => d === 'none'), `${name} reposo`).toBe(true);
-        // Hover.
-        await el.scrollIntoViewIfNeeded();
+        const rest = await content(el);
+        expect(rest, `${name} reposo`).toEqual(expect.arrayContaining(['none']));
+        expect(rest.every((d) => d === 'none'), `${name} reposo`).toBe(true);
+        // Hover. Se lleva a la vista sin esperar a que esté quieto (hover ya espera); en WebKit de CI esa espera doble agotaba el tiempo.
+        await el.evaluate((n) => n.scrollIntoView({ block: 'center' }));
         await el.hover();
         expect(await underline(el), `${name} hover`).toBe('none');
         // Pulsado, sin soltar sobre él.
@@ -470,10 +514,12 @@ test.describe('clips arrastrables', () => {
     await page.goto('/');
     const clip = page.locator('svg.c-tile');
     const mini = page.locator('.mini.pic-fill');
-    await mini.scrollIntoViewIfNeeded();
+    // La ventana mide 4800 px: la imagen ya se ve. Se centra sin esperar a «stable», que en WebKit de CI a veces no llegaba en 10 s.
+    await mini.evaluate((n) => n.scrollIntoView({ block: 'center' }));
+    await expect(mini).toBeInViewport();
     await drag(page, clip, await center(mini, 'middle'), mini);
     await expect(mini.locator(':scope > svg.clip')).toHaveCount(1);
-    await expect(page.locator('.pic-scan > svg.clip, .pic-scan .receipt svg.clip')).toHaveCount(0);
+    await expect(page.locator('.pic-open .merge > svg.clip')).toHaveCount(0);
     await expect(page.locator('html')).not.toHaveClass(/clip-dragging/);
     await expect(page.locator('.clip-target')).toHaveCount(0);
   });
