@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { DEMO } from '../fixtures/samples.js';
-import { DETAILS, fillFirstTime, openApp, openPdf } from '../fixtures/app.js';
+import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
 
 const ROOM = DEMO.find(path => path.endsWith('01-contrato-alquiler-habitacion.pdf'));
 
@@ -78,5 +78,29 @@ test('a document reopened from Archivos shows its values on their lines, also wh
       expect(mid, key).toBeLessThan(text.y + text.height);
       expect(box.x, key).toBeGreaterThan(text.x + 20);
     }).toPass({ timeout: 5000 });
+  }
+});
+
+test('the same file uploaded again after a fill saved a line low starts clean and fills on the lines', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, ROOM);
+  const { Nombre, 'DNI / NIE': dni, Domicilio } = DETAILS;
+  await fillFirstTime(page, { Nombre, 'DNI / NIE': dni, Domicilio });
+  await expect.poll(() => editSavedFills(page, 0)).toBeGreaterThanOrEqual(3);
+  await page.reload();
+  expect(await editSavedFills(page, 1.6 * 11)).toBeGreaterThanOrEqual(3);
+  await page.reload();
+  await openPdf(page, ROOM);
+  const sheet = page.locator('#pages .sheet').first();
+  await expect(sheet.locator('.fillspot')).toHaveCount(0);
+  const question = sideQuestion(page, 'Rellenas');
+  await pressMain(page, 'Rellenar por mí', () => expect(question.or(sheet.locator('.fillspot[data-k="name"]'))).toBeVisible({ timeout: 3000 }));
+  if (await question.isVisible()) await question.getByRole('button', { name: 'arrendatario', exact: true }).click();
+  await expect(sheet.locator('.fillspot[data-k="name"]')).toHaveText(Nombre);
+  for (const [key, label] of [['name', /^Nombre:/], ['dni', /^DNI\/NIE:/], ['address', /^Domicilio:/]]) {
+    const [box, text] = [await sheet.locator(`.fillspot[data-k="${key}"]`).boundingBox(), await sheet.locator('.pdftext span', { hasText: label }).first().boundingBox()];
+    const mid = box.y + box.height / 2;
+    expect(mid, key).toBeGreaterThan(text.y);
+    expect(mid, key).toBeLessThan(text.y + text.height);
   }
 });
