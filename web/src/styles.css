@@ -421,6 +421,10 @@ svg{flex:none}
 .ask.has-thread .convo-top:not([hidden]){display:flex;justify-content:flex-end;gap:2px;padding:6px 8px 0}
 .ask .convo-top button{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ask .convo-top button:hover{color:var(--text);background:var(--fill)}
+.ask .askform .convo-reopen{width:24px;height:24px;flex:none;margin-left:-10px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.ask .askform .convo-reopen[hidden]{display:none}
+.ask .askform .convo-reopen:hover{color:var(--text);background:var(--fill)}
+.ask .convo-top .convo-clear{margin-right:auto}
 .ask.has-thread .askthread{display:flex;flex-direction:column;gap:12px;min-height:0;max-height:min(45vh,420px);overflow-y:auto;overscroll-behavior:contain;padding:0 16px 14px}
 .ask.convo-wide .askthread{max-height:min(80vh,calc(100dvh - 180px))}
 .ask.has-thread .askform,.ask.has-thread.first .askform,.ask.has-thread.asking .askform,.ask.has-thread .askform:focus-within{background:none;border-radius:0 0 20px 20px;box-shadow:none;border-top:1px solid var(--line)}

@@ -198,6 +198,14 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
       return name ? `${name[0].toUpperCase()}${name.slice(1)} · ${view.texts.cancelled}` : '';
     },
     onPage,
+    // «Borrar conversación»: the saved turns of this document go too
+    onClear: () => {
+      const key = documentKey();
+      const empty = emptyConversation();
+      talks.set(key, empty);
+      convoView.show([]);
+      conversations?.save(key, empty)?.catch?.(captureError);
+    },
   });
   const shown = conversation => {
     const read = readConversation(conversation);
@@ -215,7 +223,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
   let lastKey = null;
   async function refreshConversation() {
     const key = documentKey();
-    if (lastKey !== null && key !== lastKey) convoView.reset(); // another document: the notes of this visit stay with the one before
+    if (key !== lastKey) convoView.reset(key, { first: lastKey === null }); // another document: the notes of this visit stay with the one before
     lastKey = key;
     const conversation = await conversationOf(key);
     if (key === documentKey()) shown(conversation);

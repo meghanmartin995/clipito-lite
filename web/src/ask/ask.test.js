@@ -540,6 +540,18 @@ describe('ask box in the app', () => {
     expect($('.ask').classList.contains('convo-wide')).toBe(false);
     $('.convo-fold').click();
     expect($('.ask').classList.contains('has-thread')).toBe(false);
+    // × only folds: the thread comes back with every message, from the button in the field or by typing
+    expect($('.convo-reopen').hidden).toBe(false);
+    $('.convo-reopen').click();
+    expect($('.ask').classList.contains('has-thread')).toBe(true);
+    expect($('.convo-list').textContent).toContain('y la fianza');
+    $('.convo-fold').click();
+    $('#askIn').dispatchEvent(new Event('input'));
+    expect($('.ask').classList.contains('has-thread')).toBe(true);
+    // «Borrar conversación» is the one way to clear it
+    $('.convo-clear').click();
+    expect($('.convo-list').textContent).not.toContain('y la fianza');
+    expect($('#askOut').childElementCount).toBe(0);
   });
 
   test('stops at a call that is not registered and shows the message', async () => {

@@ -8,14 +8,16 @@
 import { quoteList } from './view.js';
 
 const TEXTS = {
-  es: { expand: 'Ampliar', reduce: 'Reducir', fold: 'Cerrar conversación', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
-  en: { expand: 'Expand', reduce: 'Reduce', fold: 'Close conversation', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
+  es: { expand: 'Ampliar', reduce: 'Reducir', fold: 'Cerrar conversación', reopen: 'Ver la conversación', clear: 'Borrar conversación', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
+  en: { expand: 'Expand', reduce: 'Reduce', fold: 'Close conversation', reopen: 'Show the conversation', clear: 'Clear conversation', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
 };
 
 const ICONS = {
   expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
   reduce: '<path d="M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5"/>',
   fold: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  reopen: '<path d="M4 10l4-4 4 4"/>',
+  clear: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>',
 };
 const icon = path => `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 
@@ -23,7 +25,7 @@ const icon = path => `<svg width="12" height="12" viewBox="0 0 16 16" fill="none
 const PASSING = /^(Leyendo el documento…|Reading the document…)$/;
 
 /* root: the document; stepNames(steps) names the steps as the step bar does; onPage(n) goes to a page. */
-export function createConversationView(root = document, { lang = 'es', stepNames = () => [], cancelledName = () => '', onPage = () => {} } = {}) {
+export function createConversationView(root = document, { lang = 'es', stepNames = () => [], cancelledName = () => '', onPage = () => {}, onClear = () => {} } = {}) {
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   const box = root.querySelector('.ask');
   const out = root.querySelector('#askOut');
@@ -50,7 +52,22 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   fold.setAttribute('aria-label', texts.fold);
   fold.title = texts.fold;
   fold.innerHTML = icon(ICONS.fold);
-  top.append(toggle, fold);
+  const clear = root.createElement('button');
+  clear.type = 'button';
+  clear.className = 'convo-clear';
+  clear.setAttribute('aria-label', texts.clear);
+  clear.title = texts.clear;
+  clear.innerHTML = icon(ICONS.clear);
+  top.append(clear, toggle, fold);
+  // × folds the thread to the field; this brings it back with every message (#211)
+  const reopen = root.createElement('button');
+  reopen.type = 'button';
+  reopen.className = 'convo-reopen';
+  reopen.setAttribute('aria-label', texts.reopen);
+  reopen.title = texts.reopen;
+  reopen.innerHTML = icon(ICONS.reopen);
+  reopen.hidden = true;
+  form?.insertBefore(reopen, form.firstChild);
   wrap.append(list);
   if (out && thread) {
     (thread.parentElement ?? thread).insertBefore(top, thread.parentElement ? thread : thread.firstChild);
@@ -100,6 +117,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     box?.classList.toggle('has-thread', on && !folded);
     box?.classList.toggle('convo-wide', on && !folded && wide);
     top.hidden = !on || folded;
+    reopen.hidden = !(on && folded);
     paintToggle();
   }
   if (typeof MutationObserver === 'function') {
@@ -145,6 +163,27 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   fold.addEventListener('click', () => {
     folded = true;
     wide = false;
+    layout();
+    reopen.focus({ preventScroll: true });
+  });
+  const unfold = () => {
+    if (!folded) return;
+    folded = false;
+    layout();
+    toBottom();
+  };
+  reopen.addEventListener('click', () => { unfold(); form?.querySelector('input')?.focus({ preventScroll: true }); });
+  // a click or typing in the field opens the thread again
+  form?.querySelector('input')?.addEventListener('pointerdown', unfold);
+  form?.querySelector('input')?.addEventListener('input', unfold);
+  clear.addEventListener('click', () => {
+    notes = [];
+    pending = null;
+    placed.clear();
+    byDoc.delete(docKey);
+    for (const el of [...(out?.children ?? [])]) el.remove();
+    onClear();
+    render();
     layout();
     form?.querySelector('input')?.focus({ preventScroll: true });
   });
@@ -325,11 +364,18 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     layout();
   }
 
-  /* Another document: the notes of this visit go with the one they were about. */
-  function reset() {
-    notes = [];
+  /* Another document: the notes of this visit stay with the one they were about, and come back with it. */
+  const byDoc = new Map();
+  let docKey = null;
+  function reset(key = null, { first = false } = {}) {
+    if (first) { docKey = key; return; }
+    if (docKey !== null) byDoc.set(docKey, { notes, placed: new Map(placed), folded });
+    const kept = key !== null ? byDoc.get(key) : null;
+    docKey = key;
+    notes = kept?.notes ?? [];
     pending = null;
     placed.clear();
+    for (const [k, v] of kept?.placed ?? []) placed.set(k, v);
     folded = false;
     wide = false;
     render();
