@@ -200,6 +200,9 @@ export function cardText(entry) {
   return '';
 }
 
+/* The files of Archivos whose send still waits for an answer, each once and in order. find(fileId) gives the kept entry or null. */
+export const pendingSends = (fileIds, find) => [...new Set(fileIds ?? [])].filter(id => id && find(id)?.status === 'waiting');
+
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const pad2 = n => String(n).padStart(2, '0');
 

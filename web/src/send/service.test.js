@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
+  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pendingSends, pickSignerSpot,
   momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, signLink, signatureItem, signerRule, tokenOf,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
@@ -307,5 +307,14 @@ describe('the record rows', () => {
       expect(last).toEqual({ label: STAMP_LABEL, value: NO_STAMP });
       expect(last.time).toBeUndefined();
     }
+  });
+});
+
+describe('pendingSends', () => {
+  test('gives the files whose send waits, each once and in order', () => {
+    const kept = { a: { status: 'waiting' }, b: { status: 'signed' }, c: { status: 'declined' }, d: { status: 'waiting' } };
+    const find = id => kept[id] ?? null;
+    expect(pendingSends(['d', 'a', 'b', 'c', 'x', 'd', '', null], find)).toEqual(['d', 'a']);
+    expect(pendingSends(undefined, find)).toEqual([]);
   });
 });

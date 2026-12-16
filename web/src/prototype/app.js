@@ -218,7 +218,7 @@ document.addEventListener('click',e=>{
   if(a?.dataset.act==='sign') signMine(false);
   if(a?.dataset.act==='resign') openSigPad({then:()=>signMine(false)});
   const g=e.target.closest?.('[data-go]'); if(g) go(g.dataset.go);
-  const rm=e.target.closest?.('.frm'); if(rm){ e.stopPropagation(); const k=rm.closest('[data-open]').dataset.open; REMOVED.add(k); dropReal(k); if(FILES[k]) SENDS[k]=send?.drop(FILES[k]); RECENT.push(k); clearTimeout(RECENT.t); RECENT.t=setTimeout(()=>RECENT.length=0,8000); minis(); toast(RECENT.length>1?`${RECENT.length} archivos quitados`:'Quitado de tus archivos',false,{label:'Deshacer',fn:()=>{ RECENT.forEach(x=>{ REMOVED.delete(x); backReal(x); if(SENDS[x]) send?.restore(FILES[x],SENDS[x]); delete SENDS[x]; }); RECENT.length=0; minis(); }}); return; }
+  const rm=e.target.closest?.('.frm'); if(rm){ e.stopPropagation(); const k=rm.closest('[data-open]').dataset.open; REMOVED.add(k); dropReal(k); if(FILES[k]) SENDS[k]=send?.drop(FILES[k]); RECENT.push(k); clearTimeout(RECENT.t); RECENT.t=setTimeout(()=>RECENT.length=0,8000); minis(); toast(RECENT.length>1?`${RECENT.length} archivos quitados`:'Quitado de tus archivos',false,{label:'Deshacer',fn:()=>{ RECENT.forEach(x=>{ REMOVED.delete(x); backReal(x); if(SENDS[x]) send?.restore(FILES[x],SENDS[x]); delete SENDS[x]; }); RECENT.length=0; minis(); watchCards(); }}); return; }
   const od=e.target.closest?.('[data-open]'); if(od) openCard(od.dataset.open);
 });
 const EO='cubic-bezier(.16,1,.3,1)';
@@ -459,7 +459,7 @@ setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, whyNot:()=>cert
 /* Archivos: the saved files come back as cards; their first page is drawn once the original is read */
 listFiles().then(files=>{ if(!files.length) return;
   [...files].reverse().forEach(rec=>{ const key='d'+(++docSeq); NAMES[key]=rec.name; DOCS[key]={...freshDoc(),...docOf(rec)}; FILES[key]=rec.id; addCard(key); });
-  minis(); files.forEach(rec=>reopenPdf(rec,{askPassword:async()=>null}).then(minis,()=>{})); }).catch(()=>{});
+  minis(); watchCards(); files.forEach(rec=>reopenPdf(rec,{askPassword:async()=>null}).then(minis,()=>{})); }).catch(()=>{});
 
 /* ---------- drop a certificate on the document ---------- */
 ['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
@@ -822,16 +822,22 @@ function setTheirs(p){
   if($('#doc').classList.contains('on')) render();
 }
 /* the signed copy came with its own original: the file is saved with it now, and only then are the originals it replaced deleted from IndexedDB */
-async function dropReplaced(k,old){ const rec=realRecord(); if(!rec||REMOVED.has(k)||!old.length) return; clearTimeout(SAVET[k]);
+async function dropReplaced(k,old){ const d=k===curDoc?S:DOCS[k], rec=FILES[k]&&d?{id:FILES[k],...recordOf(d)}:null; if(!rec||REMOVED.has(k)||!old.length) return; clearTimeout(SAVET[k]);
   try{ await saveFile({...rec,name:NAMES[k]}); await removeUnusedSources(old); }catch{ toast('No se ha podido guardar en este navegador'); } }
-/* the signed copy arrives: it becomes the content of the file. What was filled in and added is already written in it. */
-async function applySigned({bytes,name,record,changed}){
-  const k=curDoc, mine=S.stage==='done', replaced=sourceIds(S.pages);
+/* the signed copy arrives: it becomes the content of the file fileId, open or in Archivos. What was filled in and added is already written in it. */
+async function applySigned({fileId,bytes,name,record,changed}){
+  const k=fileId===undefined?curDoc:Object.keys(NAMES).find(x=>!REMOVED.has(x)&&(x===curDoc?isReal():DOCS[x]?.pages?.some(p=>p.src))&&fileIdOf(x)===fileId);
+  if(!k) return false;
+  const d=()=>k===curDoc?S:DOCS[k], mine=d().stage==='done', replaced=sourceIds(d().pages);
   let opened; try{ opened=await openPdf(new File([bytes],`${NAMES[k]}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ pdfFail(e); throw e; }
-  if(k!==curDoc) return false;
-  S.pages=opened.pages; S.fills={}; S.pdfEdits={}; S.textEdits={};
-  S.theirs='signed'; S.who=name; WHO=name; S.theirAt=Date.now(); S.declineReason=''; S.record=record;
-  past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; // Deshacer never takes the signature away
+  if(REMOVED.has(k)||!d()) return false;
+  Object.assign(d(),{pages:opened.pages,fills:{},pdfEdits:{},textEdits:{},theirs:'signed',who:name,theirAt:Date.now(),declineReason:'',record});
+  if(k!==curDoc||!$('#doc').classList.contains('on')){ // in Archivos: saved now, and it opens as the signed copy
+    if(k===curDoc){ WHO=name; past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; } else HISTORY[k]={past:[],future:[],depth:0};
+    await dropReplaced(k,replaced);
+    return true;
+  }
+  WHO=name; past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; // Deshacer never takes the signature away
   render({enter:true});
   dropReplaced(k,replaced);
   fx?.scan(S.pages).then(()=>{ if(isReal()) setMain(); });
@@ -895,7 +901,11 @@ function show(v){
   if(v==='start'){ minis(); if(fx) $('#myData').hidden=!fx.hasSavedData(); }
   if(v==='doc'){ render({enter:true}); sweepFirst(); }
   send?.watch(v==='doc'&&isReal()?fileIdOf(curDoc):null); // while the document is open, ask for the answer of a send that is waiting
+  watchCards();
 }
+/* while Archivos is on screen, ask for the answer of every send that is waiting; each answer repaints the cards */
+const sentCards=()=>Object.keys(FILES).filter(k=>!REMOVED.has(k)).map(k=>FILES[k]);
+function watchCards(){ send?.watchFiles($('#start').classList.contains('on')?sentCards:null,minis); }
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) minis(); });
 show(location.hash.slice(1)||'start');
@@ -909,6 +919,7 @@ send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, sig
   signSites:async()=>{ const all=S.pages.filter(p=>p.src), [found,mine]=await Promise.all([findSignSpots(all),findSignSite()]); return {spots:found.spots,mine}; },
   blanks:()=>({pages:S.pages.filter(p=>p.src),fills:S.fills||{}}), pagesKey:()=>JSON.stringify(S.pages.map(p=>[p.src,p.n,p.rot])), contentKey:docKey,
   applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
+watchCards();
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
