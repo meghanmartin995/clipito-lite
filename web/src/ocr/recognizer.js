@@ -3,6 +3,7 @@
 const LANGS = ['spa', 'eng'];
 const LSTM_ONLY = 1;
 const PSM_AUTO = '3'; // automatic page segmentation, reads the labels next to the boxes
+const PSM_SPARSE = '11'; // sparse text: also finds a word alone in a large blank, such as «Firma:» at the foot of a form
 
 let workerPromise = null;
 
@@ -19,7 +20,8 @@ function getWorker() {
         corePath: ownUrl('/ocr'),
         langPath: ownUrl('/ocr/lang'),
       });
-      await worker.setParameters({ tessedit_pageseg_mode: mod.PSM?.AUTO ?? mod.default?.PSM?.AUTO ?? PSM_AUTO });
+      await worker.setParameters({ tessedit_pageseg_mode: PSM_AUTO });
+      worker.psm = PSM_AUTO;
       return worker;
     })();
     workerPromise.catch(() => { workerPromise = null; });
@@ -35,10 +37,24 @@ function baselineAt(baseline, x) {
   return baseline.y0 + ((baseline.y1 - baseline.y0) * (x - baseline.x0)) / dx;
 }
 
+let queue = Promise.resolve();
+
 /* Words with box, confidence and line baseline in canvas pixels, plus the mean word confidence (undefined with no words).
-   dpi: the resolution of the canvas when it is known. Tesseract then does not guess it, nor write its guess to the console as an error. */
-export async function recognizeWords(canvas, { dpi } = {}) {
+   dpi: the resolution of the canvas when it is known. Tesseract then does not guess it, nor write its guess to the console as an error.
+   sparse: sparse segmentation instead of the automatic one. One reading at a time, so each one keeps its own parameters. */
+export function recognizeWords(canvas, options = {}) {
+  const run = queue.then(() => readWords(canvas, options));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function readWords(canvas, { dpi, sparse = false } = {}) {
   const worker = await getWorker();
+  const psm = sparse ? PSM_SPARSE : PSM_AUTO;
+  if (worker.psm !== psm) {
+    await worker.setParameters({ tessedit_pageseg_mode: psm });
+    worker.psm = psm;
+  }
   if (dpi) await worker.setParameters({ user_defined_dpi: String(Math.round(dpi)) });
   const { data } = await worker.recognize(canvas, {}, { blocks: true });
   const words = [];

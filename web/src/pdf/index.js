@@ -164,9 +164,13 @@ export function pageSize(page) {
   return turned ? { w: s.h, h: s.w } : { w: s.w, h: s.h };
 }
 
-/* Where a signature can go in these pages: { spots, lines }, in % of each page as it is seen. page is the index in pages. */
+/* Where a signature can go in these pages: { spots, lines }, in % of each page as it is seen. page is the index in pages.
+   A page with no text is read as Rellenar por mí reads it (findPageReading), so a photo or a scan has its sites and lines too;
+   when that reading has no signature label, the words alone in its blanks are read too (findSparseReading). */
 export function findSignSpots(pages) {
-  return findSpots(pages.map(p => ({ entry: open.get(p.src), n: p.n, rot: p.rot || 0 })));
+  const reading = k => findPageReading(pages[k]).then(r => (r.ocr ? r.items : undefined), () => undefined);
+  const sparse = k => findSparseReading(pages[k]);
+  return findSpots(pages.map(p => ({ entry: open.get(p.src), n: p.n, rot: p.rot || 0 })), { reading, sparse });
 }
 
 export function renderPage(page, width) {
@@ -325,6 +329,24 @@ export function findPageReading(page) {
     readings.set(key, reading);
   }
   return readings.get(key);
+}
+
+const sparseReadings = new Map();
+
+/* Words OCR finds alone in the blanks of a photo or scan page (sparse segmentation), which the reading can leave out, such as a «Firma:»
+   at the foot of a form: text items as findPageText gives them, [] when they cannot be read. Once per visit; a failure is tried again. */
+function findSparseReading(page) {
+  const key = `${page.src}:${page.n}`;
+  if (!sparseReadings.has(key)) {
+    const entry = open.get(page.src);
+    const reading = (async () => {
+      const canvas = await drawForOcr(entry, page);
+      const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+      return (await findImageText(canvas, { w, h, rot, sparse: true })).items;
+    })().catch(() => { sparseReadings.delete(key); return []; });
+    sparseReadings.set(key, reading);
+  }
+  return sparseReadings.get(key);
 }
 
 const helvetica = StandardFontEmbedder.for('Helvetica');
