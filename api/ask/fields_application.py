@@ -8,12 +8,14 @@ al modelo, queda en la traza enmascarada y su salida se valida con Pydantic.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from api.ask.application import AnswerAsk, AskTrace, ModelReply, ModelUnavailable
 from api.ask.fields_domain import (
     AnswerCommand,
+    FieldImage,
     MapCommand,
     compose_answer_request,
     compose_field_document,
@@ -27,7 +29,9 @@ _MARKER = re.compile(r"\{\{[^{}]*\}\}")
 
 
 class FieldModel(Protocol):
-    def map_fields(self, document: str) -> ModelReply: ...
+    def map_fields(
+        self, document: str, images: Sequence[FieldImage] = ()
+    ) -> ModelReply: ...
 
     def answer_fields(self, request: str) -> ModelReply: ...
 
@@ -99,7 +103,7 @@ class MapFields:
                 command.client_id,
                 command.ip,
                 trace,
-                lambda: model.map_fields(document),
+                lambda: model.map_fields(document, command.images),
             )
             trace.model = reply.model
             trace.model_tool_calls = reply.tool_calls

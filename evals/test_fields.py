@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import json
 
-from api.ask.fields_domain import FIELD_TYPES, OWNERS, FieldLine, FieldPage, FieldSpot, MapCommand, compose_field_document
+from api.ask.fields_domain import (
+    FIELD_TYPES,
+    OWNERS,
+    FieldLine,
+    FieldPage,
+    FieldSpot,
+    MapCommand,
+    compose_field_document,
+)
 from evals import run_fields
 
 CASES = run_fields.load_cases()

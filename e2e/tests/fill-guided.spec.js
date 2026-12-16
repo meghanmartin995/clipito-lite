@@ -79,6 +79,11 @@ test('the ask box asks for the guest and the stay, fills each cell, saves the co
 
   // the map is read once the pages are scanned
   await expect(question(page)).toHaveText('¿Quién es el huésped? (nombre y DNI)', { timeout: 15_000 });
+  // the map reads the page text, its blanks and a low-resolution image of the page
+  const [mapCall] = api.callsTo('POST', '/api/fields/map');
+  expect(mapCall.body.spots.map(s => s.kind)).toEqual(Array(13).fill('cell'));
+  expect(mapCall.body.images.map(i => [i.page, i.media_type])).toEqual([[1, 'image/jpeg']]);
+  expect(mapCall.body.images[0].data.length).toBeLessThan(400_000);
   await reply(page, 'Ana López, 12345678Z');
   await expect(question(page)).toHaveText('¿Domicilio, correo y teléfono del huésped?');
   await reply(page, 'Calle Mayor 10, 28013 Madrid, ana@example.com, 600 111 222');

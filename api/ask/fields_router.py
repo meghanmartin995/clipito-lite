@@ -18,6 +18,7 @@ from api.ask.application import AskError, ModelKeyRejected, ModelUnavailable
 from api.ask.fields_application import AnswerFields, MapFields
 from api.ask.fields_domain import (
     MAX_ANSWER_CHARS,
+    MAX_FIELD_IMAGES,
     MAX_FIELD_PAGES,
     MAX_HEADING_CHARS,
     MAX_LABEL_CHARS,
@@ -27,6 +28,7 @@ from api.ask.fields_domain import (
     MAX_SPOTS,
     AnswerCommand,
     AnswerField,
+    FieldImage,
     FieldLine,
     FieldPage,
     FieldSpot,
@@ -41,7 +43,8 @@ from api.ask.wiring import (
 
 router = APIRouter()
 
-MAX_FIELDS_BODY_BYTES = 256 * 1024
+# Con hasta 3 páginas en imagen de unos 100 KB cada una.
+MAX_FIELDS_BODY_BYTES = 1536 * 1024
 _STATUS_BY_KIND = {"VALIDATION": 422, "RATE_LIMITED": 429}
 _MODEL_ERROR_DETAIL = "No se pudo leer el documento"
 _KEY_REJECTED_DETAIL = "La clave de Anthropic no es válida"
@@ -78,8 +81,15 @@ class SpotIn(BaseModel):
     h: float = Field(ge=0)
 
 
+class ImageIn(BaseModel):
+    page: int = Field(ge=1)
+    media_type: Literal["image/jpeg", "image/png"] = "image/jpeg"
+    data: str = Field(min_length=4, max_length=410_000)
+
+
 class MapBody(BaseModel):
     page_count: int = Field(ge=1, le=500)
+    images: list[ImageIn] = Field(default_factory=list, max_length=MAX_FIELD_IMAGES)
     pages: list[FieldPageIn] = Field(max_length=MAX_FIELD_PAGES)
     spots: list[SpotIn] = Field(min_length=1, max_length=MAX_SPOTS)
 
@@ -180,6 +190,7 @@ def map_fields(
                 FieldSpot(s.id, s.page, s.kind, s.label, s.heading, s.x, s.y, s.w, s.h)
                 for s in body.spots
             ],
+            [FieldImage(i.page, i.media_type, i.data) for i in body.images],
         )
         if own_key:
             with own_key_fields(own_key) as (own_map, _):

@@ -26,7 +26,6 @@ import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -193,7 +192,13 @@ class DirectMapper:
     def __init__(self) -> None:
         import anthropic
 
-        from api.ask.fields_domain import FieldLine, FieldPage, FieldSpot, MapCommand, compose_field_document
+        from api.ask.fields_domain import (
+            FieldLine,
+            FieldPage,
+            FieldSpot,
+            MapCommand,
+            compose_field_document,
+        )
         from api.ask.fields_schema import clean_field_map
         from api.ask.infrastructure.field_model import FieldModelAdapter
 

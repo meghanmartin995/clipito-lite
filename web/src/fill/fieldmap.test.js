@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  contactFrom, contactIn, derive, fieldOfLabel, fillFromContact, fillFromTemplate, findDates, findName, fits, mapSpots, maskText, mergeMap, needsSide,
+  contactFrom, contactIn, derive, hidesData, fieldOfLabel, fillFromContact, fillFromTemplate, findDates, findName, fits, mapSpots, maskText, mergeMap, needsSide,
   nextQuestion, parseAnswer, pendingEntries, rulesMap, sideQuestion, templateFrom, textHash, withSide,
 } from './fieldmap.js';
 
@@ -202,6 +202,11 @@ describe('the map', () => {
 
   test('the person\'s details are masked before the map reads them; the hash is stable', () => {
     expect(maskText('Arrendador: Ana  López, 12345678Z', { name: 'Ana López', dni: '12345678Z' })).toBe('Arrendador: {{name}}, {{dni}}');
+    expect(hidesData('Titular: Ana López', { name: 'Ana López' })).toBe(true);
+    expect(hidesData('con DNI 11111111H, en adelante')).toBe(true);
+    expect(hidesData('Teléfono: 611 222 333.')).toBe(true);
+    expect(hidesData('Precio por noche (€)')).toBe(false);
+    expect(hidesData('En Cercedilla, a 15/10/2026')).toBe(false);
     expect(textHash('a')).toBe(textHash('a'));
     expect(textHash('a')).not.toBe(textHash('b'));
   });

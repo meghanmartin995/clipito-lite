@@ -8,6 +8,7 @@ herramientas, que en una sola llamada es no pensar.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import anthropic
@@ -20,7 +21,7 @@ from api.ask.application import (
     ModelUnavailable,
 )
 from api.ask.domain import estimate_cost
-from api.ask.fields_domain import FIELD_TYPES
+from api.ask.fields_domain import FIELD_TYPES, FieldImage
 from api.ask.infrastructure.anthropic_model import (
     _is_budget_error,
     _is_rate_limit_without_retry_after,
@@ -44,7 +45,11 @@ MAP_PROMPT = (
     "Eres el lector de documentos de Clipito, una app para rellenar PDF en el navegador. "
     "Recibes el texto de cada página, cada línea con su altura (y, en puntos desde el pie de "
     "la página: más alta, más arriba), y la lista de huecos vacíos del documento, cada uno "
-    "con su id, página, dónde va el valor, su recuadro y el título de la sección.\n\n"
+    "con su id, página, dónde va el valor, su recuadro y el título de la sección. Puede venir "
+    "también la imagen de alguna página, en baja resolución: úsala para ver las tablas, los "
+    "recuadros y qué celdas están vacías; los recuadros de los huecos están en puntos desde la "
+    "esquina de abajo a la izquierda de la página. Las zonas tapadas en blanco son datos "
+    "personales ocultos.\n\n"
     "Cómo son los huecos:\n"
     "- Celda de una tabla de dos columnas: la etiqueta está en la celda de la izquierda (o "
     "encima) y el valor va en la celda vacía de la derecha, que es el hueco. Una fila con "
@@ -194,9 +199,31 @@ class FieldModelAdapter:
         self._client = client
         self._model = model
 
-    def map_fields(self, document: str) -> ModelReply:
+    def map_fields(
+        self, document: str, images: Sequence[FieldImage] = ()
+    ) -> ModelReply:
+        # Cada página en imagen va delante del texto, con su número: el modelo ve las celdas y los recuadros.
+        pictures: list[dict[str, Any]] = []
+        for image in images:
+            pictures.append({"type": "text", "text": f"[Imagen de la página {image.page}]"})
+            pictures.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": image.media_type,
+                        "data": image.data,
+                    },
+                }
+            )
         reply = self._call(
-            MAP_PROMPT, MAP_TOOL, document, MAP_MAX_TOKENS, MAP_TIMEOUT_SECONDS, "medium"
+            MAP_PROMPT,
+            MAP_TOOL,
+            document,
+            MAP_MAX_TOKENS,
+            MAP_TIMEOUT_SECONDS,
+            "medium",
+            pictures,
         )
         calls = [
             {**call, "input": _normalize_map(call["input"])} for call in reply.tool_calls
@@ -231,6 +258,7 @@ class FieldModelAdapter:
         max_tokens: int,
         timeout: float,
         effort: str,
+        pictures: list[dict[str, Any]] | None = None,
     ) -> ModelReply:
         if self._client is None:
             raise ModelUnavailable("Falta la clave del modelo")
@@ -251,7 +279,12 @@ class FieldModelAdapter:
                 tool_choice={"type": "auto"},
                 thinking={"type": "between_tools"},
                 output_config={"effort": effort},
-                messages=[{"role": "user", "content": [{"type": "text", "text": text}]}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [*(pictures or []), {"type": "text", "text": text}],
+                    }
+                ],
             )
         except anthropic.AuthenticationError as error:
             raise ModelKeyRejected("El modelo ha rechazado la clave") from error

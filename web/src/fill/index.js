@@ -2,7 +2,7 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, renderPage, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
@@ -16,7 +16,7 @@ import { createContactsStore } from './contacts-store.js';
 import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
 import {
-  DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
+  DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
   rulesMap, textHash, withSide,
 } from './fieldmap.js';
 
@@ -160,6 +160,9 @@ export function startFill(host) {
   /* `${page keys}` -> Promise of { map, lookup, hash, pageIds, spots }: the map of a document, read once per visit and kept per
      template in this browser. */
   const maps = new Map();
+  const MAX_MAP_IMAGES = 3;
+  const MAP_IMAGE_WIDTH = 700;
+  const MAX_MAP_IMAGE_CHARS = 400000;
   const fieldMap = doc => {
     const pages = realPages(doc);
     if (!pages.length) return Promise.resolve(null);
@@ -181,17 +184,44 @@ export function startFill(host) {
     if (!ai && (spots.some(s => BLANK_KINDS.includes(s.kind)) || rules.parties.length)) {
       const saved = details();
       const mask = text => maskText(text, saved);
+      host.reading?.(true);
       const result = await fields.map({
         pageCount: doc.pages.length,
         pages: mapPages(read, mask),
         spots: spots.map(s => ({ ...s, label: mask(s.label).slice(0, 200), heading: mask(s.heading).slice(0, 120) })),
-      });
+        images: await pageImages(pages, read, spots, saved),
+      }).finally(() => host.reading?.(false));
       if (result.ok) {
         ai = result.map;
         contacts.saveMap(hash, MAP_VERSION, ai);
       }
     }
     return { map: mergeMap(ai, rules), lookup, hash, pageIds: pages.map(p => p.id), spots: Object.fromEntries(spots.map(s => [s.id, s])) };
+  }
+
+  /* Up to 3 pages with blanks as low-resolution JPEGs for the map, with white boxes over the person's details and over the numbers
+     that identify someone (DNI, NIE, IBAN, email, phone). A page that cannot be drawn, or is turned, goes without an image. */
+  async function pageImages(pages, read, spots, saved) {
+    const images = [];
+    for (const [i, r] of read.entries()) {
+      if (images.length >= MAX_MAP_IMAGES) break;
+      if (!spots.some(s => s.page === r.n) || pages[i].rot) continue;
+      try {
+        const canvas = await renderPage(pages[i], MAP_IMAGE_WIDTH / (globalThis.devicePixelRatio || 1));
+        const k = canvas.width / pageGeometry(pages[i]).w;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        for (const it of r.items ?? []) {
+          if (!hidesData(it.str, saved)) continue;
+          ctx.fillRect(it.x * k - 1, canvas.height - (it.y + it.size) * k - 1, it.w * k + 2, it.size * 1.3 * k + 2);
+        }
+        const data = canvas.toDataURL('image/jpeg', 0.6).split(',')[1];
+        if (data && data.length <= MAX_MAP_IMAGE_CHARS) images.push({ page: r.n, media_type: 'image/jpeg', data });
+      } catch {
+        // without the image the map still reads the text
+      }
+    }
+    return images;
   }
 
   /* The map's entries for a side, each with its label and kind. */

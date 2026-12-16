@@ -17,6 +17,7 @@ from api.ask.fields_domain import (
     DEFAULT_QUESTIONS,
     AnswerCommand,
     AnswerField,
+    FieldImage,
     FieldLine,
     FieldPage,
     FieldSpot,
@@ -89,8 +90,9 @@ class FakeFieldModel:
         self.documents: list[str] = []
         self.requests: list[str] = []
 
-    def map_fields(self, document: str) -> ModelReply:
+    def map_fields(self, document: str, images=()) -> ModelReply:
         self.documents.append(document)
+        self.images = list(images)
         if self.error:
             raise self.error
         return ModelReply(
@@ -432,3 +434,33 @@ def test_adapter_maps_api_errors():
         FieldModelAdapter(FakeAnthropic(error=error)).answer_fields("x")
     with pytest.raises(ModelUnavailable):
         FieldModelAdapter(None).answer_fields("x")
+
+
+JPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
+
+
+def test_page_images_go_to_the_model_before_the_text():
+    fake = FakeAnthropic([tool_use("map_fields", MAP)])
+    FieldModelAdapter(fake).map_fields("doc", [FieldImage(1, "image/jpeg", JPEG)])
+    content = fake.kwargs["messages"][0]["content"]
+    assert content[0] == {"type": "text", "text": "[Imagen de la página 1]"}
+    assert content[1]["type"] == "image" and content[1]["source"]["data"] == JPEG
+    assert content[-1] == {"type": "text", "text": "doc"}
+
+
+def test_only_real_small_images_of_the_document_are_taken():
+    MapCommand.create("c", "ip", 1, PAGES, SPOTS, [FieldImage(1, "image/jpeg", JPEG)])
+    for bad in [
+        FieldImage(2, "image/jpeg", JPEG),
+        FieldImage(1, "image/png", JPEG),
+        FieldImage(1, "image/jpeg", "no es base64!"),
+    ]:
+        with pytest.raises(AskError):
+            MapCommand.create("c", "ip", 1, PAGES, SPOTS, [bad])
+
+
+def test_router_passes_the_images():
+    setup = RouterSetup()
+    body = {**map_body(), "images": [{"page": 1, "media_type": "image/jpeg", "data": JPEG}]}
+    assert setup.client.post("/api/fields/map", json=body, headers=HEADERS).status_code == 200
+    assert setup.model.images == [FieldImage(1, "image/jpeg", JPEG)]

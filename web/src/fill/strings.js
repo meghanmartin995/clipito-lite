@@ -54,6 +54,7 @@ export const FILL_EN = {
   [TOO_LONG_TITLE]: "Doesn't fit whole",
   [FORGET_QUESTION]: 'Delete your details, files and sends from this browser and the server?',
   Privacidad: 'Privacy',
+  'Leyendo el documento…': 'Reading the document…',
   [GUIDE_SKIP]: 'Skip',
   [GUIDE_STOP]: 'Stop',
   [GUIDE_OTHER]: 'Someone else',

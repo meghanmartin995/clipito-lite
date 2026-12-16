@@ -50,6 +50,10 @@ MAX_ANSWER_CHARS = 600
 MAX_VALUE_CHARS = 200
 MAX_ROLE_CHARS = 40
 MAX_FIELD_DOCUMENT_CHARS = 24_000
+# Páginas en imagen de baja resolución que acompañan al texto: como mucho 3, de unos 100 KB cada una.
+MAX_FIELD_IMAGES = 3
+MAX_IMAGE_BYTES = 300_000
+IMAGE_TYPES = ("image/jpeg", "image/png")
 # Por debajo de esta confianza, la web pregunta en vez de rellenar.
 LOW_CONFIDENCE = 0.6
 
@@ -104,12 +108,36 @@ class FieldSpot:
 
 
 @dataclass(frozen=True)
+class FieldImage:
+    page: int
+    media_type: str
+    data: str  # base64
+
+
+_MAGIC = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG"}
+
+
+def valid_image(image: FieldImage) -> bool:
+    """Dice si la imagen es un JPEG o un PNG de verdad, en base64 y de tamaño razonable."""
+    import base64
+    import binascii
+
+    try:
+        raw = base64.b64decode(image.data, validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    magic = _MAGIC.get(image.media_type)
+    return bool(magic) and raw.startswith(magic) and len(raw) <= MAX_IMAGE_BYTES
+
+
+@dataclass(frozen=True)
 class MapCommand:
     client_id: str
     ip: str
     page_count: int
     pages: tuple[FieldPage, ...]
     spots: tuple[FieldSpot, ...]
+    images: tuple[FieldImage, ...] = ()
 
     @classmethod
     def create(
@@ -119,7 +147,12 @@ class MapCommand:
         page_count: int,
         pages: Sequence[FieldPage],
         spots: Sequence[FieldSpot],
+        images: Sequence[FieldImage] = (),
     ) -> MapCommand:
+        if len(images) > MAX_FIELD_IMAGES or not all(
+            1 <= image.page <= page_count and valid_image(image) for image in images
+        ):
+            raise invalid_request("Imagen de página no válida")
         if not spots:
             raise invalid_request("No hay huecos que leer")
         if len(spots) > MAX_SPOTS or len(pages) > MAX_FIELD_PAGES:
@@ -133,7 +166,7 @@ class MapCommand:
         for page in pages:
             if not 1 <= page.page <= page_count:
                 raise invalid_request("Página fuera del documento")
-        return cls(client_id, ip, page_count, tuple(pages), tuple(spots))
+        return cls(client_id, ip, page_count, tuple(pages), tuple(spots), tuple(images))
 
     @property
     def spot_ids(self) -> frozenset[str]:

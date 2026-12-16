@@ -102,6 +102,13 @@ export function maskText(text, details = {}) {
     .reduce((out, key) => out.replace(new RegExp(details[key].trim().split(/\s+/).map(escapeRegExp).join('\\s+'), 'gi'), `{{${key}}}`), String(text ?? ''));
 }
 
+/* True when a text of the page holds the person's details or a number that identifies someone: the page image of the map hides it. */
+export const hidesData = (text, details = {}) => {
+  const t = String(text ?? '');
+  return maskText(t, details) !== t || /\b[XYZxyz]?\d{7,8}[A-Za-z]\b/.test(t) || /[\w.+-]+@[\w-]+\.[\w.]+/.test(t)
+    || /(?:\+?\d[\d ]{7,14}\d)/.test(t.replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/g, '')) || /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,}/.test(t);
+};
+
 /* ---------- rules: the map without AI ---------- */
 
 const PARTY_WORDS = ['huesped', 'arrendatario', 'arrendataria', 'inquilino', 'inquilina', 'cliente', 'ocupante', 'comprador', 'compradora',
