@@ -257,12 +257,15 @@ Observaciones:
 
 ```sh
 cd web
-VITE_API_URL=https://clipito-lite-api.onrender.com npm run build
+VITE_API_URL=https://clipito-lite-api.onrender.com \
+VITE_SENTRY_DSN="$(grep '^VITE_SENTRY_DSN=' ../.env | cut -d= -f2-)" \
+npm run build
+grep -q 'ingest.de.sentry.io' dist/assets/app-*.js && echo "Sentry en el build" || echo "FALTA VITE_SENTRY_DSN"
 cd ..
 netlify deploy --prod --no-build --dir web/dist --site clipito-lite-demo
 ```
 
-Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella, la caja de peticiones no llega a la API. `--no-build` publica `web/dist` tal cual, sin que Netlify vuelva a construir.
+Vite mete `VITE_API_URL` y `VITE_SENTRY_DSN` en el build, y solo en el build: cambiarlas después no hace nada hasta construir otra vez. Sin `VITE_API_URL`, la caja de peticiones no llega a la API. Sin `VITE_SENTRY_DSN`, la web no manda errores a Sentry: los fallos no previstos, como el «Algo ha fallado» de la firma con certificado (#186), no se ven. Vite lee los `.env` de `web/`, no el `.env` de la raíz del repositorio, por eso el comando toma el DSN de `../.env` (el del proyecto `web` de Sentry, distinto de `SENTRY_DSN` de la API). Si no está ahí, se copia de Netlify (**Site configuration > Environment variables**) o de Sentry (proyecto `web` > **Settings > Client Keys (DSN)**). La comprobación con `grep` avisa antes de publicar un build sin Sentry. `--no-build` publica `web/dist` tal cual, sin que Netlify vuelva a construir.
 
 ### Conversor en Render
 
