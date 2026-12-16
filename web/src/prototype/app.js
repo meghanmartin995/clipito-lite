@@ -889,7 +889,9 @@ function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 /* the end of a fill folds the chat the fill expanded: «Listo» or «Vale, lo dejo aquí» stays as the answer of the box */
 /* the next step (¿Lo firmas tú o se lo envías a alguien? with its chips) follows it in the chat as the next message */
-function sayInBox(txt){ const end=txt.startsWith('Rellenado.')||txt==='Vale, lo dejo aquí.'; if(end) foldChat(); answer(txt); }
+function sayInBox(txt){ const end=txt.startsWith('Rellenado.')||txt==='Vale, lo dejo aquí.'; if(end) foldChat(); answer(txt); if(txt==='Rellenado.') setTimeout(joinNext,0); }
+/* «Rellenado.» and the next step are one message: «Rellenado. ¿Lo firmas tú o se lo envías a alguien?» with its chips */
+function joinNext(){ const line=$('#nextStep:not([hidden]) .nsline'), card=$('#askOut .answer:not(.guide)'); if(!line||card?.querySelector('.anstext')?.textContent!=='Rellenado.'||line.textContent.startsWith('Rellenado.')) return; line.textContent=`Rellenado. ${line.textContent}`; card.remove(); }
 /* a question of the chat answered with a chip or by typing: the question and her answer stay in the thread, in that order */
 function answered(question,said){ chatNote('app',question); chatNote('me',said); }
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */

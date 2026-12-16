@@ -18,9 +18,9 @@ describe('nextFor', () => {
   test('each state names its next step in the placeholder and offers one or two chips', () => {
     expect(nextFor('fill').placeholder).toBe('Escribe «rellénalo» o pregunta lo que quieras');
     expect(nextFor('fill').chips.map(c => c.label)).toEqual(['Rellenar', 'Firmar']);
-    expect(nextFor('sign').placeholder).toBe('¿Lo firmas o lo envías?');
+    expect(nextFor('sign').placeholder).toBe('Escribe aquí…'); // the chips ask; the field stays neutral
     expect(nextFor('sign').chips.map(c => c.label)).toEqual(['Firmar', 'Enviar']);
-    expect(nextFor('download').placeholder).toBe('Descárgalo o envíalo');
+    expect(nextFor('download').placeholder).toBe('Escribe aquí…');
     expect(nextFor('download', { canSend: false }).chips.map(c => c.label)).toEqual(['Descargar']);
     for (const mode of ['fill', 'missing', 'sign', 'send', 'download']) expect(nextFor(mode).chips.length).toBeLessThanOrEqual(2);
   });

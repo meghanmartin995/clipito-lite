@@ -4,6 +4,8 @@ import { pickOption, replyKind } from '../replies.js';
    the same way as typing it. A question of the app (the side to fill or sign as) shows here too, with one chip per answer;
    typing an answer that names one of them answers it as well. root is the .ask element; the row is its #nextStep. */
 
+const capital = text => String(text).charAt(0).toUpperCase() + String(text).slice(1);
+
 /* English of the texts below, merged into the prototype dictionary. */
 export const NEXT_EN = {
   'Rellenar': 'Fill',
@@ -15,6 +17,7 @@ export const NEXT_EN = {
   'Escribe el dato que falta': 'Type the missing detail',
   '¿Lo firmas o lo envías?': 'Sign it or send it?',
   'Descárgalo o envíalo': 'Download it or send it',
+  'Escribe aquí…': 'Type here…',
   'Elige o escríbelo aquí': 'Pick one or type it here',
   '¿Lo firmas tú o se lo envías a alguien?': 'Will you sign it or send it to someone?',
   '¿Lo firmas?': 'Will you sign it?',
@@ -32,9 +35,9 @@ export function nextFor(mode, { canSend = true, photo = false } = {}) {
   const withSend = list => list.filter(c => canSend || c !== SEND);
   if (mode === 'fill') return { placeholder: 'Escribe «rellénalo» o pregunta lo que quieras', line: '', chips: [FILL, SIGN] };
   if (mode === 'missing') return { placeholder: 'Escribe el dato que falta', line: '', chips: [SIGN] };
-  if (mode === 'sign') return { placeholder: '¿Lo firmas o lo envías?', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };
-  if (mode === 'send') return { placeholder: 'Descárgalo o envíalo', line: 'Firmado. ¿Lo descargas o lo envías?', chips: [SEND, DOWNLOAD] };
-  return { placeholder: 'Descárgalo o envíalo', line: photo ? '' : canSend ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
+  if (mode === 'sign') return { placeholder: 'Escribe aquí…', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };
+  if (mode === 'send') return { placeholder: 'Escribe aquí…', line: 'Firmado. ¿Lo descargas o lo envías?', chips: [SEND, DOWNLOAD] };
+  return { placeholder: 'Escribe aquí…', line: photo ? '' : canSend ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
 }
 
 /* root: the document; convo: the conversation view (its ask and endAsk); send(request, action): the box sends a chip's request;
@@ -55,10 +58,10 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
       text.textContent = line;
       row.append(text);
     }
-    chips.forEach((chip, i) => {
+    chips.forEach(chip => {
       const b = root.createElement('button');
       b.type = 'button';
-      b.className = i === 0 ? 'nschip first' : 'nschip';
+      b.className = 'nschip';
       b.textContent = chip.label;
       b.setAttribute('aria-label', chip.request); // what it sends; the top bar keeps «Descargar» and «Enviar» as its own names
       b.onclick = () => send(chip.request, chip.action);
@@ -80,7 +83,7 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     asked = { options, close };
     box.classList.add('asking');
     row.hidden = true;
-    convo.ask(text, options.map(option => ({ label: option.label, fn: () => answer(option) })), pending());
+    convo.ask(text, options.map(option => ({ label: option.label, fn: () => answer(option, capital(option.label)) })), pending());
     asked.text = text;
     input.placeholder = 'Elige o escríbelo aquí';
     return end;

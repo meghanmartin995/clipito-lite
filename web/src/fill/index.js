@@ -6,7 +6,7 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
@@ -528,7 +528,7 @@ export function startFill(host) {
     const hint = a.hint ? `${a.hint} ` : '';
     const leave = Object.keys(a.given).length || a.skipped.size || a.ack ? [{ label: DETAILS_LEAVE, fn: () => { if (live(a)) finishDetails(a); } }] : [];
     // several missing: one message with all of them, answered in one go as it comes (pasted, in any order); «Uno a uno» asks them one by one
-    a.many = a.mode !== 'one' && left.length >= 2;
+    a.many = a.mode !== 'one' && left.length >= 4;
     if (a.many) {
       host.askInBox?.(`${ack}${hint}${askMany(left)}`, [{ label: DETAILS_ONE, fn: () => { if (!live(a)) return; a.mode = 'one'; a.ack = ''; a.hint = ''; askDetail(); } }, ...leave], opts);
       host.placeholder?.(DETAILS_PASTE);
@@ -536,7 +536,10 @@ export function startFill(host) {
     }
     const question = a.known.length || a.hadSaved || a.ack ? DETAIL_MISSING[key] : DETAIL_QUESTIONS[key];
     const buttons = [{ label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(key); a.hint = ''; a.ack = ''; askDetail(); } }, ...leave];
-    host.askInBox?.(`${ack}${hint}${question}`, buttons, opts);
+    // the first question says that everything can also come at once
+    const first = !a.hinted && left.length >= 2 && !a.ack;
+    if (first) a.hinted = true;
+    host.askInBox?.(`${ack}${hint}${question}${first ? ` ${DETAILS_PASTE_HINT}` : ''}`, buttons, opts);
     host.placeholder?.(DETAIL_PROMPTS[key]);
   }
 
@@ -596,7 +599,7 @@ export function startFill(host) {
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
     a.ack = '';
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
-    if (a.phase === 'missing' && a.many) {
+    if (a.phase === 'missing' && (a.many || Object.keys(readAll(text).values).filter(key => a.keys.includes(key)).length >= 2)) {
       // everything at once: each detail where it fits, only the ones this document asks for
       const all = readAll(text);
       const wanted = Object.fromEntries(Object.entries(all.values).filter(([key]) => a.keys.includes(key)));
