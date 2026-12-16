@@ -75,8 +75,8 @@ jobs:
       - name: Image sizes
         run: docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E -- '-(web|api):'
 
-  # One job per Playwright project, so the projects run side by side. Each job
-  # installs only its own browser.
+  # One job per Playwright project (two for chromium and webkit), so they run side
+  # by side. Each job installs only its own browser.
   e2e-shard:
     name: e2e-shard (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -85,9 +85,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chromium, project: chromium, browser: chromium, shard: '' }
+          # chromium and webkit run every test and take longest, so each is split in two.
+          - { name: chromium-1, project: chromium, browser: chromium, shard: 1/2 }
+          - { name: chromium-2, project: chromium, browser: chromium, shard: 2/2 }
           - { name: firefox, project: firefox, browser: firefox, shard: '' }
-          - { name: webkit, project: webkit, browser: webkit, shard: '' }
+          - { name: webkit-1, project: webkit, browser: webkit, shard: 1/2 }
+          - { name: webkit-2, project: webkit, browser: webkit, shard: 2/2 }
           - { name: mobile, project: mobile, browser: chromium, shard: '' }
           - { name: iphone, project: iphone, browser: webkit, shard: '' }
     steps:
