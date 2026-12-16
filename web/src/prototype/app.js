@@ -19,7 +19,7 @@ import '../motion/motion.css';
 import { setupCertificate, openCertificate, askCertificate, isAskingCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
-import { startSend, forgetSends, hasSends, recordPdf, SEND_EN, SEND_PATTERNS } from '../send/index.js';
+import { startSend, startSigning, forgetSends, hasSends, recordPdf, SEND_EN, SEND_PATTERNS, SIGNING_PROBLEMS, SIGNING_FAILED } from '../send/index.js';
 import '../send/send.css';
 
 /* The prototype script, moved as is into one module. The state and the functions stay in this closure;
@@ -132,16 +132,19 @@ const ico={
 };
 let lastLabel='', send=null; // send: the send module, started at the end
 /* Enviar in the top bar: shown with a real PDF, with the state of its send; the main button takes over when sending is the next step */
-function paintSend(){ const b=$('#sendBtn'); b.hidden=!LATER.send||!isReal()||mainMode==='send'; if(!b.hidden) send?.paintButton(b); }
+function paintSend(){ const b=$('#sendBtn'); b.hidden=!LATER.send||!isReal()||mainMode==='send'||SIGNER?.key===curDoc; if(!b.hidden) send?.paintButton(b); }
 /* whether the document has a site for the other person can only be read asynchronously: when the answer changes the buttons are drawn again */
 function refreshSend(){ send?.refresh().then(changed=>{ if(changed&&isReal()){ setMain(); paintSend(); $('#dlSplit').hidden=mainMode==='download'; } },()=>{}); }
 function needNow(){ return isReal()?(fx?fx.needed(S):[]):curDoc!=='nda'&&pageOf(1)?NEED:[]; }
 function missingN(){ return S.photo?0:isReal()?(fx?fx.missing(S).length:0):needNow().filter(([k])=>!S.fields[k]).length; }
 function setMain(){
+  $('#noSign').hidden=!signingHere();
+  if(signingHere()) return setSignerMain();
+  $('#signToo').dataset.m='sign';
   const done=S.stage==='done', n=missingN();
   mainMode=S.photo?'download':done?'download':S.stage==='fill'&&n===0?'sign':S.stage==='sign'&&n>0&&S.filledOnce?'missing':S.stage;
   if(!LATER.send&&mainMode==='send') mainMode='download';
-  if(mainMode==='download'&&!S.photo&&send?.offersSend()) mainMode='send'; // I signed and the document has another site: sending is the next step
+  if(mainMode==='download'&&!S.photo&&send?.offersSend()&&SIGNER?.key!==curDoc) mainMode='send'; // I signed and the document has another site: sending is the next step
   const L={fill:['Rellenar por mí',IC.spark],sign:['Firmar por mí',IC.spark],missing:[n===1?'Falta 1 dato':`Faltan ${n} datos`,IC.pen],send:[send?send.mainText():'Enviar',IC.send],download:['Descargar',IC.dl]}[mainMode];
   $('#signToo').hidden=mainMode!=='missing'; // details missing: Firmar por mí stays at hand next to Faltan N datos
   $('#main').innerHTML=L[1]+'<span>'+L[0]+'</span>'; $('#main').title={fill:'Rellena los huecos con tus datos',sign:'Pone tu firma donde toca',missing:'Ir al primer hueco vacío',send:'Enviar para que firme',download:'Elige cómo descargarlo'}[mainMode];
@@ -194,7 +197,7 @@ function render(opts={}){
   paintSend(); refreshSend();
   $('#dlSplit').hidden=mainMode==='download';
   $('#split').classList.add('solo');
-  watchPages(); saveReal(); showSignPreview(); if(isReal()) noticeChange(docKey(),curDoc);
+  watchPages(); saveReal(); showSignPreview(); markSignerSite(); if(isReal()) noticeChange(docKey(),curDoc);
 }
 function minis(){ const vis=[...document.querySelectorAll('[data-open]')].filter(c=>!REMOVED.has(c.dataset.open)); $('.files').hidden=!vis.length; if(fx) $('#myData').hidden=!fx.hasSavedData(); /* a saved file is something Olvidar deletes */ document.querySelectorAll('[data-open]').forEach(c=>{ c.hidden=REMOVED.has(c.dataset.open); c.querySelector(':scope > b').textContent=NAMES[c.dataset.open]; c.title=NAMES[c.dataset.open]; c.style.order=-(OPENED[c.dataset.open]||0);
     const st=FILES[c.dataset.open]&&send?send.statusOf(FILES[c.dataset.open]):'', tag=c.querySelector(':scope > .fst'); // the state of its send, if it was sent
@@ -271,8 +274,9 @@ function signMine(withCert){
   toast(S.theirs==='signed'?'¡Listo! Ya están las dos firmas.':withCert?'Firmado con certificado':'Firmado',true); if(S.theirs==='signed') setTimeout(()=>celebrate($('#pages .sigrow')),450);
 }
 let mainClickAt=0;
-$('#signToo').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return act('sign',{}); };
-$('#main').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return ({missing:toMissing,fill:()=>act('fill',{}),sign:()=>act('sign',{}),send:()=>act('send',{}),download:()=>act('download',{format:dl.lastFormat()==='png'?'images':dl.lastFormat()==='pdf'?'pdf':undefined})})[mainMode](); };
+$('#signToo').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return act($('#signToo').dataset.m||'sign',{}); };
+$('#noSign').onclick=()=>declineToSign();
+$('#main').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return ({missing:toMissing,fill:()=>act('fill',{}),sign:()=>act('sign',{}),giveBack:returnSigned,send:()=>act('send',{}),download:()=>act('download',{format:dl.lastFormat()==='png'?'images':dl.lastFormat()==='pdf'?'pdf':undefined})})[mainMode](); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(!b) return; if(!b._pushed){ b._pushed=true; push(); if(S.theirs==='signed'||hasCert()) chg(''); } const k=b.dataset.k, v=b.textContent.trim(); S.fields[k]=v; if(v) b.classList.remove('missing'); setMain(); });
 
@@ -894,6 +898,92 @@ const certAskFirst=()=>S.theirs!=='waiting'?Promise.resolve(true):new Promise(re
 function openCert(file,fromMenu){ openCertificate({file,fromMenu}); }
 /* Enviar: the send module opens its window, or copies the link again, or shows the record; here only what the prototype decides.
    A document signed with a certificate can still be sent to read (Solo enviar): the module leaves out «Para que firme». */
+/* ---------- a document someone sent to sign, opened from its link on a computer ----------
+   It opens as any document (thumbnails, ask box, +, edits, Rellenar por mí), with Firmar y devolver as the main button and No firmar beside it.
+   It is not kept in this browser: no card in Archivos, and its original leaves IndexedDB once it is in memory (as on /firmar/).
+   What goes back is what Descargar PDF would give, with her signature at her site fitted to its line as on /firmar/ (send/ signatureItem). */
+let SIGNER=null; // { key, signing, info, done, busy }
+const signingHere=()=>Boolean(SIGNER&&!SIGNER.done&&SIGNER.key===curDoc);
+const senderOf=()=>SIGNER?.info?.senderName||'Quien te lo envió';
+const stemOf=n=>String(n||'documento').replace(/\.pdf$/i,'');
+async function openToSign(token){
+  const signing=startSigning(token);
+  toast('Abriendo el documento…');
+  let got; try{ got=await signing.load(); }catch{ got={ok:false,reason:'network'}; }
+  const problem=reason=>{ const [title,hint]=SIGNING_PROBLEMS[reason]??SIGNING_PROBLEMS.unavailable; toast(`${title} ${hint}`); };
+  if(!got.ok) return problem(got.reason);
+  let r; try{ r=await openPdf(new File([got.bytes],`${stemOf(got.info.documentName)}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ captureError(e); return problem('bad_document'); }
+  removeUnusedSources([r.srcId]).catch(e=>captureError(e)); // she reads and signs: nothing of the document stays in this browser
+  const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages};
+  SIGNER={key,signing,info:got.info,done:false,busy:false,src:r.srcId};
+  openDoc(key);
+  setTimeout(()=>document.querySelector('#pages .signersite')?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),600);
+  toast(`${senderOf()==='Quien te lo envió'?'Te piden que firmes':`${senderOf()} te pide que firmes`}`);
+}
+/* Her site on the page while she signs: a dashed box that says «Firma aquí»; pressing it is Firmar y devolver.
+   Drawn after each render, never part of the page: the download and the thumbnails do not have it. */
+function markSignerSite(){
+  document.querySelectorAll('#pages .signersite').forEach(el=>el.remove());
+  const spot=signingHere()?SIGNER.info.spot:null; if(!spot||S.pages.some(p=>p.adds?.some(a=>a.t==='sig'))) return;
+  const k=S.pages.findIndex(p=>p.src===SIGNER.src&&p.n===spot.page-1), c=document.querySelectorAll('#pages .sheet')[k]?.querySelector('.content'); if(!c) return;
+  const b=document.createElement('button'); b.type='button'; b.className='signersite'; b.style.left=`${spot.x}%`; b.style.top=`${spot.y}%`;
+  b.setAttribute('aria-label','Firma aquí'); b.title='Firma aquí'; b.textContent=LANG==='en'?'Sign here':'Firma aquí';
+  b.onclick=e=>{ e.stopPropagation(); returnSigned(); }; c.appendChild(b);
+}
+/* The main button while she signs: Firmar y devolver; Rellenar por mí beside it while her details can fill blanks of the document. */
+function setSignerMain(){
+  mainMode='giveBack';
+  const fill=Boolean(fx)&&S.stage==='fill'&&(fx.needed(S)||[]).length>0, too=$('#signToo');
+  too.hidden=!fill; too.dataset.m='fill'; too.setAttribute('aria-label','Rellenar por mí'); too.querySelector('span').textContent='Rellenar por mí';
+  $('#main').innerHTML=IC.pen+'<span>Firmar y devolver</span>'; $('#main').title=`Firmar y devolver a ${senderOf()}`;
+  lastLabel='Firmar y devolver'; paintSend(); $('#dlSplit').hidden=false;
+}
+/* Her signature (Tu firma opens on Dibujar if she has none), at her site, and the document back to who sent it, as /firmar/ sends it. */
+async function returnSigned(){
+  if(!signingHere()||SIGNER.busy) return;
+  if(!sigSaved) return openSigPad({then:()=>returnSigned(),mode:'draw',label:'Firmar y devolver'});
+  const sg=SIGNER, all=S.pages.filter(p=>p.src);
+  sg.busy=true; $('#main').disabled=true; toast('Enviando…');
+  let result;
+  try{
+    const [items,[[sig]]]=await Promise.all([pdfItems(all),pdfItems([{adds:[{t:'sig',x:50,y:50}]}])]);
+    // her own signature, unless she already put one on the page herself
+    if(!all.some(p=>p.adds?.some(a=>a.t==='sig'))){
+      const spot=sg.info.spot, k=spot?all.findIndex(p=>p.src===sg.src&&p.n===spot.page-1):-1;
+      const at=spot?{page:(k<0?all.length-1:k)+1,x:spot.x,y:spot.y}:null;
+      const item=at&&sig?.png?await sg.signing.signatureItem(all,at,sig.png):null;
+      if(at&&!item) throw new Error('the signature could not be drawn');
+      if(item) items[at.page-1].push(item);
+      else if(!at){ sg.busy=false; $('#main').disabled=false; $('.toast')?.remove(); act('sign',{}); return; } // no site from the sender: she places it, then presses again
+    }
+    const {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items});
+    result=await sg.signing.sign(bytes);
+    if(result.ok) result.bytes=bytes;
+  }catch(e){ captureError(e); result={ok:false,reason:'bad_document'}; }
+  sg.busy=false; $('#main').disabled=false;
+  if(!result.ok){ $('.toast')?.remove(); return toast(SIGNING_FAILED[result.reason]??SIGNING_FAILED.network); } // nothing she did is lost
+  sg.done=true; $('.toast')?.remove();
+  let opened=null; try{ opened=await openPdf(new File([result.bytes],`${NAMES[sg.key]}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); removeUnusedSources([opened.srcId]).catch(()=>{}); }catch(e){ captureError(e); }
+  if(opened&&curDoc===sg.key){ Object.assign(S,{pages:opened.pages,fills:{},pdfEdits:{},textEdits:{},stage:'done'}); past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; render({enter:true}); }
+  setMain(); paintSend();
+  const m=modal(`<div class="signed-ok" role="status" style="padding:28px 10px 8px"><div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg></div><b>¡Firmado!</b><span class="muted">${esc(`${senderOf()} recibe el PDF firmado.`)}</span></div><div class="actions"><button class="btn g" type="button" id="sdx">Cerrar</button><button class="btn primary" type="button" id="sdl">Descargar tu copia</button></div>`);
+  m.querySelector('#sdx').onclick=close; m.querySelector('#sdl').onclick=()=>{ close(); act('download',{format:'pdf'}); };
+  setTimeout(()=>celebrate(m.querySelector('.tick')),200);
+}
+/* No firmar: the reason, optional, as on /firmar/; the document stays open. */
+function declineToSign(){
+  if(!signingHere()) return;
+  const sg=SIGNER, who=senderOf();
+  const m=modal(`<h2>¿Por qué no lo firmas?</h2><div class="field"><textarea id="whyIn" rows="3" maxlength="500" aria-label="¿Por qué no lo firmas?" placeholder="${esc(who==='Quien te lo envió'?'Opcional. Quien te lo envió lo verá.':`Opcional. ${who} lo verá.`)}"></textarea></div><p class="sd-error" id="whyErr" role="alert" hidden></p><div class="actions"><button class="btn g" type="button" id="whyX">Volver</button><button class="btn primary" type="button" id="whyGo">Enviar respuesta</button></div>`);
+  const go=m.querySelector('#whyGo'), err=m.querySelector('#whyErr');
+  m.querySelector('#whyX').onclick=close; m.querySelector('#whyIn').focus();
+  go.onclick=async()=>{ go.disabled=true; err.hidden=true; let r; try{ r=await sg.signing.decline(m.querySelector('#whyIn').value); }catch{ r={ok:false,reason:'network'}; }
+    go.disabled=false;
+    if(!r.ok){ err.textContent=SIGNING_FAILED[r.reason]??SIGNING_FAILED.network; i18n(err); err.hidden=false; return; } // what she wrote stays
+    sg.done=true; close(); setMain(); paintSend();
+    const d=modal(`<div class="signed-ok" role="status" style="padding:28px 10px 8px"><b>Respuesta enviada</b><span class="muted">${esc(`${who} sabrá que no lo has firmado.`)}</span></div><div class="actions"><button class="btn primary" type="button" id="dnx">Cerrar</button></div>`);
+    d.querySelector('#dnx').onclick=close; };
+}
 function openSend(prefWho,mode){
   if(!isReal()) return toast('Abre un PDF para enviarlo');
   send.open(prefWho,mode);
@@ -938,7 +1028,7 @@ const phoneTabOffered=()=>LATER.phone&&Boolean(window.matchMedia?.('(pointer: fi
 function fitSig(pv){ pv.style.fontSize=''; let f=parseFloat(getComputedStyle(pv).fontSize)||42; while(f>16&&pv.scrollWidth>pv.clientWidth){ f-=2; pv.style.fontSize=f+'px'; } }
 function openSigPad(opts={}){
   const s=modal(`<h2>Tu firma</h2>
-    <div class="seg3" role="tablist"><button type="button" class="on" data-m="draw">Dibujar</button><button type="button" data-m="write">Escribir</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then?'<button type="button" data-m="cert">Certificado</button>':''}</div>
+    <div class="seg3" role="tablist"><button type="button" class="on" data-m="draw">Dibujar</button><button type="button" data-m="write">Escribir</button>${phoneTabOffered()&&!signingHere()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then&&!signingHere()?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
     <div class="actions"><button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
@@ -956,7 +1046,8 @@ function openSigPad(opts={}){
   s.querySelector('#px').onclick=()=>{ phoneH?.stop(); close(); };
   ps.onclick=()=>{ if(mode==='cert') return certP?.submit(); if(mode==='write'){ const v=s.querySelector('#sigTxt').value.trim(); if(!v) return; SIGTXT=v; mySig=null; finish('Firma guardada'); }
     else if(p?.inked){ mySig=p.data(); finish('Firma guardada'); } };
-  show('draw'); // a drawn signature is the default; Escribir stays as the other option
+  show(opts.mode||'draw'); // a drawn signature is the default; Escribir stays as the other option
+  s.querySelector(`.seg3 button[data-m="${opts.mode||'draw'}"]`)?.focus();
 }
 
 /* ---------- signature pads ---------- */
@@ -1002,6 +1093,8 @@ function show(v){
 /* while Archivos is on screen, ask for the answer of every send that is waiting; each answer repaints the cards */
 const sentCards=()=>Object.keys(FILES).filter(k=>!REMOVED.has(k)).map(k=>FILES[k]);
 function watchCards(){ send?.watchFiles($('#start').classList.contains('on')?sentCards:null,minis); }
+/* A signing link opened on a computer comes as /app/#firmar=<token> (send/signer-page.js): the token is read and leaves the address at once. */
+const SIGN_TOKEN=(()=>{ const m=/^#firmar=(.+)$/.exec(location.hash); if(!m) return null; try{ window.history.replaceState(null,'','#start'); }catch(e){} try{ return decodeURIComponent(m[1]); }catch{ return null; } })();
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) minis(); });
 show(location.hash.slice(1)||'start');
@@ -1024,4 +1117,5 @@ dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.m
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
 startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
   sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+if(SIGN_TOKEN) openToSign(SIGN_TOKEN);
 }

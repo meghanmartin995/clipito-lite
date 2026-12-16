@@ -1,6 +1,6 @@
 import { test, expect, answer } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
-import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, thumbnails, drawSignature } from '../fixtures/app.js';
+import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature } from '../fixtures/app.js';
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
@@ -50,8 +50,10 @@ async function openAsSigner(context, api, link) {
   return laura;
 }
 
-/* Fills every blank, draws with a finger and presses Firmar. */
+/* Fills every blank, draws with a finger and presses Firmar; on a computer the link opens the app and she signs there. */
 async function signAsSigner(laura) {
+  await expect(laura.locator('#doc.on, #sgPad').first()).toBeVisible({ timeout: 15_000 });
+  if (new URL(laura.url()).pathname.startsWith('/app/')) return signBackInApp(laura);
   const blanks = laura.locator('.sg-blank');
   const count = await blanks.count();
   for (let i = 0; i < count; i++) {

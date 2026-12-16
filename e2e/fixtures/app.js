@@ -92,6 +92,25 @@ export async function downloadPdf(page) {
   return { name: file.suggestedFilename(), bytes, pdf: await PDFDocument.load(bytes) };
 }
 
+/* Who signs from a link on a computer: the link opens the app with Firmar y devolver as the main button. Draws with the mouse in Tu firma
+   (it opens on Dibujar when there is no saved signature) and gives the document back; with a saved signature it goes back at once. */
+export async function signBackInApp(laura, { type } = {}) {
+  await expect(laura.locator('#doc')).toBeVisible();
+  const dialog = laura.getByRole('dialog');
+  const pad = dialog.getByRole('heading', { name: 'Tu firma' });
+  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
+  if (await pad.isVisible()) {
+    if (type) {
+      await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
+      await dialog.getByLabel('Tu nombre', { exact: true }).fill(type);
+    } else {
+      await drawSignature(laura);
+    }
+    await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
+  }
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+}
+
 /* «Tu firma» opens on Dibujar (#196): draws one stroke on its pad, so its main button (Firmar or Guardar) can save it. With press, presses it too. */
 export async function drawSignature(page, { press = false } = {}) {
   const dialog = page.getByRole('dialog');
