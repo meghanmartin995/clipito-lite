@@ -126,6 +126,43 @@ describe('ask box with the real actions', () => {
     await undoTimes(3);
   });
 
+  test('sends what was added and remove_items takes it away in one undo step (#169)', async () => {
+    const fetchFake = stubApi(
+      ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date', page: 1 } }]),
+      ok([{ name: 'remove_items', input: { type: 'signature', which: 'all' } }]),
+      ok([{ name: 'remove_items', input: { type: 'date', which: 'all' } }]),
+      ok([{ name: 'remove_items', input: { type: 'stamp', which: 'all' } }]),
+    );
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(mainLabel()).toBe(SIGNED_LABEL), { timeout: 3000 });
+    await idle();
+    const dates = () => document.querySelectorAll('#pages .pl-date').length;
+    expect(dates()).toBe(1);
+    send('quita mi firma');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(2));
+    const sent = sentBody(fetchFake, 1).items;
+    expect(sent.map(i => i.type).sort()).toEqual(['date', 'signature']);
+    expect(sent.find(i => i.type === 'date').text).toBeTruthy();
+    expect(sent.every(i => typeof i.id === 'string' && i.page >= 1 && !('key' in i))).toBe(true);
+    await vi.waitFor(() => expect(mainLabel()).not.toBe(SIGNED_LABEL), { timeout: 3000 });
+    await idle();
+    expect(dates()).toBe(1);
+    await actions.run('undo', {});
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    send('quita la fecha');
+    await vi.waitFor(() => expect(dates()).toBe(0), { timeout: 3000 });
+    await idle();
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    await actions.run('undo', {});
+    expect(dates()).toBe(1);
+    send('quita el sello');
+    await vi.waitFor(() => expect(answerText()).toBe('No hay ningún sello añadido.'), { timeout: 3000 });
+    await idle();
+    expect(dates()).toBe(1);
+    await undoTimes(3);
+    for (const bar of $$('.agent')) bar.remove();
+  });
+
   const threeSteps = () => ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date' } }]);
   const undoAllButton = () => $('.agent button.undoall');
   const undoTimes = async n => { for (let i = 0; i < n; i++) await actions.run('undo', {}); };
@@ -406,7 +443,9 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'page_count', 'pages', 'request', 'translate_on_server']);
+    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'items', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // what was added to the pages, without the text of a text
+    expect(Array.isArray(sentBody(fetchFake).items)).toBe(true);
     // every page with its number, and the current one; no note, since the document was not sent
     expect(sentBody(fetchFake).pages.map(p => p.page)).toEqual(Array.from({ length: sentBody(fetchFake).page_count }, (_, i) => i + 1));
     expect(sentBody(fetchFake).current_page).toBeGreaterThanOrEqual(1);

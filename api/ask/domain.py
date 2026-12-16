@@ -420,6 +420,34 @@ def _check_pages(
         raise invalid_request("Hay páginas repetidas")
 
 
+# Lo que la persona añadió a las páginas (#169): tipos de `remove_items` en shared/tools.json.
+ITEM_TYPES = ("signature", "initials", "stamp", "text", "date", "check", "cert")
+MAX_ITEMS = 200
+
+
+@dataclass(frozen=True)
+class AddedItem:
+    """Un elemento que la persona añadió: su tipo, su página (desde 1) y su id en la web.
+
+    `text` solo lo lleva una fecha: la fecha que se ve. El contenido de un texto no llega.
+    """
+
+    type: str
+    page: int
+    id: str
+    text: str = ""
+
+
+def _check_items(items: Sequence[AddedItem], page_count: int) -> None:
+    if len(items) > MAX_ITEMS:
+        raise invalid_request("Hay demasiados elementos añadidos")
+    for item in items:
+        if item.type not in ITEM_TYPES:
+            raise invalid_request("Un elemento añadido no tiene un tipo válido")
+        if not 1 <= item.page <= page_count:
+            raise invalid_request("Un elemento añadido está en una página que no existe")
+
+
 @dataclass(frozen=True)
 class AskCommand:
     """Petición lista para el caso de uso.
@@ -440,6 +468,8 @@ class AskCommand:
     extra_text: str = ""
     whole_text: str = ""
     pages_sent: tuple[int, ...] = ()
+    # `None` si la web no manda lo añadido (una web anterior a #169); vacía si no hay nada.
+    items: tuple[AddedItem, ...] | None = None
 
     @property
     def document_text(self) -> str:
@@ -466,6 +496,7 @@ class AskCommand:
         translate_on_server: bool = False,
         has_signature: bool | None = None,
         note: str = "",
+        items: Sequence[AddedItem] | None = None,
     ) -> AskCommand:
         """Valida la petición y arma el texto del documento que ve el modelo.
 
@@ -480,8 +511,17 @@ class AskCommand:
         if page_count < 1:
             raise invalid_request("El documento necesita al menos una página")
         _check_pages(pages or (), current_page, page_count)
+        if items is not None:
+            _check_items(items, page_count)
         command = cls(
-            request, "", page_count, client_id, ip, translate_on_server, has_signature
+            request,
+            "",
+            page_count,
+            client_id,
+            ip,
+            translate_on_server,
+            has_signature,
+            items=None if items is None else tuple(items),
         )
         note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
@@ -621,6 +661,7 @@ _CERT_STEP = re.compile(
     rf"|firma(?:r|lo|la)?{_DOC} digitalmente|firma(?:r|lo|la)? digitalmente{_DOC}"
     r"|(?:pon|poner|usa|usar|anade|anadir) (?:la |mi )?firma digital"
     r"|firma digital|firma con certificado( digital)?"
+    rf"|firma digital (?:con|usando) {_CERTIFICATE}"
     rf"|sign{_DOC_EN} (?:with|using) (?:my |the |a )?(?:digital |fnmt |electronic )?"
     r"certificate(?: from (?:the )?fnmt)?"
     rf"|sign{_DOC_EN} with (?:my |the )?fnmt"
@@ -649,6 +690,7 @@ _INITIALS_STEP = re.compile(
 _DOWNLOAD_STEP = re.compile(
     r"(?:descarga(?:lo|la|melo|mela)?|descargar|bajalo|bajamelo|bajala|bajamela)"
     r"(?: (?:en|como|a) pdf)?|exporta(?:lo|la)? (?:en|como|a) pdf"
+    r"|guarda(?:lo|la|melo|mela)(?: (?:en|como) pdf)?"
     r"|download(?: it)?(?: (?:as|in) (?:a )?pdf)?|export it (?:as|to) (?:a )?pdf"
 )
 _IMAGES = r"(?:imagen|imagenes|png|pngs)"
@@ -742,6 +784,69 @@ _MOVE_STEP = re.compile(
     r"|move (?P<ref_en>.+?) to (?:the )?(?:(?P<first_en>start|beginning|front|top)"
     r"|(?P<last_en>end|back|bottom)|(?:position|page) (?P<to_en>\d{1,4}))"
 )
+
+# Quitar lo que la persona añadió (#169): «quita mi firma», «borra la fecha de la página 2»,
+# «quita todo lo que he puesto», "remove my signature". Nunca páginas: esas son `_DELETE_STEP`.
+_REMOVE_VERB = (
+    r"(?:quita|quitar|quitame|quitale|borra|borrar|borrame|elimina|eliminar|eliminame"
+    r"|suprime|remove|delete|clear|take off|get rid of)"
+)
+_ADDED = (
+    r"(?: (?:que (?:he|has|hemos) (?:puesto|anadido|escrito|agregado)|que (?:puse|anadi|escribi)"
+    r"|(?:i|you) (?:added|put|wrote)|anadid[oa]s?|puest[oa]s?))?"
+)
+_REMOVE_TARGETS = (
+    ("cert", r"(?:(?:la|mi|the|my) )?(?:firma digital|firma (?:con|del) certificado|digital signature)"),
+    ("signature", r"(?:(?:la|mi|las|mis|tu|the|my) )?(?:firmas?|signatures?)"),
+    ("initials", r"(?:(?:las|mis|la|mi|the|my) )?(?:iniciales|rubricas?|initials)"),
+    ("stamp", r"(?:(?:el|mi|los|the|my) )?(?:sellos?|stamps?)"),
+    ("date", r"(?:(?:la|las|the) )?(?:fechas?(?: de hoy)?|dates?)"),
+    ("check", r"(?:(?:la|las|el|los|the) )?(?:marcas?|ticks?|checks?|checkmarks?|cruz|x)"),
+    ("text", r"(?:(?:el|los|the) )?(?:textos?|texts?)"),
+)
+_REMOVE_STEP = re.compile(
+    rf"{_REMOVE_VERB} (?:"
+    + "|".join(f"(?P<{name}>{target})" for name, target in _REMOVE_TARGETS)
+    + rf"){_ADDED}(?: (?:de|en|from|on) (?P<where>.+))?"
+)
+_REMOVE_ALL_STEP = re.compile(
+    rf"{_REMOVE_VERB} (?:todo lo (?:que (?:he|has) (?:puesto|anadido|agregado)|que (?:puse|anadi)"
+    r"|anadido|puesto)|todos los elementos(?: anadidos)?"
+    r"|everything (?:i|you) (?:added|put)|all (?:my|the) (?:additions|added items))"
+)
+
+
+def _remove(
+    step: str, page_count: int, items: Sequence[AddedItem] | None
+) -> dict[str, Any] | None:
+    """`remove_items` de una orden clara de quitar, o `None`.
+
+    Con `items` (lo que la web dice que hay), si nada encaja con la orden, `None`: el modelo
+    explica que no hay nada de eso que quitar.
+    """
+    if _REMOVE_ALL_STEP.fullmatch(step):
+        if items is not None and not items:
+            return None
+        return {"name": "remove_items", "input": {"which": "all"}}
+    found = _REMOVE_STEP.fullmatch(step)
+    if not found:
+        return None
+    kind = next(name for name, _ in _REMOVE_TARGETS if found.group(name))
+    where: dict[str, Any] = {}
+    if found.group("where"):
+        if _ALL_PAGES.fullmatch(found.group("where")):
+            where = {}
+        else:
+            pages = _pages_of(found.group("where"), page_count)
+            if pages is None or len(pages) != 1:
+                return None
+            where = {"page": pages[0]}
+    if items is not None and not any(
+        item.type == kind and item.page == where.get("page", item.page) for item in items
+    ):
+        return None
+    return {"name": "remove_items", "input": {"type": kind, **where, "which": "all"}}
+
 
 # Páginas de una orden: «la página 2», «las páginas 2 y 3», «de la 2 a la 4», «la 3»,
 # «la última», «todas», "pages 1-3", "the last page", "every page".
@@ -959,9 +1064,15 @@ def _move(found: re.Match, page_count: int) -> dict[str, Any] | None:
 
 
 def _rule_for_step(
-    step: str, page_count: int, has_signature: bool | None, request: str
+    step: str,
+    page_count: int,
+    has_signature: bool | None,
+    request: str,
+    items: Sequence[AddedItem] | None = None,
 ) -> dict[str, Any] | None:
     """La llamada de una orden que encaja entera con `step`, o `None`."""
+    if _REMOVE_STEP.fullmatch(step) or _REMOVE_ALL_STEP.fullmatch(step):
+        return _remove(step, page_count, items)
     if _FILL_STEP.fullmatch(step):
         return {"name": "fill", "input": {}}
     if _CERT_STEP.fullmatch(step):
@@ -1052,7 +1163,10 @@ def _fixed_answer(request: str, page_count: int) -> list[dict[str, Any]] | None:
 
 
 def plan_by_rules(
-    request: str, page_count: int, has_signature: bool | None = None
+    request: str,
+    page_count: int,
+    has_signature: bool | None = None,
+    items: Sequence[AddedItem] | None = None,
 ) -> list[dict[str, Any]] | None:
     """Plan de una petición de órdenes comunes y sin ambigüedad, sin llamar al modelo.
 
@@ -1062,7 +1176,9 @@ def plan_by_rules(
     entero en una orden cerrada: rellenar, firmar, firmar con certificado (la ventana
     del certificado), poner la fecha, las iniciales o la rúbrica, marcar una casilla,
     descargar en PDF, como imágenes o la página actual, deshacer, rehacer, añadir o abrir
-    otro documento, enviar a firmar, y borrar, girar o mover páginas. Ante cualquier duda
+    otro documento, enviar a firmar, quitar lo añadido (firma, iniciales, sello, fecha,
+    marca, texto, firma digital o todo; con `items`, solo si hay algo que encaje) y borrar,
+    girar o mover páginas. Ante cualquier duda
     devuelve `None` y la petición va al modelo: negación, condición, otra pregunta,
     marcador de dato personal, página fuera del documento, borrar todas las páginas,
     más de `RULES_MAX_STEPS` pasos, dos pasos iguales o un paso sin orden.
@@ -1083,12 +1199,41 @@ def plan_by_rules(
     steps = [step for step in steps if step]
     if not steps or len(steps) > RULES_MAX_STEPS:
         return None
-    calls = [_rule_for_step(step, page_count, has_signature, request) for step in steps]
+    calls = [
+        _rule_for_step(step, page_count, has_signature, request, items)
+        for step in steps
+    ]
     if any(call is None for call in calls):
         return None
     if len({str(call) for call in calls}) != len(calls):
         return None
     return [call for call in calls if call is not None]
+
+
+# Tope de `answer` de shared/tools.json (`answer_max_chars`): el guardrail descarta lo que llega a él.
+ANSWER_MAX_CHARS = 600
+
+
+def clip_answers(
+    tool_calls: Sequence[dict], limit: int = ANSWER_MAX_CHARS
+) -> list[dict]:
+    """Copias de las llamadas con el texto de cada `answer` por debajo de `limit`.
+
+    Un resumen largo se corta en una palabra y acaba en «…», como hace la web, en vez de
+    perderse entero en el guardrail de salida (#169). Lo demás no cambia.
+    """
+    clipped = []
+    for call in tool_calls:
+        inputs = call.get("input") if isinstance(call, dict) else None
+        text = inputs.get("text") if isinstance(inputs, dict) else None
+        if call.get("name") != "answer" or not isinstance(text, str) or len(text) < limit:
+            clipped.append(call)
+            continue
+        cut = text[: limit - 2]
+        space = cut.rfind(" ")
+        short = (cut[:space] if space > limit // 2 else cut).rstrip(" ,;:") + "…"
+        clipped.append({**call, "input": {**inputs, "text": short}})
+    return clipped
 
 
 def is_answer_only(tool_calls: Sequence[dict]) -> bool:

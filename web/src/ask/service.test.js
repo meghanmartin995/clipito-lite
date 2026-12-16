@@ -129,6 +129,13 @@ describe('runAsk', () => {
     expect(deps.client.ask).toHaveBeenCalledWith({ request: 'x', pageText: '{{name}} vive aquí', pageCount: 2, hasSignature: false });
   });
 
+  test('sends what the person added when the dependency exists', async () => {
+    const { deps } = setup(ok([]));
+    deps.items = () => [{ type: 'date', page: 1, id: 'k2', text: '16/12/2026' }];
+    await runAsk('quita la fecha', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith(expect.objectContaining({ items: [{ type: 'date', page: 1, id: 'k2', text: '16/12/2026' }] }));
+  });
+
   test('sends the pages, the current page and the state of the send when pages() exists, with the saved details masked', async () => {
     const { deps } = setup(ok([]));
     deps.pages = async () => ({ pages: [{ n: 1, text: 'Titular: Ana Pérez' }, { n: 2, text: 'Firma' }], current: 2, status: ' Enviado a Laura. ' });

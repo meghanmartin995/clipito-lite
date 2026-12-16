@@ -2,6 +2,8 @@
 const UNAVAILABLE = { ok: false, reason: 'unavailable', counted: false };
 const ASLEEP = { ok: false, reason: 'asleep', counted: false };
 const SLEEPING_STATUSES = [502, 503, 504];
+// The API takes at most 200 added items (type, page, id; a date also its text).
+export const MAX_ITEMS = 200;
 
 /* The API always answers with JSON that carries a text detail or error; a proxy page or an empty body means it is asleep. */
 async function hasApiBody(response) {
@@ -21,7 +23,7 @@ function readTranslation(value) {
 export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/api/ask`;
 
-  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, translateOnServer = false }, { timeoutMs } = {}) {
+  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, translateOnServer = false }, { timeoutMs } = {}) {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -41,6 +43,7 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
             ...(Array.isArray(pages) && Number.isInteger(currentPage) ? { current_page: currentPage } : {}),
             ...(typeof note === 'string' && note ? { note } : {}),
             ...(typeof hasSignature === 'boolean' ? { has_signature: hasSignature } : {}),
+            ...(Array.isArray(items) ? { items: items.slice(0, MAX_ITEMS) } : {}),
             ...(translateOnServer ? { translate_on_server: true } : {}),
           }),
           signal: controller.signal,

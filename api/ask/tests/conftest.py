@@ -95,6 +95,7 @@ class FakeModel:
         self.calls: list[tuple[str, str]] = []
         self.page_counts: list[int] = []
         self.extra_texts: list[str] = []
+        self.items: list = []
 
     def plan(
         self,
@@ -103,7 +104,9 @@ class FakeModel:
         page_count: int = 1,
         has_signature: bool | None = None,
         extra_text: str = "",
+        items=None,
     ) -> ModelReply:
+        self.items.append(items)
         self.calls.append((request, page_text))
         self.page_counts.append(page_count)
         self.extra_texts.append(extra_text)
@@ -248,6 +251,7 @@ def command(
     ip: str = "10.0.0.1",
     translate_on_server: bool = False,
     has_signature: bool | None = None,
+    items: list | None = None,
 ) -> AskCommand:
     return AskCommand.create(
         request,
@@ -257,6 +261,7 @@ def command(
         ip,
         translate_on_server=translate_on_server,
         has_signature=has_signature,
+        items=items,
     )
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from api.ask.infrastructure.prompts import (
     PROMPT_TRANSLATE,
     PROMPT_VERSION,
     PROMPTS,
+    added_block,
     document_block,
     document_parts,
 )
@@ -71,6 +73,7 @@ class OllamaModel:
         page_count: int,
         has_signature: bool | None = None,
         extra_text: str = "",
+        items: Sequence[Any] | None = None,
     ) -> ModelReply:
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         data = self._chat(
@@ -81,7 +84,11 @@ class OllamaModel:
                     {"role": "system", "content": PROMPTS[self._prompt_version]},
                     {
                         "role": "user",
-                        "content": f"{head}{tail}\n\n{request}",
+                        "content": "\n\n".join(
+                            part
+                            for part in (f"{head}{tail}", added_block(items), request)
+                            if part
+                        ),
                     },
                 ],
             },

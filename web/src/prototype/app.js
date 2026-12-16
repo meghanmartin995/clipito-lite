@@ -8,7 +8,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import { plusKey, plusLetter } from './plus-keys.js';
 import '../sign/sign.css';
@@ -584,7 +584,11 @@ function focusEnd(t){ if(!t) return; t.focus(); const r=document.createRange(); 
 function select(el){ if(GROUP.size){ GROUP.clear(); groupTouch=false; showGroup(); } const ae=document.activeElement; if(el&&ae&&ae!==document.body&&ae.closest?.('input,textarea,select,[contenteditable]')&&!el.contains(ae)) ae.blur(); document.querySelectorAll('#pages .pl.sel').forEach(x=>x.classList.remove('sel')); selPl=el||null; el?.classList.add('sel'); syncTextBar(); }
 function removePl(el){ removePls([el]); }
 /* Removes the elements as one change: one Deshacer brings them all back. */
-function removePls(els){ els=els.filter(el=>el?.isConnected); if(removePls.busy||!els.length) return; removePls.busy=true; const keys=els.map(plKey); push(); els.forEach(el=>animate(el,[{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'})); setTimeout(()=>{ removePls.busy=false; const gone=removeMany(S.pages,keys); selPl=null; GROUP.clear(); groupTouch=false; showGroup(); const has=t=>gone.some(g=>g.t===t); if((has('sig')||has('cert'))&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(has('cert')&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); },140); }
+function removePls(els){ els=els.filter(el=>el?.isConnected); if(els.length) removeKeys(els.map(plKey),els); }
+/* The same removal by keys "page:index" (the ask box's remove_items); 'mine' is the sample's own signature line. Resolves when they are gone. */
+function removeKeys(keys,els=[]){ const real=keys.filter(k=>k!=='mine'), own=keys.includes('mine'); if(removePls.busy||(!real.length&&!own)) return Promise.resolve(); removePls.busy=true; push();
+  if(!els.length) els=real.map(k=>{ const {page,index}=parseKey(k); return document.querySelector(`#pages .pl[data-p="${page}"][data-j="${index}"]`); }).filter(Boolean);
+  els.forEach(el=>animate(el,[{opacity:1},{opacity:0,transform:'translate(-50%,-50%) scale(.8)'}],{duration:150,easing:'ease-in',fill:'forwards'})); return new Promise(res=>setTimeout(()=>{ removePls.busy=false; const gone=removeMany(S.pages,real); if(own){ S.mine=null; S.stage='sign'; } selPl=null; GROUP.clear(); groupTouch=false; showGroup(); const has=t=>gone.some(g=>g.t===t); if((has('sig')||has('cert'))&&!pageOf(3)&&!S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))){ S.mine=null; S.stage='sign'; } if(has('cert')&&S.mine==='cert'&&pageOf(3)&&!hasPlacedCert()){ S.mine=null; S.stage='sign'; } render(); chg('Quitado'); res(); },140)); }
 /* Several elements chosen together (GROUP: their keys "page:index"). With the mouse: a box dragged over the page, or Shift + click; on a phone: a long press, then taps.
    groupTouch: chosen by touch, so the bar shows Borrar (N) and a tap adds or takes out an element. One element chosen with the mouse is the usual selection (selPl). */
 let GROUP=new Set(), groupTouch=false;
@@ -726,7 +730,8 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
   showPage:i=>document.querySelectorAll('#pages .sheet')[i]?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),
   askUser:w=>{ if(w==='details') fx.openDetails(); else askUserOther({window:w}); },
   selected:()=>{ const a=selPl&&S.pages[+selPl.dataset.p]?.adds?.[+selPl.dataset.j]; return a?{page:+selPl.dataset.p,index:+selPl.dataset.j,item:a,el:selPl}:null; },
-  push, removeSelected:()=>removePl(selPl), refreshItem:(el,a)=>{ el.style.setProperty('--s',a.s||1); el.setAttribute('data-align',a.align||'left'); el.setAttribute('data-color',a.color||'blue'); el.toggleAttribute('data-bold',!!a.bold); },
+  push, removeSelected:()=>removePl(selPl), removeItems:keys=>removeKeys(keys),
+  ownItems:()=>{ const p=pageOf(3); return p&&S.mine==='sig'?[{type:'signature',page:p,id:'mine',key:'mine'}]:p&&S.mine==='cert'&&!hasPlacedCert()?[{type:'cert',page:p,id:'mine',key:'mine'}]:[]; }, refreshItem:(el,a)=>{ el.style.setProperty('--s',a.s||1); el.setAttribute('data-align',a.align||'left'); el.setAttribute('data-color',a.color||'blue'); el.toggleAttribute('data-bold',!!a.bold); },
   signing:()=>({png:mySig,text:SIGTXT,ink:INK,initials:initials(),today}),
   toast, clearSigning:()=>{ mySig=null; SIGTXT=''; INK='#1f2a6b'; sigSaved=false; INI=''; STAMP={name:'',cif:'',city:''}; render(); } });
 // ask_user: fill registers it last and takes 'details'; the rest comes here. The signature window behaves as sign/ wants.
@@ -933,5 +938,5 @@ dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.m
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
 startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
-  sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate(), toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+  sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate(), toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }

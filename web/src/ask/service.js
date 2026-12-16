@@ -261,6 +261,8 @@ export async function runAsk(request, deps) {
     ...text,
     pageCount: pageCount(),
     ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
+    // What the person added to the pages, so «quita mi firma» knows there is one: type, page and id, never the text of a text.
+    ...(deps.items ? { items: deps.items() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
   });
   if (!result.ok) {

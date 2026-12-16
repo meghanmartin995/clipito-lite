@@ -176,6 +176,19 @@ describe('ask client with the new fields', () => {
     expect('has_signature' in bodies[2]).toBe(false);
   });
 
+  test('sends items only when it is a list, at most 200', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    const client = make(fetch);
+    const item = { type: 'signature', page: 1, id: 'a1' };
+    await client.ask({ ...input, items: [item] });
+    await client.ask({ ...input, items: Array(250).fill(item) });
+    await client.ask({ ...input });
+    const bodies = fetch.mock.calls.map(call => JSON.parse(call[1].body));
+    expect(bodies[0].items).toEqual([item]);
+    expect(bodies[1].items).toHaveLength(200);
+    expect('items' in bodies[2]).toBe(false);
+  });
+
   test('sends translate_on_server only when asked', async () => {
     const fetch = reply(200, { blocked: false, tool_calls: [] });
     await make(fetch).ask({ ...input, translateOnServer: true });
