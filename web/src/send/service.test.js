@@ -239,9 +239,9 @@ describe('texts of the state', () => {
     expect(offersSend({ ...base, hasSite: false, entry: null })).toBe(false);
   });
 
-  test('the window opens on «Para que firme» with a site for someone else, on «Solo enviar» without one, and only shares a certified document', () => {
+  test('the window opens on «Para que firme» with a site for someone else, also without one, and only shares a certified document', () => {
     expect(sendModes({ hasSite: true })).toEqual({ modes: ['sign', 'share'], mode: 'sign' });
-    expect(sendModes({ hasSite: false })).toEqual({ modes: ['sign', 'share'], mode: 'share' });
+    expect(sendModes({ hasSite: false })).toEqual({ modes: ['sign', 'share'], mode: 'sign' });
     expect(sendModes({ hasSite: true, certified: true })).toEqual({ modes: ['share'], mode: 'share' });
   });
 

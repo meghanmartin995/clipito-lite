@@ -948,11 +948,12 @@ describe('Solo enviar', () => {
     expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Quién firma');
   });
 
-  test('without a site for someone else it opens on «Solo enviar»', async () => {
+  test('without a site for someone else it still opens on «Para que firme»; «Solo enviar» is one tap away', async () => {
     const { send } = setup({ host: noOtherSite });
     send.open('Laura');
     await vi.advanceTimersByTimeAsync(0);
-    expect(mode()).toBe('Solo enviar');
+    expect(mode()).toBe('Para que firme');
+    layer.querySelector('[data-mode="share"]').click();
     expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Para quién');
     expect($('#sendNote').textContent).toContain('7 días');
   });
@@ -970,7 +971,7 @@ describe('Solo enviar', () => {
     const { send } = setup({ host: noOtherSite });
     await send.refresh();
     send.open('Laura');
-    expect(mode()).toBe('Solo enviar');
+    expect(mode()).toBe('Para que firme');
   });
 
   test('a choice she made is kept when the site is known later', async () => {
