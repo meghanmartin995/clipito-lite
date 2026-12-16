@@ -5,7 +5,7 @@ import { captureError } from '../sentry.js';
 import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint, freeStamp, partiesOf, partyAreas, partyAt, roleOfChoice } from './spots.js';
-import { askSide, askFillSide } from './strings.js';
+import { askSide, askFillSide, SIGN_EN } from './strings.js';
 import { textFormat, toDrawable, signatureWidth, certStampSize } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
@@ -201,6 +201,29 @@ async function place(spot, fitted) {
   if (sel?.el) host.refreshItem(sel.el, item);
 }
 
+/* The «Firma aquí» flag of a preview: a small paper tab at its left edge that points at it, so the pale signature reads as a place to press and not
+   as one already signed. It is part of the preview's button (pressing it signs there) and goes with it; it is never an element of the page, so the
+   download and the thumbnails never draw it. aria-hidden: the button already says «Firma aquí». */
+const signTab = () => `<span class="signtab" aria-hidden="true">${document.documentElement.lang === 'en' ? SIGN_EN['Firma aquí'] : 'Firma aquí'}</span>`;
+
+/* The flag stays on the page and clear of the preview on its left (the other party's, in a side question): with no room there, it moves right
+   and overlaps the start of its own preview. Measured once the previews are on the page; the margin is in the preview's own units, scaled by --s. */
+function keepTabsOnSheet(buttons, sheet) {
+  const page = sheet.getBoundingClientRect();
+  if (!page.width) return;
+  for (const b of buttons) {
+    const tab = b.querySelector('.signtab');
+    const box = tab.getBoundingClientRect();
+    const left = buttons.filter(o => o !== b).map(o => o.getBoundingClientRect())
+      .filter(r => r.right <= b.getBoundingClientRect().left + 1 && r.bottom > box.top && r.top < box.bottom)
+      .reduce((most, r) => Math.max(most, r.right + 4), page.left + 4);
+    const shift = left - box.left;
+    if (shift <= 0) continue;
+    const s = parseFloat(b.style.getPropertyValue('--s')) || 1;
+    tab.style.marginRight = `${parseFloat(getComputedStyle(tab).marginRight) - shift / s}px`;
+  }
+}
+
 /* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there.
    live(): false once the previews are no longer wanted (the question ended, another render), so they are not drawn late. */
 async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
@@ -220,11 +243,12 @@ async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
     if (s.s !== 1) b.style.setProperty('--s', s.s);
     b.setAttribute('aria-label', 'Firma aquí');
     b.title = 'Firma aquí';
-    b.innerHTML = host.signatureHtml();
+    b.innerHTML = host.signatureHtml() + signTab();
     b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); onPick(spot, s); };
     c.appendChild(b);
     first ||= b;
   });
+  document.querySelectorAll('#pages .sheet .content').forEach(c => keepTabsOnSheet([...c.querySelectorAll(':scope > .signprev')], c));
   return first;
 }
 
