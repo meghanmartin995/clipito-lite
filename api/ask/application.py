@@ -614,9 +614,7 @@ class AnswerAsk:
             seconds = self._pause.start(self._clock.elapsed(), rate_limited)
             logger.warning(
                 "Anthropic responde %s: la caja se pausa %d s",
-                "429 sin retry-after"
-                if rate_limited
-                else "sin crédito o límite de gasto",
+                "429 sin retry-after" if rate_limited else "sin crédito o límite de gasto",
                 seconds,
             )
             trace.outcome = "budget"

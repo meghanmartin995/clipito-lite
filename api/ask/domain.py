@@ -109,8 +109,7 @@ def compose_document(
 _PAGE_MARK = re.compile(r"^(\[Página \d+( \(actual\))?\]|Página \d+( \(actual\))?)$")
 # Encabezado de página del texto que llega, con corchetes o sin ellos (la web de antes de #127).
 _PAGE_HEADING = re.compile(
-    r"^[ \t]*\[?[ \t]*Página[ \t]+(\d+)(?:[ \t]*\(actual\))?[ \t]*\]?[ \t]*$",
-    re.MULTILINE,
+    r"^[ \t]*\[?[ \t]*Página[ \t]+(\d+)(?:[ \t]*\(actual\))?[ \t]*\]?[ \t]*$", re.MULTILINE
 )
 
 
@@ -454,9 +453,7 @@ def _check_items(items: Sequence[AddedItem], page_count: int) -> None:
         if item.type not in ITEM_TYPES:
             raise invalid_request("Un elemento añadido no tiene un tipo válido")
         if not 1 <= item.page <= page_count:
-            raise invalid_request(
-                "Un elemento añadido está en una página que no existe"
-            )
+            raise invalid_request("Un elemento añadido está en una página que no existe")
 
 
 @dataclass(frozen=True)
@@ -814,18 +811,12 @@ _ADDED = (
     r"|(?:i|you) (?:added|put|wrote)|anadid[oa]s?|puest[oa]s?))?"
 )
 _REMOVE_TARGETS = (
-    (
-        "cert",
-        r"(?:(?:la|mi|the|my) )?(?:firma digital|firma (?:con|del) certificado|digital signature)",
-    ),
+    ("cert", r"(?:(?:la|mi|the|my) )?(?:firma digital|firma (?:con|del) certificado|digital signature)"),
     ("signature", r"(?:(?:la|mi|las|mis|tu|the|my) )?(?:firmas?|signatures?)"),
     ("initials", r"(?:(?:las|mis|la|mi|the|my) )?(?:iniciales|rubricas?|initials)"),
     ("stamp", r"(?:(?:el|mi|los|the|my) )?(?:sellos?|stamps?)"),
     ("date", r"(?:(?:la|las|the) )?(?:fechas?(?: de hoy)?|dates?)"),
-    (
-        "check",
-        r"(?:(?:la|las|el|los|the) )?(?:marcas?|ticks?|checks?|checkmarks?|cruz|x)",
-    ),
+    ("check", r"(?:(?:la|las|el|los|the) )?(?:marcas?|ticks?|checks?|checkmarks?|cruz|x)"),
     ("text", r"(?:(?:el|los|the) )?(?:textos?|texts?)"),
 )
 _REMOVE_STEP = re.compile(
@@ -866,8 +857,7 @@ def _remove(
                 return None
             where = {"page": pages[0]}
     if items is not None and not any(
-        item.type == kind and item.page == where.get("page", item.page)
-        for item in items
+        item.type == kind and item.page == where.get("page", item.page) for item in items
     ):
         return None
     return {"name": "remove_items", "input": {"type": kind, **where, "which": "all"}}
@@ -1294,11 +1284,7 @@ def clip_answers(
     for call in tool_calls:
         inputs = call.get("input") if isinstance(call, dict) else None
         text = inputs.get("text") if isinstance(inputs, dict) else None
-        if (
-            call.get("name") != "answer"
-            or not isinstance(text, str)
-            or len(text) < limit
-        ):
+        if call.get("name") != "answer" or not isinstance(text, str) or len(text) < limit:
             clipped.append(call)
             continue
         cut = text[: limit - 2]
