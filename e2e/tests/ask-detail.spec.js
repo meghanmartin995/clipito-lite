@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { FORM } from '../fixtures/samples.js';
-import { DETAILS, askBox, fillFirstTime, openApp, openPdf } from '../fixtures/app.js';
+import { DETAILS, askBox, fillFirstTime, openApp, openPdf, drawSignature } from '../fixtures/app.js';
 
 const ask = async (page, text) => {
   await askBox(page).fill(text);
@@ -43,7 +43,7 @@ test('after the signature window saves, the request goes on with its next steps'
   await ask(page, 'fírmalo y mándaselo a Lucía para que firme');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
-  await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(page.getByRole('dialog').getByLabel('Quién firma')).toHaveValue('Lucía');
