@@ -89,11 +89,11 @@ services:
     name: clipito-lite-gotenberg
     runtime: image
     image:
-      url: docker.io/gotenberg/gotenberg:8.15.3
+      url: docker.io/gotenberg/gotenberg:9.15.0-libreoffice
     plan: free
     region: frankfurt
     healthCheckPath: /health
-    dockerCommand: gotenberg --api-enable-basic-auth --chromium-disable-routes=true
+    dockerCommand: gotenberg --api-enable-basic-auth
     envVars:
       - key: PORT
         value: "3000"

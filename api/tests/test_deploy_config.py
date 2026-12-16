@@ -74,7 +74,9 @@ def test_blueprint_declares_api_and_converter():
     command = re.search(r"^\s+dockerCommand:\s*(.+)$", body, re.MULTILINE)
     assert command
     assert "--api-enable-basic-auth" in command.group(1).split()
-    assert "--chromium-disable-routes=true" in command.group(1).split()
+    # La variante -libreoffice no trae Chromium: Gotenberg 9 rechaza sus opciones.
+    assert tag.group(1).endswith("-libreoffice")
+    assert not any(flag.startswith("--chromium") for flag in command.group(1).split())
 
 
 def test_converter_needs_no_manual_secrets():
