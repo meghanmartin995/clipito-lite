@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { openApp, openPdf } from '../fixtures/app.js';
+import { drawSignature, openApp, openPdf } from '../fixtures/app.js';
 
 /* #213: a row of the + menu stays on after a click, like a stamp, until Esc, its letter again, the +, another row,
    a click on a placed item, a dialog or another document. Firma digital and Texto still end after one click. */
@@ -24,8 +24,7 @@ test('one pick of Firma places three signatures with three clicks; each is its o
   await page.getByRole('menuitem', { name: 'Firma', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
-  await dialog.getByLabel('Tu nombre').fill('Laura Martín');
-  await dialog.locator('.btn.primary').click();
+  await drawSignature(page, { press: true });
   await expect(dialog).toBeHidden();
 
   await expect(status(page, isMobile, 'Firma', 'tu firma')).toBeVisible();
