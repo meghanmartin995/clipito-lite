@@ -145,6 +145,7 @@ test(MARK, async ({ page, context, api }) => {
   await laura.mouse.down();
   await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await laura.mouse.up();
+  await laura.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await mark.click();
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(1);
