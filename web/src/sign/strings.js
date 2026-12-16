@@ -1,6 +1,7 @@
 /* New messages: Spanish text -> English text, merged into the prototype dictionary. */
 export const SIGN_EN = {
   'Elige dónde firmar': 'Choose where to sign',
+  'Firma aquí': 'Sign here',
   'Alinear a la izquierda': 'Align left',
   'Alinear al centro': 'Align center',
   'Alinear a la derecha': 'Align right',

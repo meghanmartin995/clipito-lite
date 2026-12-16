@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import forge from 'node-forge';
 import { PDFDocument } from '@cantoo/pdf-lib';
@@ -56,6 +57,20 @@ describe('pdf signer', () => {
     const original = sample();
     const { signed } = await sign(original);
     expect((await PDFDocument.load(signed)).getPageCount()).toBe((await PDFDocument.load(original)).getPageCount());
+  });
+
+  test('signs a PDF of several megabytes, as a photo or a scan makes, without overflowing the stack (#186)', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([595, 842]);
+    const noise = randomBytes(6 * 1024 * 1024); // does not compress, as a JPEG does not
+    await doc.attach(noise, 'foto.bin', { mimeType: 'application/octet-stream' });
+    const big = await doc.save({ useObjectStreams: false });
+    expect(big.length).toBeGreaterThan(5 * 1024 * 1024);
+    const { signed, made } = await sign(big);
+    const info = inspectSignature(signed, made.certificate);
+    expect(info.coversFile).toBe(true);
+    expect(info.digestMatches).toBe(true);
+    expect(info.signatureValid).toBe(true);
   });
 
   test('a chain of three certificates fits in the reserved /Contents', async () => {

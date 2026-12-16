@@ -1,4 +1,4 @@
-import { PDFName } from '@cantoo/pdf-lib';
+import { PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, DEMO, FUNNY } from '../fixtures/samples.js';
 import { DETAILS, askBox, askWhenFree, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
@@ -319,4 +319,55 @@ test('a click on the line of underscores signs too, and settles the side: the ot
   await page.mouse.click(at.x, at.y);
   await expect(page.locator('#pages .pltext')).toHaveCount(1);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+});
+
+/* The strings a page writes, literal and hex, as Latin-1: enough to tell whether a text reached the file. */
+function pageStrings(pdf) {
+  const out = [];
+  for (const page of pdf.getPages()) {
+    const contents = page.node.Contents();
+    const streams = contents instanceof PDFArray ? contents.asArray().map(ref => pdf.context.lookup(ref)) : [contents];
+    for (const stream of streams) {
+      if (!(stream instanceof PDFRawStream)) continue;
+      const ops = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode());
+      for (const m of ops.matchAll(/\(((?:\\.|[^\\)])*)\)|<([0-9A-Fa-f\s]+)>/g)) out.push(m[1] ?? Buffer.from(m[2].replace(/\s/g, ''), 'hex').toString('latin1'));
+    }
+  }
+  return out.join(' ');
+}
+
+test('every signature preview carries the «Firma aquí» flag, pressing it signs, and the flag never reaches the download', async ({ page, api }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await askToSign(page, api);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  // the side question: a flag on each preview
+  await expect(page.locator('#pages .signprev')).toHaveCount(2);
+  await expect(page.locator('#pages .signprev .signtab')).toHaveText(['Firma aquí', 'Firma aquí']);
+  await page.locator('#pages .signprev .signtab').last().click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('.signtab')).toHaveCount(0);
+  expect(await signatureLeft(page)).toBeGreaterThan(50);
+
+  // with the signature saved, another document shows its one clear site as a preview, with its flag, until it is signed
+  await page.getByRole('button', { name: 'Archivos' }).click();
+  const contract = DEMO.find(path => path.endsWith('01-contrato-alquiler-habitacion.pdf'));
+  await openPdf(page, contract);
+  const { Nombre, 'DNI / NIE': dni, Domicilio } = DETAILS; // the three details it asks for
+  await fillFirstTime(page, { Nombre, 'DNI / NIE': dni, Domicilio }, { side: 'arrendatari[oa]' });
+  const flag = page.locator('#pages .signprev .signtab');
+  await expect(flag).toHaveCount(1);
+  await expect(flag).toBeVisible();
+  await expect(flag).toHaveText('Firma aquí');
+  await expect(page.locator('#rail .signtab')).toHaveCount(0); // the thumbnails draw the PDF, never the preview
+
+  const { pdf } = await downloadPdf(page);
+  const written = pageStrings(pdf);
+  expect(written).toContain(DETAILS.Nombre); // what was filled is read, so the check below can see a text
+  expect(written).not.toContain('Firma aqu');
+  expect(written).not.toContain('Sign here');
+  const images = pdf.getPages().flatMap(p => p.node.Resources()?.lookup?.(PDFName.of('XObject'))?.keys?.() ?? []);
+  expect(images).toHaveLength(0); // nor the preview's signature
 });

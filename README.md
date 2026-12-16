@@ -6,11 +6,13 @@ A free, open-source web app that fills, signs and sends PDFs in one flow, for an
 
 You drop in a PDF, a Word file or a photo, and the main button does the next step: **Fill for me → Sign for me → Send → Download**. Whoever needs to sign does it from a link on their phone, with no account.
 
+**Links:** [App](https://lite.clipito.app/app/) · [Landing](https://lite.clipito.app) · [Demo video](https://lite.clipito.app/demo/clipito-demo.mp4) · [Presentation](https://claude.ai/artifact/FrCbwe3WpbYLEKWHgvZT19) ([PDF](docs/presentacion.pdf)) · [PRD](PRD.md) ([ES](PRD.es.md)) · [Demo script](docs/demo.md) · [Model card and evals](docs/model-card.md) · [AI usage](docs/ai-usage.md) · [Load test](docs/load-test.md) · [Issues](https://github.com/meghanmartin995/clipito-lite/issues?q=is%3Aissue)
+
 - Prototype: https://claude.ai/artifact/DGozPrPRKAMXXNaRfy65Hb (in Spanish; add `?lang=en` to see it in English). Main flows: [docs/use-cases.md](docs/use-cases.md)
 - Product requirements: [PRD.md](PRD.md) · [en español](PRD.es.md)
 - Live site: https://lite.clipito.app (landing) and https://lite.clipito.app/app/ (app). API: https://clipito-lite-api.onrender.com, kept awake 22 hours a day by a monitor that checks it every 5 minutes except from 03:00 to 04:59 UTC; in that window it sleeps, and the web app wakes it in the background as soon as a page opens
 - Landing page: [web/index.html](web/index.html) and [web/landing/](web/landing/), in Spanish and English (`?lang=en`). It is laid out as a folder with index tabs (home, features, free, FAQ). The hero holds a demo of the app that fills a contract with your data, answers a request, signs it and sends it for signature. Below come six real features, the free plan and the plan with your own Anthropic key, the FAQ and paper clips you can drag; the privacy and language links are in the footer. The hero demo (`web/landing/demo.js`) and the feature images are drawn in HTML and CSS; the landing has no video or screenshots and serves its own fonts (Inter and Caveat). [landing.html](landing.html) is the landing of the paid Clipito.
-- Presentation: [docs/presentacion.pdf](docs/presentacion.pdf), in Spanish · Demo script for the video: [docs/demo.md](docs/demo.md)
+- Presentation: [online](https://claude.ai/artifact/FrCbwe3WpbYLEKWHgvZT19) and [docs/presentacion.pdf](docs/presentacion.pdf), in Spanish · Demo script for the video: [docs/demo.md](docs/demo.md)
 - Build plan: [docs/build-plan.md](docs/build-plan.md)
 - Operations (monitor, alerts, deploy, rollback, Langfuse export): [docs/operations.md](docs/operations.md), in Spanish · Incident response: [docs/incident-response.md](docs/incident-response.md) · Risk management: [docs/risk-management.md](docs/risk-management.md)
 
