@@ -10,8 +10,8 @@ const ROWS = [
   { name: 'Firma digital', key: 'd', placing: 'la firma digital' },
   { name: 'Sello de empresa', key: 'e', dialog: 'Sello de empresa' },
   { name: 'Texto', key: 't', placing: 'el texto' },
-  { name: 'Fecha', key: 'h', placing: 'la fecha' },
-  { name: 'Marca', key: 'm', placing: 'la marca' },
+  { name: 'Fecha', key: 'h', placing: 'la fecha', status: 'Fecha' },
+  { name: 'Marca', key: 'm', placing: 'la marca', status: 'Marca' },
 ];
 
 /* what the person sees after choosing: place mode and its hint, the dialog, the menu */
@@ -56,7 +56,7 @@ for (const row of ROWS) {
     expect(clicked.menu).toBe(false);
     if (row.placing) {
       expect(clicked.placing).toBe(true);
-      expect(clicked.hint).toMatch(new RegExp(`donde va ${row.placing}$`));
+      expect(clicked.hint).toMatch(row.status ? `${row.status} · Esc para terminar` : new RegExp(`donde va ${row.placing}$`)); // a row that stays on says so (#213)
     } else expect(clicked.dialog).toBe(row.dialog);
     await reset(page);
 

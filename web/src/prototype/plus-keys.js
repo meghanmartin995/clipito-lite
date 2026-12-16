@@ -19,3 +19,14 @@ export function plusKey(e, { doc = false, dialog = false } = {}) {
   if (isTyping(e.target)) return null;
   return PLUS_KEYS[e.key.toLowerCase()] || null;
 }
+
+/* The rows that stay on after a click, like a stamp: each further click places another (issue #213).
+   Firma digital places one certificate signature and Texto starts typing, so both end after one click. */
+export const STICKY = new Set(['sig', 'ini', 'stamp', 'date', 'check']);
+export const isSticky = kind => STICKY.has(kind);
+
+/* What choosing a row (or its letter) does while a row may be on: 'end' turns off the row that is on, 'arm' starts the chosen one. */
+export const pickTool = (on, kind) => (on && isSticky(on) && on === kind ? 'end' : 'arm');
+
+/* The status while a row is on: «Firma · Esc para terminar»; on a phone, the hint to tap (the chip has Listo to end). */
+export const toolStatus = (label, name, touch = false) => (touch ? `Toca donde va ${name}` : `${label} · Esc para terminar`);
