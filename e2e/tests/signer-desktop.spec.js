@@ -1,7 +1,7 @@
 import { PDFDocument, PDFDict, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { drawSignature, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
 
 /* /firmar/ opened on a computer: the document large, the panel at its side with Dibujar (the default) and Escribir. */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
@@ -17,6 +17,7 @@ async function sendToLaura(page) {
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page); // Tu firma opens on Dibujar (#196): Firmar waits for a drawing
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
   await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
