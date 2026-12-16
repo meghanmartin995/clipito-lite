@@ -1,7 +1,7 @@
 import { PDFDocument, PDFDict, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { askBox, fillFirstTime, openApp, openPdf, pressMain, signBackInApp, thumbnails } from '../fixtures/app.js';
+import { askBox, drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp, thumbnails } from '../fixtures/app.js';
 
 /* A signing link opened on a computer: the whole app with the document, Firmar y devolver as the main button and No firmar beside it. */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
@@ -17,6 +17,7 @@ async function sendToLaura(page) {
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
   await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));

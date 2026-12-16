@@ -104,13 +104,24 @@ export async function signBackInApp(laura, { type } = {}) {
       await dialog.getByRole('tab', { name: 'Escribir' }).click();
       await dialog.getByLabel('Tu nombre', { exact: true }).fill(type);
     } else {
-      const pad = await dialog.locator('#mp canvas').boundingBox();
-      await laura.mouse.move(pad.x + 30, pad.y + 80);
-      await laura.mouse.down();
-      for (const [x, y] of [[60, 40], [90, 90], [120, 35], [150, 85], [190, 50], [230, 75]]) await laura.mouse.move(pad.x + x, pad.y + y, { steps: 6 });
-      await laura.mouse.up();
+      await drawSignature(laura);
     }
     await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
   }
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
+}
+
+/* «Tu firma» opens on Dibujar (#196): draws one stroke on its pad, so its main button (Firmar or Guardar) can save it. With press, presses it too. */
+export async function drawSignature(page, { press = false } = {}) {
+  const dialog = page.getByRole('dialog');
+  const canvas = dialog.locator('#mp canvas');
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.3, { steps: 6 });
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.55, { steps: 6 });
+  await page.mouse.up();
+  await expect(dialog.locator('#ps')).toBeEnabled();
+  if (press) await dialog.locator('#ps').click();
 }

@@ -1,6 +1,6 @@
 import { test, expect, answer } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
-import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails } from '../fixtures/app.js';
+import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature } from '../fixtures/app.js';
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
@@ -24,6 +24,7 @@ async function signedByMe(page) {
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
