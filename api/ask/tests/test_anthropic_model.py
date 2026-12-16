@@ -369,7 +369,6 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     )
 
     prompt = PROMPTS["v5"]
-    assert PROMPT_VERSION == "v5"
     assert "`evidence`" in prompt and "(`page`)" in prompt
     for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
         assert f"«{fixed}»" in prompt
@@ -379,7 +378,7 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     assert "también va la llamada que depende de una anterior" in prompt
 
 
-@pytest.mark.parametrize("version", ["v4", "v5"])
+@pytest.mark.parametrize("version", ["v4", "v5", "v6"])
 def test_prompt_names_only_known_tools(version):
     import re
 
@@ -393,6 +392,23 @@ def test_prompt_names_only_known_tools(version):
             or re.fullmatch(r"\{\{\w+\}\}", name)
             or re.fullmatch(r"[a-z]{2}", name)
         ), name
+
+
+def test_v6_is_v5_with_added_items_and_the_common_mixups():
+    """#169: `v6` lee <added> y quita con `remove_items`; aclara `fill`, `text`, `sign` con
+    firma guardada y lo que la app no hace, sin el texto de fuera de tema."""
+    from api.ask.domain import BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE
+
+    prompt = PROMPTS["v6"]
+    assert PROMPT_VERSION == "v6"
+    for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
+        assert f"«{fixed}»" in prompt
+    assert "<added>" in prompt and "`remove_items`" in prompt
+    assert "`which`" in prompt and "`last`" in prompt
+    assert "`fill`" in prompt and "`replace_text` solo cambia" in prompt
+    assert 'signature="none"' in prompt
+    assert "también va la llamada que depende de una anterior" in prompt
+    assert "certificate" not in prompt and "FNMT" not in prompt
 
 
 def test_v4_asks_every_dependent_step_as_a_call_in_the_same_reply():

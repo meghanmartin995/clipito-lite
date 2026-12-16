@@ -687,7 +687,6 @@ def test_fixed_questions_are_answered_from_known_facts(request_text, page_count,
         ("mueve la página 1 al principio", 1),
         ("gira la que está mal", 3),
         ("gira la página 2 un poco", 3),
-        ("borra la fecha", 3),
         ("borra la página en blanco", 3),
         ("delete the blank page", 3),
         # Elementos en varias páginas que la herramienta no admite.

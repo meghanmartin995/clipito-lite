@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Protocol, TypeVar
@@ -13,6 +13,7 @@ from api.ask.domain import (
     BLOCKED_MESSAGE,
     MAX_TRANSLATION_CHARS,
     MONTHLY_BUDGET_USD,
+    AddedItem,
     AskCommand,
     AskError,
     DailyLimits,
@@ -22,6 +23,7 @@ from api.ask.domain import (
     UsageRepository,
     actions_limit_reached,
     budget_exhausted,
+    clip_answers,
     is_answer_only,
     is_blocked_message,
     is_budget_exhausted,
@@ -43,6 +45,7 @@ TOO_MANY_STEPS = "too_many_steps"
 
 __all__ = [
     "ActionModel",
+    "AddedItem",
     "AnswerAsk",
     "AskAnswer",
     "AskCommand",
@@ -211,6 +214,7 @@ class ActionModel(Protocol):
         page_count: int,
         has_signature: bool | None = None,
         extra_text: str = "",
+        items: Sequence[AddedItem] | None = None,
     ) -> ModelReply: ...
 
 
@@ -318,7 +322,9 @@ class AnswerAsk:
         la comprobación del límite con cerrojo."""
         request = command.request.replace(_SEPARATOR_MARK, "")
         return (
-            plan_by_rules(request, command.page_count, command.has_signature)
+            plan_by_rules(
+                request, command.page_count, command.has_signature, command.items
+            )
             is not None
         )
 
@@ -360,7 +366,7 @@ class AnswerAsk:
         # Solo cuenta lo que llega al modelo (#136). Una orden que planean las reglas no lo
         # llama ni cuesta nada: no pasa por el presupuesto, la pausa ni los límites del día.
         by_rules = plan_by_rules(
-            masked.request, command.page_count, command.has_signature
+            masked.request, command.page_count, command.has_signature, command.items
         )
         actions_left = True
         if by_rules is None:
@@ -376,7 +382,9 @@ class AnswerAsk:
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
 
-        valid, dropped = self._guards.validate(reply.tool_calls, command.page_count)
+        valid, dropped = self._guards.validate(
+            clip_answers(reply.tool_calls), command.page_count
+        )
         for item in dropped:
             reason = str(item.get("reason", ""))
             trace.events.append({"guard": "output", **item})
@@ -483,6 +491,7 @@ class AnswerAsk:
                 command.page_count,
                 command.has_signature,
                 extra_text=masked.extra_text,
+                items=command.items,
             ),
         )
 
