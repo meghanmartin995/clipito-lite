@@ -22,6 +22,7 @@ export const COMPRESSING = 'Haciendo el PDF más pequeño…';
 export const LOCKING = 'Bloqueando el PDF…';
 export const PREPARING_IMAGES = 'Preparando las imágenes…';
 export const PREPARING_RECORD = 'Preparando el registro de firma…';
+export const PREPARING_FILE = 'Preparando el archivo…';
 
 /* The second line, once it takes longer than usual. */
 export const WAKING_HINT = 'El servidor se está despertando, unos segundos más';
@@ -52,6 +53,7 @@ export const STATUS_EN = {
   [LOCKING]: 'Locking the PDF…',
   [PREPARING_IMAGES]: 'Preparing the images…',
   [PREPARING_RECORD]: 'Preparing the signing record…',
+  [PREPARING_FILE]: 'Preparing the file…',
   [WAKING_HINT]: 'The server is waking up, a few more seconds',
   [CONVERT_HINT]: 'Large documents take a little while',
   [PHOTO_HINT]: 'Reading a photo or a scan takes a few seconds',
