@@ -6,6 +6,7 @@ import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
 import { addRecordPage } from './record-page.js';
 import { createSendView } from './send-view.js';
+import { copyLink } from './copy-link.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
 import {
@@ -47,15 +48,8 @@ export function startSend(host, deps = {}) {
   const origin = deps.origin ?? (() => globalThis.location.origin);
   const pollMs = deps.pollMs ?? POLL_MS;
   const phonePollMs = deps.phonePollMs ?? PHONE_POLL_MS;
-  const copy = deps.copy ?? (async text => {
-    try {
-      await globalThis.navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  const view = createSendView({ modal: host.modal, close: host.close, lang: host.lang });
+  const copy = deps.copy ?? copyLink;
+  const view = createSendView({ modal: host.modal, close: host.close, lang: host.lang, copy });
   const phoneView = createPhoneView();
 
   const sentKeys = new Map(); // the content of the file at the moment it was sent: memory only
@@ -71,13 +65,31 @@ export function startSend(host, deps = {}) {
   /* Puts the state of the open file's send in the prototype; called when a file opens. */
   const sync = () => host.setTheirs(patchOf(current()));
 
+  /* The link again, copied inside the click that asked for it; if the clipboard does not take it, a window with Copiar enlace. */
   async function copyAgain(entry) {
     const link = signLink(origin(), entry.signerToken);
     if (await copy(link)) host.toast('Enlace copiado');
-    else view.showLink(link);
+    else view.showLink(link, { onCopied: () => host.toast('Enlace copiado') });
   }
 
+  /* Copiar enlace in the window Enviar. The copy starts here, inside the click, before the first await: the browser
+     only lets a page write to the clipboard right after a click, and the send can take seconds (the API may be waking up).
+     It gets the link once the request answers. */
   async function submit(rawName) {
+    let deliver;
+    const linkReady = new Promise(resolve => { deliver = resolve; });
+    const copied = copy(linkReady);
+    let result;
+    try {
+      result = await upload(rawName);
+    } finally {
+      deliver(result?.ok ? result.link : null);
+    }
+    return result.ok ? { ...result, copied: await copied } : result;
+  }
+
+  /* Uploads the document; { ok: true, link } or { ok: false, reason }. */
+  async function upload(rawName) {
     const fileId = host.fileId();
     const signer = cleanName(rawName);
     let bytes;
@@ -102,7 +114,7 @@ export function startSend(host, deps = {}) {
     sync();
     watch(fileId, { now: false });
     const link = signLink(origin(), result.signerToken);
-    return { ok: true, link, copied: await copy(link) };
+    return { ok: true, link };
   }
 
   /* Enviar: the record if she signed, the link again if it is waiting, the window otherwise. */
