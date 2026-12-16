@@ -40,7 +40,15 @@
       "requests": 1,
       "spent_usd": 0.002,
       "cost_source": "estimate"
+    },
+    {
+      "kind": "real",
+      "id": "20261216T115033Z",
+      "url": "http://localhost:8000",
+      "requests": 1034,
+      "spent_usd": 0.031676,
+      "cost_source": "metrics"
     }
   ],
-  "spent_usd": 0.083494
+  "spent_usd": 0.11517
 }

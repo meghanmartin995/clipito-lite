@@ -150,6 +150,8 @@ gh run list --workflow langfuse-export.yml
 gh run download <id de la ejecución>
 ```
 
+La primera ejecución, lanzada a mano desde `main` el 2026-12-16, terminó en verde en 2 min 50 s: 17 261 observaciones y 5295 puntuaciones del 2026-12-09 al 2026-12-15, en un artefacto de 610 643 bytes que caduca el 2027-01-08.
+
 `gh run download` deja el fichero `.json.gz` en una carpeta con el nombre del artefacto; `gunzip -c` lo muestra como JSON.
 
 En local, con las claves de Langfuse en el `.env` y el entorno de `scripts/` de `AGENTS.md`: `python scripts/langfuse_export.py`. `--since` y `--until` (`AAAA-MM-DD`, `until` excluido) cambian el periodo y `--output` la ruta. Sale con 0 si escribe el fichero, con 1 si Langfuse falla y con 2 si faltan claves o el periodo no es válido.
@@ -203,6 +205,43 @@ La API lleva además su propio contador del gasto del mes, con el tope de `ASK_M
 Con el presupuesto agotado, por el contador o porque Anthropic responde que no hay crédito o que se alcanzó el límite de gasto, la API responde 429 con `"error": "budget_exhausted"`. La caja dice entonces que la IA de la demo está en pausa y ofrece usar la clave propia. Lo que dice Anthropic pausa la caja un rato, no el mes: sin crédito o con el límite de gasto (402, o un 400 que habla de saldo o de límite), 10 minutos; con un 429 sin `retry-after`, 15 segundos, y el doble en cada 429 seguido, hasta 2 minutos. Mientras dura, la API responde 429 `budget_exhausted` sin llamar al modelo ni contar la petición, y `/healthz/details` dice `"ai": "budget_exhausted"`. Con el presupuesto agotado o la caja en pausa, las órdenes que planea la ruta de reglas siguen funcionando, porque no llaman al modelo ni cuentan. Al acabar, la siguiente petición vuelve a probar el modelo; una respuesta buena devuelve la pausa a 15 segundos. No hace falta reiniciar la API, y un reinicio empieza sin pausa. El log de Render dice «Anthropic responde …: la caja se pausa N s».
 
 Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una vez ante un fallo pasajero (conexión, tiempo agotado, 408, 409, 429, 5xx o 529). Si el último intento acaba en 429, la API mira la cabecera `retry-after`: con ella es un límite de velocidad y la API responde 502, sin pausa; sin ella puede ser el límite de gasto del workspace o uno de velocidad, y la caja se pausa como dice el párrafo anterior.
+
+## Docker Compose
+
+`docker compose up` arranca las cuatro piezas en local: la web (nginx con el build de Vite) en `http://localhost:5173`, la API en `http://localhost:8000`, Ollama con `qwen2.5:1.5b` y Gotenberg en `127.0.0.1:3000`. La API espera a que Ollama y Gotenberg estén sanos. La web no hace de proxy: su build lleva `VITE_API_URL` (`http://localhost:8000` por defecto) y el navegador llama a la API directamente.
+
+El job `docker` del CI construye las imágenes de la web y de la API con `docker compose build web api`, sin publicarlas, en cada pull request y en cada push a `staging` y `main`. No es obligatorio para fusionar.
+
+### Comprobación del 16/12/2026
+
+Sobre el commit aa08d49, en un Mac con Apple Silicon (imágenes `linux/arm64`), con el `.env` de desarrollo (clave de Anthropic y de Langfuse), sin ventanas:
+
+| Paso | Resultado |
+| --- | --- |
+| `docker compose build web api` | 13 s, con la caché de capas de builds anteriores; un build desde cero no se midió |
+| `docker compose up -d --build` | 69 s hasta volver la orden; las cuatro piezas `healthy` a los 81 s. Las imágenes de Ollama y Gotenberg ya estaban descargadas; el modelo no: `ollama pull qwen2.5:1.5b` tardó 61 s en un volumen nuevo |
+| `GET :5173/` y `GET :5173/app/` | 200 en 27 y 26 ms; el JS de la app lleva `http://localhost:8000` |
+| `GET :8000/healthz` | 200 `{"status":"ok"}` en 31 ms |
+| `OPTIONS :8000/api/ask` con `Origin: http://localhost:5173` | 200 con `access-control-allow-origin: http://localhost:5173` |
+| `POST :8000/api/ask`, «Fírmalo» sobre el contrato de muestra | 200 en 987 ms, `sign` con `route` `rules` y sin modelo. Es la primera petición del proceso: carga Presidio |
+| `POST :8000/api/ask`, «¿Cuánto dura el contrato?» | 200 en 766 ms, `answer` con la cita de la página 2, `claude-haiku-5-5`, `route` `llm`, 0,0001 $ en Langfuse |
+| `POST :8000/api/convert` de `docs/samples/carta-ejemplo.docx` (954 bytes) | 200 en 1,07 s: un PDF 1.7 de una página y 8440 bytes |
+| `docker compose down` | Para y borra los cuatro contenedores y la red; el volumen del modelo se queda |
+
+| Imagen | Tamaño en disco |
+| --- | --- |
+| `clipito-class-159-web` (nginx 1.29.4) | 151 MB |
+| `clipito-class-159-api` (Python 3.12.8) | 723 MB |
+| `ollama/ollama:0.12.6` | 7,84 GB |
+| `gotenberg/gotenberg:8.15.3` | 2,68 GB |
+| Volumen `ollama-models` con `qwen2.5:1.5b` | 986 MB |
+
+El nombre de las imágenes de la web y de la API lleva el de la carpeta del proyecto (aquí, el worktree `clipito-class-159`).
+
+Observaciones:
+
+- Las dos peticiones las decidieron las reglas del filtro de tema, así que la API no llamó a Ollama (`check` en `api/guards/topic.py` solo le pregunta cuando las reglas no deciden). La comprobación prueba que Ollama arranca y tiene el modelo, no una respuesta suya.
+- La API escribe al arrancar un aviso de `tldextract`: no puede guardar la lista de sufijos en `/home/app/.cache` porque el usuario `app` no tiene carpeta de inicio (`useradd --no-create-home` en `api/Dockerfile`). Funciona con la copia que trae el paquete.
 
 ## Desplegar
 
