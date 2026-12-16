@@ -12,6 +12,7 @@ export const PASSWORD = 'Contraseña del certificado';
 export const SIGN = 'Firmar';
 export const REMEMBER_TOUCH = 'Recordar con Touch ID';
 export const SIGN_TOUCH = 'Firmar con Touch ID';
+export const TOUCH_NOT_KEPT = 'Touch ID no está disponible en este navegador';
 export const USE_PASSWORD = 'Usar contraseña';
 export const CANCEL = 'Cancelar';
 export const NEED_P12 = 'Usa un archivo .p12 o .pfx';
@@ -46,6 +47,7 @@ export const CERT_EN = {
   [PASSWORD]: 'Certificate password',
   [REMEMBER_TOUCH]: 'Remember with Touch ID',
   [SIGN_TOUCH]: 'Sign with Touch ID',
+  [TOUCH_NOT_KEPT]: 'Touch ID is not available in this browser',
   [USE_PASSWORD]: 'Use password',
   [NEED_P12]: 'Use a .p12 or .pfx file',
   [SIGNED]: 'Signed with a certificate',

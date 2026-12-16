@@ -66,5 +66,8 @@ export async function createPasskey() {
   const prf = cred?.getClientExtensionResults?.().prf;
   if (!prf?.enabled && !prf?.results?.first) throw touchFailed();
   const credentialId = bytes(cred.rawId);
-  return { credentialId, prf: bytes(prf.results?.first) ?? (await unlockPasskey(credentialId)) };
+  const first = bytes(prf.results?.first);
+  if (first) return { credentialId, prf: first };
+  // the person has just approved Touch ID: a refusal of this second request is the browser's (Safari asks for a new click), not theirs
+  try { return { credentialId, prf: await unlockPasskey(credentialId) }; } catch (e) { throw touchFailed(e); }
 }

@@ -130,9 +130,15 @@ const signAndWait = async (c, password) => {
 /* the text of the stamp as AutoFirma's default visible signature writes it */
 const AUTOFIRMA = (holder, issuer) => new RegExp(`Firmado por ${holder} el día \\d{2}/\\d{2}/\\d{4} con un certificado emitido por ${issuer}`);
 const oneLine = t => t.replace(/\s+/g, ' ');
+/* Descargar without Firma digital, which starts ticked with a saved certificate when the document is not signed with it as it is */
+const untickCertificate = () => {
+  const box = document.querySelector('#layer [data-opt="certificate"]');
+  if (box?.checked) { box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true })); }
+};
 const download = async () => {
   const before = downloads.length;
   await actions.run('download', { format: 'pdf' });
+  untickCertificate();
   document.querySelector('#layer [data-dl="go"]').click();
   await vi.waitFor(() => expect(downloads).toHaveLength(before + 1), { timeout: 4000 });
   return new Uint8Array(await downloads[downloads.length - 1].blob.arrayBuffer());
@@ -417,6 +423,7 @@ describe('signing with a certificate in the app', () => {
     await openPdfFile(contract, 'contrato-pagina.pdf', 3);
     await signAndWait();
     await actions.run('download', { format: 'pdf' });
+    untickCertificate();
     const range = document.querySelector('#layer .dl-range');
     range.value = '1';
     range.dispatchEvent(new Event('input', { bubbles: true }));

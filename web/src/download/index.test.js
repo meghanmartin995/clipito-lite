@@ -336,6 +336,15 @@ describe('firma digital', () => {
     expect(opt('certificate').closest('label').textContent).toBe('Firma digital · LAURA MARTÍN RUIZ');
   });
 
+  test('ticked by default with a saved certificate, unticked when the document is already signed with it', () => {
+    start({ certificate: () => 'LAURA', selectedCount: () => 2 }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(true);
+    expect(scope('all').checked).toBe(true);
+    start({ certificate: () => 'LAURA', signedHere: () => true }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(false);
+    expect(opt('password').disabled).toBe(false);
+  });
+
   test('checked, it takes all the pages and leaves out password, lock and split', () => {
     start({ certificate: () => 'LAURA', selectedCount: () => 2 }).openDownload('pdf');
     change(opt('split'), 'each');
