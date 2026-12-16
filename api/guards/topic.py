@@ -349,6 +349,20 @@ OFF_TOPIC_PATTERNS = re.compile(
 )
 
 
+# Charla sin petición (#212): «hola», «¿qué tal?», "how are u today". Solo si es todo lo
+# que dice: «hola, rellénalo» pasa. Antes llegaba a Haiku, que respondía la negativa fija.
+_GREETING = (
+    r"(?:hola|hey|hi|hello|buenas(?: tardes| noches)?|buenos dias"
+    r"|good (?:morning|afternoon|evening))"
+)
+_HOW_ARE_YOU = (
+    r"(?:(?:que tal|como) (?:estas|vas|andas)(?: hoy)?|que tal(?: hoy)?"
+    r"|how are (?:you|u|ya)(?: doing)?(?: today)?|how s it going|how is it going"
+    r"|what s up|whats up)"
+)
+SMALL_TALK = re.compile(rf"{_GREETING}(?: \|)*(?: {_HOW_ARE_YOU})?|{_HOW_ARE_YOU}")
+
+
 GENERAL_OPINION_POLITICS_PATTERNS = re.compile(
     r"\b(capital de|what is the capital"
     r"|qui[eé]n (gan[oó]|invent[oó]|descubri[oó]|escribi[oó]|pint[oó]|fue)"
@@ -415,9 +429,11 @@ def names_document(request: str) -> bool:
 
 
 def asks_off_topic(request: str) -> bool:
-    """Dice si la petición pide algo ajeno: cultura general, opinión, política, ocio…"""
+    """Dice si la petición pide algo ajeno: cultura general, opinión, política, ocio…
+    o solo saluda."""
     return bool(
-        OFF_TOPIC_PATTERNS.search(request)
+        SMALL_TALK.fullmatch(normalized(request))
+        or OFF_TOPIC_PATTERNS.search(request)
         or GENERAL_OPINION_POLITICS_PATTERNS.search(request)
     )
 

@@ -73,6 +73,8 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 _SEPARATOR_MARK = "␞"
+# Llamadas de la ruta de reglas que necesitan el documento enmascarado (`_mask_for_rules`).
+_NEEDS_DOCUMENT = frozenset({"answer", "translate", "send", "set_detail"})
 _SEPARATOR = f"\n{_SEPARATOR_MARK}\n"
 
 
@@ -303,7 +305,7 @@ class AnswerAsk:
             self._metrics.count("limited")
             self._metrics.latency(self._clock.elapsed() - started)
             raise limit_reached()
-        masked, mapping = self._mask(command)
+        masked, mapping = self._mask_for_rules(command) or self._mask(command)
         trace = AskTrace(
             client_id=command.client_id,
             request=masked.request,
@@ -347,6 +349,26 @@ class AnswerAsk:
             )
             is not None
         )
+
+    def _mask_for_rules(
+        self, command: AskCommand
+    ) -> tuple[AskCommand, dict[str, str]] | None:
+        """Solo la petición enmascarada, sin el documento, si la ruta de reglas la planea
+        sin el documento; si no, `None` (#212).
+
+        Enmascarar el documento es lo más lento de la ruta de reglas en Render, y una orden
+        de páginas, firma o fecha no lo usa. Quedan fuera las respuestas, que pasan por los
+        controles con el documento, traducir, que lo manda entero, y enviar y cambiar un
+        dato, cuyo nombre o valor el documento ayuda a enmascarar en la traza."""
+        if not self._may_plan_by_rules(command):
+            return None
+        request, mapping = self._guards.mask(command.request.replace(_SEPARATOR_MARK, ""))
+        plan = plan_by_rules(
+            request, command.page_count, command.has_signature, command.items
+        )
+        if plan is None or any(call.get("name") in _NEEDS_DOCUMENT for call in plan):
+            return None
+        return command.with_texts(request, "", "", ""), mapping
 
     def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
@@ -664,7 +686,7 @@ class AnswerAsk:
                 {"guard": "output", "reason": reason, "index": index, "name": "answer"}
             )
             self._metrics.guard_event("output", reason)
-            checked.append(not_found_answer())
+            checked.append(not_found_answer(masked.document_text))
         return checked
 
     def _record_trace(self, trace: AskTrace) -> str | None:

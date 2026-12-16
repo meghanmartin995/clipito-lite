@@ -80,13 +80,13 @@ def test_prompt_version_from_env(environ, expected, caplog):
 def test_unknown_prompt_version_warns(caplog):
     with caplog.at_level(logging.WARNING):
         assert (
-            wiring.prompt_version_from_env({"PROMPT_VERSION": "v9"}) == PROMPT_VERSION
+            wiring.prompt_version_from_env({"PROMPT_VERSION": "v99"}) == PROMPT_VERSION
         )
     assert "PROMPT_VERSION" in caplog.text
 
 
-def test_default_prompt_version_is_v8():
-    assert PROMPT_VERSION == "v8"
+def test_default_prompt_version_is_v9():
+    assert PROMPT_VERSION == "v9"
 
 
 def test_memory_usage_counts_questions_apart():
