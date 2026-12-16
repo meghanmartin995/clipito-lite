@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makePdf, asFile, readFields } from './test-support/fixtures.js';
+import { drawSignature, stubCanvas } from './test-support/signature.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -28,6 +29,7 @@ const spots = () => $$('#pages .fillspot').map(b => [b.dataset.k, b.textContent]
 const toast = () => $('.toast')?.textContent ?? '';
 
 beforeAll(async () => {
+  stubCanvas();
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
   doc.body.querySelectorAll('script').forEach(s => s.remove());
   document.body.innerHTML = doc.body.innerHTML;
@@ -226,7 +228,7 @@ describe('Rellenar por mí on real PDFs', () => {
     $('#signToo').click();
     // without a saved signature the signature window asks for it first
     await vi.waitFor(() => {
-      if ($('#ps')) $('#ps').click();
+      if ($('#layer #mp')) drawSignature();
       expect($$('#pages .pl-sig')).toHaveLength(1);
     });
     expect($('#signToo').hidden).toBe(true);

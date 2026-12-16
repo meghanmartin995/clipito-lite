@@ -51,7 +51,7 @@ test.describe('the landing with motion', () => {
         expect(await seriousViolations(page)).toEqual([]);
       }
       // Each sheet while it rises: axe runs right after the scroll, with the text still entering.
-      for (const id of ['features', 'free', 'faq']) {
+      for (const id of ['features', 'free', 'faq', 'project']) {
         await page.locator(`#${id}`).scrollIntoViewIfNeeded();
         expect(await seriousViolations(page), id).toEqual([]);
       }

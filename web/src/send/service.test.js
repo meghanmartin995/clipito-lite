@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pendingSends, pickSignerSpot,
-  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, sendModes, shareAlive, signLink, signatureItem, signerRule, tokenOf, viewLink,
+  inkBounds, momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, sendModes, shareAlive, signLink, signatureItem, signerRule, tokenOf, viewLink,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
 
@@ -103,6 +103,17 @@ describe('the signature image', () => {
   test('reads the size of a PNG', () => {
     expect(pngSize(png(200, 80))).toEqual({ w: 200, h: 80 });
     expect(pngSize(new Uint8Array([1, 2, 3]))).toEqual({ w: 0, h: 0 });
+  });
+
+  test('the ink of a drawing is cut to its box with a margin, inside the image', () => {
+    const rgba = new Uint8ClampedArray(10 * 6 * 4);
+    const ink = (x, y) => { rgba[(y * 10 + x) * 4 + 3] = 255; };
+    expect(inkBounds(rgba, 10, 6, 2)).toBeNull();
+    ink(3, 2); ink(6, 3);
+    expect(inkBounds(rgba, 10, 6)).toEqual({ x: 3, y: 2, w: 4, h: 2 });
+    expect(inkBounds(rgba, 10, 6, 2)).toEqual({ x: 1, y: 0, w: 8, h: 6 });
+    ink(9, 5);
+    expect(inkBounds(rgba, 10, 6, 4)).toEqual({ x: 0, y: 0, w: 10, h: 6 });
   });
 
   test('centre in fractions of the page and a size in fractions of its width', () => {

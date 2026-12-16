@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf, asFile, readFields, pageSizes } from './test-support/fixtures.js';
+import { drawSignature, stubCanvas } from './test-support/signature.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -24,6 +25,7 @@ let downloads;
 let files;
 
 beforeAll(async () => {
+  stubCanvas();
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
   doc.body.querySelectorAll('script').forEach(s => s.remove());
   document.body.innerHTML = doc.body.innerHTML;
@@ -600,11 +602,9 @@ describe('real pdf in the app', () => {
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
-      await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull(), { timeout: 4000 });
+      await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull(), { timeout: 4000 });
       expect(document.querySelector('.toast')?.textContent ?? '').not.toContain('¿Firmas');
-      document.querySelector('#sigTxt').value = 'Ana García López';
-      document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-      document.querySelector('#ps').click();
+      drawSignature();
       const sheet = () => document.querySelectorAll('#pages .sheet')[2];
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       expect(document.querySelectorAll('#pages .sheet')[0].querySelectorAll('.pl')).toHaveLength(0);
@@ -647,12 +647,8 @@ describe('real pdf in the app', () => {
       const sheet = () => document.querySelectorAll('#pages .sheet')[2];
       document.querySelector('#main').click();
       // the signature window opens unless a signature is already saved from an earlier test
-      await vi.waitFor(() => expect(document.querySelector('#sigTxt') ?? sheet().querySelector('.pl')).not.toBeNull(), { timeout: 4000 });
-      if (document.querySelector('#sigTxt')) {
-        document.querySelector('#sigTxt').value = 'Laura Martín Ruiz';
-        document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-        document.querySelector('#ps').click();
-      }
+      await vi.waitFor(() => expect(document.querySelector('#layer #mp') ?? sheet().querySelector('.pl')).not.toBeNull(), { timeout: 4000 });
+      if (document.querySelector('#layer #mp')) drawSignature();
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       const left = parseFloat(sheet().querySelector('.pl').style.left);
       expect(Math.abs(left - client.x)).toBeLessThan(Math.abs(left - pro.x));
@@ -680,12 +676,8 @@ describe('real pdf in the app', () => {
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
       // a signature saved by an earlier test is placed at once; otherwise the window asks for one
-      await vi.waitFor(() => expect(document.querySelector('#sigTxt') || document.querySelector('#pages .pl')).not.toBeNull(), { timeout: 4000 });
-      if (document.querySelector('#sigTxt')) {
-        document.querySelector('#sigTxt').value = 'Ana García López';
-        document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-        document.querySelector('#ps').click();
-      }
+      await vi.waitFor(() => expect(document.querySelector('#layer #mp') || document.querySelector('#pages .pl')).not.toBeNull(), { timeout: 4000 });
+      if (document.querySelector('#layer #mp')) drawSignature();
       const sheet = () => document.querySelectorAll('#pages .sheet')[0];
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       const placed = sheet().querySelector('.pl');
