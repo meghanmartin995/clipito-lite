@@ -195,8 +195,26 @@ describe('certificate quick field', () => {
     input.value = 'abc';
     input.dispatchEvent(new Event('input'));
     form.querySelector('button[type=submit]').click();
-    expect(onSubmit).toHaveBeenCalledWith('abc');
+    expect(onSubmit).toHaveBeenCalledWith('abc', false);
     expect(onTouch).toHaveBeenCalledTimes(1);
+  });
+
+  test('when the key can be remembered, a fingerprint toggle after Firmar, on, sends remember with the password', () => {
+    const onSubmit = vi.fn();
+    quick({ offerTouch: true, onSubmit });
+    const form = root.querySelector('.certquick');
+    const toggle = form.querySelector('.certremember');
+    expect(toggle.getAttribute('aria-label')).toBe('Recordar con Touch ID');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    const input = form.querySelector('input');
+    input.value = 'abc';
+    input.dispatchEvent(new Event('input'));
+    form.querySelector('button[type=submit]').click();
+    expect(onSubmit).toHaveBeenLastCalledWith('abc', true);
+    toggle.click();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    form.querySelector('button[type=submit]').click();
+    expect(onSubmit).toHaveBeenLastCalledWith('abc', false);
   });
 
   test('Escape cancels the Touch ID button', () => {

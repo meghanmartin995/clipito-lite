@@ -354,6 +354,9 @@ svg{flex:none}
 .certquick input::placeholder{color:var(--muted);opacity:.7}
 .certquick-error{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .certquick .linkbtn{padding:0 10px 0 4px;white-space:nowrap}
+.certquick .certremember{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer}
+.certquick .certremember[aria-pressed="true"]{color:var(--accent)}
+.certquick .certremember:focus-visible{outline:0;box-shadow:0 0 0 2px var(--accent-ring)}
 @media (max-width:720px){ .fab{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px))} .addmenu{position:fixed;bottom:calc(68px + env(safe-area-inset-bottom,0px))} .ask{left:16px;transform:none;width:calc(100% - 32px - 52px)} }
 #pages .pg > :is(h1,h2,p):not(:has(.blank)){cursor:text;border-radius:3px;transition:background .15s,box-shadow .15s}
 .placing #pages .pg > *{cursor:crosshair!important}
