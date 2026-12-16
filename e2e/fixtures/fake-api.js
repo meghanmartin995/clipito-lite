@@ -63,6 +63,15 @@ export function createSignRequests() {
         });
         return json(201, { token: `VIEW-${id}`, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
       }
+      if (route === 'POST /phone') { // Tu firma → Móvil: a request for a signature only, no document; it needs the browser's client id
+        if (!headers['x-client-id']) return json(422, { detail: 'X-Client-Id' });
+        const id = next++;
+        requests.push({
+          id, kind: 'signature', signerToken: `SIGNER-${id}`, senderToken: `SENDER-${id}`, status: 'waiting', png: null,
+          sentAt: new Date().toISOString(), answeredAt: null, clientId: headers['x-client-id'], expired: false,
+        });
+        return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 15 * 6e4).toISOString() });
+      }
       const forShare = byToken(token, 'viewToken');
       if (route === 'GET /shared') {
         return forShare ? json(200, { document_name: forShare.documentName, sender_name: forShare.senderName, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }) : notFound();
@@ -73,10 +82,19 @@ export function createSignRequests() {
       if (route === 'GET /signer') {
         if (!forSigner) return notFound();
         if (forSigner.status !== 'waiting') return answered();
+        if (forSigner.kind === 'signature') {
+          return json(200, { kind: 'signature', status: 'waiting', document_name: '', signer_name: '', sender_name: '', spot: null, blanks: [], expires_at: new Date(Date.now() + 15 * 6e4).toISOString() });
+        }
         return json(200, {
           kind: 'document', status: forSigner.status, document_name: forSigner.documentName, signer_name: forSigner.signerName,
           sender_name: forSigner.senderName, spot: forSigner.spot ?? null, blanks: forSigner.blanks, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
         });
+      }
+      if (route === 'POST /signer/signature') { // the phone gives the signature of a signature-only request
+        if (!forSigner || forSigner.kind !== 'signature') return notFound();
+        if (forSigner.status !== 'waiting') return answered();
+        Object.assign(forSigner, { status: 'signed', png: body.png, answeredAt: new Date().toISOString() });
+        return json(200, { signed_at: forSigner.answeredAt });
       }
       if (route === 'GET /signer/document') return forSigner ? (forSigner.status === 'waiting' ? pdfBytes(forSigner.document) : answered()) : notFound();
       if (route === 'POST /signer/sign') {
@@ -95,10 +113,16 @@ export function createSignRequests() {
         Object.assign(forSigner, { status: 'declined', reason: body.reason.trim(), answeredAt: new Date().toISOString() });
         return json(200, { declined_at: forSigner.answeredAt });
       }
+      if (route === 'POST /sender/signature') { // the computer collects the phone's signature; the request goes with it
+        if (!forSender || forSender.kind !== 'signature') return notFound();
+        if (forSender.status !== 'signed') return json(409, { error: 'not_signed', message: 'not_signed' });
+        requests.splice(requests.indexOf(forSender), 1);
+        return json(200, { png: forSender.png });
+      }
       if (route === 'GET /sender') {
         if (!forSender) return notFound();
         return json(200, {
-          kind: 'document', status: forSender.status, signer_name: forSender.signerName, sent_at: forSender.sentAt, answered_at: forSender.answeredAt,
+          kind: forSender.kind ?? 'document', status: forSender.status, signer_name: forSender.signerName, sent_at: forSender.sentAt, answered_at: forSender.answeredAt,
           reason: forSender.reason, record: forSender.record, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
         });
       }
