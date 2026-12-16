@@ -1,14 +1,19 @@
 import { test, expect, answer } from '../fixtures/fake-api.js';
-import { FUNNY } from '../fixtures/samples.js';
+import { CONTRACT, FUNNY } from '../fixtures/samples.js';
 import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, thumbnails } from '../fixtures/app.js';
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
+const IN_FILES = 'in Archivos the card says Firmado once Laura signs, and the document opens as the signed copy';
+const IN_FILES_OTHER = 'in Archivos a document that is not the last one opened also becomes the signed copy';
 /* On the iPhone only the whole signing on a phone runs; the rest of the send is the same code the Android phone already tries. */
-const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures']);
+const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures', IN_FILES]);
+/* Archivos watching the sends also runs on a computer, where it is mostly looked at. */
+const ON_COMPUTER = new Set([IN_FILES, IN_FILES_OTHER]);
 
 test.beforeEach(({}, testInfo) => {
-  test.skip(!['mobile', 'iphone'].includes(testInfo.project.name), 'The send is tried on a phone (Android and iPhone), with who sends and who signs as two pages');
+  const where = ON_COMPUTER.has(testInfo.title) ? ['mobile', 'iphone', 'chromium'] : ['mobile', 'iphone'];
+  test.skip(!where.includes(testInfo.project.name), 'The send is tried on a phone (Android and iPhone), with who sends and who signs as two pages');
   test.skip(testInfo.project.name === 'iphone' && !ON_IPHONE.has(testInfo.title), 'On the iPhone only the whole signing on a phone runs');
 });
 
@@ -103,6 +108,69 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await expect(record.getByText('Laura', { exact: false }).first()).toBeVisible();
   await expect(record.getByText('Huella del documento enviado')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+});
+
+/* Goes to Archivos with the button of the top bar. */
+async function toFiles(page) {
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.locator('#start')).toBeVisible();
+}
+
+test(IN_FILES, async ({ page, context, api }) => {
+  await signedByMe(page);
+  const { pageCount } = await readPdf(STORAGE);
+  const link = await sendTo(page, 'Laura');
+  await toFiles(page);
+  const state = page.locator('[data-open] .fst');
+  await expect(state).toHaveText('Esperando a Laura');
+  // on showing Archivos it already asked once
+  await expect.poll(() => api.callsTo('GET', '/api/sign-requests/sender').length).toBeGreaterThan(0);
+
+  const laura = await openAsSigner(context, api, link);
+  await signAsSigner(laura);
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+  await laura.close();
+
+  await lookAtTheSend(page);
+  await expect(state).toHaveText('Firmado');
+  await expect(page.locator('#start')).toBeVisible();
+  expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
+  // nothing waits any more: Archivos stops asking
+  const asked = api.callsTo('GET', '/api/sign-requests/sender').length;
+  await lookAtTheSend(page);
+  await page.waitForTimeout(300);
+  expect(api.callsTo('GET', '/api/sign-requests/sender')).toHaveLength(asked);
+
+  await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
+  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
+  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  const record = page.getByRole('dialog');
+  await expect(record.getByText('Registro de firma')).toBeVisible();
+  await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+  expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
+});
+
+test(IN_FILES_OTHER, async ({ page, context, api }) => {
+  await signedByMe(page);
+  const { pageCount } = await readPdf(STORAGE);
+  const link = await sendTo(page, 'Laura');
+  await toFiles(page);
+  await openPdf(page, CONTRACT);
+  await toFiles(page);
+  const state = page.locator('[data-open] .fst');
+  await expect(state).toHaveText('Esperando a Laura');
+
+  const laura = await openAsSigner(context, api, link);
+  await signAsSigner(laura);
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+  await laura.close();
+
+  await lookAtTheSend(page);
+  await expect(state).toHaveText('Firmado');
+  await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
+  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
+  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 });
 
 test('the ask box gets who signed and when, so «¿ha firmado Laura?» can be answered', async ({ page, context, api }) => {
