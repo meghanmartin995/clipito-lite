@@ -1,15 +1,19 @@
 /* Root of the download module: the download window and the notice that follows. It imports nothing outside this folder:
    the prototype gives it the pages, how to prepare and save the file, the window, the notice and the language. */
-export { DOWNLOAD_EN, DOWNLOAD_PATTERNS } from './strings.js';
+import { BREAKS_SIGNATURE, NOT_SMALLER } from './strings.js';
+export { DOWNLOAD_EN, DOWNLOAD_PATTERNS, BREAKS_SIGNATURE, NOT_SMALLER } from './strings.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const keyOf = choice => `${choice.format}:${choice.pages}`;
+/* What a choice prepares: the kind of PDF counts only for a PDF, the pages not for the signature record. */
+const keyOf = choice => (choice.format === 'record' ? 'record' : choice.format === 'pdf' ? `pdf:${choice.variant ?? 'plain'}:${choice.pages}` : `${choice.format}:${choice.pages}`);
 
-/* host: { pageCount(), currentPage() (1-based), selectedCount(), prepare(choice) -> Promise<{ blob, filename, skipped }> (no blob for a demo document),
-   save(blob, filename), modal(html) -> element, close(), toast(text, canUndo, action), lang(), onError(error), waiting() (optional: name of who has not signed) }.
-   choice: { format: 'pdf' | 'png', pages: 'all' | 'current' | 'selected' }. */
+/* host: { pageCount(), currentPage() (1-based), selectedCount(), prepare(choice) -> Promise<{ blob, filename, skipped, before?, after?, smaller? }> (no blob for a demo document),
+   save(blob, filename), modal(html) -> element, close(), toast(text, canUndo, action), lang(), onError(error), waiting() (optional: name of who has not signed),
+   hasRecord() (optional: the document has a signed send with its record), certified() (optional: it carries a digital signature that a rewritten PDF breaks) }.
+   choice: { format: 'pdf' | 'png' | 'record', variant: 'plain' | 'small' | 'locked' (PDF only), pages: 'all' | 'current' | 'selected' }. */
 export function startDownload(host) {
   let lastFormat = 'pdf';
+  let lastVariant = 'plain';
   let lastUrl = null;
 
   const formatSize = bytes => {
@@ -39,22 +43,28 @@ export function startDownload(host) {
   };
 
   const openDownload = format => {
-    if (format) lastFormat = format;
+    if (format === 'pdf' || format === 'png') lastFormat = format;
     const count = { all: host.pageCount(), current: host.currentPage(), selected: host.selectedCount() };
-    const choice = { format: lastFormat, pages: count.selected > 1 ? 'selected' : 'all' };
+    const record = !!host.hasRecord?.();
+    const choice = { format: format === 'record' && record ? 'record' : lastFormat, variant: lastVariant, pages: count.selected > 1 ? 'selected' : 'all' };
     const cache = new Map();
     let busy = false;
 
+    const formats = [['pdf', 'PDF'], ['png', 'Imágenes'], ...(record ? [['record', 'Registro de firma']] : [])];
+    const variants = [['plain', 'Normal'], ['small', 'Más pequeño'], ['locked', 'Bloqueado']];
     const pagesRow = ['all', 'current', ...(count.selected > 1 ? ['selected'] : [])];
     const labels = { all: 'Todas', current: 'Esta página', selected: 'Seleccionadas' };
     const root = host.modal(`<h2>Descargar</h2>
       <div class="dl-row"><span class="dl-label">Formato</span>
         <div class="dl-chips" role="radiogroup" aria-label="Formato">
-          <button type="button" role="radio" data-format="pdf">PDF</button><button type="button" role="radio" data-format="png">Imágenes</button></div></div>
-      <div class="dl-row"><span class="dl-label">Páginas</span>
+          ${formats.map(([f, label]) => `<button type="button" role="radio" data-format="${f}">${label}</button>`).join('')}</div>
+        <div class="dl-seg dl-variant" role="radiogroup" aria-label="Tipo de PDF">${variants.map(([v, label]) => `<button type="button" role="radio" data-variant="${v}"><span>${label}</span></button>`).join('')}</div></div>
+      <div class="dl-row dl-pages"><span class="dl-label">Páginas</span>
         <div class="dl-seg" role="radiogroup" aria-label="Páginas">${pagesRow.map(p => `<button type="button" role="radio" data-pages="${p}"><span>${labels[p]}</span><small class="a-noi18n">${esc(count[p])}</small></button>`).join('')}</div></div>
+      <p class="dl-note" hidden></p>
       <div class="actions"><button class="linkbtn dl-cancel" type="button" data-dl="cancel">Cancelar</button><span class="dl-size a-noi18n" hidden></span><button class="btn primary" type="button" data-dl="go">Descargar</button></div>`);
     const size = root.querySelector('.dl-size');
+    const note = root.querySelector('.dl-note');
     const go = root.querySelector('[data-dl="go"]');
 
     /* The file is prepared once per choice; a failed one is dropped so Descargar prepares it again. */
@@ -66,23 +76,35 @@ export function startDownload(host) {
       return promise;
     };
 
+    const rewrites = () => choice.format === 'pdf' && choice.variant !== 'plain';
+    const showNote = text => { note.textContent = text; note.hidden = !text; };
+    const baseNote = () => (rewrites() && host.certified?.() ? BREAKS_SIGNATURE : '');
+
     const showSize = () => {
       size.hidden = true;
-      if (choice.format !== 'pdf') return;
+      showNote(baseNote());
+      if (choice.format === 'png') return;
       const current = { ...choice };
       (cache.get(keyOf(current)) ?? begin(current)).then(
         r => {
           if (!root.isConnected || keyOf(current) !== keyOf(choice) || !r?.blob) return;
-          size.textContent = formatSize(r.blob.size);
+          const small = current.format === 'pdf' && current.variant === 'small';
+          size.textContent = small && r.smaller ? `${formatSize(r.before)} → ${formatSize(r.after)}` : formatSize(r.blob.size);
           size.hidden = false;
+          // the normal PDF is what downloads, so a digital signature stays as it was
+          if (small && r.smaller === false) showNote(NOT_SMALLER);
         },
         () => {},
       );
     };
 
     const paint = () => {
-      root.querySelectorAll('[data-format]').forEach(b => { const on = b.dataset.format === choice.format; b.setAttribute('aria-checked', on); b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1; });
-      root.querySelectorAll('[data-pages]').forEach(b => { const on = b.dataset.pages === choice.pages; b.setAttribute('aria-checked', on); b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1; });
+      const mark = (sel, on) => root.querySelectorAll(sel).forEach(b => { const yes = on(b); b.setAttribute('aria-checked', yes); b.classList.toggle('on', yes); b.tabIndex = yes ? 0 : -1; });
+      mark('[data-format]', b => b.dataset.format === choice.format);
+      mark('[data-variant]', b => b.dataset.variant === choice.variant);
+      mark('[data-pages]', b => b.dataset.pages === choice.pages);
+      root.querySelector('.dl-variant').hidden = choice.format !== 'pdf';
+      root.querySelector('.dl-pages').hidden = choice.format === 'record';
       showSize();
     };
 
@@ -90,6 +112,7 @@ export function startDownload(host) {
       const b = e.target.closest('button');
       if (!b || busy) return;
       if (b.dataset.format) choice.format = b.dataset.format;
+      else if (b.dataset.variant) choice.variant = b.dataset.variant;
       else if (b.dataset.pages) choice.pages = b.dataset.pages;
       else if (b.dataset.dl === 'cancel') return host.close();
       else return;
@@ -110,7 +133,8 @@ export function startDownload(host) {
       if (busy) return;
       busy = true;
       go.disabled = true;
-      lastFormat = choice.format;
+      if (choice.format !== 'record') lastFormat = choice.format;
+      if (choice.format === 'pdf') lastVariant = choice.variant;
       const picked = { ...choice };
       const cached = cache.has(keyOf(picked));
       try {

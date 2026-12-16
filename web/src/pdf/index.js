@@ -2,6 +2,8 @@
 import { StandardFontEmbedder } from '@cantoo/pdf-lib';
 import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js';
 import { buildPdf } from './writer.js';
+import { compressPdf } from './compress.js';
+import { lockPdf } from './lock.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
 import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
@@ -253,6 +255,25 @@ export async function preparePngs(pages, name, marks) {
     entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: png.blob });
   }
   return { blob: await zipPngs(entries), filename: `${stem(name)} (imágenes).zip`, skipped };
+}
+
+/* Below this gain the smaller PDF is not worth it and the normal one is downloaded. */
+export const MIN_GAIN = 0.05;
+const withSuffix = (filename, suffix) => filename.replace(/(\.pdf)?$/i, ` (${suffix}).pdf`);
+
+/* A prepared PDF download made smaller: its images redrawn as JPEG and what nothing uses dropped.
+   Adds { before, after, smaller }; when it gains less than MIN_GAIN, the download is the normal one and smaller is false. */
+export async function prepareSmaller({ blob, filename, skipped }) {
+  const original = new Uint8Array(await blob.arrayBuffer());
+  const { bytes } = await compressPdf(original);
+  if (bytes.length > original.length * (1 - MIN_GAIN)) return { blob, filename, skipped, before: original.length, after: original.length, smaller: false };
+  return { blob: pdfBlob(bytes), filename: withSuffix(filename, 'reducido'), skipped, before: original.length, after: bytes.length, smaller: true };
+}
+
+/* A prepared PDF download locked: fields, comments and added items drawn into the pages, and read-only permissions. */
+export async function prepareLocked({ blob, filename, skipped }) {
+  const bytes = await lockPdf(new Uint8Array(await blob.arrayBuffer()));
+  return { blob: pdfBlob(bytes), filename: withSuffix(filename, 'bloqueado'), skipped };
 }
 
 /* Saves a prepared download with the download link. */

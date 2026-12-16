@@ -431,8 +431,38 @@ describe('real pdf in the app', () => {
     expect(seg('all').getAttribute('aria-checked')).toBe('true');
     expect(win().querySelectorAll('.btn.primary')).toHaveLength(1);
     expect(win().querySelector('.dl-cancel').textContent).toBe('Cancelar');
-    expect(win().textContent).not.toMatch(/más pequeño|bloqueado|Registro de firma|2,4 MB|310 KB/i);
-    expect(win().querySelector('[data-dl="small"], [data-dl="flat"], [data-dl="record"], #dd')).toBeNull();
+    expect([...win().querySelectorAll('[data-variant]')].map(b => b.textContent)).toEqual(['Normal', 'Más pequeño', 'Bloqueado']);
+    // no signed send: no signature record; no made-up sizes
+    expect(win().textContent).not.toMatch(/Registro de firma|2,4 MB|310 KB/i);
+    expect(win().querySelector('[data-format="record"], #dd')).toBeNull();
+  });
+
+  test('a locked pdf has no form and cannot be changed without the owner password', async () => {
+    await openPdfFile(await makePdf({ pages: 2, fields: [{ name: 'nombre', value: 'Laura' }] }), 'bloquear.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    win().querySelector('[data-variant="locked"]').click();
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
+    expect(downloads[0].name).toBe('bloquear (bloqueado).pdf');
+    const bytes = new Uint8Array(await downloads[0].blob.arrayBuffer());
+    expect((await PDFDocument.load(bytes, { ignoreEncryption: true })).isEncrypted).toBe(true);
+    const doc = await PDFDocument.load(bytes, { password: '' });
+    expect(doc.getPageCount()).toBe(2);
+    expect(doc.getForm().getFields()).toHaveLength(0);
+    // the next window opens on the same kind
+    await actions.run('download', { format: 'pdf' });
+    expect(win().querySelector('[data-variant="locked"]').getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('a smaller pdf of a text document says it does not get smaller and downloads the normal one', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'texto.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    win().querySelector('[data-variant="small"]').click();
+    await vi.waitFor(() => expect(win().querySelector('.dl-note').hidden).toBe(false), { timeout: 5000 });
+    expect(win().querySelector('.dl-note').textContent).toBe('No se reduce: se descarga el normal');
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
+    expect(downloads[0].name).toBe('texto.pdf');
   });
 
   test('pdf and all pages downloads the whole pdf', async () => {
