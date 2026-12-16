@@ -46,8 +46,9 @@ const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
 /* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
    (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent;
-   items(): what the person added to the pages, [{ type, page, id, text? }] (optional). */
-export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember }) {
+   items(): what the person added to the pages, [{ type, page, id, text? }] (optional); intercept(request): the guided fill of fill/ (#224),
+   which takes the answers to its questions first and resolves true when it took the request (optional). */
+export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -190,6 +191,10 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     view.startWaiting();
     const start = undoDepth();
     try {
+      if (intercept && await intercept(request)) {
+        view.stopWaiting();
+        return;
+      }
       const features = await device.features();
       const local = await runOnDevice(request, { device, features, pageText: askText, lang });
       if (local) {

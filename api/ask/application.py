@@ -725,3 +725,41 @@ class AnswerAsk:
         except Exception:  # noqa: BLE001 - un fallo del trazador no cambia la respuesta
             logger.warning("No se pudo registrar la traza", exc_info=False)
             return None
+
+    def metered(
+        self, client_id: str, ip: str, trace: AskTrace, call: Callable[[], _Reply]
+    ) -> _Reply:
+        """Una llamada al modelo fuera de la caja (el mapa de huecos y las respuestas, #224) con
+        los mismos frenos que una petición: límites del día, presupuesto del mes y pausa. Cuenta
+        como una acción; sin acciones que queden, no llama al modelo."""
+        day = self._clock.today()
+        month = month_of(day)
+        if self._spend is not None and (
+            self.is_paused() or is_budget_exhausted(self._spend.find(month), self._budget)
+        ):
+            trace.outcome = "budget"
+            raise budget_exhausted()
+        with self._usage_lock:
+            usage = self._usage.find(day, client_id, ip)
+            if usage.app >= self._limits.app:
+                trace.outcome = "limited"
+                raise limit_reached()
+            if is_limit_reached(usage, self._limits):
+                trace.outcome = "limited"
+                raise actions_limit_reached()
+            self._usage.record(day, client_id, ip)
+        trace.route = "llm"
+        return self._call_model(trace, month, call)
+
+    def finish(self, trace: AskTrace, started: float) -> str | None:
+        """Cierra la traza de una llamada de `metered`: métricas, latencia y registro."""
+        trace.latency_seconds = self._clock.elapsed() - started
+        self._metrics.count(trace.outcome)
+        self._metrics.latency(trace.latency_seconds)
+        return self._record_trace(trace)
+
+    def mask(self, text: str) -> tuple[str, dict[str, str]]:
+        return self._guards.mask(text)
+
+    def now(self) -> float:
+        return self._clock.elapsed()
