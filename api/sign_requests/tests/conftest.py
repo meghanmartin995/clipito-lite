@@ -14,11 +14,14 @@ from api.sign_requests.application import (
     DeclineToSign,
     FindForSender,
     FindForSigner,
+    FindShared,
     ForgetSent,
     GivePhoneSignature,
     RequestPhoneSignature,
     SendCommand,
     SendForSignature,
+    ShareCommand,
+    ShareDocument,
     SignDocument,
     Stamp,
 )
@@ -86,6 +89,18 @@ def make_command(**changes) -> SendCommand:
     return SendCommand(**values)
 
 
+def make_share(**changes) -> ShareCommand:
+    values = {
+        "client_id": "cliente-1",
+        "ip": "1.2.3.4",
+        "document": PDF,
+        "document_name": "alquiler-trastero.pdf",
+        "sender_name": "Meghan",
+    }
+    values.update(changes)
+    return ShareCommand(**values)
+
+
 def b64(content: bytes) -> str:
     return base64.b64encode(content).decode("ascii")
 
@@ -111,6 +126,8 @@ class Cases:
             find_for_sender=FindForSender(*args),
             collect_phone=CollectPhoneSignature(*args),
             forget=ForgetSent(*args),
+            share=ShareDocument(*args, self.tokens, self.limit),
+            find_shared=FindShared(*args),
         )
 
 

@@ -38,8 +38,8 @@ export function createSignRequests() {
   const answered = () => json(409, { error: 'already_answered', message: 'already_answered' });
   const store = {
     requests,
-    /* Makes the link of that signer token behave as past its deadline. */
-    expire(signerToken) { requests.find(item => item.signerToken === signerToken).expired = true; },
+    /* Makes the link of that signer (or view) token behave as past its deadline. */
+    expire(signerToken) { requests.find(item => item.signerToken === signerToken || item.viewToken === signerToken).expired = true; },
     handle(method, path, headers, body) {
       const token = headers['x-sign-token'] ?? '';
       const route = `${method} ${path.slice(SIGN.length)}`;
@@ -52,6 +52,19 @@ export function createSignRequests() {
         });
         return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
       }
+      if (route === 'POST /share') { // Solo enviar: only to read and download, 7 days, no sender token in the answer
+        const id = next++;
+        requests.push({
+          id, kind: 'share', viewToken: `VIEW-${id}`, document: body.document, documentName: body.document_name, senderName: body.sender_name,
+          clientId: headers['x-client-id'], expired: false,
+        });
+        return json(201, { token: `VIEW-${id}`, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
+      }
+      const forShare = byToken(token, 'viewToken');
+      if (route === 'GET /shared') {
+        return forShare ? json(200, { document_name: forShare.documentName, sender_name: forShare.senderName, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }) : notFound();
+      }
+      if (route === 'GET /shared/document') return forShare ? pdfBytes(forShare.document) : notFound();
       const forSigner = byToken(token, 'signerToken');
       const forSender = byToken(token, 'senderToken');
       if (route === 'GET /signer') {

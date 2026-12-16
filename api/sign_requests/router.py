@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from api.sign_requests.application import (
     SendCommand,
+    ShareCommand,
     SignNotConfigured,
     SignRequestError,
     SignStoreUnavailable,
@@ -108,6 +109,12 @@ class SendBody(BaseModel):
     blanks: list[BlankIn] = Field(default_factory=list, max_length=MAX_BLANKS)
 
 
+class ShareBody(BaseModel):
+    document: str
+    document_name: str = Field(min_length=1, max_length=200)
+    sender_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
+
+
 class SignBody(BaseModel):
     document: str
 
@@ -193,6 +200,50 @@ def send_for_signature(
         "sender_token": created.sender_token,
         "expires_at": _iso(created.expires_at),
     }
+
+
+@router.post("/share", status_code=201, max_body_size=SEND_BODY_BYTES)
+def share_document(body: ShareBody, request: Request, x_client_id: ClientId, cases: Cases) -> Any:
+    """Un enlace para ver y descargar el documento, sin firma, que caduca a los 7 días."""
+    try:
+        command = ShareCommand(
+            client_id=x_client_id,
+            ip=_client_ip(request),
+            document=_decode(body.document, MAX_DOCUMENT_BYTES),
+            document_name=body.document_name,
+            sender_name=body.sender_name,
+        )
+        created = cases.share.share(command)
+    except SignRequestError as error:
+        return _error_response(error)
+    except SignStoreUnavailable as error:
+        raise _unavailable(error) from error
+    return {"token": created.signer_token, "expires_at": _iso(created.expires_at)}
+
+
+@router.get("/shared")
+def find_shared(cases: Cases, x_sign_token: Token = "") -> Any:
+    try:
+        view = cases.find_shared.find(x_sign_token)
+    except SignRequestError as error:
+        return _error_response(error)
+    except SignStoreUnavailable as error:
+        raise _unavailable(error) from error
+    return {
+        "document_name": view.document_name,
+        "sender_name": view.sender_name,
+        "expires_at": _iso(view.expires_at),
+    }
+
+
+@router.get("/shared/document")
+def find_shared_document(cases: Cases, x_sign_token: Token = "") -> Any:
+    try:
+        return _pdf(cases.find_shared.find_document(x_sign_token))
+    except SignRequestError as error:
+        return _error_response(error)
+    except SignStoreUnavailable as error:
+        raise _unavailable(error) from error
 
 
 @router.post("/phone", status_code=201)

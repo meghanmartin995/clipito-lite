@@ -743,7 +743,7 @@ const askUserOther=({window})=>{
   else if(window==='certificate') askCertificate(); // the ask box: the saved certificate asks only for the password, at the signature site
 };
 if(LATER.send){
-register('send',({signer}={})=>{ openSend(signer); return done(); });
+register('send',({signer}={})=>{ openSend(signer,'sign'); return done(); }); // the action sends for a signature: the window opens on «Para que firme»
 register('remind',()=>{ if(!isReal()) openSend(); else send.remind(); return done(); });
 }
 $('[data-add="cert"]').hidden=!LATER.cert;
@@ -822,11 +822,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#askOut'
    and kept in this browser (IndexedDB in the real app). The password is asked every time. */
 const certWhy=()=>S.theirs==='waiting'?`Firma con certificado cuando firme ${WHO}`:'';
 function openCert(file,fromMenu){ openCertificate({file,fromMenu}); }
-/* Enviar: the send module opens its window, or copies the link again, or shows the record; here only what the prototype decides */
-function openSend(prefWho){
-  if(!isReal()) return toast('Abre un PDF para enviarlo a firmar');
-  if(send.blockedByCertificate()) return modal(`<h2>Firmado con certificado</h2><p class="muted" style="margin:-8px 0 0">Ya has firmado con certificado. Si otra persona firma ahora, tu firma deja de valer, así que envíalo antes de firmar con certificado.</p><div class="actions"><button class="btn primary" type="button" id="cwx">Cerrar</button></div>`).querySelector('#cwx').onclick=close;
-  send.open(prefWho);
+/* Enviar: the send module opens its window, or copies the link again, or shows the record; here only what the prototype decides.
+   A document signed with a certificate can still be sent to read (Solo enviar): the module leaves out «Para que firme». */
+function openSend(prefWho,mode){
+  if(!isReal()) return toast('Abre un PDF para enviarlo');
+  send.open(prefWho,mode);
 }
 /* what the send module needs from the prototype */
 /* the state of this file's send (waiting, signed, declined, or none) as the document shows it */
