@@ -188,7 +188,7 @@ python -m pytest evals
 
 How to run `evals/run.py` and the full evaluation run: [evals/README.md](evals/README.md) (in Spanish).
 
-The end-to-end tests, with Playwright in Chromium, Firefox, WebKit, an Android phone and an iPhone (WebKit). The iPhone runs only phone signing, filling a phone photo of a paper form and a timed open, fill and sign run that must take under 60 seconds. They build `web/`, serve it with `vite preview` on port 4173 (`E2E_PORT` changes it) and fake the API with `page.route`, so they need neither the API nor Ollama. The accessibility checks (axe) run in Chromium only. Run `npm install` in `web/` first, then:
+The end-to-end tests, with Playwright in Chromium, Firefox, WebKit, an Android phone and an iPhone (WebKit). The iPhone runs only phone signing, filling a phone photo of a paper form, the document header during a request and a timed open, fill and sign run that must take under 60 seconds. They build `web/`, serve it with `vite preview` on port 4173 (`E2E_PORT` changes it) and fake the API with `page.route`, so they need neither the API nor Ollama. The accessibility checks (axe) run in Chromium only. Run `npm install` in `web/` first, then:
 
 ```sh
 cd e2e
