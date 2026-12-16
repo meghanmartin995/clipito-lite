@@ -291,7 +291,7 @@ function openDoc(key){
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc');
-  if(isReal()) fx?.scan(S.pages).then(()=>{ if(isReal()) setMain(); });
+  if(isReal()) fx?.scan(S.pages).then(moved=>{ if(isReal()){ if(moved) render(); setMain(); } });
 }
 let fillOnce=false;
 function validId(v){ v=v.toUpperCase().replace(/[\s-]/g,''); const m=v.match(/^([XYZ]?)(\d{7,8})([A-Z])$/); if(!m) return false; const n=+(({X:'0',Y:'1',Z:'2'}[m[1]]||'')+m[2]); return 'TRWAGMYFPDXBNJZSQVHLCKE'[n%23]===m[3]; }
@@ -861,7 +861,7 @@ async function applySigned({fileId,bytes,name,record,changed}){
   WHO=name; past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; // Deshacer never takes the signature away
   render({enter:true});
   dropReplaced(k,replaced);
-  fx?.scan(S.pages).then(()=>{ if(isReal()) setMain(); });
+  fx?.scan(S.pages).then(moved=>{ if(isReal()){ if(moved) render(); setMain(); } });
   setTimeout(()=>{ toast(mine?`${name} ha firmado. Ya están las dos firmas.`:`${name} ha firmado. Te toca a ti.`); if(mine) setTimeout(()=>celebrate($('#pages .sheet')),400);
     if(changed) setTimeout(()=>toast('Los cambios hechos después de enviar no están en la copia firmada'),5200); },250);
   return true;

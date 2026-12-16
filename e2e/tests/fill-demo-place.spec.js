@@ -23,3 +23,60 @@ test('Rellenar por mí writes each value on the line of its label, over the unde
   }
   await sheet.screenshot({ path: info.outputPath('demo-contract-filled.png') });
 });
+
+/* The fills saved in this browser, changed by fn(fill) (as an older build might have saved them); resolves how many it changed. */
+const editSavedFills = (page, shift) => page.evaluate(shift => new Promise((done, fail) => {
+  const open = indexedDB.open('clipito');
+  open.onerror = () => fail(open.error);
+  open.onsuccess = () => {
+    const db = open.result;
+    const tx = db.transaction('files', 'readwrite');
+    const store = tx.objectStore('files');
+    let changed = 0;
+    store.openCursor().onsuccess = e => {
+      const cursor = e.target.result;
+      if (!cursor) return;
+      const record = cursor.value;
+      for (const list of Object.values(record.fills ?? {})) {
+        for (const fill of list) {
+          if (fill.kind !== 'gap') continue;
+          Object.assign(fill, { id: `old:${fill.id}`, y: fill.y - shift, base: fill.base - shift, x: fill.x - 40 });
+          delete fill.label; delete fill.room;
+          changed++;
+        }
+      }
+      cursor.update(record);
+      cursor.continue();
+    };
+    tx.oncomplete = () => { db.close(); done(changed); };
+    tx.onerror = () => fail(tx.error);
+  };
+}), shift);
+
+test('a document reopened from Archivos shows its values on their lines, also when an older build saved them a line low', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, ROOM);
+  const { Nombre, 'DNI / NIE': dni, Domicilio } = DETAILS;
+  await fillFirstTime(page, { Nombre, 'DNI / NIE': dni, Domicilio });
+  await expect(page.getByText('Rellenado con tus datos')).toBeVisible();
+  // the fill is saved in this browser; then it is moved one line down, as a value placed below its label
+  await expect.poll(() => editSavedFills(page, 0)).toBeGreaterThanOrEqual(3);
+  await page.reload();
+  await expect(page.locator('[data-open]:visible')).toHaveCount(1);
+  expect(await editSavedFills(page, 1.6 * 11)).toBeGreaterThanOrEqual(3);
+  await page.reload();
+  await page.locator('[data-open]:visible').first().click();
+  const sheet = page.locator('#pages .sheet').first();
+  for (const [key, label, value] of [['name', /^Nombre:/, Nombre], ['dni', /^DNI\/NIE:/, dni], ['address', /^Domicilio:/, Domicilio]]) {
+    const spot = sheet.locator(`.fillspot[data-k="${key}"]`);
+    await expect(spot).toHaveText(value);
+    const line = sheet.locator('.pdftext span', { hasText: label }).first();
+    await expect(async () => {
+      const [box, text] = [await spot.boundingBox(), await line.boundingBox()];
+      const mid = box.y + box.height / 2;
+      expect(mid, key).toBeGreaterThan(text.y);
+      expect(mid, key).toBeLessThan(text.y + text.height);
+      expect(box.x, key).toBeGreaterThan(text.x + 20);
+    }).toPass({ timeout: 5000 });
+  }
+});

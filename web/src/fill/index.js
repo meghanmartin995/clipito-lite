@@ -9,7 +9,7 @@ import { createMeClient } from './me-client.js';
 import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
-  replaceMatches, toMarks, updateFills,
+  realignFills, replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
 
@@ -67,13 +67,30 @@ export function startFill(host) {
     return jobs.get(k);
   }
 
-  /* Reads the pages one by one, so the document stays usable meanwhile. */
+  /* Places the saved fills of a page on the spots found now (see realignFills): true when one moved. Saved without an undo step. */
+  function realign(page) {
+    const doc = host.doc();
+    const list = doc.fills?.[page.id];
+    if (!list?.length || !scanned.has(pageKey(page))) return false;
+    const { fills, moved } = realignFills(list, spotsOf(page));
+    if (!moved) return false;
+    doc.fills[page.id] = fills;
+    host.save?.();
+    return true;
+  }
+
+  /* Reads the pages one by one, so the document stays usable meanwhile, and places their saved fills again.
+     Resolves true when a saved fill moved, so the page is drawn again. */
   async function scan(pages) {
+    let moved = false;
     for (const page of pages) {
-      if (!page.src || scanned.has(pageKey(page))) continue;
+      if (!page.src) continue;
+      if (scanned.has(pageKey(page))) { moved = realign(page) || moved; continue; }
       await scanOne(page);
+      moved = realign(page) || moved;
       await tick();
     }
+    return moved;
   }
 
   const spotsOf = page => scanned.get(pageKey(page))?.spots ?? [];
