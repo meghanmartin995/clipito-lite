@@ -91,3 +91,18 @@ export async function downloadPdf(page) {
   const bytes = readFileSync(await file.path());
   return { name: file.suggestedFilename(), bytes, pdf: await PDFDocument.load(bytes) };
 }
+
+/* «Tu firma» opens on Dibujar (#196): draws one stroke on its pad, so its main button (Firmar or Guardar) can save it. With press, presses it too. */
+export async function drawSignature(page, { press = false } = {}) {
+  const dialog = page.getByRole('dialog');
+  const canvas = dialog.locator('#mp canvas');
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.3, { steps: 6 });
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.55, { steps: 6 });
+  await page.mouse.up();
+  await expect(dialog.locator('#ps')).toBeEnabled();
+  if (press) await dialog.locator('#ps').click();
+}

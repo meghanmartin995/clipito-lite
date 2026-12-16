@@ -19,8 +19,8 @@ const netlify = readFileSync(resolve(__dirname, '../../netlify.toml'), 'utf8');
 const AI_URL = 'https://github.com/meghanmartin995/clipito-lite/blob/main/docs/ai-act.md';
 const REPO_URL = 'https://github.com/meghanmartin995/clipito-lite';
 const LEGAL = ['/legal', '/privacidad', '/cookies', '/condiciones'];
-const SHEETS = ['overview', 'features', 'free', 'faq'];
-const TILES = ['pic-fill', 'pic-cert', 'pic-sign', 'pic-ask', 'pic-scan', 'pic-open'];
+const SHEETS = ['overview', 'features', 'free', 'faq', 'project'];
+const TILES = ['pic-fill', 'pic-place', 'pic-sign', 'pic-ask', 'pic-cert', 'pic-open'];
 
 function load() {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
@@ -51,7 +51,7 @@ function csp() {
 describe('estructura', () => {
   it('las hojas, pestañas, imágenes, tarjetas y columnas son las de la tabla', () => {
     load();
-    // Hojas: cuatro con pestaña de índice más el cierre; la pestaña de cada hoja apunta a ella.
+    // Hojas: cinco con pestaña de índice más el cierre; la pestaña de cada hoja apunta a ella.
     const leaves = [...document.querySelectorAll('main > section.leaf')];
     expect(leaves.map((s) => s.id).filter(Boolean)).toEqual(SHEETS);
     expect(leaves.length).toBe(SHEETS.length + 1);
@@ -97,14 +97,16 @@ describe('estructura', () => {
     for (const gone of ['.platforms', '.priv-row', '.priv-link', '.plan-plus', 'video', 'figure.shot', '#compare', '[data-compare]', '[data-soon]', 'script:not([src])', '[data-spaces]']) {
       expect(document.querySelectorAll(gone).length, gone).toBe(0);
     }
-    expect(html).not.toMatch(/application\/ld\+json|hreflang|og:image|<video|\.mp4|\.webm|\/landing\/media\//);
+    expect(html).not.toMatch(/application\/ld\+json|hreflang|og:image|<video|<source|\.webm|\/landing\/media\//);
+    // El único .mp4 es el enlace al vídeo de la demo en la hoja Proyecto, nunca un vídeo incrustado.
+    expect([...html.matchAll(/[^"]*\.mp4/g)].map((m) => m[0])).toEqual(['https://lite.clipito.app/demo/clipito-demo.mp4']);
   });
 
   it('tres clips, uno en cada sitio de la fuente, decorativos', () => {
     load();
     const clips = [...document.querySelectorAll('svg.clip')];
     expect(clips.map((c) => [...c.classList].find((n) => n.startsWith('c-')))).toEqual(['c-tile', 'c-plan', 'c-close']);
-    expect(clips[0].closest('.pic-scan')).not.toBeNull();
+    expect(clips[0].parentElement.matches('.pic-open .merge')).toBe(true);
     expect(clips[1].closest('.plan-pro')).not.toBeNull();
     expect(clips[2].closest('.leaf-close')).not.toBeNull();
     for (const clip of clips) expect(clip.closest('#demo')).toBeNull();
@@ -190,7 +192,12 @@ describe('contenido', () => {
       expect(tile.querySelector('figcaption').textContent, lang).toMatch(must[lang].image);
       expect(tile.querySelectorAll('.pp-send .pp-sigline').length, lang).toBe(2);
       expect(tile.querySelectorAll('.pp-send .pp-sigline.later .ink-later').length, lang).toBe(1);
-      expect(tile.querySelector('.pp-send .flag').textContent.trim(), lang).toBe(S.pSignFlag);
+      // La lengüeta «Firma aquí» ya no está en Envíalo a firmar: es de Firma en su sitio, sobre la línea sin firmar.
+      expect(tile.querySelector('.flag'), lang).toBeNull();
+      const place = document.querySelector('.pic-place').closest('.tile');
+      expect(place.querySelector('figcaption b').textContent.trim(), lang).toBe(S.tPlaceT);
+      expect(place.querySelector('.pp-send .flag').textContent.trim(), lang).toBe(S.pSignFlag);
+      expect(place.querySelectorAll('.pp-sigline .ink').length, lang).toBe(1);
       // El cuarto paso de la demo es Enviar, con su ventana, el estado de espera y el registro.
       const step = document.querySelector('.steps .step[data-i="3"]');
       expect(step.querySelector('b').textContent, lang).toBe(S.stepSendT);
@@ -211,10 +218,10 @@ describe('contenido', () => {
     }
   });
 
-  it('solo presenta las funciones reales: abrir y ordenar, rellenar, firmar, firma digital, pedirlo, OCR, tu clave y borrar', () => {
+  it('solo presenta las funciones reales: abrir PDF, Word o fotos, rellenar, firmar, firma digital, pedirlo, tu clave y borrar', () => {
     const must = {
-      es: [/Word/i, /rellena/i, /firma/i, /FNMT/, /\.p12|certificado/i, /IA/, /escaneos/i, /clave de Anthropic/i, /Olvidar/i],
-      en: [/Word/i, /fill/i, /sign/i, /FNMT/, /\.p12|certificate/i, /AI/, /scans/i, /Anthropic key/i, /Forget/i],
+      es: [/Word/i, /rellena/i, /firma/i, /FNMT/, /\.p12|certificado/i, /IA/, /una foto/i, /clave de Anthropic/i, /Olvidar/i],
+      en: [/Word/i, /fill/i, /sign/i, /FNMT/, /\.p12|certificate/i, /AI/, /a photo/i, /Anthropic key/i, /Forget/i],
     };
     for (const lang of ['es', 'en']) {
       load();
@@ -533,9 +540,9 @@ describe('RF-10: botones y pestañas sin subrayado', () => {
     const base = rules.find((r) => r.sel === 'a');
     expect(base.body).toMatch(/text-decoration:\s*none/);
     const buttons = [...document.querySelectorAll('a.btn, .lang, .folder-tab, .itab, footer a')];
-    // Cuatro botones (hero, dos tarjetas y cierre), la pestaña de la carpeta, cuatro de índice y los enlaces del pie, con el de idioma entre ellos.
+    // Cuatro botones (hero, dos tarjetas y cierre), la pestaña de la carpeta, cinco de índice y los enlaces del pie, con el de idioma entre ellos.
     expect(document.querySelectorAll('footer a').length).toBe(12);
-    expect(buttons.length).toBe(4 + 1 + 4 + 12);
+    expect(buttons.length).toBe(4 + 1 + 5 + 12);
     for (const cls of ['.btn', '.lang', '.folder-tab', '.itab']) expect(buttons.some((b) => b.matches(cls)), cls).toBe(true);
     expect(buttons.some((b) => b.matches('footer .lang[data-lang-switch]'))).toBe(true);
     expect(buttons.some((b) => b.matches('.more-link'))).toBe(false);
@@ -845,5 +852,88 @@ describe('arranques', () => {
     resetApiWake();
     await expect(startWake(document, { fetch: async () => { throw new TypeError('offline'); } })).resolves.toBe(false);
     expect(isApiAwake()).toBe(false);
+  });
+});
+
+describe('la hoja Proyecto', () => {
+  const G = 'https://github.com/meghanmartin995/clipito-lite';
+  const LINKS = [
+    ['App', 'App', 'https://lite.clipito.app/app/', 'https://lite.clipito.app/app/?lang=en'],
+    ['Vídeo de la demo', 'Demo video', 'https://lite.clipito.app/demo/clipito-demo.mp4'],
+    ['Presentación', 'Presentation', 'https://claude.ai/artifact/FrCbwe3WpbYLEKWHgvZT19'],
+    ['Código (GitHub)', 'Code (GitHub)', G],
+    ['PRD', 'PRD', `${G}/blob/main/PRD.es.md`, `${G}/blob/main/PRD.md`],
+    ['Guion de la demo', 'Demo script', `${G}/blob/main/docs/demo.md`],
+    ['Evals y model card', 'Evals and model card', `${G}/blob/main/docs/model-card.md`],
+    ['Uso de la IA', 'AI usage', `${G}/blob/main/docs/ai-usage.md`],
+    ['Prueba de carga', 'Load test', `${G}/blob/main/docs/load-test.md`],
+    ['Tareas (delivery workflow)', 'Tasks (delivery workflow)', `${G}/issues?q=is%3Aissue`],
+  ];
+
+  it('tiene su pestaña al final, la línea del bootcamp y un enlace por fila en cada idioma', () => {
+    const want = { es: ['Proyecto', 'Proyecto final del bootcamp de AI Engineering.'], en: ['Project', 'Final project of the AI Engineering bootcamp.'] };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      const tab = [...document.querySelectorAll('.itabs .itab')].at(-1);
+      expect(tab.getAttribute('href'), lang).toBe('#project');
+      expect(tab.textContent.trim(), lang).toBe(want[lang][0]);
+      const sheet = document.getElementById('project');
+      expect(sheet.querySelector('h2').textContent, lang).toBe(want[lang][0]);
+      expect(sheet.querySelector('.proj-lede').textContent, lang).toBe(want[lang][1]);
+      const rows = [...sheet.querySelectorAll('.proj > li')];
+      expect(rows.length, lang).toBe(LINKS.length);
+      rows.forEach((row, i) => {
+        const [es, en, href, hrefEn] = LINKS[i];
+        const a = row.querySelectorAll('a');
+        expect(a.length, es).toBe(1);
+        expect(a[0].querySelector('.proj-t').textContent, es).toBe(lang === 'en' ? en : es);
+        expect(a[0].querySelector('.proj-d').textContent.trim(), es).not.toBe('');
+        expect(a[0].getAttribute('href'), `${lang} ${es}`).toBe(lang === 'en' && hrefEn ? hrefEn : href);
+        const external = !a[0].getAttribute('href').startsWith('https://lite.clipito.app/');
+        expect(a[0].getAttribute('target'), es).toBe(external ? '_blank' : null);
+        expect(a[0].getAttribute('rel'), es).toBe(external ? 'noopener' : null);
+      });
+    }
+    // Y vuelta al español: los enlaces que cambian con el idioma vuelven a los suyos.
+    applyLang(document, 'es');
+    expect(document.querySelector('#project a[data-href-en*="PRD"]').getAttribute('href')).toBe(`${G}/blob/main/PRD.es.md`);
+  });
+
+  it('startFolder la vigila y pone delante su pestaña', () => {
+    load();
+    const watchers = [];
+    const IO = class { constructor(fn) { this.fn = fn; this.seen = []; watchers.push(this); } observe(el) { this.seen.push(el); } };
+    startFolder(document, { IntersectionObserver: IO });
+    watchers[0].fn([{ isIntersecting: true, target: document.getElementById('project') }]);
+    expect([...document.querySelectorAll('.itab.on')].map((t) => t.dataset.sheet)).toEqual(['project']);
+  });
+});
+
+describe('la rejilla de funciones', () => {
+  it('son las seis de la app terminada, en su orden, con el sello real de la firma digital', () => {
+    const want = {
+      es: [['Rellena tus datos', 'Cada hueco con tu dato; te pregunta tu lado.'], ['Firma en su sitio', 'Dibujas tu firma una vez y va a su línea.'], ['Envíalo a firmar', 'Un enlace; firman en el móvil o el ordenador.'], ['Pídelo con tus palabrasIA', 'Rellena, firma, quita o pregunta, con la cita.'], ['Firma digital', 'Tu certificado FNMT; después, solo Touch ID.'], ['Abre lo que tengas', 'PDF, Word o una foto; descárgalo como quieras.']],
+      en: [['Fills in your details'], ['Signs in its place'], ['Send it for signature'], ['Ask in your own wordsAI'], ['Digital signature'], ['Opens what you have']],
+    };
+    for (const lang of ['es', 'en']) {
+      load();
+      applyLang(document, lang);
+      const caps = [...document.querySelectorAll('#features .tile figcaption')].map((c) => [c.querySelector('b').textContent.trim(), c.querySelector(':scope > span').textContent.trim()]);
+      want[lang].forEach(([title, line], i) => {
+        expect(caps[i][0], `${lang} ${i}`).toBe(title);
+        if (line) expect(caps[i][1], `${lang} ${i}`).toBe(line);
+      });
+    }
+    load();
+    const cert = document.querySelector('.pic-cert');
+    expect(cert.querySelector('.ink')).not.toBeNull();
+    expect(cert.querySelector('.cstamp').textContent).toMatch(/^Firmado por .+ el día \d\d\/\d\d\/\d{4} con un certificado emitido por AC FNMT Usuarios$/);
+    expect(cert.querySelector('.dsig, .ok')).toBeNull();
+    expect(plainCss).toMatch(/\.cstamp \{[^}]*border: 0\.75px solid #111[^}]*Courier/);
+    // Abre lo que tengas: los ficheros que pasan a PDF, con la foto del recibo entre ellos; sin tarjeta de escaneos aparte.
+    const open = document.querySelector('.pic-open');
+    expect([...open.querySelectorAll('.mfile:not(.mout) > b')].map((b) => b.textContent)).toEqual(['Alquiler.docx', 'Presupuesto.pdf', 'Recibo.jpg']);
+    expect(document.querySelectorAll('.pic-scan, .receipt').length).toBe(0);
   });
 });

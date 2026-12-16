@@ -96,7 +96,7 @@ export function createSignRequests() {
   return store;
 }
 
-/* Fake of the calls the web makes: POST /api/ask, POST /api/convert, DELETE /api/me and /api/sign-requests.
+/* Fake of the calls the web makes: POST /api/ask, POST /api/convert, POST /api/cert-status (good unless api.replyCertStatus(body) says otherwise), DELETE /api/me and /api/sign-requests.
    api.calls keeps every call (a conversion also keeps the bytes it sent in `raw`);
    api.replyAsk(...) and api.replyConvert(...) queue the next answers; api.signRequests is the state of the sends;
    api.serve(otherPage) lets a second page of the same test (who signs) talk to the same fake. */
@@ -107,11 +107,13 @@ export const test = base.extend({
     const queue = [];
     const signRequests = createSignRequests();
     const convertQueue = [];
+    let certStatus = { status: 'good', notAfter: '2099-01-01T00:00:00Z' };
     const api = {
       calls,
       signRequests,
       replyAsk(...replies) { queue.push(...replies); },
       replyConvert(...replies) { convertQueue.push(...replies); },
+      replyCertStatus(body) { certStatus = body; },
       callsTo(method, path) { return calls.filter(call => call.method === method && call.path === path); },
       async serve(other) {
         await other.route(url => url.pathname.startsWith('/api/'), handle);
@@ -134,6 +136,9 @@ export const test = base.extend({
         const next = convertQueue.shift() ?? converted();
         if (next.pdf) return route.fulfill({ status: 200, headers: CORS, contentType: 'application/pdf', body: next.pdf });
         return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
+      }
+      if (method === 'POST' && path === '/api/cert-status') {
+        return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(certStatus) });
       }
       if (method === 'DELETE' && path === '/api/me') return route.fulfill({ status: 204, headers: CORS });
       if (path.startsWith(SIGN)) {
