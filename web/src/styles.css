@@ -371,9 +371,9 @@ svg{flex:none}
    answer card's style. Hairlines only between turns. */
 .convo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
 .convo[hidden]{display:none}
-.convo-handle{height:24px;padding:0 11px;border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--line-strong)}
+.convo-handle{height:24px;padding:0 11px;cursor:grab;user-select:none;-webkit-user-select:none;border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--line-strong)}
 .convo-handle:hover,.convo-handle[aria-expanded="true"]{color:var(--text)}
-.convo-list{box-sizing:border-box;width:100%;max-height:min(50vh,420px);overflow-y:auto;overscroll-behavior:contain;padding:4px 16px;border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55);animation:up2 .2s var(--ease-out)}
+.convo-list{box-sizing:border-box;width:100%;max-height:min(68vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:4px 16px;border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55);animation:up2 .2s var(--ease-out)}
 .convo-list[hidden]{display:none}
 .convo-list:focus-visible{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
 .convo-turn{padding:12px 0;display:grid;gap:6px}

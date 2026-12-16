@@ -50,7 +50,37 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     list.scrollTop = list.scrollHeight; // the latest turn, next to the box
   }
 
-  handle.addEventListener('click', () => (isOpen() ? close() : open()));
+  // One tap opens or closes it; a drag up on the handle pulls the list up, a drag down on the handle or the list puts it back.
+  const DRAG = 24;
+  let drag = null;
+  let dragged = false;
+  const startDrag = event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    drag = { y: event.clientY, top: event.currentTarget === list ? list.scrollTop : 0 };
+    // The handle keeps the pointer while it drags; the list does not, so a tap on a quote still lands on the quote.
+    if (event.currentTarget === handle) {
+      try { handle.setPointerCapture(event.pointerId); } catch { /* an old browser drags only while over the handle */ }
+    }
+  };
+  const moveDrag = event => {
+    if (!drag) return;
+    const dy = event.clientY - drag.y;
+    if (dy < -DRAG && !isOpen()) { open(); dragged = true; drag = null; }
+    else if (dy > DRAG && isOpen() && drag.top <= 0) { close(); dragged = true; drag = null; }
+  };
+  const endDrag = () => { drag = null; };
+  for (const target of [handle, list]) {
+    target.addEventListener('pointerdown', startDrag);
+    target.addEventListener('pointermove', moveDrag);
+    target.addEventListener('pointerup', endDrag);
+    target.addEventListener('pointercancel', endDrag);
+  }
+  handle.style.touchAction = 'none';
+  handle.addEventListener('click', () => {
+    if (dragged) { dragged = false; return; }
+    if (isOpen()) close();
+    else open();
+  });
   root.addEventListener('keydown', event => {
     if (event.key === 'Escape' && isOpen()) {
       close();

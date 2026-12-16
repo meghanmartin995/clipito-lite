@@ -336,6 +336,19 @@ test('the second request carries the first as history, and the conversation list
   await handle.click();
   await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
+  // a drag up on the handle pulls the list up; a drag down puts it back
+  const box = await handle.boundingBox();
+  const drag = async dy => {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(-80);
+  await expect(list).toBeVisible();
+  await expect(handle).toHaveAttribute('aria-expanded', 'true');
+  await drag(80);
+  await expect(list).toBeHidden();
 
   // the conversation is saved with the file: after a reload, opening it again shows it and the next request carries it
   const saved = () => page.evaluate(() => new Promise(done => {
