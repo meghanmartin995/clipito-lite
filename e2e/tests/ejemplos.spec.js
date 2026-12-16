@@ -65,6 +65,19 @@ test('Ejemplos go once a document of your own is in Archivos', async ({ page }) 
   await expect(page.locator('.examples')).toBeHidden();
 });
 
+test('the browser back from a document returns to Archivos, inside the app', async ({ page }) => {
+  await openApp(page);
+  await openExample(page, 'Contrato del trastero', 3);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/#start$/);
+  await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  await page.goForward();
+  await expect(page.locator('#fname')).toHaveText('Contrato del trastero');
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/#start$/);
+});
+
 test('in English the row is «Examples»', async ({ page }) => {
   await page.goto('/app/?lang=en');
   await expect(page.locator('.examples h3')).toHaveText('Examples');

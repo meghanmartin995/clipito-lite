@@ -1126,7 +1126,12 @@ document.querySelectorAll('.excard').forEach(b=>b.addEventListener('click',async
 const views=['start','doc'];
 /* Another screen or document: what belonged to the one on screen goes, so its buttons cannot act on the next one (the side question, a notice with Deshacer or Rehacer, a finished request's bar). */
 function leaveScreen(){ endQuestion(); const t=$('.toast'); if(t){ t.remove(); t._gone?.(); } document.querySelectorAll('.agent').forEach(b=>{ if(b.querySelector('.did')) b.remove(); }); }
-function go(v){ leaveScreen(); show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
+/* Opening a document adds a history entry, so the browser's back (button or swipe) returns to Archivos instead of leaving the app; Archivos steps back over that entry. */
+function go(v){ leaveScreen();
+  try{ if(v==='doc'&&location.hash!=='#doc') window.history.pushState({clipitoDoc:true},'','#doc');
+    else if(v==='start'&&window.history.state?.clipitoDoc){ window.history.back(); return; }
+    else if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){}
+  show(v); }
 const sweepFirst=()=>sweepPage(document.querySelector('#pages .sheet'));
 function show(v){
   if(!views.includes(v)||(v==='doc'&&!isReal())){ v='start'; try{ if(location.hash!=='#start') window.history.replaceState(null,'','#start'); }catch(e){} } // the sample is never shown: no real PDF, no #doc
