@@ -2,10 +2,11 @@
 .askform .ownkey-btn:hover{background:var(--hover);color:var(--text)}
 .askform .ownkey-btn.on{color:var(--accent);background:var(--accent-soft)}
 .askform .ownkey-btn:active{transform:scale(.96)}
-.ownkey{display:grid;gap:6px;padding:10px 12px;border-radius:16px;box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
+/* opaque like the ask box under it: over a white page a translucent panel turns grey */
+.ownkey{display:grid;gap:6px;padding:10px 12px;border-radius:16px;background:var(--raised);color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
 .ownkey[hidden]{display:none}
 .ownkey-row{display:flex;align-items:center;gap:6px}
 .ownkey-row input{flex:1;min-width:0;height:32px;padding:0 12px;border:0;border-radius:999px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);color:var(--text);font-size:14px}
 .ownkey-row input:focus{outline:none;box-shadow:0 0 0 1px var(--accent),0 0 0 3px var(--accent-ring)}
-.ownkey small{color:var(--muted);font-size:12px}
+.ownkey small{padding:0 4px;color:var(--muted);font-size:12px;line-height:1.4}
 .ownkey-row [hidden]{display:none}

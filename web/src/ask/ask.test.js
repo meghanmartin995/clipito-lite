@@ -588,6 +588,10 @@ describe('feedback icons', () => {
     await vi.waitFor(() => expect(buttons('#askOut .answer')).toHaveLength(2));
     const tag = $('#askOut .answer .ai');
     expect(tag.nextElementSibling.classList.contains('fb')).toBe(true);
+    // both sit in the meta row at the foot of the answer, after its text
+    expect(tag.parentElement.classList.contains('ansmeta')).toBe(true);
+    expect($('#askOut .answer').lastElementChild).toBe(tag.parentElement);
+    expect(answerText()).toBe('hola');
     const [up, down] = buttons('#askOut .answer');
     expect(up.dataset.value).toBe('1');
     expect(down.dataset.value).toBe('0');

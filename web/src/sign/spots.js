@@ -165,6 +165,10 @@ const onBox = box => l => Math.abs(l.x - box.x0) < 0.3 && Math.abs(l.x1 - box.x1
 const floor2 = v => Math.floor(v * 100 + 1e-9) / 100;
 /* Scales from top down to floor in steps of 0.05, rounded down to the hundredth. */
 const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(floor2(s)); return out.length ? out : [floor2(floor)]; };
+/* The scales with floor itself last, so a floor between two steps is tried too (rounded up to the hundredth, never below it). */
+const withFloor = (list, floor) => { const f = Math.ceil(floor * 100 - 1e-9) / 100; return list.at(-1) > f + 1e-9 ? [...list, f] : list; };
+/* box grown by gap on every side (% of the page). */
+const grow = (b, gap) => (gap ? { x0: b.x0 - gap, x1: b.x1 + gap, y0: b.y0 - gap, y1: b.y1 + gap } : b);
 
 const ABOVE = 4; // % of the page height between a line of underscores and the role named under it
 const NEXT = 9; // % of the page height between a role and the line of underscores under it, the room to sign between them
@@ -324,23 +328,24 @@ const RULE = /^[\s_.…-]+$/; // a line of underscores or dots: the place to sig
    at: { page, x, y } the click; natural: { w, h } of the signature at scale 1 in % of the page width and height; lines: as for fitToLine.
    Its left edge goes on the click and its middle on the click's height, as large as it can be up to scale 1 without touching a line read on the page
    (lines of underscores or dots do not count: it is signed on them). When no scale down to MIN_FIT is free there, it goes just after the lines it touches
-   on its row, then just above or below the lines it touches, then moved left inside the page. With no free place it stays on the click at MIN_FIT. */
-export function fitAtPoint(at, lines, natural) {
-  const pg = lines.filter(l => l.page === at.page && !RULE.test(l.text || ''));
+   on its row, then just above or below the lines it touches, then moved left inside the page. With no free place it stays on the click at MIN_FIT.
+   opts: { min } another smallest scale (MIN_FIT), { rules: true } lines of underscores count too, { gap } % of the page kept free around it. */
+export function fitAtPoint(at, lines, natural, { min = MIN_FIT, rules = false, gap = 0 } = {}) {
+  const pg = lines.filter(l => l.page === at.page && (rules || !RULE.test(l.text || '')));
   const w1 = Math.max(natural.w, 1);
   const h1 = Math.max(natural.h, 1);
   const box = (x0, y, s) => ({ x0, x1: x0 + w1 * s, y0: y - h1 * s / 2, y1: y + h1 * s / 2 });
-  const free = b => b.x0 >= 1 - 1e-9 && b.x1 <= 99 + 1e-9 && b.y0 >= 1 - 1e-9 && b.y1 <= 99 + 1e-9 && !pg.some(l => hits(b, l));
+  const free = b => b.x0 >= 1 - 1e-9 && b.x1 <= 99 + 1e-9 && b.y0 >= 1 - 1e-9 && b.y1 <= 99 + 1e-9 && !pg.some(l => hits(grow(b, gap), l));
   const out = (b, s) => ({ page: at.page, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s });
-  const top = floor2(clamp(98 / w1, MIN_FIT, 1));
-  const scales = steps(top, MIN_FIT);
+  const top = floor2(clamp(98 / w1, min, 1));
+  const scales = withFloor(steps(top, min), min);
   const onClick = s => box(at.x, at.y, s);
   const inside = s => box(clamp(at.x, 1, 99 - w1 * s), at.y, s);
   // beside: after the lines the box on the click touches on its row (their middle inside its height)
   const after = s => {
     const b = onClick(s);
     const row = pg.filter(l => hits(b, l) && l.y >= b.y0 && l.y <= b.y1);
-    return row.length ? box(Math.max(...row.map(l => l.x1 ?? l.x)) + 1.5, at.y, s) : null;
+    return row.length ? box(Math.max(...row.map(l => l.x1 ?? l.x)) + 1.5 + gap, at.y, s) : null;
   };
   // above or below: off the lines the box on the click touches, the nearer side first
   const offRows = s => {
@@ -348,8 +353,8 @@ export function fitAtPoint(at, lines, natural) {
     const touched = pg.filter(l => hits(b, l));
     if (!touched.length) return [];
     const h = h1 * s;
-    const up = box(b.x0, Math.min(...touched.map(l => l.y0)) - MARGIN - h / 2, s);
-    const down = box(b.x0, Math.max(...touched.map(l => l.y1)) + MARGIN + h / 2, s);
+    const up = box(b.x0, Math.min(...touched.map(l => l.y0)) - MARGIN - gap - h / 2, s);
+    const down = box(b.x0, Math.max(...touched.map(l => l.y1)) + MARGIN + gap + h / 2, s);
     return Math.abs(up.y1 - b.y1) <= Math.abs(down.y0 - b.y0) ? [up, down] : [down, up];
   };
   for (const s of scales) {
@@ -368,5 +373,94 @@ export function fitAtPoint(at, lines, natural) {
     const b = inside(s);
     if (free(b)) return out(b, s);
   }
-  return out(inside(MIN_FIT), MIN_FIT);
+  return out(inside(min), min);
+}
+
+/* The certificate stamp. It never grows, shrinks only down to the scale that keeps its Courier legible, and its rectangle,
+   with STAMP_GAP around it, touches no line read on the page: lines of underscores and dots count too, they are characters of the document. */
+const STAMP_GAP = 0.6; // % of the page kept free between the stamp's rectangle and the text around it
+const EDGE = 2; // % of the page kept free between the stamp and the page's edge
+const GRID = 0.5; // % of the page between two places tried when looking for room
+
+/* size: { w, h, min } of the stamp at scale 1 (sign/items.js certStampSize). The box of the stamp centred on x, y at scale s. */
+const stampBox = (x, y, s, size) => ({ x0: x - size.w * s / 2, x1: x + size.w * s / 2, y0: y - size.h * s / 2, y1: y + size.h * s / 2 });
+const stampScales = size => withFloor(steps(1, size.min), size.min);
+const inPage = b => b.x0 >= EDGE - 1e-9 && b.x1 <= 100 - EDGE + 1e-9 && b.y0 >= EDGE - 1e-9 && b.y1 <= 100 - EDGE + 1e-9;
+
+/* True when the stamp's box is inside the page and touches none of the lines pg (those of its page). */
+export const stampFits = (b, pg) => inPage(b) && !pg.some(l => hits(grow(b, STAMP_GAP), l));
+
+/* The free place nearest to anchor { x, y } on a page: { x, y, s } with the largest scale that has one, or null when no scale has.
+   Places 0.5 % apart; among the free ones, the one whose centre is nearest to the anchor. */
+export function nearestFree(pg, size, anchor) {
+  for (const s of stampScales(size)) {
+    const w = size.w * s;
+    const h = size.h * s;
+    let best = null;
+    let far = Infinity;
+    for (let x0 = EDGE; x0 + w <= 100 - EDGE + 1e-9; x0 += GRID) {
+      for (let y0 = EDGE; y0 + h <= 100 - EDGE + 1e-9; y0 += GRID) {
+        const d = (x0 + w / 2 - anchor.x) ** 2 + (y0 + h / 2 - anchor.y) ** 2;
+        if (d >= far) continue;
+        const b = { x0, x1: x0 + w, y0, y1: y0 + h };
+        if (pg.some(l => hits(grow(b, STAMP_GAP), l))) continue;
+        best = b;
+        far = d;
+      }
+    }
+    if (best) return { x: (best.x0 + best.x1) / 2, y: (best.y0 + best.y1) / 2, s };
+  }
+  return null;
+}
+
+const firstFree = (candidates, pg) => candidates.find(c => stampFits(stampBox(c.x, c.y, c.s, c.size), pg));
+
+/* Where the stamp goes at a signature site: { page, x, y, s }, x and y the centre of its box in % of the page; null when the site's page has no room.
+   spot: as for fitToLine; size: { w, h, min } of the stamp on that page.
+   A signature field: centred in it, as large as fits up to scale 1. A line: centred on it, its lower edge just above it.
+   A label with no line: where the signature would go (after a label ending in a colon, its left edge on the site; else centred, above it).
+   Each one from scale 1 down to size.min; when none is free, the free place nearest to the site on its page. */
+export function fitStamp(spot, lines, size) {
+  const pg = lines.filter(l => l.page === spot.page);
+  const scales = stampScales(size);
+  const centred = (x, y) => s => ({ x: clamp(x, EDGE + size.w * s / 2, 100 - EDGE - size.w * s / 2), y, s, size });
+  let make = null;
+  if (spot.kind === 'field' && spot.box) {
+    const b = spot.box;
+    make = centred((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+  } else if (spot.kind === 'label' && spot.box) {
+    const rule = findRule(spot, lines);
+    if (rule) make = s => centred((rule.x + rule.x1) / 2, rule.y0 - STAMP_GAP - 0.1 - size.h * s / 2)(s);
+    else if (spot.align === 'start') make = s => ({ x: spot.x + size.w * s / 2, y: spot.y, s, size });
+    else make = s => centred(spot.x, spot.y + (spot.h || 0) / 2 - size.h * s / 2)(s);
+  }
+  const near = make && firstFree(scales.map(make), pg);
+  if (near) return { page: spot.page, x: near.x, y: near.y, s: near.s };
+  const room = nearestFree(pg, size, { x: spot.align === 'start' ? spot.x + size.w / 2 : spot.x, y: spot.y });
+  return room && { page: spot.page, ...room };
+}
+
+/* Where the stamp goes on a click: { page, x, y, s }, as fitAtPoint places a signature (its left edge on the click), never below size.min
+   and clear of every line; when that finds no free place, the free place nearest to the click on its page; with none, on the click at size.min. */
+export function fitStampAtPoint(at, lines, size) {
+  const pg = lines.filter(l => l.page === at.page);
+  const g = fitAtPoint(at, lines, size, { min: size.min, rules: true, gap: STAMP_GAP });
+  if (stampFits(stampBox(g.x, g.y, g.s, size), pg)) return g;
+  const room = nearestFree(pg, size, { x: at.x + size.w / 2, y: at.y });
+  return room ? { page: at.page, ...room } : g;
+}
+
+/* Where the stamp goes when the document has no signature site: { page, x, y, s } or null when no page has room.
+   pages: the number of pages; sizeOf(k): { w, h, min } of the stamp on page k. From the last page back, the free place nearest to
+   just under the page's last line, at its left margin (the top of an empty page); the first page with room is the one. */
+export function freeStamp(pages, lines, sizeOf) {
+  for (let k = pages - 1; k >= 0; k--) {
+    const pg = lines.filter(l => l.page === k);
+    const size = sizeOf(k);
+    const left = pg.length ? Math.max(EDGE, Math.min(...pg.map(l => l.x))) : 10;
+    const below = pg.length ? Math.max(...pg.map(l => l.y1)) : 8;
+    const room = nearestFree(pg, size, { x: left + size.w / 2, y: below + STAMP_GAP + size.h / 2 });
+    if (room) return { page: k, ...room };
+  }
+  return null;
 }

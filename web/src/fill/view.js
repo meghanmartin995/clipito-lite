@@ -16,6 +16,12 @@ const MISSING_TITLE = 'Falta este dato';
 const esc = value => String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const muted = text => `<p class="muted" style="margin:-8px 0 0;font-size:12px">${text}</p>`;
 
+/* The saved certificate in Tus datos: who and the issuer on one line (cut with «…», whole in the tooltip), the expiry under it. */
+const certLine = summary => {
+  const [, who = summary, day = ''] = summary.match(/^(.*), caduca (.+)$/) || [];
+  return `<p class="muted dcert" title="${esc(summary)}"><span>Certificado: ${esc(who)}</span>${day ? `<span>Caduca el ${esc(day)}</span>` : ''}</p>`;
+};
+
 /* host: { modal(html) -> element, close(), push() } */
 export function createFillView(host, root = document) {
   /* Olvidar asks first, in the same window: the row of buttons gives way to the question, Cancelar (back to the window)
@@ -48,11 +54,11 @@ export function createFillView(host, root = document) {
     const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" autocomplete="off"></div>`;
     const title = edit ? 'Tus datos' : keys.length === 1 ? 'Este documento pide 1 dato' : `Este documento pide ${keys.length} datos`;
     const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
-    const cert = edit && certificate ? `<p class="muted" style="margin:0;font-size:12px">Certificado: ${esc(certificate)}</p>` : '';
+    const cert = edit && certificate ? certLine(certificate) : '';
     const forget = edit && saved ? '<button class="btn g" type="button" id="dForget" style="margin-right:auto">Olvidar</button>' : '';
     const privacy = edit ? `<p class="muted" style="margin:-4px 0 0;font-size:12px"><a href="/privacidad${root.documentElement.lang === 'en' ? '?lang=en' : ''}" target="_blank" rel="noopener" style="color:inherit">Privacidad</a></p>` : '';
     const s = host.modal(`<h2>${title}</h2>${muted(note)}${keys.map(field).join('')}${privacy}
-      <div class="actions">${cert}${forget}<button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">${edit ? 'Guardar' : 'Rellenar'}</button></div>`);
+      ${cert}<div class="actions">${forget}<button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">${edit ? 'Guardar' : 'Rellenar'}</button></div>`);
     s.querySelector('input')?.focus();
     const save = s.querySelector('#ds');
     const anyValue = () => { if (!edit) save.disabled = ![...s.querySelectorAll('.field input')].some(i => i.value.trim()); };
