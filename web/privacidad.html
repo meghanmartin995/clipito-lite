@@ -16,7 +16,7 @@
 <main class="legal">
 <article data-lang="es">
 <h1>Política de privacidad</h1>
-<p class="upd">Última actualización: 16 de diciembre de 2026</p>
+<p class="upd">Última actualización: 17 de diciembre de 2026</p>
 <h2>Responsable</h2>
 <p>Meghan Martin, titular del <a data-keep-lang href="/legal">aviso legal</a>. Contacto: meghanxmartin@gmail.com.</p>
 <h2>Lo que se queda en tu navegador</h2>
@@ -41,6 +41,7 @@
 <p>Solo al pulsar <i>Copiar enlace</i> en <i>Enviar</i>, la web sube el documento, el nombre de quien firma, tu nombre si está en <i>Tus datos</i>, el sitio de su firma y los huecos que dejaste vacíos. Quien firma sube el documento firmado, con lo que escribió en esos huecos, o el motivo si no firma. Con la pestaña <i>Móvil</i> solo se sube la imagen de la firma que dibujas en el móvil. Todo se guarda cifrado en una base de datos de Render en Fráncfort, y solo se lee con el enlace de quien firma o con el que guarda tu navegador.</p>
 <p>Finalidad: que otra persona firme tu documento y te vuelva firmado. Base legal: contrato (RGPD 6.1.b). Un envío sin respuesta se borra a los 30 días, y uno firmado o rechazado, 7 días después de la respuesta. La firma del móvil se borra al llegar a tu ordenador o a los 15 minutos. <i>Olvidar</i> borra antes tus envíos. En el navegador de quien firma no queda copia del documento.</p>
 <p>Como prueba de la firma, la API guarda, cifrados con el envío, la dirección IP y el navegador (User-Agent) de quien firma, con la hora UTC, la primera vez que abre el enlace, cuando acepta firmar de forma electrónica y cuando firma o rechaza; de quien envía guarda solo la hora del envío. Finalidad: poder probar quién firmó, cuándo y desde dónde. Base legal: interés legítimo (RGPD 6.1.f) de quien envía y de quien firma. Se borran con el envío: 7 días después de la respuesta, o a los 30 días si no hay respuesta. El registro de firma lleva este historial. No va dentro del PDF firmado: se guarda aparte, en el navegador de quien envía, que puede descargarlo.</p>
+<p>Si marcas <i>Pedir un código para firmar</i> en <i>Enviar</i>, la web sube también el móvil o el correo de quien firma, y la API le manda un código de 6 cifras por SMS o por correo antes de que vea o firme el documento. El destino se guarda cifrado con el envío y se borra con él; el código se guarda solo como huella y caduca a los 10 minutos. El registro de firma anota cuándo se mandó y cuándo se comprobó el código. Finalidad: confirmar que firma quien dice ser. Base legal: contrato (RGPD 6.1.b). Esta opción solo se puede marcar cuando hay un proveedor de SMS o de correo activado.</p>
 <p>Con <i>Solo enviar</i>, al pulsar <i>Copiar enlace</i> la web sube el documento, su nombre y tu nombre si está en <i>Tus datos</i>; no sube a quién va. Se guarda cifrado en la misma base de Render en Fráncfort, solo se lee con el enlace que copias y se borra a los 7 días del envío, o antes con <i>Olvidar</i>. Finalidad: que otra persona vea y descargue tu documento. Base legal: contrato (RGPD 6.1.b). En el navegador de quien lo abre no queda copia, salvo la que descargue.</p>
 <h2>Límite diario</h2>
 <p>La API cuenta las peticiones, los envíos a firmar, las conversiones y los sellos de tiempo de cada id anónimo y de cada dirección IP. Guarda solo los números en su base de datos de Render en Fráncfort, con el id y la IP seudonimizados (un HMAC con una clave del servidor), y nunca en las trazas. Los envíos a firmar son 20 al día por id y 20 por IP, contados también los envíos solo para ver y los códigos QR de la pestaña <i>Móvil</i>. Finalidad: repartir el presupuesto y frenar abusos. Base legal: interés legítimo (RGPD 6.1.f).</p>
@@ -52,6 +53,7 @@
 <li>Anthropic: modelo de IA. EE. UU.</li>
 <li>Render: la API, el conversor de documentos y la base de datos de los envíos a firmar. Fráncfort. Contrato y registros: [pendiente]</li>
 <li>Langfuse: trazas. UE. Contrato: [pendiente]</li>
+<li>Resend (correo) y Lleida.net, LabsMobile o Twilio (SMS): solo si se activa el código para firmar; reciben el destino y el código. Contrato y ubicación: [pendiente]</li>
 <li>Sentry: errores. UE. Contrato: [pendiente]</li>
 <li>DigiCert: sello de tiempo de la firma con certificado y del documento firmado de un envío; recibe de la API solo huellas SHA-256. Contrato y ubicación: [pendiente]</li>
 <li>FNMT (OCSP) u otro emisor del certificado: comprueba si el certificado está revocado; recibe de la API solo los certificados públicos, el tuyo y el de su emisor.</li>
@@ -66,7 +68,7 @@
 </article>
 <article data-lang="en" hidden>
 <h1>Privacy policy</h1>
-<p class="upd">Last updated: 16 December 2026</p>
+<p class="upd">Last updated: 17 December 2026</p>
 <h2>Controller</h2>
 <p>Meghan Martin, the owner named in the <a data-keep-lang href="/legal">legal notice</a>. Contact: meghanxmartin@gmail.com.</p>
 <h2>What stays in your browser</h2>
@@ -91,6 +93,7 @@
 <p>Only when you press <i>Copy link</i> in <i>Send</i>, the site uploads the document, the signer's name, your name if it is in <i>Your details</i>, the spot for their signature and the blanks you left empty. The signer uploads the signed document, with what they wrote in those blanks, or the reason if they decline. With the <i>Phone</i> tab, only the image of the signature you draw on your phone is uploaded. Everything is stored encrypted in a Render database in Frankfurt, and can only be read with the signer's link or the one your browser keeps.</p>
 <p>Purpose: let someone else sign your document and get it back signed. Legal basis: contract (GDPR 6.1.b). A send with no answer is deleted after 30 days, and a signed or declined one 7 days after the answer. The phone signature is deleted when it reaches your computer or after 15 minutes. <i>Forget</i> deletes your sends sooner. No copy of the document stays in the signer's browser.</p>
 <p>As evidence of the signature, the API keeps, encrypted with the send, the IP address and browser (User-Agent) of the signer, with the UTC time, the first time they open the link, when they agree to sign electronically and when they sign or decline; for the sender it keeps only the time of sending. Purpose: being able to prove who signed, when and from where. Legal basis: legitimate interest (GDPR 6.1.f) of the sender and the signer. They are deleted with the send: 7 days after the answer, or after 30 days if there is no answer. The signature record added as the last page of the signed document carries this history, and the sender keeps that copy.</p>
+<p>If you tick <i>Ask for a code to sign</i> in <i>Send</i>, the site also uploads the signer's mobile number or email, and the API sends them a 6-digit code by SMS or email before they see or sign the document. The destination is stored encrypted with the send and deleted with it; the code is stored only as a hash and expires after 10 minutes. The signature record notes when the code was sent and when it was checked. Purpose: confirm the signer is who they say they are. Legal basis: contract (GDPR 6.1.b). This option can only be ticked when an SMS or email provider is switched on.</p>
 <p>With <i>Just send</i>, when you press <i>Copy link</i> the site uploads the document, its name and your name if it is in <i>Your details</i>; it does not upload who it is for. It is stored encrypted in the same Render database in Frankfurt, can only be read with the link you copy, and is deleted 7 days after sending, or sooner with <i>Forget</i>. Purpose: let someone else view and download your document. Legal basis: contract (GDPR 6.1.b). No copy stays in the browser of whoever opens it, except the one they download.</p>
 <h2>Daily limit</h2>
 <p>The API counts requests, sends for signature, conversions and timestamps per anonymous id and per IP address. It keeps only the numbers in its Render database in Frankfurt, with the id and the IP pseudonymised (an HMAC with a server key), and never in traces. Sends for signature are capped at 20 a day per id and 20 per IP, sends only to view and <i>Phone</i> tab QR codes included. Purpose: share the budget and stop abuse. Legal basis: legitimate interest (GDPR 6.1.f).</p>
@@ -102,6 +105,7 @@
 <li>Anthropic: AI model. US.</li>
 <li>Render: the API, the document converter and the database of sends for signature. Frankfurt. Contract and logs: [pendiente]</li>
 <li>Langfuse: traces. EU. Contract: [pendiente]</li>
+<li>Resend (email) and Lleida.net, LabsMobile or Twilio (SMS): only when the code to sign is switched on; they receive the destination and the code. Contract and location: [pendiente]</li>
 <li>Sentry: errors. EU. Contract: [pendiente]</li>
 <li>DigiCert: timestamp of the certificate signature and of the signed document of a send; receives from the API only SHA-256 hashes. Contract and location: [pendiente]</li>
 <li>FNMT (OCSP) or another certificate issuer: checks whether the certificate is revoked; receives from the API only the public certificates, yours and its issuer's.</li>
