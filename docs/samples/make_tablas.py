@@ -140,7 +140,7 @@ def reserva():
     para(doc, "1. DATOS DE LA PERSONA TITULAR Y DEL APARTAMENTO")
     data_table(doc, [
         ("Titular / explotador", "", "Lucía Ferrer Gómez", 0.8),
-        ("Teléfono de contacto", "", "600 000 000", 0.8),
+        ("Teléfono de contacto", "", "611 222 333", 0.8),
         ("Correo electrónico", "", "lucia.ferrer@example.com", 0.8),
         ("Dirección del alojamiento", "", "Calle del Pinar 7, apartamento 12, 28470 Cercedilla (Madrid)", 1.1),
     ])
@@ -176,9 +176,9 @@ def alquiler():
     run.bold, run.font.size = True, Pt(18)
     para(doc, "En Cercedilla (Madrid), a 15 de octubre de 2026.")
     heading(doc, "REUNIDOS")
-    para(doc, "De una parte, Lucía Ferrer Gómez, con DNI 00000000T, en adelante, el ARRENDADOR.")
+    para(doc, "De una parte, Lucía Ferrer Gómez, con DNI 11111111H, en adelante, el ARRENDADOR.")
     para(doc, "Domicilio a efectos de notificaciones: Calle Mayor 1, 2.º B, 28013 Madrid.")
-    para(doc, "Correo electrónico: lucia.ferrer@example.com · Teléfono: 600 000 000.")
+    para(doc, "Correo electrónico: lucia.ferrer@example.com · Teléfono: 611 222 333.")
     para(doc, "Y de otra parte, la persona que se identifica a continuación, mayor de edad, en adelante, el ARRENDATARIO:")
     box = doc.add_table(rows=1, cols=2)
     set_borders(box, inside=False)

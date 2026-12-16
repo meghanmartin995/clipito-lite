@@ -4,6 +4,8 @@
 .filllayer .blank.fillspot { display: flex; align-items: center; min-width: 0; padding: 0 .15em; white-space: pre; overflow: hidden; pointer-events: auto; }
 .filllayer .blank.fillspot.multi { display: block; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .filllayer .blank.fillspot.missing { min-width: 0; }
+/* a value in a table cell: the cell's own borders frame it */
+.filllayer .blank.fillspot[data-kind="cell"] { border-bottom-color: transparent; }
 /* a value that does not fit whole: tinted, and a blank shows its lines up to the last one with «…» (--lines is how many fit) */
 .filllayer .blank.fillspot.cut { background: rgba(255, 200, 60, .16); }
 .filllayer .blank.fillspot.cut:not([data-kind="field"]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); line-clamp: var(--lines, 1); white-space: normal; overflow-wrap: anywhere; text-align: left; }
