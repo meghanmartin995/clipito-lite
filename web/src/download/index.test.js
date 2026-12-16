@@ -394,16 +394,16 @@ describe('download and notice', () => {
   test('while it prepares, the window shows what it prepares, and the line goes when it is done or fails', async () => {
     const pending = deferred();
     const closes = [];
-    const preparing = vi.fn((choice, slot) => { if (slot) slot.textContent = `preparando ${choice.variant}`; return { close: () => { closes.push(choice.variant); if (slot) slot.textContent = ''; } }; });
+    const preparing = vi.fn((choice, slot) => { if (slot) slot.textContent = `preparando ${choice.compress}`; return { close: () => { closes.push(choice.compress); if (slot) slot.textContent = ''; } }; });
     start({ preparing, prepare: vi.fn(() => pending.promise) }).openDownload('pdf');
-    variant('small').click();
+    level('medium').click();
     go().click();
     expect(preparing).toHaveBeenCalledTimes(1);
-    expect(preparing.mock.calls[0][0]).toMatchObject({ format: 'pdf', variant: 'small' });
-    expect(q('.dl-status').textContent).toBe('preparando small');
+    expect(preparing.mock.calls[0][0]).toMatchObject({ format: 'pdf', compress: 'medium' });
+    expect(q('.dl-status').textContent).toBe('preparando medium');
     pending.resolve({ blob: blobOf(10), filename: 'a.pdf', skipped: 0 });
     await flush();
-    expect(closes).toEqual(['small']);
+    expect(closes).toEqual(['medium']);
     expect(saved).toHaveLength(1);
 
     const failing = deferred();
@@ -411,7 +411,7 @@ describe('download and notice', () => {
     expect(preparing).toHaveBeenLastCalledWith({ format: 'png', pages: 'all' });
     failing.reject(new Error('x'));
     await flush();
-    expect(closes).toEqual(['small', undefined]);
+    expect(closes).toEqual(['medium', undefined]);
     expect(errors).toHaveLength(1);
   });
 

@@ -999,7 +999,7 @@ describe('model choice and streamed answers (#216)', () => {
     const event = (name, data) => push.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`));
     stubApi({ status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body });
     send('dime la renta');
-    await vi.waitFor(() => expect($('#askOut .dots')).not.toBeNull());
+    await vi.waitFor(() => expect($('#askOut .answer.waiting')).not.toBeNull());
     event('step', { type: 'step', name: 'fill' });
     await vi.waitFor(() => expect($('#askOut .doing')?.textContent).toBe('Rellenando los huecos'));
     event('text', { type: 'text', text: 'La renta es' });

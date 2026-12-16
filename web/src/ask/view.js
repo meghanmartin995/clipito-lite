@@ -233,7 +233,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
      dots, or the draft of its answer. Nothing runs from here: the steps run only after the API validates them, and the
      validated answer replaces the draft. event: { type: 'step', name } or { type: 'text', text }. */
   function showProgress(event) {
-    const bubble = out.querySelector('.answer.pending') ?? out.querySelector('.dots')?.closest('.answer');
+    const bubble = out.querySelector('.answer.pending') ?? out.querySelector('.answer.waiting, .answer.waking') ?? out.querySelector('.dots')?.closest('.answer');
     if (!bubble) return;
     bubble.classList.add('pending');
     if (event?.type === 'step') {
@@ -251,6 +251,8 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
       if (!draft) {
         draft = root.createElement('span');
         draft.className = 'anstext draft';
+        waiting?.close(); // the draft takes the place of the status line
+        waiting = null;
         bubble.replaceChildren(draft);
       }
       draft.textContent = event.text;
