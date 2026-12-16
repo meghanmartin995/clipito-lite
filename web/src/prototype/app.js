@@ -4,7 +4,7 @@ import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, has
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, prepareSmaller, prepareLocked, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, buildPdfBytes, prepareExport, compressedSize, drawCompression, plainName, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -189,7 +189,7 @@ function render(opts={}){
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) animate(t,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   if(selPl){ const k=selPl.dataset; selPl=null; const el=document.querySelector(`#pages .pl[data-p="${k.p}"][data-j="${k.j}"]`); if(el&&S.pages[+k.p]?.adds?.[+k.j]) select(el); }
   if(GROUP.size) setGroup([...GROUP].filter(k=>plOf(k)));
-  JUST=null; if(!opts.keepAns) $('#askOut').innerHTML='';
+  JUST=null; if(!opts.keepAns&&!$('#askOut .guide')) $('#askOut').innerHTML=''; // a question of the guided fill stays (#224)
   paintSend(); refreshSend();
   $('#dlSplit').hidden=mainMode==='download';
   $('#split').classList.add('solo');
@@ -271,7 +271,7 @@ function signMine(withCert){
 }
 let mainClickAt=0;
 $('#signToo').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return act('sign',{}); };
-$('#main').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return ({missing:toMissing,fill:()=>act('fill',{}),sign:()=>act('sign',{}),send:()=>act('send',{}),download:()=>act('download',{format:dl.lastFormat()==='png'?'images':'pdf'})})[mainMode](); };
+$('#main').onclick=()=>{ if(Date.now()-(mainClickAt||0)<450) return; mainClickAt=Date.now(); return ({missing:toMissing,fill:()=>act('fill',{}),sign:()=>act('sign',{}),send:()=>act('send',{}),download:()=>act('download',{format:dl.lastFormat()==='png'?'images':dl.lastFormat()==='pdf'?'pdf':undefined})})[mainMode](); };
 function download(){ openDownload(); }
 document.addEventListener('input',e=>{ const b=e.target.closest?.('#pages .blank[contenteditable]'); if(!b) return; if(!b._pushed){ b._pushed=true; push(); if(S.theirs==='signed'||hasCert()) chg(''); } const k=b.dataset.k, v=b.textContent.trim(); S.fields[k]=v; if(v) b.classList.remove('missing'); setMain(); });
 
@@ -291,7 +291,7 @@ function openDoc(key){
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc');
-  if(isReal()) fx?.scan(S.pages).then(()=>{ if(isReal()) setMain(); });
+  if(isReal()) fx?.scan(S.pages).then(()=>{ if(isReal()){ setMain(); fx.prepare(); } });
 }
 let fillOnce=false;
 function validId(v){ v=v.toUpperCase().replace(/[\s-]/g,''); const m=v.match(/^([XYZ]?)(\d{7,8})([A-Z])$/); if(!m) return false; const n=+(({X:'0',Y:'1',Z:'2'}[m[1]]||'')+m[2]); return 'TRWAGMYFPDXBNJZSQVHLCKE'[n%23]===m[3]; }
@@ -440,34 +440,62 @@ function saveReal(){ const k=curDoc, rec=realRecord(); if(!rec) return;
 function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
 function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(restoreFile).catch(()=>toast('No se ha podido guardar en este navegador')); }
-/* The file of one download choice, prepared but not saved: the signature record alone, or the pages as images or as a PDF,
-   normal, smaller or locked. A demo document has no file: only its name. */
-async function prepareDownload({format,variant='plain',pages}){
-  if(format==='record'){ const filename=`${NAMES[curDoc]} (registro de firma).pdf`; if(!isReal()||!S.record) return {filename};
+/* The file of one download choice, prepared but not saved: the signature record alone, or the chosen pages as a PDF with its options,
+   as images or as text (see prepareExport). A demo document has no file: only its name. */
+async function prepareDownload(choice){
+  if(choice.format==='record'){ const filename=`${NAMES[curDoc]} (registro de firma).pdf`; if(!isReal()||!S.record) return {filename};
     return {blob:new Blob([await recordPdf(S.record,{lang:LANG})],{type:'application/pdf'}),filename,skipped:0}; }
-  const plain=await preparePages({format,pages});
-  if(format!=='pdf'||variant==='plain') return plain;
-  if(!plain.blob) return {filename:plain.filename.replace(/\.pdf$/,variant==='small'?' (reducido).pdf':' (bloqueado).pdf')};
-  return variant==='small'?prepareSmaller(plain):prepareLocked(plain);
+  const base=await basePdf(choice);
+  if(!base.bytes) return {filename:demoName(base,choice)};
+  return prepareExport(base,{...choice,lang:LANG});
 }
-async function preparePages({format,pages}){
-  const base=NAMES[curDoc]+(S.stage==='done'?' (firmado)':''), all=S.pages.filter(p=>p.src), n=curPage(), pk=pickedIdx(), png=format==='png';
-  if(!isReal()) return {filename:base+(pages==='current'?` p${n}.${png?'png':'pdf'}`:png?' (imágenes).zip':pages==='selected'?' (extracto).pdf':'.pdf')};
-  if(!png&&pages==='all'){ const bytes=findSignedPdf(docKey(),curDoc); if(bytes) return preparePdfBytes(bytes,base); if(hasPlacedCert()) toast(RESIGN); }
-  const whole=pages==='all'?all:pages==='selected'&&png?pk.map(i=>S.pages[i]):S.pages, items=await pdfItems(whole), marks={...fx.marksFor(S),items};
-  if(pages==='current') return (png?preparePagePng:preparePage)(S.pages,n-1,base,marks);
-  if(png) return preparePngs(whole,base,marks);
-  return pages==='all'?preparePdf(all,base,marks):prepareSelection(S.pages,pk,base,marks);
+/* The PDF of the chosen pages with what was filled, signed and added: { bytes, name, suffix, skipped, numbers }; no bytes for a demo document.
+   All the pages of a document signed with a certificate are its signed PDF, as it is. */
+async function basePdf({pages='all',range},{quiet}={}){
+  const name=NAMES[curDoc]+(S.stage==='done'?' (firmado)':''), all=S.pages.filter(p=>p.src), n=curPage(), pk=pickedIdx();
+  const list=pages==='current'?[S.pages[n-1]]:pages==='selected'?pk.map(i=>S.pages[i]):pages==='range'?range.map(i=>all[i]):all;
+  const numbers=pages==='current'?[n]:pages==='selected'?pk.map(i=>i+1):pages==='range'?range.map(i=>i+1):all.map((_,i)=>i+1);
+  const suffix=pages==='current'?` p${n}`:pages==='selected'?' (extracto)':pages==='range'?(range.length===all.length&&range.every((v,i)=>v===i)?'':' (extracto)'):'';
+  if(!isReal()) return {name,suffix,numbers};
+  if(pages==='all'){ const bytes=findSignedPdf(docKey(),curDoc); if(bytes) return {bytes,name,suffix,skipped:0,numbers}; if(hasPlacedCert()&&!quiet) toast(RESIGN); }
+  const items=await pdfItems(list), {bytes,skipped}=await buildPdfBytes(list,{...fx.marksFor(S),items});
+  return {bytes,name,suffix,skipped,numbers};
+}
+function demoName({name,suffix,numbers},{format,locked,compress}){
+  if(format==='jpg'||format==='png') return numbers.length>1?`${name} (imágenes).zip`:`${name} p${numbers[0]}.${format}`;
+  if(format!=='pdf') return `${name}${suffix}.${format}`;
+  return `${name}${suffix}${locked?' (bloqueado)':compress?' (reducido)':''}.pdf`;
+}
+/* The sizes and the close-up of the compression levels are of the whole document, read once per state of it. */
+let EST=null;
+function estimateBase(){ const k=curDoc+docKey(); if(EST?.k!==k){ const p=basePdf({pages:'all'},{quiet:true}).then(b=>b.bytes||null); EST={k,p}; p.catch(()=>{ if(EST?.p===p) EST=null; }); } return EST.p; }
+/* Firma digital from Descargar: the certificate signs the PDF of the window's options (numbers, watermark, searchable, compression), with its stamp
+   placed as + Firma digital places it, and that signed PDF is the download. null when the person closes the password field. */
+let certExport=null;
+function signExport(choice){
+  certExport?.resolve(null);
+  return new Promise(resolve=>{
+    // the signed file (job.result, from keepSigned) downloads once the password field has closed, after the certificate's own notice
+    const job={choice,result:null,resolve:r=>{ if(certExport===job) certExport=null; resolve(r); }};
+    certExport=job;
+    Promise.resolve(askCertificate()).then(()=>{ const t=setInterval(()=>{ if(certExport!==job){ clearInterval(t); return; } if(isAskingCertificate()||$('#layer .modal')) return; clearInterval(t); setTimeout(()=>{ if(certExport===job) job.resolve(job.result); },300); },250); },()=>job.resolve(null));
+  });
+}
+/* The PDF the certificate signs, with the options of a Descargar that asked for it (the password, lock and split never come with it). */
+async function withExportOptions(bytes){
+  const c=certExport?.choice; if(!c) return bytes;
+  const r=await prepareExport({bytes,name:NAMES[curDoc]},{...c,format:'pdf',password:'',locked:false,split:null,lang:LANG});
+  return new Uint8Array(await r.blob.arrayBuffer());
 }
 /* what the certificate module needs from this page */
 const docKey=()=>JSON.stringify([S.pages.map(({id,rot,src,n,adds})=>[id,rot,src,n,adds]),S.fills||{},S.pdfEdits||{},S.textEdits||{},S.fields]);
-const keepSigned=async({key,bytes})=>{ const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ toast('No se ha podido guardar en este navegador'); } };
+const keepSigned=async({key,bytes})=>{ const job=certExport; if(job){ const c=job.choice, name=NAMES[curDoc]+' (firmado)'; job.result=({blob:new Blob([bytes],{type:'application/pdf'}),filename:`${c.gov?plainName(name):name}.pdf`,skipped:0}); } const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ toast('No se ha podido guardar en este navegador'); } };
 setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, askFirst:()=>certAskFirst(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:async()=>(await findSignSite())??(close(),askSignSite()), // the side question shows over the page, so the window closes first, as placeStamp does
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
   fitStamp:(at,lines)=>fitCertificateStamp(at,lines),
   addStamp:({page,x,y,s,lines})=>{ push(); for(const pg of S.pages){ if(pg.adds) pg.adds=pg.adds.filter(i=>i.t!=='cert'); } const a={t:'cert',x:+x.toFixed(2),y:+y.toFixed(2),k:Date.now(),lines}; if(s&&s!==1) a.s=+s.toFixed(3); (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
   removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restore(h); } },
-  pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes,page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
+  pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes:await withExportOptions(bytes),page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
   signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true),
   pageAt:i=>document.querySelectorAll('#pages .sheet')[i]?.querySelector('.content')??null,
   signedWarning:()=>isSignedSource(S.pages)||findSignedPdf(docKey(),curDoc)?SIGNED_PDF:'' });
@@ -776,10 +804,18 @@ function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="an
   /* the quotes the API checked, each in its block under the answer: a click scrolls to their page. The IA label and the thumbs go in the meta row (ask/view.js) */
   const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.ansbody').append(q);
   o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
+/* the guided fill (#224): one question at a time in the box, with its buttons; the answer is typed in the box itself */
+function askInBox(txt,buttons=[]){ const o=$('#askOut'); o.innerHTML='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>'; o.querySelector('.anstext').textContent=txt;
+  const row=o.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>b.fn(); row.append(x); });
+  if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
+function sayInBox(txt){ answer(txt); }
+/* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */
+const READING='Leyendo el documento…';
+function readingDoc(on){ if(on){ if(!$('#askOut').innerHTML.trim()) askInBox(READING); } else if($('#askOut .guide .anstext')?.textContent===READING) $('#askOut').innerHTML=''; }
 /* art. 50: the IA tag says an AI answers; tap shows it on a phone */
 function aiTip(root){ root.querySelectorAll('.ai').forEach(a=>a.onclick=()=>toast(a.title)); }
 function flash(k){ document.querySelectorAll(`#pages .blank[data-k="${k}"]`).forEach(b=>{b.classList.add('hl');b.scrollIntoView({behavior:scrollBehavior(),block:'center'});setTimeout(()=>b.classList.remove('hl'),1500)}); }
-$('#askIn').addEventListener('input',()=>{ if($('#askOut').innerHTML) $('#askOut').innerHTML=''; $('#askForm .go').disabled=!$('#askIn').value.trim(); });
+$('#askIn').addEventListener('input',()=>{ if($('#askOut').innerHTML&&!$('#askOut .guide')) $('#askOut').innerHTML=''; $('#askForm .go').disabled=!$('#askIn').value.trim(); });
 $('#askIn').addEventListener('keydown',e=>{ const i=$('#askIn'); if(!HIST.length) return; const free=!i.value||i.value===HIST[hIdx];
   if(e.key==='ArrowUp'&&free&&hIdx>0){ e.preventDefault(); i.value=HIST[--hIdx]; }
   else if(e.key==='ArrowDown'&&free&&hIdx<HIST.length){ e.preventDefault(); hIdx++; i.value=HIST[hIdx]??''; }
@@ -944,7 +980,7 @@ show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
-  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx?.hasSavedData(); }, askUserOther, askInBox, sayInBox, reading:readingDoc, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 /* a tab left open across a deploy runs the older code: say so, and reload only when the person presses it (#198) */
 watchVersion({ onNew:()=>toast('Hay una versión nueva',false,{label:'Recargar',fn:()=>location.reload(),stay:true}) });
@@ -954,10 +990,10 @@ send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, sig
   blanks:()=>({pages:S.pages.filter(p=>p.src),fills:S.fills||{}}), pagesKey:()=>JSON.stringify(S.pages.map(p=>[p.src,p.n,p.rot])), contentKey:docKey,
   applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 watchCards();
-dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', hasRecord:()=>S.theirs==='signed'&&(!isReal()||!!S.record), certified:()=>isReal()&&(isSignedSource(S.pages)||!!findSignedPdf(docKey(),curDoc)||hasPlacedCert()), onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
+dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', hasRecord:()=>S.theirs==='signed'&&(!isReal()||!!S.record), certified:()=>isReal()&&(isSignedSource(S.pages)||!!findSignedPdf(docKey(),curDoc)||hasPlacedCert()), sizes:async level=>{ if(!isReal()) return null; const b=await estimateBase(); return b?compressedSize(b,level):null; }, preview:async(level,before,after)=>{ const b=await estimateBase(); return b?drawCompression(b,level,before,after):null; }, certificate:()=>isReal()?(findCertificateSummary()||'').replace(/ \(.*$/,''):'', signExport, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 // The box waits (isIdle) while a window is open, while signing or placing, and while a question at the foot of the page (a toast with gone) waits for its answer.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
-startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
+startAsk({ intercept:text=>fx.take(text), undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
   sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
 }

@@ -1,0 +1,93 @@
+import { copyFileSync, readFileSync } from 'node:fs';
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { test, expect, actions } from '../fixtures/fake-api.js';
+import { CONTRACT } from '../fixtures/samples.js';
+import { askBox, openApp, openPdf } from '../fixtures/app.js';
+// Test helpers of the web app: a self-signed .p12, a test time-stamping authority and the signature check. Nothing here is a real certificate.
+import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
+import { makeTestTsa } from '../../web/src/test-support/test-tsa.js';
+import { inspectSignature } from '../../web/src/test-support/pades.js';
+import * as pdfjs from '../../web/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
+
+/* Firma digital from the Descargar window, with the certificate saved in this browser, in Chromium and WebKit (Safari). */
+test.beforeEach(({}, testInfo) => {
+  test.skip(!['chromium', 'webkit'].includes(testInfo.project.name), 'The download options are tried in Chromium and WebKit');
+});
+
+const made = makeTestCertificate({ cn: 'PRUEBA ADA - 00000000T' });
+const tsa = makeTestTsa();
+const P12 = { name: 'prueba.p12', mimeType: 'application/x-pkcs12', buffer: Buffer.from(made.bytes) };
+
+async function serveTimestamps(page) {
+  await page.route(url => url.pathname === '/api/timestamp', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
+    const { hash } = route.request().postDataJSON();
+    const token = Buffer.from(tsa.timestamp(Uint8Array.from(Buffer.from(hash, 'hex')))).toString('base64');
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ token }) });
+  });
+}
+
+async function answerSide(page) {
+  const question = page.locator('.toast');
+  await expect(question).toContainText('¿Firmas como cliente o como profesional?');
+  await question.getByRole('button', { name: 'profesional', exact: true }).click();
+}
+
+/* Signs the contract once through the full window, which keeps the certificate in this browser. */
+async function saveCertificate(page, api) {
+  api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
+  await askBox(page).fill('Fírmalo con mi certificado');
+  await page.getByRole('button', { name: 'Enviar petición' }).click();
+  await answerSide(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('#p12').setInputFiles(P12);
+  await dialog.getByLabel('Contraseña del certificado').fill(made.password);
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+}
+
+test('Firma digital in Descargar asks for the password at the signature site and downloads the signed PDF with its page numbers', async ({ page, api }) => {
+  test.setTimeout(60_000);
+  await serveTimestamps(page);
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  await saveCertificate(page, api);
+  const copy = test.info().outputPath('contrato-exportar.pdf');
+  copyFileSync(CONTRACT, copy);
+  await openPdf(page, copy);
+  await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const firma = dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ });
+  await expect(firma).toBeVisible();
+  await dialog.getByLabel('Números de página').selectOption('es');
+  await firma.check();
+  await expect(dialog.getByLabel('Contraseña')).toBeDisabled();
+  await expect(dialog.getByRole('switch', { name: 'Bloqueado' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await answerSide(page);
+  const field = page.locator('#pages .certquick');
+  await expect(field).toBeVisible();
+  const download = page.waitForEvent('download');
+  await field.getByLabel('Contraseña del certificado').fill(made.password);
+  await field.getByLabel('Contraseña del certificado').press('Enter');
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^contrato-exportar[ _]\(firmado\)\.pdf$/);
+  const bytes = new Uint8Array(readFileSync(await file.path()));
+  const info = inspectSignature(bytes, made.certificate);
+  expect(info.coversFile).toBe(true);
+  expect(info.digestMatches).toBe(true);
+  expect(info.signatureValid).toBe(true);
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
+  // the page numbers are in the signed content
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), disableFontFace: true, isEvalSupported: false }).promise;
+  for (let n = 1; n <= 3; n++) {
+    const { items } = await (await doc.getPage(n)).getTextContent();
+    expect(items.map(i => i.str).join(' ')).toContain(`Página ${n} de 3`);
+  }
+  await expect(page.locator('#pages .pl-cert')).toHaveCount(1);
+  await expect(page.locator('.toast').filter({ hasText: /^Descargado · contrato-exportar \(firmado\)\.pdf/ })).toBeVisible();
+});
