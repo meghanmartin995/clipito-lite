@@ -199,13 +199,13 @@ module.exports = {
       comment: 'The certificate view gets what it needs from index.js, not from infrastructure, pdf/ or files/.',
       severity: 'error',
       from: { path: '^src/certificate/view\\.js$' },
-      to: { path: ['^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client)\\.js$', '^src/(pdf|files|sign|fill|ask)/', '^src/sentry\\.js$'] },
+      to: { path: ['^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client|passkey|key-wrap)\\.js$', '^src/(pdf|files|sign|fill|ask)/', '^src/sentry\\.js$'] },
     },
     {
       name: 'certificate-infrastructure-imports-no-upper-layers',
       comment: 'Certificate infrastructure imports no view, service, module root, prototype or other module.',
       severity: 'error',
-      from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client)\\.js$' },
+      from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client|passkey|key-wrap)\\.js$' },
       to: { path: ['^src/certificate/(view|service|index|strings)\\.js$', '^src/(client-id|api-wake|sentry|actions)\\.js$', '^src/(pdf|files|ask|fill|sign|prototype)/'] },
     },
     {

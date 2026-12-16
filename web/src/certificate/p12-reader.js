@@ -41,12 +41,35 @@ export function readCertificate(bytes, password) {
   if (!key || !key.n || !key.e) throw unsupportedKey();
   const leaf = certs.find(c => c.publicKey?.n && sameKey(c.publicKey, key));
   if (!leaf) throw notCertificate();
-  return {
-    key,
-    chain: orderChain(leaf, certs.filter(c => c !== leaf)),
-    holder: nameOf(leaf.subject),
-    issuer: nameOf(leaf.issuer),
-    notBefore: leaf.validity.notBefore,
-    notAfter: leaf.validity.notAfter,
-  };
+  return described(key, orderChain(leaf, certs.filter(c => c !== leaf)));
+}
+
+const described = (key, chain) => ({
+  key,
+  chain,
+  holder: nameOf(chain[0].subject),
+  issuer: nameOf(chain[0].issuer),
+  notBefore: chain[0].validity.notBefore,
+  notAfter: chain[0].validity.notAfter,
+});
+
+const toBytes = der => Uint8Array.from(der, c => c.charCodeAt(0));
+const fromBytes = bytes => forge.util.binary.raw.encode(bytes);
+
+/* The private key as PKCS#8 DER bytes, to be encrypted. The caller zeroes them after use. */
+export const keyBytes = key => toBytes(asn1.toDer(pki.wrapRsaPrivateKey(pki.privateKeyToAsn1(key))).getBytes());
+
+/* The public chain as a list of DER bytes, chain[0] first. */
+export const chainBytes = chain => chain.map(c => toBytes(asn1.toDer(pki.certificateToAsn1(c)).getBytes()));
+
+/* The same shape as readCertificate, from the PKCS#8 bytes of the key and the DER chain. Throws not_certificate when they do not match. */
+export function certificateFromParts(pkcs8, chainDer) {
+  let key;
+  let chain;
+  try {
+    key = pki.privateKeyFromAsn1(asn1.fromDer(fromBytes(pkcs8)));
+    chain = chainDer.map(d => pki.certificateFromAsn1(asn1.fromDer(fromBytes(d))));
+  } catch (e) { throw notCertificate(e); }
+  if (!chain.length || !sameKey(chain[0].publicKey, key)) throw notCertificate();
+  return described(key, chain);
 }

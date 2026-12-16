@@ -10,6 +10,9 @@ export const ON_MAC = 'En el Mac';
 export const ON_WINDOWS = 'En Windows';
 export const PASSWORD = 'Contraseña del certificado';
 export const SIGN = 'Firmar';
+export const REMEMBER_TOUCH = 'Recordar con Touch ID';
+export const SIGN_TOUCH = 'Firmar con Touch ID';
+export const USE_PASSWORD = 'Usar contraseña';
 export const CANCEL = 'Cancelar';
 export const NEED_P12 = 'Usa un archivo .p12 o .pfx';
 export const SIGNED = 'Firmado con certificado';
@@ -40,6 +43,9 @@ export const CERT_EN = {
   [ON_MAC]: 'On a Mac',
   [ON_WINDOWS]: 'On Windows',
   [PASSWORD]: 'Certificate password',
+  [REMEMBER_TOUCH]: 'Remember with Touch ID',
+  [SIGN_TOUCH]: 'Sign with Touch ID',
+  [USE_PASSWORD]: 'Use password',
   [NEED_P12]: 'Use a .p12 or .pfx file',
   [SIGNED]: 'Signed with a certificate',
   [SIGNED_NOT_SAVED]: 'Signed, but the certificate was not saved in this browser',
