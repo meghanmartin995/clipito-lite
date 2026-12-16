@@ -9,7 +9,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion, signSpotAt, signAtSpot } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import { plusKey, plusLetter, isSticky, pickTool, toolStatus } from './plus-keys.js';
 import { watchVersion } from '../version.js';
@@ -576,7 +576,9 @@ function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; 
 function endTool(){ if(placing?.sticky) cancelPlace(); }
 let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||GROUP.size>0||!!document.activeElement?.closest?.('[contenteditable]'); },true);
 $('#pages').addEventListener('click',e=>{
-  if(!placing&&!BUSY&&!editingText&&e.detail===1&&getSelection().isCollapsed&&!selPl&&isEmptySpot(e.target)) placing={t:'text'};
+  // a click on a signature site (the room by its label, its line of underscores, a signature field) signs there; elsewhere on an empty spot it starts a text
+  const empty=isEmptySpot(e.target), onRule=!empty&&Boolean(e.target.closest?.('#pages .pdftext span[data-item]'))&&/^[\s_.…-]+$/.test(e.target.textContent||'');
+  if(!placing&&!BUSY&&!editingText&&e.detail===1&&getSelection().isCollapsed&&!selPl&&(empty||onRule)){ const spot=spotClicked(e); if(spot){ e.stopPropagation(); signAtSpot(spot).catch(captureError); return; } if(empty) placing={t:'text'}; }
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   if(placing.sticky&&e.target.closest?.('.pl')){ cancelPlace(); return; } // a click on a placed item selects it and ends the row
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [px,py]=localPct(c,e.clientX,e.clientY);
@@ -589,6 +591,10 @@ $('#pages').addEventListener('click',e=>{
   if(sticky){ if(hasCert()||S.theirs==='signed') chg('Añadido'); else if(!$('.toast')?._tool) placeHint(); } // each click is its own Undo step; the status stays
   else if(a.t==='text') focusEnd(el?.querySelector('.pltext')); else if(signs&&a.t==='sig') toast('Firmado',true); else if(a.t==='cert') toast('Firmado con certificado',true); else chg('Añadido');
 },true);
+/* a click on an empty spot of a real page that lands on a signature site (its area plus SPOT_PAD px): that site; null elsewhere */
+const SPOT_PAD=12;
+function spotClicked(e){ if(!isReal()) return null; const c=e.target.closest?.('.sheet .content'); if(!c) return null; const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [x,y]=localPct(c,e.clientX,e.clientY), W=c.offsetWidth||1, H=c.offsetHeight||1;
+  return signSpotAt({page:i,x,y},{x:SPOT_PAD/W*100,y:SPOT_PAD/H*100}); }
 /* a signature placed with a click on a real page: its left edge on the click, smaller or moved off the text read on the page */
 function fitClicked(i,a,el){ fitPlaced({page:i,x:a.x,y:a.y}).then(g=>{ if(!g||S.pages[i]?.adds?.at(-1)!==a) return; a.x=+g.x.toFixed(2); a.y=+g.y.toFixed(2); if(g.s!==1) a.s=g.s; else delete a.s; if(el?.isConnected){ el.style.left=a.x+'%'; el.style.top=a.y+'%'; el.style.setProperty('--s',a.s||1); } },e=>captureError(e)); }
 function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; const n=p.adds.length; p.adds=p.adds.filter(a=>a.t!=='text'||(a.text||'').trim()); if(p.adds.length!==n) ch=true; }); if(ch) render(); }

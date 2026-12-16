@@ -59,6 +59,24 @@ describe('the date in the sample PDFs', () => {
     }
   });
 
+  test('the day and the month of the demo documents sit on the baseline of their underscores, not under them (#190)', async () => {
+    for (const name of ['demo/01-contrato-alquiler-habitacion.pdf', 'demo/02-autorizacion-excursion.pdf', 'demo/03-presupuesto-mural.pdf']) {
+      const pages = await read(name);
+      const { items } = pages.find(p => p.spots.some(s => s.key === 'date'));
+      const line = items.find(it => /_{3,}\s*(de|\/)\s*_{3,}/.test(it.str));
+      const spots = pages.flatMap(p => p.spots).filter(s => s.key === 'date');
+      expect(spots.map(s => s.part), name).toEqual(['day', 'month']);
+      for (const s of spots) {
+        expect(Math.abs(s.base - line.y), `${name} ${s.part}`).toBeLessThanOrEqual(0.5);
+        // the box the value is drawn in: from just under the baseline up to one size above it, so the value sits on the line
+        expect(s.y, name).toBeCloseTo(line.y - 0.2 * s.size, 1);
+        expect(s.y + s.h, name).toBeCloseTo(line.y + s.size, 1);
+        const fitted = service.fitFill({ ...s, value: service.dateValue(s, DAY) }, api.textWidth);
+        expect(service.linesBox(fitted).y, name).toBeCloseTo(s.y, 1);
+      }
+    }
+  });
+
   test('a date field gets the date and no blank of the page goes over a field', async () => {
     for (const name of ['formulario-domiciliacion.pdf', 'funny/domiciliacion-banco-siesta.pdf', 'funny/licencia-pasear-gato.pdf']) {
       const [{ spots }] = await read(name);

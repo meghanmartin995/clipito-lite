@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { askFillSide, askSide, SIGN_PATTERNS } from './strings.js';
-import { chooseSpot, findRule, fitAtPoint, fitToLine, partiesOf, partyAreas, partyAt, roleName, roleOfChoice } from './spots.js';
+import { chooseSpot, findRule, fitAtPoint, fitToLine, partiesOf, partyAreas, partyAt, roleName, roleOfChoice, spotArea, spotUnder } from './spots.js';
 
 const label = (text, x, y) => ({ page: 2, x: x + 14, y: y - 4, kind: 'label', label: text, box: { x0: x, x1: x + 12, y0: y - 1, y1: y + 1 } });
 const line = (text, y, page = 0, x = 10) => ({ page, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text });
@@ -345,5 +345,31 @@ describe('the side questions', () => {
     expect(askFillSide(['colegio', 'alumno', 'empresa'])).toBe('¿Rellenas como colegio, como alumno o como empresa?');
     expect(english(askSide(['landlord', 'tenant']))).toBe('Are you signing as landlord or as tenant?');
     expect(english(askFillSide(['colegio', 'alumno', 'empresa']))).toBe('Are you filling in as colegio, as alumno or as empresa?');
+  });
+});
+
+describe('spotUnder: the signature site under a click', () => {
+  // «Fdo. El arrendatario» at y 50, its line of underscores at y 60, as in the demo lease
+  const fdo = { page: 1, kind: 'label', label: 'Fdo. El arrendatario', x: 64, y: 56, s: 1, w: 20, h: 6.4, box: { x0: 54, x1: 74, y0: 49, y1: 51 } };
+  const rule = { page: 1, x: 54, x1: 80, y: 60, y0: 59, y1: 61, text: '__________________________' };
+  const lines = [{ page: 1, x: 54, x1: 74, y: 50, y0: 49, y1: 51, text: 'Fdo. El arrendatario' }, rule];
+  const field = { page: 0, kind: 'field', label: 'firma', x: 30, y: 80, s: 1, w: 20, h: 6, box: { x0: 20, x1: 40, y0: 77, y1: 83 } };
+  const pad = { x: 2, y: 1.5 };
+
+  test('the area holds the label, the room under it and its line', () => {
+    expect(spotArea(fdo, lines)).toEqual({ x0: 54, x1: 80, y0: 49, y1: 61 });
+    expect(spotArea(field, lines)).toEqual(field.box);
+  });
+
+  test('a click on the label, in the room, on the line or just beside it finds the site; farther it does not', () => {
+    for (const at of [{ x: 60, y: 50 }, { x: 64, y: 55 }, { x: 78, y: 60 }, { x: 81.5, y: 62 }]) expect(spotUnder([fdo], lines, { page: 1, ...at }, pad)).toBe(fdo);
+    for (const at of [{ x: 64, y: 64 }, { x: 40, y: 55 }, { x: 64, y: 45 }]) expect(spotUnder([fdo], lines, { page: 1, ...at }, pad)).toBeNull();
+    expect(spotUnder([fdo], lines, { page: 0, x: 64, y: 55 }, pad)).toBeNull();
+  });
+
+  test('a signature field is its own box, and the nearest site wins when two are near', () => {
+    expect(spotUnder([fdo, field], lines, { page: 0, x: 21, y: 82 }, pad)).toBe(field);
+    const other = { ...fdo, x: 84, box: { x0: 82, x1: 98, y0: 49, y1: 51 }, label: 'Fdo. El arrendador' };
+    expect(spotUnder([fdo, other], [lines[0]], { page: 1, x: 80, y: 55 }, pad)).toBe(other);
   });
 });
