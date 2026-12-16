@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { corpus, FUNNY } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { drawSignature, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
 
 /* Issue #215: «Solo enviar» sends a link to read and download the document, with no signature. «Para que firme» stays as it was. */
 
@@ -89,6 +89,7 @@ test('Para que firme is unchanged: with a site for the other person it is the fi
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
 
