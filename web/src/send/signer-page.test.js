@@ -140,6 +140,7 @@ describe('the screen of who signs', () => {
     expect(client.signDocument).not.toHaveBeenCalled();
     expect($('#sgError').textContent).toContain('Dibuja tu firma');
     draw();
+    agree();
     mark.click();
     // the signed PDF is built before it goes: slow on a busy runner, and nothing may still run once the test ends
     await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1), 15000);
