@@ -49,7 +49,7 @@ export function createOwnKeyView(root = document, { lang = 'es', hasKey = () => 
   form.insertBefore(button, form.querySelector('.go'));
 
   const panel = root.createElement('div');
-  panel.className = 'ownkey glass';
+  panel.className = 'ownkey';
   panel.hidden = true;
   const field = root.createElement('input');
   field.type = 'password';
