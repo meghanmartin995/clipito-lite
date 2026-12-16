@@ -8,6 +8,9 @@ import { CONTRACT, FUNNY, corpus } from '../fixtures/samples.js';
 import { fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature } from '../fixtures/app.js';
 import { readZip } from '../fixtures/zip.js';
 
+/* Más opciones: the rarer settings of Descargar, closed until asked for. */
+const openMore = async d => { const more = d.locator('.dl-more'); if (!(await more.evaluate(e => e.open))) await more.locator('summary').click(); };
+
 /* The download window: formats, pages, compression, the PDF options and the signature record, in Chromium and WebKit (Safari). */
 test.beforeEach(({}, testInfo) => {
   test.skip(!['chromium', 'webkit'].includes(testInfo.project.name), 'The download options are tried in Chromium and WebKit');
@@ -87,6 +90,7 @@ test('Comprimir of a text PDF shows no gain and downloads the normal one', async
 test('Bloqueado writes the filled form into the pages, encrypts it read-only and still opens', async ({ page }) => {
   await open(page, corpus('formulario-acroform.pdf'));
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByRole('switch', { name: 'Bloqueado' }).check();
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toMatch(/[ _]\(bloqueado\)\.pdf$/);
@@ -107,8 +111,11 @@ test('Bloqueado writes the filled form into the pages, encrypts it read-only and
 test('page numbers, a watermark and a password: the PDF asks for the password and shows both', async ({ page }) => {
   await open(page, CONTRACT);
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Números de página').selectOption('es');
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Marca de agua').fill('COPIA');
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Contraseña').fill('trastero 4');
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('contrato-servicios.pdf');
@@ -127,6 +134,7 @@ test('a range split into parts downloads a zip with one PDF per part', async ({ 
   await open(page, CONTRACT);
   await openWindow(page);
   await dialog(page).getByRole('textbox', { name: 'Intervalo' }).fill('1-3');
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Dividir').selectOption('ranges');
   await dialog(page).getByRole('textbox', { name: 'Intervalos' }).fill('1, 2-3');
   const { name, bytes } = await downloadFromWindow(page);
@@ -181,11 +189,10 @@ test('Word, Excel, EPUB, Markdown, HTML and Text carry the text of the PDF', asy
   }
 });
 
-test('PowerPoint has one slide per page with the page as a picture; HEIC shows but cannot be chosen', async ({ page }) => {
+test('PowerPoint has one slide per page with the page as a picture; HEIC is not offered', async ({ page }) => {
   await open(page, CONTRACT);
   await openWindow(page);
-  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toBeDisabled();
-  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toHaveAttribute('title', 'No disponible en el navegador');
+  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toHaveCount(0);
   await dialog(page).getByRole('radio', { name: 'PowerPoint' }).click();
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('contrato-servicios.pptx');
@@ -207,6 +214,7 @@ test('Hacer buscables writes an invisible text layer on the scan', async ({ page
   test.setTimeout(90_000);
   await open(page, corpus('escaneado.pdf'));
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByText('Hacer buscables las páginas escaneadas').click();
   const { bytes } = await downloadFromWindow(page);
   const doc = await PDFDocument.load(bytes);
@@ -219,6 +227,7 @@ test('Para la administración gives a plain name and no password', async ({ page
   test.setTimeout(90_000);
   await open(page, corpus('escaneado.pdf'));
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Para la administración').selectOption('2');
   await expect(dialog(page).getByLabel('Contraseña')).toBeDisabled();
   await expect(dialog(page).locator('.dl-gov-note')).toBeVisible();
@@ -235,10 +244,13 @@ test('with a digital signature, a choice that writes the PDF says it breaks it',
   await openWindow(page);
   const note = dialog(page).locator('.dl-note');
   await expect(note).toBeHidden();
+  await openMore(dialog(page));
   await dialog(page).getByRole('switch', { name: 'Bloqueado' }).check();
   await expect(note).toHaveText('Rompe la firma digital');
+  await openMore(dialog(page));
   await dialog(page).getByRole('switch', { name: 'Bloqueado' }).uncheck();
   await expect(note).toBeHidden();
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Marca de agua').fill('COPIA');
   await expect(note).toHaveText('Rompe la firma digital');
   await dialog(page).getByRole('button', { name: 'Cancelar' }).click();

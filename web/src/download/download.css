@@ -74,3 +74,10 @@
   .dl-chips button::after,.dl-seg button::after{content:"";position:absolute;inset:-3px 0}
 }
 .dl-status:empty{display:none}
+/* Más opciones: the rarer settings, closed until asked for */
+.dl-more { margin-top: 4px; }
+.dl-more > summary { cursor: pointer; list-style: none; font-size: 13px; color: var(--muted, #8a8f98); padding: 6px 0; width: max-content; }
+.dl-more > summary::-webkit-details-marker { display: none; }
+.dl-more > summary::after { content: ' ›'; display: inline-block; transition: transform .15s; }
+.dl-more[open] > summary::after { transform: rotate(90deg); }
+.dl-more > summary:hover { color: inherit; }
