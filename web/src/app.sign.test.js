@@ -3,6 +3,7 @@ import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { answerDetails, pressUseWhile } from './test-support/details-chat.js';
 import { makePdf, asFile } from './test-support/fixtures.js';
 import { DRAWN_PNG, drawSignature, stubCanvas } from './test-support/signature.js';
 
@@ -39,6 +40,7 @@ beforeAll(async () => {
   actions = await import('./actions.js');
   const { start } = await import('./prototype/app.js');
   start();
+  pressUseWhile(); // saved details show in the box first («Voy a usar»): these tests press Usar at once
 });
 
 beforeEach(async () => {

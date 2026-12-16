@@ -477,6 +477,23 @@ export async function sideForFill(candidates) {
   return (page, spot) => [role, ''].includes(owner(page, spot));
 }
 
+/* The side the person names in the box («soy el arrendatario», or the answer to the fill's own question): kept for this document, so
+   neither Rellenar por mí nor Firmar por mí asks it again. Returns the role kept, or ''. Words match without their gender or plural. */
+export async function claimSide(word) {
+  if (!host?.isReal() || !word) return '';
+  const stem = w => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/(es|as|os|a|o)$/, '');
+  try {
+    const { roles } = await read();
+    const found = roles.find(r => stem(r.role) === stem(word));
+    if (!found) return '';
+    keepSide(found.role);
+    return found.role;
+  } catch (e) {
+    captureError(e);
+    return '';
+  }
+}
+
 const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };
 
 /* Today's date in the date blanks of the document, as part of what Rellenar por mí fills (host.fillDate, from fill/): true when it went there;

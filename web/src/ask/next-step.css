@@ -14,7 +14,9 @@
   .ask .askform input{font-size:16px;height:44px;margin:-6px 0}
   .ask .askform .go,.ask .askform .ownkey-btn,.ask .fbb,.ask .nextstep .nschip,.ask .convo-chips button{position:relative}
   .ask .askform .go::after,.ask .askform .ownkey-btn::after{content:"";position:absolute;inset:-6px}
-  .ask .ansx::after{content:"";position:absolute;inset:-12px}
+  .ask .ansx::after,.ask .convo-expand::after{content:"";position:absolute;inset:-12px}
+  .ask .askform > .convo-expand{position:relative}
+  .ask .askform > .convo-expand::after{inset:-8px}
   .ask .fbb::after{content:"";position:absolute;inset:-13px}
   .ask .nextstep .nschip::after,.ask .convo-chips button::after{content:"";position:absolute;inset:-8px -2px}
 }

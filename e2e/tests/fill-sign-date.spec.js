@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { DEMO, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, askBox, fillDetails, fillFirstTime, openApp, openPdf, pressMain, drawSignature } from '../fixtures/app.js';
+import { DETAILS, askBox, answerInChat, fillFirstTime, openApp, openPdf, pressMain, drawSignature } from '../fixtures/app.js';
 
 const TRIP = FUNNY.find(path => path.endsWith('autorizacion-excursion-jamon.pdf'));
 const boxOf = async locator => locator.boundingBox();
@@ -18,10 +18,8 @@ test('«rellénalo, fírmalo y pon la fecha» leaves the details, the signature 
 
   // Step 1 asks once for the five details the form has (not the pupil's name, no IBAN).
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading')).toHaveText('Este documento pide 5 datos');
   const { IBAN, ...five } = DETAILS;
-  await fillDetails(page, five);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  expect(await answerInChat(page, five)).toEqual(['Nombre', 'DNI / NIE', 'Domicilio', 'Correo', 'Teléfono']);
   // Step 2 asks once for the signature.
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
   await drawSignature(page);
@@ -60,9 +58,7 @@ test('with details missing, Firmar por mí stays next to «Faltan N datos» and 
   await openPdf(page, TRIP);
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: 'Rellenar por mí', exact: true }).click();
-  await expect(dialog).toBeVisible();
-  await fillDetails(page, { Nombre: DETAILS.Nombre });
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await answerInChat(page, { Nombre: DETAILS.Nombre });
   await expect(page.getByRole('button', { name: 'Faltan 4 datos' })).toBeVisible();
 
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));

@@ -1,11 +1,18 @@
-/* The conversation of this document above the box (#211): a small «Conversación (N)» handle that opens upward into the list of past
-   turns. Each turn shows what the person asked, the steps done and the answer with its quotes. Closed by default; Esc or a click
-   outside closes it. Texts go in with textContent; the turns come with the saved details already shown as they are. */
+/* The conversation of this document inside the box (#211). One icon, «Ampliar», expands the box into a taller panel with every
+   past turn (what the person asked, the steps done and the answer with its quotes), newest last, next to the field; «Reducir»
+   folds it back. Folded, the icon sits next to the × of the last answer, or in the field when there is no answer on screen.
+   A question of the app (the side to fill or sign as) shows in the same panel, expanded or not, with one chip per answer.
+   Texts go in with textContent; the turns come with the saved details already shown as they are. */
 import { quoteList } from './view.js';
 
 const TEXTS = {
-  es: { label: n => `Conversación (${n})`, list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
-  en: { label: n => `Conversation (${n})`, list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
+  es: { expand: 'Ampliar', reduce: 'Reducir', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
+  en: { expand: 'Expand', reduce: 'Reduce', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
+};
+
+const ICONS = {
+  expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
+  reduce: '<path d="M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5"/>',
 };
 
 /* root: the document; stepNames(steps) names the steps as the step bar does; onPage(n) goes to a page. */
@@ -13,6 +20,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   const box = root.querySelector('.ask');
   const out = root.querySelector('#askOut');
+  const form = root.querySelector('#askForm');
   const wrap = root.createElement('div');
   wrap.className = 'convo';
   wrap.hidden = true;
@@ -22,75 +30,96 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   list.setAttribute('role', 'region');
   list.setAttribute('aria-label', texts.list);
   list.tabIndex = -1;
-  list.hidden = true;
-  const handle = root.createElement('button');
-  handle.type = 'button';
-  handle.className = 'convo-handle';
-  handle.setAttribute('aria-expanded', 'false');
-  handle.setAttribute('aria-controls', list.id);
-  wrap.append(list, handle);
+  const toggle = root.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'convo-expand';
+  toggle.setAttribute('aria-controls', list.id);
+  toggle.hidden = true;
+  wrap.append(list);
   box?.insertBefore(wrap, out);
 
   let turns = [];
   let dropped = 0;
-  let asking = null; // a question of the app waiting in the conversation: { text, options: [{ label, fn }] }
+  let wide = false;
+  let asking = null; // a question of the app waiting in the conversation: { text, options: [{ label, fn }], request }
+  let askedFrom = null; // what had the focus when the question came
 
-  const isOpen = () => !list.hidden;
+  const isOpen = () => wide;
+  const hasTurns = () => turns.length + dropped > 0;
+
+  function paintToggle() {
+    const label = wide ? texts.reduce : texts.expand;
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.setAttribute('aria-expanded', String(wide));
+    toggle.innerHTML = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${wide ? ICONS.reduce : ICONS.expand}</svg>`;
+  }
+
+  // The last answer on screen that the list already holds: hidden while the panel is open, so it does not show twice.
+  function markShown() {
+    const lastAnswer = turns.at(-1)?.answer?.text ?? '';
+    for (const card of out?.querySelectorAll(':scope > .answer') ?? []) {
+      const text = card.querySelector('.anstext')?.textContent ?? '';
+      card.classList.toggle('convo-dup', !!lastAnswer && text === lastAnswer && !card.classList.contains('guide'));
+    }
+  }
+
+  // Where the icon goes: the panel while it shows, else next to the × of the last answer, else in the field.
+  function place() {
+    markShown();
+    const card = [...(out?.querySelectorAll(':scope > .answer') ?? [])].reverse().find(a => a.querySelector(':scope > .ansx'));
+    let host = null;
+    if (!wrap.hidden) host = wrap;
+    else if (!hasTurns()) host = null;
+    else if (card) host = card;
+    else host = form;
+    toggle.hidden = !host;
+    if (!host) return;
+    if (host === card) host.insertBefore(toggle, card.querySelector(':scope > .ansx'));
+    else if (host === form) form.insertBefore(toggle, form.querySelector('.model-chip') ?? form.querySelector('.ownkey-btn') ?? form.querySelector('.go'));
+    else if (toggle.parentElement !== wrap) wrap.prepend(toggle);
+  }
+  if (out && typeof MutationObserver === 'function') new MutationObserver(() => place()).observe(out, { childList: true });
+
+  function layout() {
+    wrap.hidden = !wide && !asking;
+    wrap.classList.toggle('only-ask', !wide);
+    box?.classList.toggle('convo-wide', wide);
+    paintToggle();
+    place();
+  }
 
   function close() {
-    if (!isOpen()) return;
-    list.hidden = true;
-    handle.setAttribute('aria-expanded', 'false');
+    if (!wide) return;
+    wide = false;
+    layout();
   }
 
   function open() {
-    if (!turns.length && !asking) return;
+    if (!hasTurns() && !asking) return;
+    wide = true;
     render();
-    list.hidden = false;
-    handle.setAttribute('aria-expanded', 'true');
-    list.scrollTop = list.scrollHeight; // the latest turn, next to the box
+    layout();
+    list.scrollTop = list.scrollHeight; // the latest turn, next to the field
   }
 
-  // One tap opens or closes it; a drag up on the handle pulls the list up, a drag down on the handle or the list puts it back.
-  const DRAG = 24;
-  let drag = null;
-  let dragged = false;
-  const startDrag = event => {
-    if (event.button !== undefined && event.button !== 0) return;
-    drag = { y: event.clientY, top: event.currentTarget === list ? list.scrollTop : 0 };
-    // The handle keeps the pointer while it drags; the list does not, so a tap on a quote still lands on the quote.
-    if (event.currentTarget === handle) {
-      try { handle.setPointerCapture(event.pointerId); } catch { /* an old browser drags only while over the handle */ }
-    }
-  };
-  const moveDrag = event => {
-    if (!drag) return;
-    const dy = event.clientY - drag.y;
-    if (dy < -DRAG && !isOpen()) { open(); dragged = true; drag = null; }
-    else if (dy > DRAG && isOpen() && drag.top <= 0) { close(); dragged = true; drag = null; }
-  };
-  const endDrag = () => { drag = null; };
-  for (const target of [handle, list]) {
-    target.addEventListener('pointerdown', startDrag);
-    target.addEventListener('pointermove', moveDrag);
-    target.addEventListener('pointerup', endDrag);
-    target.addEventListener('pointercancel', endDrag);
-  }
-  handle.style.touchAction = 'none';
-  handle.addEventListener('click', () => {
-    if (dragged) { dragged = false; return; }
-    if (isOpen()) close();
+  toggle.addEventListener('click', () => {
+    const had = root.activeElement === toggle;
+    if (wide) close();
     else open();
+    if (had && !toggle.hidden) toggle.focus({ preventScroll: true });
   });
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && isOpen()) {
-      close();
+    if (event.key !== 'Escape') return;
+    if (asking) {
       // after a question of the app, the focus goes back to where it was when it came (#237)
-      (asking && askedFrom?.isConnected && askedFrom.offsetParent !== null ? askedFrom : handle).focus();
+      if (askedFrom?.isConnected && askedFrom.offsetParent !== null) askedFrom.focus();
+      return;
     }
-  });
-  root.addEventListener('pointerdown', event => {
-    if (isOpen() && !asking && !wrap.contains(event.target)) close();
+    if (wide) {
+      close();
+      if (!toggle.hidden) toggle.focus({ preventScroll: true });
+    }
   });
 
   function turnItem(turn) {
@@ -180,27 +209,21 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   function show(next = [], droppedCount = 0) {
     turns = Array.isArray(next) ? next : [];
     dropped = droppedCount > 0 ? droppedCount : 0;
-    const count = turns.length + dropped;
-    wrap.hidden = count === 0 && !asking;
-    handle.textContent = texts.label(count);
-    if (!turns.length && !asking) close();
-    else if (isOpen()) {
-      render();
-      list.scrollTop = list.scrollHeight;
-    }
+    if (!hasTurns() && !asking) wide = false;
+    render();
+    layout();
+    if (wide || asking) list.scrollTop = list.scrollHeight;
   }
 
-  /* A question of the app inside the conversation (the side to fill or sign as): the list opens with it last, under the request
-     that led to it (request, while it runs), and one chip per answer, options [{ label, fn }]. endAsk takes it away. */
-  let askedFrom = null; // what had the focus when the question came
+  /* A question of the app inside the conversation (the side to fill or sign as): it shows last in the panel, under the request
+     that led to it (request, while it runs), with one chip per answer, options [{ label, fn }]. Folded, the panel shows only the
+     question. endAsk takes it away. */
   function ask(text, options, request = '') {
     const active = root.activeElement;
-    askedFrom = active && active !== root.body && !list.contains(active) ? active : askedFrom;
+    askedFrom = active && active !== root.body && !wrap.contains(active) ? active : askedFrom;
     asking = { text, options, request };
-    wrap.hidden = false;
-    handle.textContent = texts.label(turns.length + dropped);
-    handle.hidden = turns.length + dropped === 0;
-    open();
+    render();
+    layout();
     list.scrollTop = list.scrollHeight;
     list.querySelector('.convo-ask .convo-chips button')?.focus({ preventScroll: true }); // a question takes the focus on its first answer (#237)
   }
@@ -208,13 +231,11 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   function endAsk() {
     if (!asking) return;
     asking = null;
-    handle.hidden = false;
+    if (!hasTurns()) wide = false;
     render();
-    if (!turns.length) {
-      close();
-      wrap.hidden = dropped === 0;
-    }
+    layout();
   }
 
-  return { show, open, close, isOpen, handle, list, ask, endAsk };
+  paintToggle();
+  return { show, open, close, isOpen, toggle, list, ask, endAsk };
 }
