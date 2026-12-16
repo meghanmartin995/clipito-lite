@@ -27,8 +27,8 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
-    // Safari on an iPhone (WebKit with the iPhone's screen, touch and user agent): signing on a phone, the phone photo and the timed run, and the dialogs over the ask bar, and choosing several elements with a long press
-    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: /\/(sign|send|fill-sign-date|photo|timed|dialogs|group)\.spec\.js$/ },
+    // Safari on an iPhone (WebKit with the iPhone's screen, touch and user agent): signing on a phone, the phone photo and the timed run, and the dialogs over the ask bar, and choosing several elements with a long press, and the document header during a request
+    { name: 'iphone', use: { ...devices['iPhone 15'] }, testMatch: /\/(header|sign|send|fill-sign-date|photo|timed|dialogs|group)\.spec\.js$/ },
   ],
   webServer: {
     command: `npm --prefix ../web run build && npm --prefix ../web run preview -- --port ${PORT} --strictPort`,

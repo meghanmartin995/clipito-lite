@@ -143,6 +143,17 @@ svg{flex:none}
 .agent .did{display:inline-flex;align-items:center;gap:4px;color:var(--text);overflow:visible}
 .agent .did i{font-style:normal;color:var(--success)}
 .agent .did.off{color:var(--muted)}
+/* Phone header: while the steps bar shows, it takes the place of the file name, on the first row next to Archivos, and the
+   buttons stay on the row below. It keeps to one line: with Deshacer todo, the list of what was done is left to the answer. */
+@media (max-width:720px){
+  body:has(#doc.on):has(> .agent) #doc .topbar .dtitle{visibility:hidden;flex:1 0 calc(100% - 140px);max-width:none}
+  body:has(#doc.on) > .agent{box-sizing:border-box;left:auto;right:max(12px,env(safe-area-inset-right,0px));transform:none;top:9px;max-width:calc(100% - 120px)}
+  body:has(#doc.on) > .agent.list{flex-wrap:nowrap;white-space:nowrap;border-radius:999px}
+  body:has(#doc.on) > .agent.list:has(.undoall){top:8px;padding:3px 3px 3px 14px}
+  body:has(#doc.on) > .agent.list:has(.undoall) .did:not(.off){display:none}
+  body:has(#doc.on) > .agent .did.off{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  body:has(#doc.on) > .agent .undoall{flex:none;height:24px;margin-left:auto}
+}
 .ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;gap:8px;z-index:5}
 .answer{border-radius:14px;padding:12px 14px;line-height:1.5;background:var(--surface)!important;color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)!important}
 .sugs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
