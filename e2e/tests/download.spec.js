@@ -31,7 +31,7 @@ const openWindow = async page => {
   await expect(dialog(page).getByRole('heading', { name: 'Descargar' })).toBeVisible();
 };
 
-/* Presses Descargar in the window; returns the name and bytes of the file. */
+/* Presses Descargar in the window; returns the name and bytes of the file. WebKit on Linux writes the spaces of a name as _. */
 async function downloadFromWindow(page) {
   const download = page.waitForEvent('download');
   await dialog(page).getByRole('button', { name: 'Descargar', exact: true }).click();
@@ -59,7 +59,7 @@ for (const [label, sample] of [['the photo PDF', 'photos'], ['the scan', corpus(
     expect(shown.startsWith(normal)).toBe(true);
     await expect(dialog(page).locator('.dl-note')).toBeHidden();
     const { name, bytes } = await downloadFromWindow(page);
-    expect(name).toMatch(/ \(reducido\)\.pdf$/);
+    expect(name).toMatch(/[ _]\(reducido\)\.pdf$/);
     const original = readFileSync(path);
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe((await PDFDocument.load(original)).getPageCount());
@@ -78,7 +78,7 @@ test('PDF más pequeño of a text PDF says it does not get smaller and downloads
   await dialog(page).getByRole('radio', { name: 'Más pequeño' }).click();
   await expect(dialog(page).locator('.dl-note')).toHaveText('No se reduce: se descarga el normal', { timeout: 20_000 });
   const { name, bytes } = await downloadFromWindow(page);
-  expect(name).toBe('contrato-servicios.pdf');
+  expect(name).toBe('contrato-servicios.pdf'); // no space, the same in every browser
   expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);
 });
 
@@ -88,7 +88,7 @@ test('PDF bloqueado writes the filled form into the pages, encrypts it read-only
   await dialog(page).getByRole('radio', { name: 'Bloqueado' }).click();
   await expect(dialog(page).locator('.dl-note')).toBeHidden();
   const { name, bytes } = await downloadFromWindow(page);
-  expect(name).toMatch(/ \(bloqueado\)\.pdf$/);
+  expect(name).toMatch(/[ _]\(bloqueado\)\.pdf$/);
   const raw = await PDFDocument.load(bytes, { ignoreEncryption: true });
   expect(raw.isEncrypted).toBe(true);
   const p = raw.context.lookup(raw.context.trailerInfo.Encrypt).get(raw.context.obj('P')).asNumber();
@@ -167,7 +167,7 @@ test('Registro de firma appears with a signed send and downloads only the record
   await expect(dialog(page).getByRole('radiogroup', { name: 'Páginas' })).toBeHidden();
   await expect(dialog(page).locator('.dl-size')).toHaveText(/KB$/);
   const { name, bytes } = await downloadFromWindow(page);
-  expect(name).toMatch(/ \(registro de firma\)\.pdf$/);
+  expect(name).toMatch(/[ _]\(registro[ _]de[ _]firma\)\.pdf$/);
   const doc = await PDFDocument.load(bytes);
   expect(doc.getPageCount()).toBe(1);
   expect(doc.getTitle()).toBe('Registro de firma');
