@@ -14,6 +14,8 @@ export function recordOf(doc) {
     stage: doc.stage,
     mine: doc.mine,
     signedAt: doc.signedAt ?? null,
+    side: doc.side ?? '',
+    signedOnce: Boolean(doc.signedOnce),
   };
 }
 
@@ -29,5 +31,7 @@ export function docOf(record) {
     stage: record.stage ?? (filledOnce ? 'sign' : 'fill'),
     mine: record.mine ?? 'ghost',
     ...(record.signedAt ? { signedAt: record.signedAt } : {}),
+    ...(record.side ? { side: record.side } : {}),
+    ...(record.signedOnce ? { signedOnce: true } : {}),
   };
 }

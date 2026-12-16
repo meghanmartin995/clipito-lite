@@ -17,7 +17,7 @@ vi.mock('./pdf/view.js', () => ({
 }));
 
 const indexHtml = readFileSync(resolve(__dirname, '../app/index.html'), 'utf8');
-const ANA = { d_name: 'Ana Pérez Ruiz', d_dni: '12345678Z', d_address: 'Calle Mayor 1, Madrid', d_email: 'ana@example.com', d_phone: '600123123', d_iban: 'ES9121000418450200051332' };
+const ANA = { d_name: 'Ana Pérez Ruiz', d_dni: '00000000T', d_address: 'Calle Mayor 1, Madrid', d_email: 'ana@example.com', d_phone: '600123123', d_iban: 'ES9121000418450200051332' };
 let actions;
 let downloads;
 let docSeq = 0;
@@ -76,6 +76,11 @@ const fillWindow = async values => {
 const press = async () => {
   await new Promise(r => setTimeout(r, 500)); // the button ignores clicks closer than 450 ms
   $('#main').click();
+};
+/* Answers the side question of a two-party document with the party named. */
+const chooseSide = async name => {
+  await vi.waitFor(() => expect($$('.toast button').map(b => b.textContent)).toContain(name));
+  $$('.toast button').find(b => b.textContent === name).click();
 };
 
 describe('the sample document keeps working', () => {
@@ -660,10 +665,12 @@ describe('real sample documents and downloads', () => {
 
   test('the flat contract fills only your gaps and the download carries their text', async () => {
     localStorage.setItem('clipito.details', JSON.stringify(SAVED));
+    await actions.run('set_detail', { key: 'dni', value: SAVED.dni }); // the app's own copy of the details, which decides the side, follows the stored ones
     const bytes = sample('contrato-servicios.pdf');
     await open(bytes, await pageCount(bytes));
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
+    await chooseSide('profesional');
     await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
     expect($('#layer .modal')).toBeNull();
     expect(spots().filter(([k]) => k !== 'date').every(([k, v]) => v === SAVED[k])).toBe(true);
@@ -698,10 +705,12 @@ describe('real sample documents and downloads', () => {
   test('un domicilio largo baja de tamaño hasta caber', async () => {
     const LONG = 'Calle del Pez 14, 28004 Madrid';
     localStorage.setItem('clipito.details', JSON.stringify({ ...SAVED, address: LONG }));
+    await actions.run('set_detail', { key: 'dni', value: SAVED.dni }); // the app's own copy of the details, which decides the side, follows the stored ones
     const bytes = sample('contrato-servicios.pdf');
     await open(bytes, await pageCount(bytes));
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
+    await chooseSide('profesional');
     await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
     const size = k => parseFloat($$('#pages .fillspot').find(b => b.dataset.k === k).style.fontSize);
     expect(Object.fromEntries(spots()).address).toBe(LONG);
@@ -718,10 +727,12 @@ describe('real sample documents and downloads', () => {
     const LONG = 'Calle del Doctor Fernández de la Vega número catorce, escalera izquierda, tercero B, 28004 Madrid, junto a la plaza mayor del barrio viejo, España';
     expect(LONG).toHaveLength(146);
     localStorage.setItem('clipito.details', JSON.stringify({ ...SAVED, address: LONG }));
+    await actions.run('set_detail', { key: 'dni', value: SAVED.dni }); // the app's own copy of the details, which decides the side, follows the stored ones
     const bytes = sample('contrato-servicios.pdf');
     await open(bytes, await pageCount(bytes));
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
+    await chooseSide('profesional');
     await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
     const box = $$('#pages .fillspot').find(b => b.dataset.k === 'address');
     expect(box.textContent).toBe(LONG);

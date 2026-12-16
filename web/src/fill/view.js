@@ -100,7 +100,7 @@ export function createFillView(host, root = document) {
     span.classList.toggle('multi', lines > 1);
     span.classList.toggle('cut', Boolean(fitted.cut));
     span.style.setProperty('--lines', String(lines));
-    span.title = fitted.cut ? TOO_LONG_TITLE : fitted.value ? '' : MISSING_TITLE;
+    span.title = fitted.cut ? TOO_LONG_TITLE : fitted.value || fitted.theirs ? '' : MISSING_TITLE;
     Object.assign(span.style, boxStyle(fitted.kind === 'field' ? fitted : { ...fitted, ...linesBox(fitted) }, geo, fitted.size));
   };
 
@@ -132,7 +132,7 @@ export function createFillView(host, root = document) {
     }
     for (const fill of fills) {
       const span = root.createElement('span');
-      span.className = `blank fillspot${fill.value ? '' : ' missing'}`;
+      span.className = `blank fillspot${fill.value || fill.theirs ? '' : ' missing'}`;
       span.dataset.k = fill.key;
       span.setAttribute('contenteditable', 'plaintext-only');
       span.spellcheck = false;
@@ -142,7 +142,7 @@ export function createFillView(host, root = document) {
       span.addEventListener('input', () => {
         if (!span._pushed) { span._pushed = true; host.push(); }
         const value = span.textContent.trim();
-        span.classList.toggle('missing', !value);
+        span.classList.toggle('missing', !value && !fill.theirs);
         hooks.input(fill, value);
         if (refit) layOut(span, value ? refit({ ...fill, value }) : { ...fill, value, size: fill.full ?? fill.size, lines: [value], lift: 0, cut: false }, geo);
       });

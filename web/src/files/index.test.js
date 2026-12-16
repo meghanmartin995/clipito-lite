@@ -130,6 +130,14 @@ describe('recordOf y docOf', () => {
     fills: { d_name: 'Ana' }, pdfEdits: {}, filledOnce: true, filledAt: 5, stage: 'done', mine: 'sig', signedAt: 99,
   });
 
+  test('recordOf y docOf conservan el lado elegido y si el documento ya tuvo tu firma', () => {
+    const rec = files.recordOf({ ...doc(), side: 'arrendatario', signedOnce: true });
+    expect(files.docOf(rec)).toMatchObject({ side: 'arrendatario', signedOnce: true });
+    const none = files.docOf(files.recordOf(doc()));
+    expect(none.side).toBeUndefined();
+    expect(none.signedOnce).toBeUndefined();
+  });
+
   test('recordOf y docOf conservan adds, stage, mine y signedAt', () => {
     const rec = files.recordOf(doc());
     expect(rec.pages).toHaveLength(1);

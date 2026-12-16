@@ -57,10 +57,7 @@ test('Rellenar por mí asks for the details the first time and fills the second 
 test('a long address fits whole and never covers the next line, on screen and in the PDF', async ({ page }) => {
   await openApp(page);
   await openPdf(page, STORAGE);
-  const dialog = page.getByRole('dialog');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await fillDetails(page, { ...DETAILS, Domicilio: LONG_ADDRESS });
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await fillFirstTime(page, { ...DETAILS, Domicilio: LONG_ADDRESS }, { side: 'arrendatario' });
   await expect(page.getByText('Rellenado con tus datos')).toBeVisible();
 
   // On screen: the address box stays between the line of «DNI/NIE» and the line of «Correo», whole.

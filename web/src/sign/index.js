@@ -4,8 +4,8 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { allSpots, chooseSpot, fitToLine, fitAtPoint } from './spots.js';
-import { askSide } from './strings.js';
+import { allSpots, chooseSpot, fitToLine, fitAtPoint, partiesOf, partyAreas, partyAt, roleOfChoice } from './spots.js';
+import { askSide, askFillSide } from './strings.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
@@ -16,15 +16,17 @@ let host = null;
 let cache = null;
 let previewRun = 0;
 let signing = 0;
-let sides = new Map(); // the party the person chose in each document: document id -> role
+let sides = new Map(); // the party the person chose in each document, when the host keeps none: document id -> role
 let asking = null; // ends the question that is open, if any
+let asked = null; // the previews of the open question, drawn again after each render: { spots, onPick, live }
 
 const cancelled = () => ({ ok: false, reason: 'cancelled' });
 
 const ok = () => ({ ok: true });
 
 /* host: {
-     docId(): the id of the open document, state(): the document ({ pages: [{ id, src, n, rot, adds }], fills: { [page id]: [what Rellenar por mí wrote] } }), isReal(), details(): { name, dni },
+     docId(): the id of the open document, side(): the party the person chose in it ('' if none), setSide(role): keeps it for the document,
+     state(): the document ({ pages: [{ id, src, n, rot, adds }], fills: { [page id]: [what Rellenar por mí wrote] } }), isReal(), details(): { name, dni },
      currentPage(): index of the page in view, putItem(page, item): an element on that page, selected,
      addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
      hasSignature(), canSign(): Firmar por mí is on screen, signatureHtml(): the signature as markup, fillDate(page): today's date in the date blanks (true when there are),
@@ -44,6 +46,28 @@ export function setupSigning(given) {
     else host.askUser(window);
     return ok();
   });
+  // a click outside the question and its previews closes it; so does a request sent from the ask box. Capture: before the click does anything else.
+  // On the pages the click only closes it: it does not also start a text there
+  document.addEventListener('click', e => {
+    if (!asking || e.target.closest?.('.toast, .signprev, #layer')) return;
+    if (e.target.closest?.('#pages')) { e.stopPropagation(); e.preventDefault(); }
+    endQuestion();
+  }, true);
+  document.addEventListener('submit', () => endQuestion(), true);
+}
+
+/* Closes the question that is open, if any, as Esc does: its previews go and it answers nothing. */
+export function endQuestion() {
+  if (!asking) return;
+  const t = document.querySelector('.toast');
+  if (t?._gone) t.remove();
+  asking(null);
+}
+
+const savedSide = () => (host.side ? host.side() : sides.get(docId())) || '';
+function keepSide(role) {
+  if (host.setSide) host.setSide(role);
+  else sides.set(docId(), role);
 }
 
 /* What this browser had saved: { signature: { text, png, ink }, initials, stamp }, or null. */
@@ -76,52 +100,63 @@ const textsAdded = state => state.pages.flatMap((p, k) => (p.adds || []).filter(
 function filledLines(state) {
   return state.pages.flatMap((p, k) => {
     const written = ((p.src && state.fills?.[p.id]) || []).filter(f => typeof f.value === 'string' && f.value.trim() && Number.isFinite(f.x) && Number.isFinite(f.y));
-    if (!written.length) return [];
-    const { w: W, h: H, rot } = pageGeometry(p);
-    const [sw, sh] = rot % 180 ? [H, W] : [W, H];
-    return written.map(f => {
-      const w = f.w || 0;
-      const h = f.h || 0;
-      const cx = f.x + w / 2;
-      const cy = H - (f.y + h / 2);
-      const [px, py] = rot === 90 ? [H - cy, cx] : rot === 180 ? [W - cx, H - cy] : rot === 270 ? [cy, W - cx] : [cx, cy];
-      const [hw, hh] = rot % 180 ? [h / 2, w / 2] : [w / 2, h / 2];
-      return { page: k, x: ((px - hw) / sw) * 100, x1: ((px + hw) / sw) * 100, y: (py / sh) * 100, y0: ((py - hh) / sh) * 100, y1: ((py + hh) / sh) * 100, text: f.value.trim(), added: true };
-    });
+    return written.map(f => ({ page: k, ...seenBox(p, f), text: f.value.trim(), added: true }));
   });
 }
 
-/* The choice for the open document: { spot } | { ask, roles? } | { none } (see chooseSpot). Kept while the pages, the added texts and the details stay the same. */
-async function choose() {
+/* A box in points of the unturned page (y from its bottom: { x, y, w, h }) in % of the page as it is seen: { x, x1, y, y0, y1 }. */
+function seenBox(p, f) {
+  const { w: W, h: H, rot } = pageGeometry(p);
+  const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+  const w = f.w || 0;
+  const h = f.h || 0;
+  const cx = f.x + w / 2;
+  const cy = H - (f.y + h / 2);
+  const [px, py] = rot === 90 ? [H - cy, cx] : rot === 180 ? [W - cx, H - cy] : rot === 270 ? [cy, W - cx] : [cx, cy];
+  const [hw, hh] = rot % 180 ? [h / 2, w / 2] : [w / 2, h / 2];
+  return { x: ((px - hw) / sw) * 100, x1: ((px + hw) / sw) * 100, y: (py / sh) * 100, y0: ((py - hh) / sh) * 100, y1: ((py + hh) / sh) * 100 };
+}
+
+/* What the open document says about its sites: { value, lines, roles, areas, mine }. value is the choice: { spot } | { ask, roles? } | { none } (see chooseSpot);
+   roles the parties the sites name, areas where the text of each party is, mine the party the details settle ('' if none).
+   Kept while the pages, the added texts and the details stay the same. */
+async function read() {
   const state = host.state();
   const details = host.details();
   const added = [...textsAdded(state), ...filledLines(state)];
   const key = JSON.stringify([state.pages.map(p => [p.id, p.rot || 0]), added.map(l => [l.page, l.text]), details.name, details.dni]);
-  if (cache?.key === key) return cache.value;
+  if (cache?.key === key) return cache;
   let value;
   let lines = [];
+  let roles = [];
+  let areas = [];
   try {
     const found = await findSignSpots(state.pages);
+    const spots = allSpots(found);
     lines = [...found.lines, ...added];
-    value = chooseSpot({ spots: allSpots(found), lines }, details);
+    value = chooseSpot({ spots, lines }, details);
+    roles = partiesOf(spots);
+    areas = partyAreas({ spots, lines });
   } catch (e) {
     captureError(e);
     value = { none: true };
   }
-  cache = { key, value, lines };
-  return value;
+  cache = { key, value, lines, roles, areas, mine: roleOfChoice(value, roles) };
+  return cache;
 }
+
+const choose = async () => (await read()).value;
 
 const docId = () => String(host.docId?.() ?? '');
 
 /* One site: that one; several: the person chooses among them. */
 const among = list => (list.length === 1 ? { spot: list[0] } : { ask: list });
 
-/* The choice with the party the person already chose in this document: the sites of that party. */
+/* The choice with the party the person already chose in this document (when filling or signing): the sites of that party. */
 async function decide() {
-  const choice = await choose();
-  const party = choice.roles?.find(r => r.role === sides.get(docId()));
-  return party ? among(party.spots) : choice;
+  const { value, roles } = await read();
+  const party = roles.find(r => r.role === savedSide());
+  return party ? among(party.spots) : value;
 }
 
 const sheetOf = page => document.querySelectorAll('#pages .sheet')[page]?.querySelector('.content');
@@ -162,10 +197,11 @@ async function place(spot, fitted) {
   if (sel?.el) host.refreshItem(sel.el, item);
 }
 
-/* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there. */
-async function showPreview(spots, run, onPick = (spot, s) => place(spot, s)) {
+/* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there.
+   live(): false once the previews are no longer wanted (the question ended, another render), so they are not drawn late. */
+async function showPreview(spots, live, onPick = (spot, s) => place(spot, s)) {
   const fitted = await Promise.all(spots.map(geometry));
-  if (run !== undefined && run !== previewRun) return null;
+  if (!live()) return null;
   clearPreview();
   let first = null;
   spots.forEach((spot, i) => {
@@ -214,24 +250,31 @@ export async function signForMe() {
   return ok();
 }
 
-/* One question to the person, at the foot of the page: with choice.roles, «¿Firmas como arrendador o como arrendatario?» with one button per party;
-   otherwise «Elige dónde firmar» with Cancelar. With preview, each site of choice.ask shows the signature, and pressing it answers too.
-   Resolves { party }, { spot, fitted } or null when the person closes it (Esc, Cancelar, or another message takes its place). */
-function question(choice, preview) {
+/* One question to the person, at the foot of the page: with choice.roles, «¿Firmas como arrendador o como arrendatario?» (or the text of ask) with one button
+   per party; otherwise «Elige dónde firmar» with Cancelar. With preview, each site of choice.ask shows the signature, and pressing it answers too.
+   Resolves { party }, { spot, fitted } or null when the person closes it (Esc, Cancelar, a click outside it, a request from the ask box, another document,
+   or another message takes its place). The previews go whenever it ends. */
+function question(choice, preview, ask = askSide) {
   asking?.(null);
+  previewRun += 1; // a preview of one clear site still on its way is not drawn over the question
+  clearPreview();
   return new Promise(resolve => {
     const end = answer => {
       if (asking !== end) return;
       asking = null;
+      asked = null;
       clearPreview();
       resolve(answer);
     };
     asking = end;
     const close = () => end(null);
-    if (preview) showPreview(choice.ask, undefined, (spot, fitted) => end({ spot, fitted })).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
+    if (preview) {
+      asked = { spots: choice.ask, onPick: (spot, fitted) => end({ spot, fitted }), live: () => asking === end };
+      showPreview(asked.spots, asked.live, asked.onPick).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
+    }
     if (!choice.roles) return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: close, stay: true, gone: close });
     const buttons = choice.roles.map(party => ({ label: party.name, fn: () => end({ party }) }));
-    return host.toast(askSide(choice.roles.map(r => r.name)), false, { buttons, stay: true, gone: close });
+    return host.toast(ask(choice.roles.map(r => r.name)), false, { buttons, stay: true, gone: close });
   });
 }
 
@@ -240,13 +283,13 @@ function question(choice, preview) {
 async function askWhere(choice) {
   let answer = await question(choice, true);
   while (answer?.party) {
-    sides.set(docId(), answer.party.role);
+    keepSide(answer.party.role);
     const next = among(answer.party.spots);
     if (next.spot) return { spot: next.spot };
     answer = await question(next, true);
   }
   const party = answer && choice.roles?.find(r => r.spots.includes(answer.spot));
-  if (party) sides.set(docId(), party.role);
+  if (party) keepSide(party.role);
   return answer;
 }
 
@@ -261,7 +304,7 @@ export async function fitPlaced(at) {
   return fitAtPoint(at, cache?.lines ?? [], natural);
 }
 
-/* True while Firmar por mí is finding the site, asking the side or placing the signature: the window closes before the signature is on the page,
+/* True while Firmar por mí is finding the site, asking the side (also the question of Rellenar por mí) or placing the signature: the window closes before the signature is on the page,
    and after the signature window the question can still be open. */
 export const isSigning = () => signing > 0 || asking !== null;
 
@@ -278,18 +321,51 @@ export async function askSignSite() {
   if (!choice.roles) return choice.spot ? { page: choice.spot.page, x: choice.spot.x, y: choice.spot.y } : null;
   const answer = await question(choice, false);
   if (!answer) return false;
-  sides.set(docId(), answer.party.role);
+  keepSide(answer.party.role);
   const next = among(answer.party.spots);
   return next.spot ? { page: next.spot.page, x: next.spot.x, y: next.spot.y } : null;
 }
 
-/* After each render: with a saved signature and one clear site, the site shows the signature as a preview; pressing it signs there. */
+/* After each render (which takes every preview off the page): the previews of an open question come back; otherwise, with a saved signature and one clear site,
+   the site shows the signature as a preview and pressing it signs there, until the document has had a signature. Once one was placed, removing it
+   or undoing it leaves no preview behind: the person took it away. */
 export async function showSignPreview() {
   const run = ++previewRun;
-  if (!host?.isReal() || !host.hasSignature() || !host.canSign()) return;
+  if (asking) {
+    if (asked) await showPreview(asked.spots, asked.live, asked.onPick);
+    return;
+  }
+  const state = host?.state();
+  if (state?.pages?.some(p => p.adds?.some(a => a.t === 'sig'))) state.signedOnce = true;
+  if (!host?.isReal() || !host.hasSignature() || !host.canSign() || state?.signedOnce) return;
   const choice = await decide();
-  if (run !== previewRun || !choice.spot || !host.canSign()) return;
-  await showPreview([choice.spot], run);
+  const live = () => run === previewRun && !asking && host.canSign() && !host.state()?.signedOnce;
+  if (!choice.spot || !live()) return;
+  await showPreview([choice.spot], live);
+}
+
+/* Before Rellenar por mí: the party whose blanks are the person's. candidates: [{ page, spot }], page one of the document's pages and spot a blank
+   ({ x, y, w, h } in points of the unturned page, y from its bottom). When the sites name two or more parties and a blank is in the text of one of them,
+   the party is the one already chosen in this document, the one the details in the document's own text settle, or the person's answer to
+   «¿Rellenas como arrendador o como arrendatario?»; the answer stays for the document, also for signing. Resolves keep(page, spot): false for a blank
+   of another party; or null when the person closes the question. */
+export async function sideForFill(candidates) {
+  const all = () => true;
+  if (!host?.isReal()) return all;
+  const { roles, areas, mine } = await read();
+  if (roles.length < 2 || !areas.length) return all;
+  const pages = host.state().pages;
+  const owner = (page, spot) => partyAt(areas, { page: pages.findIndex(p => p.id === page.id), y: seenBox(page, spot).y });
+  if (!candidates.some(c => owner(c.page, c.spot))) return all;
+  let role = savedSide();
+  if (!roles.some(r => r.role === role)) role = mine;
+  if (!role) {
+    const answer = await question({ roles }, false, askFillSide);
+    if (!answer?.party) return null;
+    role = answer.party.role;
+    keepSide(role);
+  }
+  return (page, spot) => [role, ''].includes(owner(page, spot));
 }
 
 const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };

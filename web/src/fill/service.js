@@ -442,14 +442,14 @@ export function fillSpots(spots, details, previous = [], today = new Date()) {
   });
 }
 
-/* Fills that had the old value (or none) take the new one. { fills, changed }: fills is { [pageId]: [fill] }. */
+/* Fills that had the old value (or none) take the new one; the blanks of another party (theirs) stay empty. { fills, changed }: fills is { [pageId]: [fill] }. */
 export function updateFills(fills, before, after) {
   let changed = 0;
   const next = {};
   for (const [pageId, list] of Object.entries(fills ?? {})) {
     next[pageId] = list.map(fill => {
       const value = after?.[fill.key];
-      if (isBlank(value) || value === fill.value || (fill.value && fill.value !== before?.[fill.key])) return fill;
+      if (fill.theirs || isBlank(value) || value === fill.value || (fill.value && fill.value !== before?.[fill.key])) return fill;
       changed++;
       return { ...fill, value };
     });

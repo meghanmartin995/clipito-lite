@@ -192,6 +192,13 @@ describe('details', () => {
     expect(updateFills(fills, { name: 'Ana' }, { name: 'Ana' }).changed).toBe(0);
   });
 
+  test('updateFills leaves the blanks of another party (theirs) empty', () => {
+    const fills = { 'a:0': [{ id: '1', key: 'name', value: '', theirs: true }, { id: '2', key: 'name', value: '' }] };
+    const { fills: next, changed } = updateFills(fills, {}, { name: 'Ana' });
+    expect(next['a:0'].map(f => f.value)).toEqual(['', 'Ana']);
+    expect(changed).toBe(1);
+  });
+
   test('set_detail values: 1 to 200 characters, and id is the dni', () => {
     expect(cleanDetail(' Ana ')).toBe('Ana');
     expect(cleanDetail('')).toBeNull();
