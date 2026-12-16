@@ -497,3 +497,23 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .agent{background:var(--raised);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--line-strong),var(--glass-shadow)}
 .certquick{background:var(--raised);box-shadow:0 0 0 1px var(--line-strong),var(--glass-shadow)}
 .addmenu{background:var(--raised);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
+
+/* Touch screens: 44 px taps. The document bar, the page tools, the ink swatches and the start screen's links keep their look and
+   get a wider transparent ::after to tap, as .sg-blank does; dialog fields and buttons grow to 44 px, and fields take 16 px text,
+   so iOS does not zoom in when one gets the focus. The ask box and the + button are left as they are. */
+@media (pointer:coarse){
+  #start .topbar .btn,#doc .topbar .btn,#doc .topbar .back,.thumb .tools button,.modal .ink,.modal .seg3 button,.legalfoot a{position:relative}
+  #start .topbar .btn::after,#doc .topbar .btn::after,#doc .topbar .back::after{content:"";position:absolute;inset:-6px -2px}
+  .thumb .tools{gap:20px}
+  .thumb .tools button{width:24px;height:24px}
+  .thumb .tools button::after{content:"";position:absolute;inset:-10px}
+  .modal .field input,.modal .linkrow input{height:44px;font-size:16px}
+  .modal .actions .btn,.modal .btn.sm2{height:44px;padding:0 18px}
+  .modal .seg3 button{height:38px}
+  .modal .seg3 button::after{content:"";position:absolute;inset:-3px 0}
+  .modal .inks{gap:24px}
+  .modal .ink::after{content:"";position:absolute;inset:-12px}
+  .legalfoot{gap:0 20px}
+  .legalfoot a::after{content:"";position:absolute;inset:-15px -4px}
+  .fcard .frm::after{content:"";position:absolute;inset:-10px}
+}

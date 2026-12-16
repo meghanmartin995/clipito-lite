@@ -881,3 +881,11 @@ body:not(.lp) .foot a:hover { color: var(--text); }
 
 /* Digital signature: the stamp as the app writes it, a thin black frame with the AutoFirma line in Courier, beside the drawn line. */
 .cstamp { position: absolute; right: 22px; top: 22px; width: 112px; padding: 5px 6px; border: 0.75px solid #111; background: #fff; font: 6.5px/1.35 'Courier New', Courier, monospace; color: #111; text-align: left; }
+
+/* Touch screens: the index tabs stay 28 px wide on a phone and take a 44 px tap; the footer links take a 44 px tap too. */
+@media (pointer:coarse){
+  .itab::after{content:'';position:absolute;inset:0 -8px}
+  .lp .foot-col{gap:22px}
+  .lp .foot-col a,.lp .foot-brand .brand,.lp .foot-base .lang{position:relative}
+  .lp .foot-col a::after,.lp .foot-brand .brand::after,.lp .foot-base .lang::after{content:'';position:absolute;inset:-11px 0}
+}
