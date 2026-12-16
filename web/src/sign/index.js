@@ -205,27 +205,55 @@ async function place(spot, fitted) {
   if (sel?.el) host.refreshItem(sel.el, item);
 }
 
-/* The «Firma aquí» flag of a preview: a small paper tab at its left edge that points at it, so the pale signature reads as a place to press and not
-   as one already signed. It is part of the preview's button (pressing it signs there) and goes with it; it is never an element of the page, so the
-   download and the thumbnails never draw it. aria-hidden: the button already says «Firma aquí». */
-const signTab = () => `<span class="signtab" aria-hidden="true">${document.documentElement.lang === 'en' ? SIGN_EN['Firma aquí'] : 'Firma aquí'}</span>`;
+/* The «Firma aquí» button of a preview: a solid accent pill with a pen at its left edge (.signpill in styles.css), so the pale signature reads as a
+   place to press and not as one already signed. It is part of the preview's button (pressing it signs there) and goes with it; it is never an element
+   of the page, so the download and the thumbnails never draw it. aria-hidden: the button already says «Firma aquí». */
+const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+const signTab = () => `<span class="signtab signpill" aria-hidden="true">${PEN}<span>${document.documentElement.lang === 'en' ? SIGN_EN['Firma aquí'] : 'Firma aquí'}</span></span>`;
 
-/* The flag stays on the page and clear of the preview on its left (the other party's, in a side question): with no room there, it moves right
-   and overlaps the start of its own preview. Measured once the previews are on the page; the margin is in the preview's own units, scaled by --s. */
+/* The button stays on the page and clear of the preview on its left (the other party's, in a side question): with no room there, it moves right
+   and overlaps the start of its own preview. Worked out in layout units of the page (offsetWidth, the % of left and top), so neither its entry
+   animation nor a zoom of the page (both transforms) changes it, and again whenever the page changes size. The margin is in the preview's own
+   units, scaled by --s. */
+function previewBox(b, W, H) {
+  const s = parseFloat(b.style.getPropertyValue('--s')) || 1;
+  const w = b.offsetWidth * s, h = b.offsetHeight * s;
+  const x = (parseFloat(b.style.left) / 100) * W, y = (parseFloat(b.style.top) / 100) * H;
+  const left = b.dataset.align === 'start' ? x : x - w / 2;
+  return { s, left, right: left + w, top: y - h / 2, bottom: y + h / 2, middle: y };
+}
 function keepTabsOnSheet(buttons, sheet) {
-  const page = sheet.getBoundingClientRect();
-  if (!page.width) return;
-  for (const b of buttons) {
+  const W = sheet.clientWidth, H = sheet.clientHeight;
+  if (!W) return;
+  const boxes = buttons.map(b => previewBox(b, W, H));
+  buttons.forEach((b, i) => {
     const tab = b.querySelector('.signtab');
-    const box = tab.getBoundingClientRect();
-    const left = buttons.filter(o => o !== b).map(o => o.getBoundingClientRect())
-      .filter(r => r.right <= b.getBoundingClientRect().left + 1 && r.bottom > box.top && r.top < box.bottom)
-      .reduce((most, r) => Math.max(most, r.right + 4), page.left + 4);
-    const shift = left - box.left;
-    if (shift <= 0) continue;
-    const s = parseFloat(b.style.getPropertyValue('--s')) || 1;
-    tab.style.marginRight = `${parseFloat(getComputedStyle(tab).marginRight) - shift / s}px`;
-  }
+    tab.style.marginRight = '';
+    const own = boxes[i];
+    const margin = parseFloat(getComputedStyle(tab).marginRight) || 0;
+    const tabLeft = own.left - margin * own.s - tab.offsetWidth;
+    const top = own.middle - tab.offsetHeight / 2, bottom = own.middle + tab.offsetHeight / 2;
+    const left = boxes.filter((r, j) => j !== i && r.right <= own.left + 1 && r.bottom > top && r.top < bottom)
+      .reduce((most, r) => Math.max(most, r.right + 4), 4);
+    const shift = left - tabLeft;
+    if (shift > 0) tab.style.marginRight = `${margin - shift / own.s}px`;
+  });
+}
+
+/* Keeps the buttons of the previews on each page while the previews are there. */
+let tabsWatch = null;
+function watchTabs() {
+  tabsWatch?.disconnect();
+  const sheets = [...document.querySelectorAll('#pages .sheet .content')].filter(c => c.querySelector(':scope > .signprev'));
+  const fit = () => {
+    if (typeof document === 'undefined' || !document.querySelector('#pages .signprev')) { tabsWatch?.disconnect(); tabsWatch = null; return; }
+    sheets.forEach(c => keepTabsOnSheet([...c.querySelectorAll(':scope > .signprev')], c));
+  };
+  fit();
+  document.fonts?.ready?.then(fit);
+  if (typeof ResizeObserver !== 'function') return;
+  tabsWatch = new ResizeObserver(fit);
+  sheets.forEach(c => tabsWatch.observe(c));
 }
 
 /* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there.
@@ -254,7 +282,7 @@ async function showPreview(spots, live, onPick = (spot, s) => place(spot, s), si
     c.appendChild(b);
     first ||= b;
   });
-  document.querySelectorAll('#pages .sheet .content').forEach(c => keepTabsOnSheet([...c.querySelectorAll(':scope > .signprev')], c));
+  watchTabs();
   return first;
 }
 
