@@ -16,6 +16,9 @@ export function recordOf(doc) {
     signedAt: doc.signedAt ?? null,
     side: doc.side ?? '',
     signedOnce: Boolean(doc.signedOnce),
+    // the guided fill of #224: its state (asking, done, stopped) and the side the person chose, so a reload does not ask again
+    guide: doc.guide || (doc.guided ? 'asking' : ''),
+    fieldSide: doc.fieldSide ?? '',
   };
 }
 
@@ -33,5 +36,7 @@ export function docOf(record) {
     ...(record.signedAt ? { signedAt: record.signedAt } : {}),
     ...(record.side ? { side: record.side } : {}),
     ...(record.signedOnce ? { signedOnce: true } : {}),
+    ...(record.guide ? { guide: record.guide } : {}),
+    ...(record.fieldSide ? { fieldSide: record.fieldSide } : {}),
   };
 }

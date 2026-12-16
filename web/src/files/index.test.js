@@ -130,6 +130,14 @@ describe('recordOf y docOf', () => {
     fills: { d_name: 'Ana' }, pdfEdits: {}, filledOnce: true, filledAt: 5, stage: 'done', mine: 'sig', signedAt: 99,
   });
 
+  test('recordOf y docOf conservan el estado de las preguntas guiadas y el lado del relleno: una recarga no las empieza otra vez', () => {
+    expect(files.docOf(files.recordOf({ ...doc(), guide: 'stopped', fieldSide: 'titular' }))).toMatchObject({ guide: 'stopped', fieldSide: 'titular' });
+    expect(files.docOf(files.recordOf({ ...doc(), guided: true })).guide).toBe('asking');
+    const fresh = files.docOf(files.recordOf(doc()));
+    expect(fresh.guide).toBeUndefined();
+    expect(fresh.fieldSide).toBeUndefined();
+  });
+
   test('recordOf y docOf conservan el lado elegido y si el documento ya tuvo tu firma', () => {
     const rec = files.recordOf({ ...doc(), side: 'arrendatario', signedOnce: true });
     expect(files.docOf(rec)).toMatchObject({ side: 'arrendatario', signedOnce: true });

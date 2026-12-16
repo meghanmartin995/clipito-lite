@@ -298,6 +298,17 @@ export function signSpotAt(at, pad) {
   return signed ? null : spot;
 }
 
+/* The other party's signature site under a click, once the side is settled: { spot, role }, or null. A click there must not start an
+   empty text: the app says the site is theirs and offers to send it to them. */
+export function theirSpotAt(at, pad) {
+  if (!host?.isReal() || !cache?.spots?.length || cache.pages !== pagesKey(host.state())) return null;
+  const spot = spotUnder(cache.spots, cache.lines, at, pad);
+  if (!spot) return null;
+  const side = savedSide() || cache.mine;
+  const party = cache.roles.find(r => r.spots.includes(spot));
+  return side && party && party.role !== side && cache.roles.some(r => r.role === side) ? { spot, role: party.role } : null;
+}
+
 /* A click on a signature site: the saved signature goes there, fitted as Firmar por mí fits it, in one undo step; with none saved,
    the signature window first and the signature there once it is saved. The site's party becomes the person's side when none was chosen. */
 export async function signAtSpot(spot) {

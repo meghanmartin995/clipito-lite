@@ -341,7 +341,7 @@ test('without a saved signature, a click on the site opens the signature window 
   expect(Math.abs(sig.x + sig.width / 2 - (rule.x + rule.width / 2))).toBeLessThan(rule.width / 4);
 });
 
-test('a click on the line of underscores signs too, and settles the side: the other party\'s site then takes a text', async ({ page }) => {
+test('a click on the line of underscores signs too, and settles the side: the other party\'s site then says whose it is, with no empty text', async ({ page }) => {
   await page.addInitScript(saved => localStorage.setItem('clipito.signing', JSON.stringify(saved)), SAVED);
   await openApp(page);
   await openPdf(page, LEASE);
@@ -360,8 +360,19 @@ test('a click on the line of underscores signs too, and settles the side: the ot
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
   const { at } = await tenantSite(page);
   await page.mouse.click(at.x, at.y);
-  await expect(page.locator('#pages .pltext')).toHaveCount(1);
+  const note = page.locator('.toast').filter({ hasText: 'Aquí firma el arrendatario' });
+  await expect(note).toBeVisible();
+  await expect(note.getByRole('button', { name: 'Enviar para que firme' })).toBeVisible();
+  await expect(page.locator('#pages .pltext')).toHaveCount(0);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+
+  // with a text open, one click on your own site signs at once
+  const box = await page.locator('#pages .sheet').nth(1).boundingBox();
+  await page.mouse.click(box.x + box.width * 0.2, landlord.y + landlord.height + 60);
+  await expect(page.locator('#pages .pltext')).toHaveCount(1);
+  await page.mouse.click(landlord.x + landlord.width / 2, landlord.y + landlord.height / 2);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('#pages .pltext')).toHaveCount(0);
 });
 
 /* The strings a page writes, literal and hex, as Latin-1: enough to tell whether a text reached the file. */
