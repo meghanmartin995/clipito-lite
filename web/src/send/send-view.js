@@ -101,7 +101,9 @@ export function createSendView(host) {
     let channels = [];
     function paintCode() {
       const offered = channels.length > 0 && mode === 'sign';
-      codeRow.hidden = !offered;
+      codeRow.hidden = mode !== 'sign'; // the option always shows; without a provider switched on it can't be ticked
+      codeOn.disabled = !offered;
+      if (!offered) codeOn.checked = false;
       codeField.hidden = !offered || !codeOn.checked;
     }
     const showTip = on => { tipText.hidden = !on; tip.setAttribute('aria-expanded', String(on)); };

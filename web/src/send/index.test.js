@@ -1105,11 +1105,12 @@ describe('a signing link opened in the app on a computer', () => {
 describe('the code to sign', () => {
   const withChannels = (channels, extra = {}) => setup({ client: { codeChannels: vi.fn(async () => ({ ok: true, channels })), ...extra } });
 
-  test('without channels there is no code row', async () => {
+  test('without channels the code row shows but cannot be ticked', async () => {
     const { send } = setup();
     send.open('Laura');
     await vi.advanceTimersByTimeAsync(0);
-    expect($('#sendCode').hidden).toBe(true);
+    expect($('#sendCode').hidden).toBe(false);
+    expect($('#sendCode input[type="checkbox"]').disabled).toBe(true);
   });
 
   test('with channels: one row, off by default, with a tip that says when to use it; only for Para que firme', async () => {
