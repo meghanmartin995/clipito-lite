@@ -112,7 +112,7 @@ function pageHTML(id){
 }
 /* a preview with nothing saved shows the empty spot, never a name typed for the person (#196): the sample's own line says «Firma aquí»,
    and a preview of sign/ leaves the words to its «Firma aquí» tab (cue false) */
-function sigInner(cls,cue=true){ if(cls==='ghost'&&!mySig&&!SIGTXT) return `<span class="sig ghost sigempty">${cue?(LANG==='en'?'Sign here':'Firma aquí'):''}</span>`; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
+function sigInner(cls,cue=true){ if(cls==='ghost'&&!mySig&&!SIGTXT) return cue?`<span class="sig ghost sigempty cue"><span class="signpill">${IC.pen}<span>${LANG==='en'?'Sign here':'Firma aquí'}</span></span></span>`:'<span class="sig ghost sigempty"></span>'; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
 
 /* ---------- render ---------- */
 /* Functions that come later: change a value to true to show one again. */
@@ -968,14 +968,14 @@ async function openToSign(token){
   setTimeout(()=>document.querySelector('#pages .signersite')?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),600);
   toast(`${senderOf()==='Quien te lo envió'?'Te piden que firmes':`${senderOf()} te pide que firmes`}`);
 }
-/* Her site on the page while she signs: a dashed box that says «Firma aquí»; pressing it is Firmar y devolver.
+/* Her site on the page while she signs: a dashed box with a «Firma aquí» button in it (.signpill); pressing either is Firmar y devolver.
    Drawn after each render, never part of the page: the download and the thumbnails do not have it. */
 function markSignerSite(){
   document.querySelectorAll('#pages .signersite').forEach(el=>el.remove());
   const spot=signingHere()?SIGNER.info.spot:null; if(!spot||S.pages.some(p=>p.adds?.some(a=>a.t==='sig'))) return;
   const k=S.pages.findIndex(p=>p.src===SIGNER.src&&p.n===spot.page-1), c=document.querySelectorAll('#pages .sheet')[k]?.querySelector('.content'); if(!c) return;
   const b=document.createElement('button'); b.type='button'; b.className='signersite'; b.style.left=`${spot.x}%`; b.style.top=`${spot.y}%`;
-  b.setAttribute('aria-label','Firma aquí'); b.title='Firma aquí'; b.textContent=LANG==='en'?'Sign here':'Firma aquí';
+  b.setAttribute('aria-label','Firma aquí'); b.title='Firma aquí'; b.innerHTML=`<span class="signpill" aria-hidden="true">${IC.pen}<span>${LANG==='en'?'Sign here':'Firma aquí'}</span></span>`;
   b.onclick=e=>{ e.stopPropagation(); returnSigned(); }; c.appendChild(b);
 }
 /* The main button while she signs: Firmar y devolver; Rellenar por mí beside it while her details can fill blanks of the document. */

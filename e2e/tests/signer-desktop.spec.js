@@ -92,6 +92,19 @@ test('on a computer the link opens the app; Tu firma opens on Dibujar, she draws
   await expectSignedBack(page, api);
 });
 
+test('on a computer her site is a «Firma aquí» button: from the keyboard it opens Tu firma', async ({ page, browser, api }) => {
+  const link = await sendToLaura(page);
+  const laura = await openAsSigner(browser, api, link);
+  const site = laura.getByRole('button', { name: 'Firma aquí', exact: true });
+  await expect(site).toBeVisible();
+  const pill = site.locator('.signpill');
+  await expect(pill).toHaveText('Firma aquí');
+  expect(await pill.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(108, 99, 230)');
+  await site.focus();
+  await laura.keyboard.press('Enter');
+  await expect(laura.getByRole('dialog').getByRole('heading', { name: 'Tu firma' })).toBeVisible();
+});
+
 test('on a computer she can type her name instead', async ({ page, browser, api }) => {
   const link = await sendToLaura(page);
   const laura = await openAsSigner(browser, api, link);

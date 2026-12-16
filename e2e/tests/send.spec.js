@@ -7,7 +7,8 @@ const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf')
 const IN_FILES = 'in Archivos the card says Firmado once Laura signs, and the document opens as the signed copy';
 const IN_FILES_OTHER = 'in Archivos a document that is not the last one opened also becomes the signed copy';
 /* On the iPhone only the whole signing on a phone runs; the rest of the send is the same code the Android phone already tries. */
-const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures', IN_FILES]);
+const MARK = 'on the phone «Firma aquí» is a button: big enough for a finger, and pressing it signs';
+const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures', IN_FILES, MARK]);
 /* Archivos watching the sends also runs on a computer, where it is mostly looked at. */
 const ON_COMPUTER = new Set([IN_FILES, IN_FILES_OTHER]);
 
@@ -111,6 +112,40 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await expect(record.getByText('Laura', { exact: false }).first()).toBeVisible();
   await expect(record.getByText('Huella del documento enviado')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+});
+
+test(MARK, async ({ page, context, api }) => {
+  await signedByMe(page);
+  const link = await sendTo(page, 'Laura');
+  const laura = await openAsSigner(context, api, link);
+  const mark = laura.getByRole('button', { name: 'Firma aquí', exact: true });
+  await expect(mark).toBeVisible({ timeout: 15_000 });
+  const look = await mark.evaluate(el => { const c = getComputedStyle(el); return { bg: c.backgroundColor, cursor: c.cursor, pen: Boolean(el.querySelector('svg')) }; });
+  expect(look).toEqual({ bg: 'rgb(108, 99, 230)', cursor: 'pointer', pen: true });
+  // a finger 20px above or below its middle still lands on it (44px of tap area)
+  const hits = await mark.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return [-20, 0, 20].map(dy => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + dy)?.closest('.sg-spot') === el);
+  });
+  expect(hits).toEqual([true, true, true]);
+  // with nothing drawn it points her to the pad; with her signature drawn it signs
+  const blanks = laura.locator('.sg-blank');
+  for (let i = 0; i < await blanks.count(); i++) {
+    await blanks.nth(i).click();
+    await laura.locator('#sgEditIn').fill(`Dato ${i + 1}`);
+    await laura.getByRole('button', { name: 'Listo', exact: true }).click();
+  }
+  await mark.click();
+  await expect(laura.locator('#sgError')).toContainText('Dibuja tu firma');
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(0);
+  const pad = await laura.locator('#sgPad canvas').boundingBox();
+  await laura.mouse.move(pad.x + 20, pad.y + 20);
+  await laura.mouse.down();
+  await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
+  await laura.mouse.up();
+  await mark.click();
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(1);
 });
 
 /* Goes to Archivos with the button of the top bar. */

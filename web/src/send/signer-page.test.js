@@ -126,6 +126,23 @@ describe('the screen of who signs', () => {
     expect($('#sgTapHint').hidden).toBe(true);
   });
 
+  test('the mark where to sign is a button: pressing it is Firmar', async () => {
+    const client = await makeClient();
+    await open({ hash: '#tok', client });
+    const mark = $('.sg-spot');
+    expect(mark.tagName).toBe('BUTTON');
+    expect(mark.type).toBe('button');
+    expect(mark.classList.contains('signpill')).toBe(true);
+    expect(mark.querySelector('svg')).not.toBeNull();
+    mark.click(); // nothing drawn yet: it points her to the pad
+    await Promise.resolve();
+    expect(client.signDocument).not.toHaveBeenCalled();
+    expect($('#sgError').textContent).toContain('Dibuja tu firma');
+    draw();
+    mark.click();
+    await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
+  });
+
   test('without the sender name it still asks', async () => {
     const client = await makeClient({ infoExtra: { senderName: '' } });
     await open({ hash: '#tok', client });

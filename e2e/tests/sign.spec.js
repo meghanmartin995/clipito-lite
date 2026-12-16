@@ -421,6 +421,9 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   await expect(flag).toHaveCount(1);
   await expect(flag).toBeVisible();
   await expect(flag).toHaveText('Firma aquí');
+  // a button, not a label: a solid pill in the accent with a pen, white text, a hand cursor
+  const look = await flag.evaluate(el => { const c = getComputedStyle(el); return { bg: c.backgroundColor, fg: c.color, cursor: c.cursor, pen: Boolean(el.querySelector('svg')) }; });
+  expect(look).toEqual({ bg: 'rgb(108, 99, 230)', fg: 'rgb(255, 255, 255)', cursor: 'pointer', pen: true });
   await expect(page.locator('#rail .signtab')).toHaveCount(0); // the thumbnails draw the PDF, never the preview
 
   const { pdf } = await downloadPdf(page);
@@ -430,4 +433,11 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   expect(written).not.toContain('Sign here');
   const images = pdf.getPages().flatMap(p => p.node.Resources()?.lookup?.(PDFName.of('XObject'))?.keys?.() ?? []);
   expect(images).toHaveLength(0); // nor the preview's signature
+
+  // from the keyboard: Tab reaches it and Enter signs there
+  await page.locator('#pages .signprev').focus();
+  await expect(page.locator('#pages .signprev')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('.signtab')).toHaveCount(0);
 });
