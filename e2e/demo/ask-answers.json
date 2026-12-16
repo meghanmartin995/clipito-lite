@@ -1,0 +1,50 @@
+{
+ "_note": "Answers of POST /api/ask used by record-demo.mjs. Both are real answers saved from the live API (clipito-deck/video/out/ask-fixtures.json), brought to today's API shape: the order is one the rules route plans (api/ask/domain.py plan_by_rules gives exactly these steps, with route 'rules' and no model); the question's answer gets its quote in 'evidence', copied letter by letter from page 2 of the contract.",
+ "rellénalo, fírmalo y pon la fecha": {
+  "blocked": false,
+  "message": null,
+  "tool_calls": [
+   {
+    "name": "fill",
+    "input": {}
+   },
+   {
+    "name": "sign",
+    "input": {}
+   },
+   {
+    "name": "add_item",
+    "input": {
+     "type": "date",
+     "page": 1
+    }
+   }
+  ],
+  "trace_id": null,
+  "route": "rules",
+  "model": null,
+  "translation": null
+ },
+ "¿Cuánto cuesta el trastero?": {
+  "blocked": false,
+  "message": null,
+  "tool_calls": [
+   {
+    "name": "answer",
+    "input": {
+     "text": "El trastero cuesta 49 € al mes, IVA incluido, pagaderos por domiciliación el día 1 de cada mes (cláusula Segunda, página 2).",
+     "evidence": [
+      {
+       "quote": "La renta es de 49 € al mes, IVA incluido",
+       "page": 2
+      }
+     ]
+    }
+   }
+  ],
+  "trace_id": null,
+  "model": "claude-haiku-5-5",
+  "translation": null,
+  "route": "llm"
+ }
+}

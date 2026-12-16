@@ -14,6 +14,10 @@ You drop in a PDF, a Word file or a photo, and the main button does the next ste
 - Build plan: [docs/build-plan.md](docs/build-plan.md)
 - Operations (monitor, alerts, deploy, rollback, Langfuse export): [docs/operations.md](docs/operations.md), in Spanish · Incident response: [docs/incident-response.md](docs/incident-response.md) · Risk management: [docs/risk-management.md](docs/risk-management.md)
 
+[![Clipito Lite demo: fill, sign, one sentence, send, the other person signs on a phone, download](docs/demo/clipito-demo.gif)](https://lite.clipito.app/demo/clipito-demo.mp4)
+
+**[Watch the full demo (1:36)](https://lite.clipito.app/demo/clipito-demo.mp4)**: open, fill, sign, one sentence in the ask box, send, the other person signs on a phone, the signature record, download and a question answered with its quote. Recorded on a local build of the app with fictitious data and saved API answers; the script is [e2e/demo/record-demo.mjs](e2e/demo/record-demo.mjs).
+
 Final project of the AI Engineering bootcamp (Modules 7 and 8).
 
 ## Requisitos del proyecto final

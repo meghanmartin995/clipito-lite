@@ -1,0 +1,106 @@
+{
+ "duration": 96.1,
+ "gif": {
+  "start": 32.6,
+  "length": 10.21
+ },
+ "steps": [
+  {
+   "step": "1 Abrir el contrato",
+   "t": 0.7
+  },
+  {
+   "step": "2 Rellenar por mí",
+   "t": 4.7
+  },
+  {
+   "step": "2 Firmar por mí",
+   "t": 17.6
+  },
+  {
+   "step": "3 Una frase",
+   "t": 28.4
+  },
+  {
+   "step": "4 Enviar",
+   "t": 45.1
+  },
+  {
+   "step": "4 Firma en el móvil",
+   "t": 62.3
+  },
+  {
+   "step": "4 Aviso «ha firmado»",
+   "t": 69.7
+  },
+  {
+   "step": "4 Registro de firma",
+   "t": 75.1
+  },
+  {
+   "step": "5 Descargar",
+   "t": 81.3
+  },
+  {
+   "step": "6 Pregunta",
+   "t": 85.9
+  }
+ ],
+ "captions": [
+  {
+   "text": "Abre el contrato del trastero",
+   "start": 0.72,
+   "end": 4.72
+  },
+  {
+   "text": "Rellena con tus datos",
+   "start": 4.72,
+   "end": 17.56
+  },
+  {
+   "text": "Firma en su línea",
+   "start": 17.56,
+   "end": 28.44
+  },
+  {
+   "text": "Una frase hace los pasos",
+   "start": 28.44,
+   "end": 39.01
+  },
+  {
+   "text": "Una orden común la planean reglas, sin IA",
+   "start": 39.01,
+   "end": 45.09
+  },
+  {
+   "text": "Envíalo a quien tiene que firmar",
+   "start": 45.09,
+   "end": 61.88
+  },
+  {
+   "text": "La otra persona firma en el móvil, sin cuenta",
+   "start": 62.32,
+   "end": 69.7
+  },
+  {
+   "text": "Te avisa cuando ha firmado",
+   "start": 69.74,
+   "end": 75.1
+  },
+  {
+   "text": "Al final va el registro de firma",
+   "start": 75.1,
+   "end": 81.28
+  },
+  {
+   "text": "Descarga el PDF firmado",
+   "start": 81.28,
+   "end": 85.86
+  },
+  {
+   "text": "Pregunta y responde con la cita",
+   "start": 85.86,
+   "end": 95.5
+  }
+ ]
+}
