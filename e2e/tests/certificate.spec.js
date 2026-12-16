@@ -141,3 +141,41 @@ test('with the test .p12 saved, a wrong password shows the error in the same fie
   await expect(field).toHaveCount(0);
   await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
 });
+
+test('Tus datos shows a long certificate on its own row above the buttons, in two lines at most, with the day as dd/mm/yyyy', async ({ page, api }) => {
+  const long = makeTestCertificate({ cn: 'MARTIN MEGHAN NOREEN ALEXANDRA DE LA FUENTE GARCÍA - Y6859680J' });
+  api.replyAsk(ASK_CERTIFICATE());
+  await ask(page, REQUEST);
+  await answerSide(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('#p12').setInputFiles({ ...P12, buffer: Buffer.from(long.bytes) });
+  await dialog.getByLabel('Contraseña del certificado').fill(long.password);
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator('#pages .pl-cert')).toHaveCount(1);
+  await expect(page.getByText(/^Firmado con certificado/)).toBeVisible(); // shown once the certificate is kept
+
+  await page.getByRole('button', { name: 'Archivos' }).first().click();
+  await page.getByRole('button', { name: 'Tus datos' }).click();
+  const line = dialog.locator('.dcert');
+  await expect(line).toContainText('MARTIN MEGHAN NOREEN');
+  await expect(line).toContainText(/Caduca el \d{2}\/\d{2}\/\d{4}$/);
+  const boxes = await dialog.evaluate(el => {
+    const rect = node => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }; };
+    const cert = el.querySelector('.dcert');
+    return {
+      cert: rect(cert),
+      lineHeight: parseFloat(getComputedStyle(cert).lineHeight),
+      modal: rect(el),
+      buttons: [...el.querySelectorAll('.actions button')].map(rect),
+    };
+  });
+  expect(boxes.buttons.length).toBeGreaterThanOrEqual(3); // Olvidar, Cancelar and Guardar
+  for (const button of boxes.buttons) {
+    const apart = button.top >= boxes.cert.bottom || button.bottom <= boxes.cert.top || button.left >= boxes.cert.right || button.right <= boxes.cert.left;
+    expect(apart, 'the certificate line and the buttons do not overlap').toBe(true);
+    expect(button.top).toBeGreaterThanOrEqual(boxes.cert.bottom); // the line is above the buttons
+  }
+  expect(boxes.cert.height).toBeLessThanOrEqual(boxes.lineHeight * 2 + 1); // two lines at most
+  expect(boxes.cert.right - boxes.cert.left).toBeGreaterThan((boxes.modal.right - boxes.modal.left) * 0.8); // its own full-width row
+});

@@ -13,7 +13,7 @@
   --glass-shadow:0 10px 28px -14px rgba(0,0,0,.6);
   --fill:rgba(120,120,128,.16); --fill-hover:rgba(120,120,128,.24);
   --page-shadow:0 0 0 1px rgba(0,0,0,.5),0 6px 16px -6px rgba(0,0,0,.6);
-  --toast-bg:rgba(44,43,52,.96); --toast-fg:#ecebf0;
+  --toast-bg:#2b2a33; --toast-fg:#ecebf0;
   --paper:#f7f6f3; --ink:#1c1b22; --pen:#1f2a6b; --blank:#fff3c4;
   --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
   --hand:"Allura","Snell Roundhand","Segoe Script",cursive;
@@ -286,6 +286,8 @@ svg{flex:none}
 .addmenu hr{border:0;height:1px;background:var(--line-strong);margin:4px 8px}
 .addmenu button:hover{background:var(--fill)}
 .addmenu button:hover svg{color:var(--text)}
+.addmenu kbd{margin-left:auto;padding:0;min-width:1em;text-align:center;background:none;box-shadow:none;font:500 11.5px var(--ui);color:var(--muted);opacity:.7}
+@media (hover:none){.addmenu kbd{display:none}}
 .placing #pages .sheet{cursor:crosshair}
 .placing #pages .sheet:hover{box-shadow:0 0 0 2px var(--accent),var(--page-shadow)}
 .pl{position:absolute;transform:translate(-50%,-50%);cursor:grab;padding:.5cqw .8cqw;border-radius:4px;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
@@ -471,3 +473,15 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .phone .scroll > .sheet{flex:none}
 .answer.waking{color:var(--muted)}
 .answer.notice .notice-btn{margin-left:10px}
+
+/* dialogs and panels (#170) */
+/* a dialog never grows past its width: long names, addresses or a long stamp stay inside it */
+.modal{grid-template-columns:minmax(0,1fr)}
+.seg3 button{min-width:0;padding:0 8px}
+.sigprev{padding:0 14px}
+.stprev{overflow:hidden}
+.stprev .stamp-box{max-width:calc(100% - 16px);white-space:normal;text-align:center;overflow-wrap:anywhere}
+/* panels over the page are opaque: over a white page a translucent one turns grey and lets the text show through */
+.agent{background:var(--raised);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--line-strong),var(--glass-shadow)}
+.certquick{background:var(--raised);box-shadow:0 0 0 1px var(--line-strong),var(--glass-shadow)}
+.addmenu{background:var(--raised);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
