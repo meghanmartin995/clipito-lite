@@ -2,6 +2,8 @@
 .filllayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; line-height: 1.2; font-family: Helvetica, Arial, sans-serif; }
 .filllayer > * { position: absolute; box-sizing: border-box; transform-origin: center; }
 .filllayer .blank.fillspot { display: flex; align-items: center; min-width: 0; padding: 0 .15em; white-space: pre; overflow: hidden; pointer-events: auto; }
+/* the page draws its own underline: a filled value adds none, so nothing shows under the blank's line */
+.filllayer .blank.fillspot:not(.missing) { border-bottom: 0; }
 .filllayer .blank.fillspot.multi { display: block; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .filllayer .blank.fillspot.missing { min-width: 0; }
 /* a value that does not fit whole: tinted, and a blank shows its lines up to the last one with «…» (--lines is how many fit) */
