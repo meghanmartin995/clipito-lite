@@ -42,6 +42,10 @@ let store;
 let downloads;
 let fetchSpy;
 let captureError;
+// The sample contract names two parties and the details here decide neither, so signing asks «¿Firmas como cliente o como profesional?».
+// This file tests the certificate, so the person answers «profesional» as soon as it shows, except where a test sets autoSide to null.
+let autoSide = 'profesional';
+const sideButton = label => [...document.querySelectorAll('.toast button')].find(b => b.textContent === label);
 
 beforeAll(async () => {
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -61,9 +65,11 @@ beforeAll(async () => {
   ({ captureError } = await import('./sentry.js'));
   const { start } = await import('./prototype/app.js');
   start();
+  new MutationObserver(() => { if (autoSide) sideButton(autoSide)?.click(); }).observe(document.body, { childList: true, subtree: true });
 });
 
 beforeEach(async () => {
+  autoSide = 'profesional';
   downloads = [];
   control.failSigning = false;
   fetchSpy.mockImplementation(() => Promise.reject(new Error('no network in this test')));
@@ -212,6 +218,44 @@ describe('signing with a certificate in the app', () => {
     const info = inspectSignature(await download(), made.certificate);
     expect(info.signatureValid).toBe(true);
     expect(info.coversFile).toBe(true);
+  });
+
+  test('when the details do not decide the side, the ask box asks it before the password field, and the answer stays for the document', async () => {
+    await openPdfFile(contract, 'contrato-lado-a.pdf', 3);
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    autoSide = null;
+    await openPdfFile(contract, 'contrato-lado-b.pdf', 3);
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
+    expect(toastText()).toContain('¿Firmas como cliente o como profesional?');
+    expect(quick()).toBeNull(); // no password field before the answer
+    sideButton('cliente').click();
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    expect(parseFloat(quick().style.getPropertyValue('--x'))).toBeLessThan(50); // «Fdo. El cliente», the left column
+    quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.waitFor(() => expect(quick()).toBeNull());
+    // the side stays for this document: the next time the password field shows at once
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    expect(toastText()).not.toContain('¿Firmas');
+    quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.waitFor(() => expect(quick()).toBeNull());
+  });
+
+  test('closing the side question signs nothing and shows no password field', async () => {
+    await openPdfFile(contract, 'contrato-lado-c.pdf', 3);
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    autoSide = null;
+    await openPdfFile(contract, 'contrato-lado-d.pdf', 3);
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise(r => setTimeout(r, 300));
+    expect(quick()).toBeNull();
+    expect(document.body.classList.contains('placing')).toBe(false);
+    expect(placed(2)).toHaveLength(0);
   });
 
   test('a wrong password in the compact field shows the error in that field and does not sign', async () => {

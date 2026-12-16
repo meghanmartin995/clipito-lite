@@ -1,5 +1,5 @@
 /* Signing a real PDF: the preview of the signature at the site where it goes (the signature itself is drawn by the prototype's .sig.ghost). */
-.signprev { position: absolute; transform: translate(-50%, -50%) scale(var(--s, 1)); z-index: 2; padding: .5cqw .8cqw; border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit; }
+.signprev { white-space: nowrap; position: absolute; transform: translate(-50%, -50%) scale(var(--s, 1)); z-index: 2; padding: .5cqw .8cqw; border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit; }
 .signprev[data-align="start"] { transform: translate(0, -50%) scale(var(--s, 1)); transform-origin: left center; }
 .signprev:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); border-radius: 4px; }
 .signprev .sig { margin: 0; }

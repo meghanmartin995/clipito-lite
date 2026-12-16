@@ -22,6 +22,13 @@ async function ask(page, request) {
 
 const quickField = page => page.locator('#pages .certquick');
 
+/* The contract names «Fdo. El cliente» and «Fdo. El profesional» and no details here decide: signing asks the side first. */
+async function answerSide(page, name = 'profesional') {
+  const question = page.locator('.toast');
+  await expect(question).toContainText('¿Firmas como cliente o como profesional?');
+  await question.getByRole('button', { name, exact: true }).click();
+}
+
 /* A second copy of the contract under another name, so the app opens it as another document. */
 function secondCopy() {
   const path = test.info().outputPath('contrato-segunda-copia.pdf');
@@ -43,6 +50,7 @@ async function serveTimestamps(page) {
 async function signInFullWindow(page, api) {
   api.replyAsk(ASK_CERTIFICATE());
   await ask(page, REQUEST);
+  await answerSide(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Elige tu certificado')).toBeVisible();
   await dialog.locator('#p12').setInputFiles(P12);
@@ -60,6 +68,8 @@ test.beforeEach(async ({ page }) => {
 test('without a saved certificate, «fírmalo con mi certificado» opens the full certificate window', async ({ page, api }) => {
   api.replyAsk(ASK_CERTIFICATE());
   await ask(page, REQUEST);
+  await expect(page.getByRole('dialog')).toHaveCount(0); // the side comes before the window
+  await answerSide(page);
 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Firmar con certificado');
@@ -83,6 +93,8 @@ test('with the test .p12 saved, «fírmalo con mi certificado», the password an
 
   api.replyAsk(ASK_CERTIFICATE());
   await ask(page, REQUEST);
+  await expect(quickField(page)).toHaveCount(0); // the side comes before the password
+  await answerSide(page);
 
   const field = quickField(page);
   await expect(field).toBeVisible();
@@ -114,6 +126,7 @@ test('with the test .p12 saved, a wrong password shows the error in the same fie
 
   api.replyAsk(ASK_CERTIFICATE());
   await ask(page, REQUEST);
+  await answerSide(page);
   const field = quickField(page);
   const password = field.getByLabel('Contraseña del certificado');
   await password.fill('no-es-esta');

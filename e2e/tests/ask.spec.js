@@ -213,3 +213,56 @@ test('the IA label of an answer names the model that replied', async ({ page, ap
   await expect(page.locator('#askOut').getByText('Es un contrato.')).toBeVisible();
   await expect(page.locator('#askOut .answer .ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
 });
+
+test('«fírmalo y gira la primera página» asks the side first, the next step waits for the answer, and the side stays for the document', async ({ page, api }) => {
+  const first = page.locator('#pages .sheet').first();
+  const question = page.locator('.toast');
+  api.replyAsk(actions({ name: 'sign', input: {} }, { name: 'rotate_pages', input: { pages: [1], degrees: 90 } }));
+  await ask(page, 'Fírmalo y gira la primera página');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+
+  await expect(question).toContainText('¿Firmas como cliente o como profesional?');
+  await page.waitForTimeout(500);
+  await expect(first).toHaveCSS('aspect-ratio', '595 / 842'); // the rotation waits for the answer
+  await question.getByRole('button', { name: 'profesional', exact: true }).click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(first).toHaveCSS('aspect-ratio', '842 / 595');
+
+  // the side stays for the document: undo both steps and ask again, it signs without asking
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+  api.replyAsk(actions({ name: 'sign', input: {} }));
+  await ask(page, 'Fírmalo');
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(question).not.toContainText('¿Firmas');
+});
+
+test('closing the side question with Esc signs nothing and the request stops there', async ({ page, api }) => {
+  const first = page.locator('#pages .sheet').first();
+  const question = page.locator('.toast', { hasText: '¿Firmas' });
+  // the first time the signature window comes before the question
+  api.replyAsk(actions({ name: 'sign', input: {} }));
+  await ask(page, 'Fírmalo');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(question).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('#pages .signprev')).toHaveCount(0);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+
+  // with the signature saved, closing the question stops the request: the rotation after it does not run
+  api.replyAsk(actions({ name: 'sign', input: {} }, { name: 'rotate_pages', input: { pages: [1], degrees: 90 } }));
+  await ask(page, 'Fírmalo y gira la primera página');
+  await expect(question).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('.agent', { hasText: 'cancelado' })).toHaveCount(1);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+  await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+});

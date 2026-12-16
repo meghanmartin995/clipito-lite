@@ -441,6 +441,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 @media (pointer:coarse){ .dropsub,#phoneBtn{display:none} }
 
 .toast span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* a question with one button per answer: on a narrow screen the question takes its own line and the buttons go under it */
+@media (max-width:560px){ .toast.many{flex-wrap:wrap;justify-content:flex-end;border-radius:20px;padding:10px 12px 10px 16px;row-gap:8px} .toast.many span{flex:1 0 100%} }
 
 .fcard > b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 

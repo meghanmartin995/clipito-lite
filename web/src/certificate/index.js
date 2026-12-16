@@ -33,7 +33,7 @@ async function refreshSummary() {
   }
 }
 
-/* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y } | null, placeStamp() -> Promise<{ page, x, y } | null>,
+/* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y } | null (no clear site) | false (the person closed the question about the side), placeStamp() -> Promise<{ page, x, y } | null>,
    addStamp({ page, x, y, lines }) -> item, removeStamp(item), pdfFor() -> Promise<{ bytes, page }>, modal(html) -> element, close(),
    toast(text, canUndo), whyNot() -> text | '' (no signing now), signProto(placeByHand),
    pageAt(page) -> the element of that page where items go (x and y in % of it), signedWarning() -> text | '' (the document already carries a digital signature) }. */
@@ -241,6 +241,11 @@ export async function openCertificate({ file, fromMenu } = {}) {
   if (fromMenu && host.isReal()) {
     at = await host.placeStamp();
     if (!at) return;
+  } else if (host.isReal()) {
+    // the site before the window, so a question about the side never closes it; false: the person closed the question
+    const site = await host.signSite();
+    if (site === false) return;
+    at = site ?? undefined;
   }
   const s = host.modal(`<h2>${TITLE}</h2><div class="certbody"></div>
     <div class="actions"><button class="btn g" type="button" id="cx">${CANCEL}</button><button class="btn primary" type="button" id="cs" disabled>${SIGN}</button></div>`);

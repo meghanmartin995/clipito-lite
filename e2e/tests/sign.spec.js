@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
-import { CONTRACT } from '../fixtures/samples.js';
-import { DETAILS, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { CONTRACT, FUNNY } from '../fixtures/samples.js';
+import { DETAILS, askBox, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
 
 /* Clicks the page at a fraction of its size, so the same test works on a desktop and on a phone. */
 async function clickOnPage(page, index, at) {
@@ -66,4 +66,56 @@ test('the + menu adds a mark to the page', async ({ page }) => {
   await clickOnPage(page, 0, { x: 0.3, y: 0.5 });
 
   await expect(page.locator('#pages .pl-check')).toBeVisible();
+});
+
+/* The storage contract names «Fdo. La arrendadora» and «Fdo. El arrendatario». */
+const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
+const side = (page, name) => page.locator('.toast').getByRole('button', { name, exact: true });
+const signatureLeft = async page => parseFloat(await page.locator('#pages .pl-sig').first().evaluate(el => el.style.left));
+
+/* Firmar por mí from the ask box («fírmalo», planned by the rules), so it runs before Rellenar por mí writes any details. */
+async function askToSign(page, api) {
+  api.replyAsk({ status: 200, body: { blocked: false, message: null, tool_calls: [{ name: 'sign', input: {} }], route: 'rules' } });
+  await askBox(page).fill('fírmalo');
+  await page.getByRole('button', { name: 'Enviar petición' }).click();
+}
+
+test('without details that decide the side, Firmar por mí asks it with the roles of the document and signs on the one chosen', async ({ page, api }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await askToSign(page, api);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+
+  await expect(page.locator('.toast')).toContainText('¿Firmas como arrendadora o como arrendatario?');
+  await expect(page.locator('.toast button')).toHaveText(['arrendadora', 'arrendatario']);
+  await expect(page.locator('#pages .signprev')).toHaveCount(2);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+  await side(page, 'arrendadora').click();
+
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('#pages .signprev')).toHaveCount(0);
+  expect(await signatureLeft(page)).toBeLessThan(50); // «Fdo. La arrendadora» is the left column
+
+  // the side stays for the document: after undo, «fírmalo» signs there without asking
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
+  await askToSign(page, api);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('.toast')).not.toContainText('¿Firmas');
+  expect(await signatureLeft(page)).toBeLessThan(50);
+});
+
+test('with the details filled on the tenant\'s side, Firmar por mí signs there without asking', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page);
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('.toast button', { hasText: 'arrendadora' })).toHaveCount(0);
+  expect(await signatureLeft(page)).toBeGreaterThan(50); // «Fdo. El arrendatario» is the right column
 });
