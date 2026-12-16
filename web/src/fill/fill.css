@@ -38,6 +38,7 @@
 .contacts .btn.sm { padding: 2px 8px; font-size: 12px; }
 
 /* The guided fill's question in the ask box (#224): the question, then its buttons in one row. */
+.answer.guide .anstext { white-space: pre-line; }
 .answer.guide .guidebtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .answer.guide .guidebtns:empty { display: none; }
 .answer.guide .guidebtns .btn.sm { padding: 4px 10px; font-size: 12px; }

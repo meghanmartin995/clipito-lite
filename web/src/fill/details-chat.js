@@ -138,3 +138,64 @@ export function readDetails(text, current) {
   }
   return { values, bad };
 }
+
+/* What each detail is called in the list of what a document needs, and in a sentence. */
+export const DETAIL_ITEMS = { name: 'Nombre y apellidos', dni: 'DNI o NIE', address: 'Dirección', email: 'Correo electrónico', phone: 'Teléfono', iban: 'IBAN' };
+export const DETAIL_YOUR = { name: 'tu nombre completo', dni: 'tu DNI o NIE', address: 'tu dirección', email: 'tu correo', phone: 'tu teléfono', iban: 'tu IBAN' };
+const AND = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} y ${list.at(-1)}`);
+
+/* One message for several details: a list from three, a sentence for two. */
+export function askMany(keys) {
+  if (keys.length >= 3) return `Para rellenarlo necesito:\n${keys.map(key => `· ${DETAIL_ITEMS[key]}`).join('\n')}\nPégalo todo junto, como lo tengas.`;
+  return `Me falta ${AND(keys.map(key => DETAIL_YOUR[key]))}. Escríbelos juntos, como quieras.`;
+}
+
+/* «He puesto …»: what an answer gave, in the order of the document. */
+export const putLine = (keys, values) => `He puesto ${AND(keys.map(key => values[key]))}.`;
+
+const ANY_ID = /\b[XYZxyz]?\d{7,8}[\s-]?[A-Za-z]\b/;
+const ANY_PHONE = /(?:\+34[\s.-]?)?\b[6789]\d{2}[\s.-]?\d{2,3}[\s.-]?\d{2,3}[\s.-]?\d{0,3}\b/;
+const STREET_ANY = /\b(?:c\/|calle|avda?\.?|avenida|plaza|pza\.?|paseo|ronda|camino|carretera|ctra\.?|traves[ií]a|urb\.?|urbanizaci[oó]n|glorieta|pasaje|pol[ií]gono|barrio)\s/i;
+
+/* Every detail in a text pasted as it comes: labelled or not, with commas, lines or nothing between them, in any order
+   («meghan martin y6859680j calle del pez 14 3ºB 28012 madrid meghan@x.com 600123456»). Returns { values, bad }. */
+export function readAll(text) {
+  const source = String(text ?? '').trim();
+  if (!source || /[?¿]\s*$/.test(source)) return { values: {}, bad: [] };
+  if (hasLabel(source)) {
+    const labelled = labeledDetails(source);
+    if (Object.keys(labelled.values).length >= 2) return labelled;
+  }
+  const values = {};
+  const bad = [];
+  let rest = ` ${source.replace(/\s+/g, ' ')} `;
+  const take = (key, re, read) => {
+    const m = re.exec(rest);
+    if (!m) return;
+    const got = read(m[0]);
+    if (got?.value) values[key] = got.value;
+    else if (got?.bad) bad.push(key);
+    rest = rest.replace(m[0], ' , ');
+  };
+  take('email', EMAIL, v => readOne('email', v));
+  take('iban', IBAN, v => readOne('iban', v));
+  take('dni', ANY_ID, v => readOne('dni', v));
+  take('phone', ANY_PHONE, v => ({ value: v.trim() }));
+  const pieces = rest.split(/\s*[,;\n]\s*/).map(p => p.trim()).filter(Boolean);
+  const words = pieces.join(', ');
+  const street = STREET_ANY.exec(words);
+  if (street) {
+    const before = words.slice(0, street.index).replace(/[\s,]+$/, '');
+    values.address = tidy(words.slice(street.index).replace(/\s*,\s*,\s*/g, ', ').replace(/^[\s,]+|[\s,]+$/g, ''));
+    if (/^[\p{L}][\p{L}' .-]+$/u.test(before.replace(/,/g, ' ').trim()) && before.trim().split(/\s+/).length >= 2) values.name = titleName(before.replace(/,/g, ' ').trim());
+  } else {
+    for (const piece of pieces) {
+      if (!values.name && /^[\p{L}][\p{L}' .-]+$/u.test(piece) && piece.split(/\s+/).length >= 2) values.name = titleName(piece);
+      else if (!values.address && /\d/.test(piece) && /\p{L}{3,}/u.test(piece)) values.address = tidy(piece);
+    }
+  }
+  return { values, bad };
+}
+
+// «meghan martin» → «Meghan Martin»; a name typed with capitals stays as typed
+const titleName = name => (name === name.toLowerCase() ? name.replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : name);

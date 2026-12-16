@@ -11,8 +11,9 @@ export const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
 
 export const detailQuestion = () => document.querySelector('#askOut .guide .anstext')?.textContent ?? '';
 export const detailChip = label => [...document.querySelectorAll('#askOut .guide .guidebtns button')].find(b => b.textContent === label);
-const keyOf = text => KEYS[text.replace(/^.*Si está bien, escríbelo otra vez\. /, '')];
-const isDetailStep = text => Boolean(keyOf(text)) || text.startsWith('Voy a usar') || text === SAVE_QUESTION;
+const keyOf = text => KEYS[text.replace(/^.*Si está bien, escríbelo otra vez\. /, '').replace(/^He puesto .*?\. (?=Falta)/, '')];
+const isList = text => /(Para rellenarlo necesito:|Me falta .* Escríbelos juntos)/.test(text);
+const isDetailStep = text => Boolean(keyOf(text)) || text.startsWith('Voy a usar') || text === SAVE_QUESTION || isList(text);
 
 /* Types text in the box and sends it. */
 export function typeInBox(text) {
@@ -32,7 +33,8 @@ export async function answerDetails(values = {}, { timeout = 4000, save = true }
   for (let step = 0; step < 20; step++) {
     const text = detailQuestion();
     if (!isDetailStep(text)) break;
-    if (text.startsWith('Voy a usar')) detailChip('Usar')?.click();
+    if (isList(text)) detailChip('Uno a uno')?.click(); // the tests answer one by one; the list is tested on its own
+    else if (text.startsWith('Voy a usar')) detailChip('Usar')?.click();
     else if (text === SAVE_QUESTION) detailChip(save ? 'Guardar' : 'No')?.click();
     else {
       const key = keyOf(text);

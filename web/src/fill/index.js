@@ -6,7 +6,7 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
@@ -15,7 +15,7 @@ import { DETAIL_LABELS, createFillView } from './view.js';
 import { createContactsStore } from './contacts-store.js';
 import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
-import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, labeledDetails, readDetails, roleIn } from './details-chat.js';
+import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, askMany, labeledDetails, putLine, readAll, readDetails, roleIn } from './details-chat.js';
 import { replyKind } from '../replies.js';
 import {
   fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
@@ -457,7 +457,7 @@ export function startFill(host) {
     const known = keys.filter(key => !isBlank(saved[key]) && !given.includes(key));
     const hadSaved = DETAIL_KEYS.some(key => !isBlank(saved[key]));
     host.openChat?.();
-    detailAsk = { read, keys, known, hadSaved, phase: known.length ? 'confirm' : 'missing', at: 0, skipped: new Set(), given: {}, tries: {}, hint: '', onEach, onDone, onCancel, doc: host.doc?.() };
+    detailAsk = { read, keys, known, hadSaved, phase: known.length ? 'confirm' : 'missing', at: 0, skipped: new Set(), given: {}, tries: {}, hint: '', ack: '', mode: '', many: false, onEach, onDone, onCancel, doc: host.doc?.() };
     askDetail();
   }
 
@@ -521,12 +521,22 @@ export function startFill(host) {
       host.placeholder?.('');
       return;
     }
-    const key = missingNow()[0];
+    const left = missingNow();
+    const key = left[0];
     if (!key) { finishDetails(a); return; }
-    const question = a.known.length || a.hadSaved ? DETAIL_MISSING[key] : DETAIL_QUESTIONS[key];
-    const buttons = [{ label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(key); a.hint = ''; askDetail(); } }];
-    if (Object.keys(a.given).length || a.skipped.size) buttons.push({ label: DETAILS_LEAVE, fn: () => { if (live(a)) finishDetails(a); } });
-    host.askInBox?.(`${a.hint ? `${a.hint} ` : ''}${question}`, buttons, opts);
+    const ack = a.ack ? `${a.ack} ` : '';
+    const hint = a.hint ? `${a.hint} ` : '';
+    const leave = Object.keys(a.given).length || a.skipped.size || a.ack ? [{ label: DETAILS_LEAVE, fn: () => { if (live(a)) finishDetails(a); } }] : [];
+    // several missing: one message with all of them, answered in one go as it comes (pasted, in any order); «Uno a uno» asks them one by one
+    a.many = a.mode !== 'one' && left.length >= 2;
+    if (a.many) {
+      host.askInBox?.(`${ack}${hint}${askMany(left)}`, [{ label: DETAILS_ONE, fn: () => { if (!live(a)) return; a.mode = 'one'; a.ack = ''; a.hint = ''; askDetail(); } }, ...leave], opts);
+      host.placeholder?.(DETAILS_PASTE);
+      return;
+    }
+    const question = a.known.length || a.hadSaved || a.ack ? DETAIL_MISSING[key] : DETAIL_QUESTIONS[key];
+    const buttons = [{ label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(key); a.hint = ''; a.ack = ''; askDetail(); } }, ...leave];
+    host.askInBox?.(`${ack}${hint}${question}`, buttons, opts);
     host.placeholder?.(DETAIL_PROMPTS[key]);
   }
 
@@ -579,21 +589,35 @@ export function startFill(host) {
     }
     const current = a.phase === 'change' ? a.known[a.at] : missingNow()[0];
     if (a.phase === 'missing') {
+      if (kind === 'skip' && a.many) { finishDetails(a); return true; }
       if (kind === 'skip') { a.skipped.add(current); a.hint = ''; askDetail(); return true; }
       if (kind === 'stop') { if (Object.keys(a.given).length) finishDetails(a); else stopDetails(); return true; }
     }
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
+    a.ack = '';
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
+    if (a.phase === 'missing' && a.many) {
+      // everything at once: each detail where it fits, only the ones this document asks for
+      const all = readAll(text);
+      const wanted = Object.fromEntries(Object.entries(all.values).filter(([key]) => a.keys.includes(key)));
+      if (Object.keys(wanted).length) {
+        values = wanted;
+        bad = all.bad.filter(key => a.keys.includes(key) && !(key in wanted));
+        if (bad.includes('dni') && !(a.tries.dni >= 1)) { a.tries.dni = 1; a.hint = ID_WRONG; }
+        const got = a.keys.filter(key => key in values);
+        a.ack = putLine(got, values);
+      }
+    }
     if (a.phase === 'confirm' && !Object.keys(values).length) return false;
     // a DNI/NIE or an email that does not look right: once with a hint, the second time it goes in as typed
-    const odd = !(current in values) && (bad.includes(current) || (current === 'email' && !values.email));
+    const odd = !a.many && !(current in values) && (bad.includes(current) || (current === 'email' && !values.email));
     if (odd && HINTS[current]) {
       a.tries[current] = (a.tries[current] ?? 0) + 1;
       if (a.tries[current] < 2) { a.hint = HINTS[current]; askDetail(); return true; }
       values = { ...values, [current]: text.trim() };
     }
     if (!Object.keys(values).length) { a.hint = ''; askDetail(); return true; }
-    a.hint = '';
+    if (!a.many) a.hint = '';
     if (a.phase === 'missing' && !a.hadSaved) a.given = { ...a.given, ...values }; // kept for «¿Lo guardo?»
     else {
       const next = { ...a.read(), ...values };
