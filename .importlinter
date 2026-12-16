@@ -103,6 +103,37 @@ forbidden_modules =
     psycopg
     cryptography
 
+[importlinter:contract:sign-codes-domain-pure]
+name = api.sign_requests.codes (reglas del código para firmar) no importa frameworks, drivers, SDKs ni infraestructura
+type = forbidden
+source_modules =
+    api.sign_requests.codes
+forbidden_modules =
+    fastapi
+    pydantic
+    psycopg
+    cryptography
+    httpx
+    api.sign_requests.application
+    api.sign_requests.code_application
+    api.sign_requests.infrastructure
+
+[importlinter:contract:sign-codes-application-ports]
+name = api.sign_requests.code_application no importa infraestructura, routers, FastAPI, psycopg, cryptography ni httpx
+type = forbidden
+source_modules =
+    api.sign_requests.code_application
+forbidden_modules =
+    api.sign_requests.infrastructure
+    api.sign_requests.router
+    api.sign_requests.code_router
+    api.sign_requests.code_wiring
+    api.counters
+    fastapi
+    psycopg
+    cryptography
+    httpx
+
 [importlinter:contract:me-uses-sign-requests-package]
 name = api.me solo importa api.sign_requests por su paquete
 type = forbidden

@@ -1,8 +1,12 @@
 /* Client of /api/sign-requests. Network failures and unexpected codes become results, never exceptions.
    A result is { ok: true, ... } or { ok: false, reason } with reason: not_found, already_answered, not_signed, too_large,
-   bad_document, rate_limited, consent_required, unavailable or network. */
-const KNOWN = new Set(['not_found', 'already_answered', 'not_signed', 'too_large', 'bad_document', 'rate_limited', 'consent_required']);
-const BY_STATUS = { 404: 'not_found', 409: 'already_answered', 413: 'too_large', 422: 'bad_document', 429: 'rate_limited' };
+   bad_document, rate_limited, consent_required, code_required, unavailable or network. */
+const KNOWN = new Set([
+  'not_found', 'already_answered', 'not_signed', 'too_large', 'bad_document', 'rate_limited', 'consent_required',
+  // the code to sign (code_router.py)
+  'wrong_code', 'code_expired', 'code_locked', 'too_soon', 'no_more_codes', 'bad_destination', 'channel_off', 'code_exists', 'code_not_sent',
+]);
+const BY_STATUS = { 403: 'code_required', 404: 'not_found', 409: 'already_answered', 413: 'too_large', 422: 'bad_document', 429: 'rate_limited' };
 const CHUNK = 0x8000;
 
 export function toBase64(bytes) {
@@ -13,13 +17,17 @@ export function toBase64(bytes) {
 
 const fail = reason => ({ ok: false, reason });
 
-async function reasonOf(response) {
-  let code = '';
+/* Why an answer failed: { ok: false, reason }, with left (tries of the code) and resendIn (seconds) when the API says them. */
+async function failureOf(response) {
+  let body = null;
   try {
-    code = (await response.json())?.error ?? '';
+    body = await response.json();
   } catch { /* an answer without a JSON body: the status decides */ }
-  if (KNOWN.has(code)) return code;
-  return BY_STATUS[response.status] ?? 'unavailable';
+  const code = body?.error ?? '';
+  const failure = fail(KNOWN.has(code) ? code : BY_STATUS[response.status] ?? 'unavailable');
+  if (Number.isInteger(body?.left)) failure.left = body.left;
+  if (Number.isInteger(body?.resend_in)) failure.resendIn = body.resend_in;
+  return failure;
 }
 
 /* The time stamp of a signature as the page shows it: when and by which authority (the token stays on the server), or null. */
@@ -49,13 +57,19 @@ export function createSignRequestsClient({ baseUrl, fetch, clientId }) {
     } catch {
       return fail('network');
     }
-    if (!response.ok) return fail(await reasonOf(response));
+    if (!response.ok) return failureOf(response);
     try {
       return { ok: true, ...read(binary ? new Uint8Array(await response.arrayBuffer()) : await response.json()) };
     } catch {
       return fail('unavailable');
     }
   }
+
+  /* Where a code to sign stands, for who signs. */
+  const codeStatus = body => ({
+    needed: Boolean(body.needed), verified: Boolean(body.verified), channel: body.channel ?? null, to: body.to ?? '',
+    sent: Boolean(body.sent), resendIn: body.resend_in ?? 0, left: body.left ?? 0,
+  });
 
   const created = body => ({ signerToken: body.signer_token, senderToken: body.sender_token, expiresAt: body.expires_at });
 
@@ -100,6 +114,17 @@ export function createSignRequestsClient({ baseUrl, fetch, clientId }) {
       read: body => ({ signedAt: body.signed_at, documentSha256: body.document_sha256, signedSha256: body.signed_sha256 }),
     }),
     givePhoneSignature: (token, png) => call('/signer/signature', { method: 'POST', token, body: { png }, read: body => ({ signedAt: body.signed_at }) }),
+    /* The code to sign: the channels the API has keys for ([] without keys), who sends asks for one, and who signs gets it and types it. */
+    codeChannels: () => call('/code/channels', { read: body => ({ channels: Array.isArray(body.channels) ? body.channels : [] }) }),
+    requireCode: (senderToken, { channel, to }) => call('/sender/code', {
+      method: 'POST', token: senderToken, body: { channel, to }, read: body => ({ channel: body.channel, to: body.to }),
+    }),
+    findCodeRecord: senderToken => call('/sender/code', {
+      token: senderToken, read: body => ({ channel: body.channel ?? null, to: body.to ?? '', events: Array.isArray(body.events) ? body.events : [] }),
+    }),
+    findCode: token => call('/signer/code', { token, read: codeStatus }),
+    sendCode: (token, lang = 'es') => call('/signer/code', { method: 'POST', token, body: { lang }, read: codeStatus }),
+    verifyCode: (token, code) => call('/signer/code/verify', { method: 'POST', token, body: { code }, read: codeStatus }),
     declineToSign: (token, reason) => call('/signer/decline', { method: 'POST', token, body: { reason }, read: body => ({ declinedAt: body.declined_at }) }),
   };
 }
