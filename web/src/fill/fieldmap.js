@@ -93,6 +93,15 @@ export const mapPages = (pages, masked = t => t) => pages.map(({ n, items }) => 
   page: n, lines: textLines(items).slice(0, 200).map(l => ({ y: Math.round(l.y), text: masked(l.text).slice(0, 300) })),
 }));
 
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/* The text with each of the person's saved details as its {{key}} marker, longest first, case and spacing aside: the map reads
+   which party is the person by them, never their values. */
+export function maskText(text, details = {}) {
+  return DETAIL_FIELDS.filter(key => !isBlank(details[key])).sort((a, b) => details[b].length - details[a].length)
+    .reduce((out, key) => out.replace(new RegExp(details[key].trim().split(/\s+/).map(escapeRegExp).join('\\s+'), 'gi'), `{{${key}}}`), String(text ?? ''));
+}
+
 /* ---------- rules: the map without AI ---------- */
 
 const PARTY_WORDS = ['huesped', 'arrendatario', 'arrendataria', 'inquilino', 'inquilina', 'cliente', 'ocupante', 'comprador', 'compradora',
@@ -148,6 +157,13 @@ export function rulesMap(spots, keyedIds = new Set()) {
       question: '', formula: field === 'nights' ? 'nights' : field === 'total' ? 'total' : null,
       confidence: field === 'text' ? 0.5 : 0.7,
     };
+  });
+  // A detail in a section where another spot names a party («Huésped principal») or that is a booking's section is that party's.
+  out.forEach((entry, i) => {
+    if (!DETAIL_FIELDS.includes(entry.field) || entry.owner !== 'me' || keyedIds.has(entry.id) && !spots[i].heading) return;
+    const sameSection = out.filter((other, j) => spots[j].heading === spots[i].heading && other.party);
+    if (sameSection.length) Object.assign(entry, { owner: 'other_party', party: sameSection[0].party });
+    else if (/\b(reserva|ficha|estancia|arrendatari|inquilin|huesped)/.test(fold(spots[i].heading))) Object.assign(entry, { owner: 'other_party', party: partyIn(spots[i].heading) ?? 'otra parte' });
   });
   const parties = [...new Set(out.map(s => s.party).filter(Boolean))].map(role => ({ role, printed: false }));
   return { parties, me: null, spots: out };
@@ -273,7 +289,17 @@ export function findDates(text, today = new Date()) {
   for (const m of t.matchAll(/\b(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\b/g)) {
     if (free(m.index) && !/\d[.,]\d{1,2}\s*(€|eur)/.test(t.slice(m.index, m.index + m[0].length + 4))) add(Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : null, m.index);
   }
-  return out.sort((a, b) => a.at - b.at);
+  // «entrada el 23 de diciembre y salida el 27»: a bare day after a date is in its month, or the next one when it is earlier.
+  const sorted = out.sort((a, b) => a.at - b.at);
+  if (sorted.length === 1) {
+    const bare = /\b(?:salida|hasta|al|y el|sale)\s+(?:el\s+)?(\d{1,2})\b(?!\s*(?:de|\/|:|h\b|noches|personas|€|eur))/.exec(t.slice(sorted[0].at + 1));
+    if (bare) {
+      const [d, m, y] = sorted[0].value.split('/').map(Number);
+      const day = Number(bare[1]);
+      if (day >= 1 && day <= 31) sorted.push({ value: day > d ? toDate(day, m, y) : toDate(day, m === 12 ? 1 : m + 1, m === 12 ? y + 1 : y), at: sorted[0].at + 1 + bare.index });
+    }
+  }
+  return sorted;
 }
 
 /* The times in a text: «a partir de las 16:00», «a las 11», «16h». ['16:00', '11:00'] */
@@ -288,19 +314,26 @@ export function findTimes(text) {
 }
 
 const title = text => text.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (all, sep, ch) => sep + ch.toUpperCase());
-const NAME_WORD = "[\\p{L}][\\p{L}'-]*";
-const NOT_NAME = new Set(['del', 'de', 'la', 'el', 'a', 'al', 'para', 'es', 'y', 'con', 'dni', 'nie', 'noche', 'noches', 'euros', 'precio', 'entrada', 'salida', 'somos', 'adultos', 'ninos', 'menores']);
+const FILLER = /^(?:(?:pues|vale|ok|si|sí|es|son|para|se llama|llamada|llamado|el|la|huesped|huésped|inquilin[oa]|arrendatari[oa]|cliente|nombre|principal)(?:\s+|\s*:\s*))+/i;
+const NAME_PART = /^[\p{L}][\p{L}'-]*$/u;
+const LINKS = new Set(['de', 'del', 'la', 'las', 'los', 'y']);
+const STOPS = new Set(['dni', 'nie', 'pasaporte', 'noche', 'noches', 'euros', 'precio', 'entrada', 'salida', 'somos', 'adultos', 'ninos', 'menores', 'del', 'al', 'a', 'con', 'en', 'desde', 'hasta', 'telefono', 'correo', 'vive', 'domicilio', 'calle', 'avenida', 'avda', 'plaza', 'paseo', 'camino', 'ronda', 'carretera', 'urbanizacion']);
 
-/* A person's name in an answer: after «para», «es», «se llama» or at its start, up to a comma, a number or a date word. */
+/* A person's name in an answer: a part between commas of two to five words, after «para», «es», «se llama»…, before a number, a date
+   word or the next comma. */
 export function findName(text) {
   const clean = String(text).replace(/\b[XYZxyz]?\d{7,8}[A-Za-z]\b/g, ',').replace(/[\w.+-]+@[\w.-]+/g, ',');
-  const re = new RegExp(`(?:^|\\b(?:para|es|se llama|huesped|huésped|inquilino|inquilina|nombre)\\s+)((?:${NAME_WORD})(?:\\s+(?:de\\s+|del\\s+|la\\s+)?${NAME_WORD}){0,4})`, 'giu');
-  for (const m of clean.matchAll(re)) {
-    const words = m[1].split(/\s+/).filter(w => !NOT_NAME.has(fold(w)) || ['de', 'del', 'la'].includes(fold(w)));
+  for (const part of clean.split(/[,;\n]|\s+y\s+(?=\d)/)) {
+    const words = part.trim().replace(FILLER, '').split(/\s+/).filter(Boolean);
     const cut = [];
-    for (const w of m[1].split(/\s+/)) { if (NOT_NAME.has(fold(w)) && !['de', 'del', 'la'].includes(fold(w))) break; cut.push(w); }
-    while (cut.length && ['de', 'del', 'la'].includes(fold(cut.at(-1)))) cut.pop();
-    if (cut.length >= 2 && words.length >= 2 && !/\d/.test(cut.join(''))) return title(cut.join(' '));
+    for (const w of words) {
+      const f = fold(w);
+      if (!cut.length && LINKS.has(f)) continue;
+      if (!NAME_PART.test(w) || (STOPS.has(f) && !(LINKS.has(f) && cut.length))) break;
+      cut.push(w);
+    }
+    while (cut.length && LINKS.has(fold(cut.at(-1)))) cut.pop();
+    if (cut.length >= 2 && cut.length <= 6) return title(cut.join(' ')).replace(/\b(De|Del|La|Las|Los|Y)\b(?!$)/g, w => w.toLowerCase());
   }
   return null;
 }
@@ -450,9 +483,10 @@ export function nextQuestion(entries, values, skipped = new Set()) {
   const members = pending.filter(e => groupOf(e) === group);
   const role = members[0].party || 'la otra parte';
   const the = members[0].party ? `${article(role)} ${role}` : role;
+  const ofThe = the.replace(/^el /, 'l ');
   let text;
-  if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿DNI de ${the}?`;
-  else if (group.startsWith('contact:')) text = `¿${listOf(members.map(e => SHORT[e.field])).replace(/^./, c => c.toUpperCase())} de ${the}?`;
+  if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿DNI de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
+  else if (group.startsWith('contact:')) text = `¿${listOf(members.map(e => SHORT[e.field])).replace(/^./, c => c.toUpperCase())} de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
   else if (group === 'dates') text = members.length > 1 ? '¿Fechas de entrada y salida?' : members[0].question || (members[0].field === 'checkout' ? '¿Fecha de salida?' : '¿Fecha de entrada?');
   else text = members[0].question || defaultQuestion(members[0]);
   return { text, ids: members.map(e => e.id), group };
@@ -496,8 +530,8 @@ export function fillFromContact(entries, contact, values = {}) {
   return out;
 }
 
-/* The contact an answer names: «rellénalo para Ana», «es para Ana López», or only «Ana López». The best match by first name and
-   surname, or null. */
+/* The contact an answer names: «rellénalo para Ana», «es para Ana López», or only «Ana López». The contact with the most words of the
+   name, the latest one on a tie, or null. */
 export function contactIn(text, contacts) {
   const t = fold(text).replace(/^(rellena(lo)?|ponlo|ponle|pon|es|son)\s+(para|a|de)?\s*/, '').replace(/^para\s+/, '').replace(/[.!?¿¡]/g, '').trim();
   if (!t || t.split(' ').length > 5) return null;
@@ -507,7 +541,7 @@ export function contactIn(text, contacts) {
     const hits = words.filter(w => name.includes(w)).length;
     return { c, hits, all: hits === words.length };
   }).filter(s => s.all && s.hits).sort((a, b) => b.hits - a.hits || (b.c.savedAt ?? 0) - (a.c.savedAt ?? 0));
-  return scored.length && (scored.length === 1 || scored[0].hits > scored[1].hits || words.length >= 2) ? scored[0].c : null;
+  return scored[0]?.c ?? null;
 }
 
 /* The values of a booking that repeat for this template: { price, deposit, supplement } from the entries with a value. */
