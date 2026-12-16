@@ -5,6 +5,7 @@ import { captureError } from '../sentry.js';
 import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { allSpots, chooseSpot, fitToLine, fitAtPoint } from './spots.js';
+import { askSide } from './strings.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
@@ -15,11 +16,15 @@ let host = null;
 let cache = null;
 let previewRun = 0;
 let signing = 0;
+let sides = new Map(); // the party the person chose in each document: document id -> role
+let asking = null; // ends the question that is open, if any
+
+const cancelled = () => ({ ok: false, reason: 'cancelled' });
 
 const ok = () => ({ ok: true });
 
 /* host: {
-     state(): the document ({ pages: [{ id, src, n, rot, adds }], fills: { [page id]: [what Rellenar por mí wrote] } }), isReal(), details(): { name, dni },
+     docId(): the id of the open document, state(): the document ({ pages: [{ id, src, n, rot, adds }], fills: { [page id]: [what Rellenar por mí wrote] } }), isReal(), details(): { name, dni },
      currentPage(): index of the page in view, putItem(page, item): an element on that page, selected,
      addKind(kind): the + menu entry (sig, ini, stamp, check), initialsEverywhere(), showPage(i),
      hasSignature(), canSign(): Firmar por mí is on screen, signatureHtml(): the signature as markup, fillDate(page): today's date in the date blanks (true when there are),
@@ -32,7 +37,7 @@ export function setupSigning(given) {
   host = given;
   setupToolbar(() => host);
   setupClipboard(() => host);
-  register('sign', async () => { await signForMe(); return ok(); });
+  register('sign', async () => { const out = await signForMe(); return out?.ok === false ? out : ok(); });
   register('add_item', async input => addItem(input));
   register('ask_user', async ({ window }) => {
     if (window === 'signature') host.openSignature(host.state().stage === 'done' ? null : () => signForMe());
@@ -60,6 +65,7 @@ export const rememberStamp = stamp => remember(saveStamp, stamp);
 export function forgetSigning() {
   forgetSaved();
   cache = null;
+  sides = new Map();
   host?.clearSigning();
 }
 
@@ -85,7 +91,7 @@ function filledLines(state) {
   });
 }
 
-/* The choice for the open document: { spot } | { ask } | { none }. Kept while the pages, the added texts and the details stay the same. */
+/* The choice for the open document: { spot } | { ask, roles? } | { none } (see chooseSpot). Kept while the pages, the added texts and the details stay the same. */
 async function choose() {
   const state = host.state();
   const details = host.details();
@@ -104,6 +110,18 @@ async function choose() {
   }
   cache = { key, value, lines };
   return value;
+}
+
+const docId = () => String(host.docId?.() ?? '');
+
+/* One site: that one; several: the person chooses among them. */
+const among = list => (list.length === 1 ? { spot: list[0] } : { ask: list });
+
+/* The choice with the party the person already chose in this document: the sites of that party. */
+async function decide() {
+  const choice = await choose();
+  const party = choice.roles?.find(r => r.role === sides.get(docId()));
+  return party ? among(party.spots) : choice;
 }
 
 const sheetOf = page => document.querySelectorAll('#pages .sheet')[page]?.querySelector('.content');
@@ -144,7 +162,8 @@ async function place(spot, fitted) {
   if (sel?.el) host.refreshItem(sel.el, item);
 }
 
-async function showPreview(spots, run) {
+/* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there. */
+async function showPreview(spots, run, onPick = (spot, s) => place(spot, s)) {
   const fitted = await Promise.all(spots.map(geometry));
   if (run !== undefined && run !== previewRun) return null;
   clearPreview();
@@ -162,29 +181,73 @@ async function showPreview(spots, run) {
     b.setAttribute('aria-label', 'Firma aquí');
     b.title = 'Firma aquí';
     b.innerHTML = host.signatureHtml();
-    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); place(spot, s); };
+    b.onclick = e => { e.stopPropagation(); clearPreview(); document.querySelector('.toast')?.remove(); onPick(spot, s); };
     c.appendChild(b);
     first ||= b;
   });
   return first;
 }
 
-/* Firmar por mí. A prototype page is signed by the prototype; a real PDF is signed at the site that is the person's. */
+/* Firmar por mí. A prototype page is signed by the prototype; a real PDF is signed at the site that is the person's.
+   When the person chooses (the side, or the site), it resolves once they have: ok(), or cancelled() when they close the question. */
 export async function signForMe() {
   if (!host.isReal()) return host.signProto();
   if (!host.hasSignature()) return host.openSignature(() => signForMe());
+  let choice;
   signing += 1; // from here until the signature is on the page, the ask box waits before its next step
   try {
-    const choice = await choose();
-    if (choice.spot) return await place(choice.spot);
-    if (choice.ask) {
-      (await showPreview(choice.ask))?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
-      return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: clearPreview, stay: true });
+    choice = await decide();
+    if (choice.spot) {
+      await place(choice.spot);
+      return ok();
     }
-    return host.startPlace('sig', { mine: true });
+    if (!choice.ask) {
+      host.startPlace('sig', { mine: true });
+      return ok();
+    }
   } finally {
     signing -= 1;
   }
+  const answer = await askWhere(choice);
+  if (!answer) return cancelled();
+  await place(answer.spot, answer.fitted);
+  return ok();
+}
+
+/* One question to the person, at the foot of the page: with choice.roles, «¿Firmas como arrendador o como arrendatario?» with one button per party;
+   otherwise «Elige dónde firmar» with Cancelar. With preview, each site of choice.ask shows the signature, and pressing it answers too.
+   Resolves { party }, { spot, fitted } or null when the person closes it (Esc, Cancelar, or another message takes its place). */
+function question(choice, preview) {
+  asking?.(null);
+  return new Promise(resolve => {
+    const end = answer => {
+      if (asking !== end) return;
+      asking = null;
+      clearPreview();
+      resolve(answer);
+    };
+    asking = end;
+    const close = () => end(null);
+    if (preview) showPreview(choice.ask, undefined, (spot, fitted) => end({ spot, fitted })).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
+    if (!choice.roles) return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: close, stay: true, gone: close });
+    const buttons = choice.roles.map(party => ({ label: party.name, fn: () => end({ party }) }));
+    return host.toast(askSide(choice.roles.map(r => r.name)), false, { buttons, stay: true, gone: close });
+  });
+}
+
+/* Asks until there is one site: the party, then the site when that party has several. The party chosen stays for the document.
+   Resolves { spot, fitted } or null when the person closes the question. */
+async function askWhere(choice) {
+  let answer = await question(choice, true);
+  while (answer?.party) {
+    sides.set(docId(), answer.party.role);
+    const next = among(answer.party.spots);
+    if (next.spot) return { spot: next.spot };
+    answer = await question(next, true);
+  }
+  const party = answer && choice.roles?.find(r => r.spots.includes(answer.spot));
+  if (party) sides.set(docId(), party.role);
+  return answer;
 }
 
 /* A signature placed with a click on a real page: { page, x, y, s }, its left edge on the click, smaller or moved so it touches no line read on the page
@@ -198,20 +261,33 @@ export async function fitPlaced(at) {
   return fitAtPoint(at, cache?.lines ?? [], natural);
 }
 
-/* True while Firmar por mí is finding the site and placing the signature: the window closes before the signature is on the page. */
-export const isSigning = () => signing > 0;
+/* True while Firmar por mí is finding the site, asking the side or placing the signature: the window closes before the signature is on the page,
+   and after the signature window the question can still be open. */
+export const isSigning = () => signing > 0 || asking !== null;
 
 /* The site of Firmar por mí when the document has one clear site: { page, x, y }; null otherwise (none, or the person chooses). */
 export async function findSignSite() {
-  const choice = await choose();
+  const choice = await decide();
   return choice.spot ? { page: choice.spot.page, x: choice.spot.x, y: choice.spot.y } : null;
+}
+
+/* The site of the person's signature for the certificate: { page, x, y }. When the parties are named and the details do not decide,
+   the same question as Firmar por mí first, without previews; false when the person closes it. null when there is no clear site: it is placed by hand. */
+export async function askSignSite() {
+  const choice = await decide();
+  if (!choice.roles) return choice.spot ? { page: choice.spot.page, x: choice.spot.x, y: choice.spot.y } : null;
+  const answer = await question(choice, false);
+  if (!answer) return false;
+  sides.set(docId(), answer.party.role);
+  const next = among(answer.party.spots);
+  return next.spot ? { page: next.spot.page, x: next.spot.x, y: next.spot.y } : null;
 }
 
 /* After each render: with a saved signature and one clear site, the site shows the signature as a preview; pressing it signs there. */
 export async function showSignPreview() {
   const run = ++previewRun;
   if (!host?.isReal() || !host.hasSignature() || !host.canSign()) return;
-  const choice = await choose();
+  const choice = await decide();
   if (run !== previewRun || !choice.spot || !host.canSign()) return;
   await showPreview([choice.spot], run);
 }

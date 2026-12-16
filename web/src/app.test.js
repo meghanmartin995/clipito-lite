@@ -136,7 +136,12 @@ describe('web app', () => {
       await vi.waitFor(() => expect($$('#rail .thumb')).toHaveLength(3), { timeout: 4000 });
       expect($('#sendBtn').hidden).toBe(false);
       expect($('#sendBtn').textContent).toContain('Enviar');
-      expect(await actions.run('sign', {})).toEqual({ ok: true });
+      // the details do not decide the side: Firmar por mí asks, and the answer signs
+      const signed = actions.run('sign', {});
+      const side = () => [...document.querySelectorAll('.toast button')].find(b => b.textContent === 'profesional');
+      await vi.waitFor(() => expect(side()).toBeTruthy(), { timeout: 4000 });
+      side().click();
+      expect(await signed).toEqual({ ok: true });
       await vi.waitFor(() => expect($$('#pages .pl').length).toBeGreaterThan(0), { timeout: 4000 });
       // I signed and the contract has another site: Enviar is the main button; Descargar stays beside it
       await vi.waitFor(() => expect($('#main').textContent).toContain('Enviar'), { timeout: 4000 });

@@ -23,10 +23,12 @@ beforeEach(async () => {
 const open = async name => (await api.openPdf(asFile(new Uint8Array(readFileSync(`../docs/samples/${name}`)), name))).pages;
 
 describe('the sample contract', () => {
-  test('without details the site is the professional\'s', async () => {
-    // the client is already written in the contract; the professional is the only party with blanks
+  test('without details it asks: cliente or profesional', async () => {
+    // the client is already written in the contract and the professional has blanks; that does not decide
     const found = await api.findSignSpots(await open('contrato-servicios.pdf'));
-    expect(chooseSpot(found, {}).spot.label).toBe('Fdo. El profesional');
+    const choice = chooseSpot(found, {});
+    expect(choice.spot).toBeUndefined();
+    expect(choice.roles.map(r => r.name)).toEqual(['cliente', 'profesional']);
   });
 
   test('the client\'s DNI picks the client', async () => {
@@ -91,6 +93,8 @@ const ALL = ['contrato-servicios.pdf', 'formulario-domiciliacion.pdf', 'funny/al
 // the party whose blanks are still open: the other party is already written in the document
 const TWO_PARTIES = { 'contrato-servicios.pdf': 'Fdo. El profesional', 'funny/presupuesto-churreria-web.pdf': 'Fdo. El profesional', 'funny/alquiler-trastero-gnomos.pdf': 'Fdo. El arrendatario' };
 // the DNI written for the other party in each two-party sample
+// the roles each two-party sample asks about, in reading order
+const ROLES = { 'contrato-servicios.pdf': ['cliente', 'profesional'], 'funny/presupuesto-churreria-web.pdf': ['cliente', 'profesional'], 'funny/alquiler-trastero-gnomos.pdf': ['arrendadora', 'arrendatario'] };
 const OTHER_DNI = { 'contrato-servicios.pdf': '12345678Z', 'funny/presupuesto-churreria-web.pdf': '87654321X', 'funny/alquiler-trastero-gnomos.pdf': '12345678Z' };
 const ONE_SITE = { 'formulario-domiciliacion.pdf': 'Firma del titular:', 'funny/autorizacion-excursion-jamon.pdf': 'Firma del padre, madre o tutor:', 'funny/domiciliacion-banco-siesta.pdf': 'Firma del deudor:', 'funny/licencia-pasear-gato.pdf': 'Firma de la persona solicitante:' };
 const found = async name => api.findSignSpots(await open(name));
@@ -100,11 +104,13 @@ const filledIn = (f, details) => f.lines.filter(l => /^(Nombre|DNI\/NIE):\s*_{3,
   .map(l => ({ ...l, x: l.x + 10, x1: l.x + 25, text: /^Nombre/.test(l.text) ? details.name : details.dni, added: true }));
 
 describe('the side of the person who signs', () => {
-  test('each sample signs on the side with blanks without details', async () => {
-    for (const [name, label] of Object.entries(TWO_PARTIES)) {
+  test('without details, each two-party sample asks with its roles and each one-site sample signs there', async () => {
+    for (const [name, roles] of Object.entries(ROLES)) {
       const f = await found(name);
       expect(f.spots, name).toHaveLength(2);
-      expect(chooseSpot(f, {}).spot?.label, name).toBe(label);
+      const choice = chooseSpot(f, {});
+      expect(choice.spot, name).toBeUndefined();
+      expect(choice.roles.map(r => r.name), name).toEqual(roles);
     }
     for (const [name, label] of Object.entries(ONE_SITE)) {
       const f = await found(name);

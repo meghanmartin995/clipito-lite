@@ -10,3 +10,13 @@ export const SIGN_EN = {
   'Tinta negra': 'Black ink',
   'Tinta azul': 'Blue ink',
 };
+
+/* The question of Firmar por mí when the person's details do not decide the side: the roles as the document writes them.
+   «¿Firmas como arrendador o como arrendatario?», «¿Firmas como colegio, como alumno o como empresa?». */
+export const askSide = names => `¿Firmas como ${names.slice(0, -1).join(', como ')} o como ${names.at(-1)}?`;
+
+/* The same question in English; the roles stay as the document writes them. */
+export const SIGN_PATTERNS = [[/^¿Firmas como (.+)\?$/, (m, list) => {
+  const i = list.lastIndexOf(' o como ');
+  return i < 0 ? m : `Are you signing as ${list.slice(0, i).split(', como ').join(', as ')} or as ${list.slice(i + 8)}?`;
+}]];

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { chooseSpot, findRule, fitAtPoint, fitToLine, roleSide } from './spots.js';
+import { chooseSpot, findRule, fitAtPoint, fitToLine, roleName } from './spots.js';
 
 const label = (text, x, y) => ({ page: 2, x: x + 14, y: y - 4, kind: 'label', label: text, box: { x0: x, x1: x + 12, y0: y - 1, y1: y + 1 } });
 const line = (text, y, page = 0, x = 10) => ({ page, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text });
@@ -8,6 +8,7 @@ const client = [line('De una parte, EL CLIENTE: Estudio Pérez, S.L., con CIF B8
 const professional = [line('De otra parte, EL PROFESIONAL:', 20), line('Nombre: ______________', 23), line('DNI/NIE: ______________', 26), line('Ambas partes se reconocen capacidad', 32)];
 const cliente = label('Fdo. El cliente', 10, 70);
 const profesional = label('Fdo. El profesional', 40, 70);
+const names = choice => choice.roles?.map(r => r.name);
 const contract = { spots: [cliente, profesional], lines: [...client, ...professional, line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
 
 describe('chooseSpot', () => {
@@ -16,9 +17,9 @@ describe('chooseSpot', () => {
     expect(chooseSpot({ spots: [cliente], lines: [] })).toEqual({ spot: cliente });
   });
 
-  test('with no details, the only party with blanks is the person', () => {
-    // the blanks decide before the role words: the client is already written, the professional fills
-    expect(chooseSpot(contract, {})).toEqual({ spot: profesional });
+  test('with no details it asks, even when only one party still has blanks', () => {
+    // the client is already written and the professional has blanks: the person may still be the client
+    expect(names(chooseSpot(contract, {}))).toEqual(['cliente', 'profesional']);
   });
 
   test('a DNI in a party paragraph picks that party, whatever the blanks say', () => {
@@ -39,14 +40,13 @@ describe('chooseSpot', () => {
 
   test('if both parties have blanks it asks', () => {
     const both = { spots: contract.spots, lines: [...professional, line('De una parte, EL CLIENTE:', 10), line('Nombre: _______', 13), ...contract.lines.slice(-2)] };
-    // the role words still pick the client; the blanks of both parties do not decide
-    expect(chooseSpot(both, {})).toEqual({ spot: cliente });
+    expect(chooseSpot(both, {})).toEqual({ ask: [cliente, profesional], roles: [{ role: 'cliente', name: 'cliente', spots: [cliente] }, { role: 'profesional', name: 'profesional', spots: [profesional] }] });
   });
 });
 
 const field = text => ({ page: 0, x: 50, y: 50, kind: 'field', label: text });
 const pair = (a, b) => ({ spots: [label(a, 10, 70), label(b, 40, 70)], lines: [] });
-const chosen = (data, details) => chooseSpot(data, details).spot?.label;
+const asked = (data, details) => names(chooseSpot(data, details));
 
 describe('chooseSpot: details in the document win over role words', () => {
   const lines = [...client, line('De otra parte, EL PROFESIONAL: Taller Gómez, con DNI 11111111H.', 20), line('Ambas partes se reconocen capacidad', 32), line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)];
@@ -80,7 +80,7 @@ describe('chooseSpot: details in the document win over role words', () => {
     const both = [line('De una parte, EL CLIENTE:', 10), { ...line('11111111H', 13), added: true }, line('Nombre: _______', 13),
       line('De otra parte, EL PROFESIONAL:', 20), { ...line('11111111H', 23), added: true }, line('Nombre: _______', 23)];
     const data = { spots: [cliente, profesional], lines: [...both, line('Fdo. El cliente', 70, 2), line('Fdo. El profesional', 70, 2, 40)] };
-    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ ask: [cliente, profesional] });
+    expect(chooseSpot(data, { name: '', dni: '11111111H' })).toEqual({ ask: [cliente, profesional], roles: [{ role: 'cliente', name: 'cliente', spots: [cliente] }, { role: 'profesional', name: 'profesional', spots: [profesional] }] });
   });
 
   test('details only in added texts decide when the role words do not', () => {
@@ -91,61 +91,71 @@ describe('chooseSpot: details in the document win over role words', () => {
   });
 });
 
-describe('chooseSpot: role words', () => {
-  test('role words pick the recipient in Spanish and English', () => {
-    expect(chosen(pair('Fdo. El arrendador', 'Fdo. El arrendatario'))).toBe('Fdo. El arrendatario');
-    expect(chosen(pair('Fdo. La arrendataria', 'Fdo. La arrendadora'))).toBe('Fdo. La arrendataria');
-    expect(chosen(pair('Fdo. Los clientes', 'Fdo. Los profesionales'))).toBe('Fdo. Los clientes');
-    expect(chosen(pair('Signature of the Landlord', 'Signature of the Tenant'))).toBe('Signature of the Tenant');
-    expect(chosen(pair('Signed by the Company', 'Signed by the Customer'))).toBe('Signed by the Customer');
-    expect(chosen(pair('Firma del titular', 'Firma del banco'))).toBe('Firma del titular');
+describe('chooseSpot: the parties to ask about', () => {
+  test('with no details, two parties: it asks with the roles as the labels write them, in reading order', () => {
+    expect(asked(pair('Fdo. El arrendador', 'Fdo. El arrendatario'))).toEqual(['arrendador', 'arrendatario']);
+    expect(asked(pair('Fdo. La arrendataria', 'Fdo. La arrendadora'))).toEqual(['arrendataria', 'arrendadora']);
+    expect(asked(pair('Fdo. Los clientes', 'Fdo. Los profesionales'))).toEqual(['clientes', 'profesionales']);
+    expect(asked(pair('Signature of the Landlord', 'Signature of the Tenant'))).toEqual(['landlord', 'tenant']);
+    expect(asked(pair('Signed by the Company', 'Signed by the Customer'))).toEqual(['company', 'customer']);
+    expect(asked(pair('Firma del titular', 'Firma del banco'))).toEqual(['titular', 'banco']);
+    expect(asked(pair('Fdo. El cedente', 'Fdo. El cesionario'))).toEqual(['cedente', 'cesionario']);
   });
 
-  test('role words work on the name of a signature field', () => {
-    expect(chosen({ spots: [field('firma_proveedor'), field('Firma_Cliente')], lines: [] })).toBe('Firma_Cliente');
-    expect(chosen({ spots: [field('buyerSignature'), field('sellerSignature')], lines: [] })).toBe('buyerSignature');
+  test('the receiving party is no default: the ask keeps every site', () => {
+    const data = pair('Fdo. El arrendador', 'Fdo. El arrendatario');
+    const choice = chooseSpot(data, {});
+    expect(choice.spot).toBeUndefined();
+    expect(choice.ask).toEqual(data.spots);
+    expect(choice.roles.map(r => r.spots)).toEqual([[data.spots[0]], [data.spots[1]]]);
   });
 
-  test('capitals and accents do not matter', () => {
-    expect(chosen(pair('FDO. EL PROPIETARIO', 'FDO. EL INQUILINO'))).toBe('FDO. EL INQUILINO');
-    expect(roleSide('Fdo. La Tutora')).toBe('recipient');
-    expect(roleSide('Fdo. El Prestador')).toBe('issuer');
+  test('roles on the names of signature fields', () => {
+    expect(asked({ spots: [field('firma_proveedor'), field('Firma_Cliente')], lines: [] })).toEqual(['proveedor', 'cliente']);
+    expect(asked({ spots: [field('buyerSignature'), field('sellerSignature')], lines: [] })).toEqual(['buyer', 'seller']);
   });
 
-  test('three sites: the one recipient among issuers', () => {
+  test('capitals do not matter and accents stay as written', () => {
+    expect(asked(pair('FDO. EL PROPIETARIO', 'FDO. EL INQUILINO'))).toEqual(['propietario', 'inquilino']);
+    expect(roleName('Fdo. La Tutora:')).toBe('tutora');
+    expect(roleName('El arrendatario/a ____________')).toBe('arrendatario/a');
+    expect(roleName('Firmado por la persona solicitante')).toBe('persona solicitante');
+    expect(roleName('Fdo. Padre, madre o tutor')).toBe('padre, madre o tutor');
+    expect(roleName('Firmante:')).toBe('firmante');
+  });
+
+  test('three parties, and one party with two sites', () => {
     const data = { spots: [label('Fdo. El colegio', 10, 70), label('Fdo. El alumno', 40, 70), label('Fdo. La empresa', 70, 70)], lines: [] };
-    expect(chooseSpot(data, {}).spot.label).toBe('Fdo. El alumno');
+    expect(asked(data)).toEqual(['colegio', 'alumno', 'empresa']);
+    const a = label('Fdo. El arrendador', 10, 70);
+    const b = { ...label('Fdo. El arrendatario', 40, 70) };
+    const c = { ...label('Fdo. El arrendatario', 40, 70), page: 3 };
+    expect(chooseSpot({ spots: [c, a, b], lines: [] }, {}).roles).toEqual([{ role: 'arrendador', name: 'arrendador', spots: [a] }, { role: 'arrendatario', name: 'arrendatario', spots: [b, c] }]);
   });
 
-  test('CB-01: two recipients and no issuer, or two issuers: the role words do not decide', () => {
-    const a = pair('Fdo. El cliente', 'Fdo. El comprador');
+  test('one party on every site: it asks where, with no roles', () => {
+    const a = pair('Fdo. El cliente', 'Fdo. El cliente');
     expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
-    const b = pair('Fdo. El banco', 'Fdo. El vendedor');
+  });
+
+  test('CB-02: a site with no role next to one with a role: it asks where, with no roles', () => {
+    const a = pair('Fdo.', 'Fdo. El cliente');
+    expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
+    const b = pair('Fdo.: Juan Pérez', 'Fdo. El cliente');
     expect(chooseSpot(b, {})).toEqual({ ask: b.spots });
   });
 
-  test('CB-02: a label with no role next to one with a role does not decide', () => {
-    const a = pair('Fdo.', 'Fdo. El cliente');
-    expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
-  });
-
   test('CB-03: a role word inside another word does not count', () => {
-    expect(roleSide('Fdo. La clientela')).toBeNull();
-    expect(roleSide('Fdo. El desempresario')).toBeNull();
+    expect(roleName('Fdo. La clientela')).toBe('');
+    expect(roleName('Fdo. El desempresario')).toBe('');
     const a = pair('Fdo. La clientela', 'Fdo. El profesional');
     expect(chooseSpot(a, {})).toEqual({ ask: a.spots });
   });
 
-  test('a label that names both sides has no side', () => {
-    expect(roleSide('Fdo. cliente y profesional')).toBeNull();
-  });
-
-  test('with unknown roles it follows the blanks, and asks when they do not decide', () => {
-    const a = label('Fdo. El cedente', 10, 70);
-    const b = label('Fdo. El cesionario', 40, 70);
-    const open = { spots: [a, b], lines: [line('De una parte, EL CEDENTE: Ana SL, con DNI 11111111H.', 10), line('De otra parte, EL CESIONARIO:', 20), line('Nombre: ______', 23), line('Ambas partes se reconocen capacidad', 32)] };
-    expect(chooseSpot(open, {})).toEqual({ spot: b });
-    expect(chooseSpot({ spots: [a, b], lines: [] }, {})).toEqual({ ask: [a, b] });
+  test('details that decide still sign without asking', () => {
+    const data = { spots: [label('Fdo. El arrendador', 10, 70), label('Fdo. El arrendatario', 40, 70)], lines: [line('Laura Martín Ruiz', 73, 2, 40)] };
+    expect(chooseSpot(data, { name: 'Laura Martín Ruiz' }).spot.label).toBe('Fdo. El arrendatario');
+    expect(asked(data, { name: 'Otra Persona' })).toEqual(['arrendador', 'arrendatario']);
   });
 });
 
