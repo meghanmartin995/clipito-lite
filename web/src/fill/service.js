@@ -474,6 +474,12 @@ export function placeOnSheet(rect, size, rot = 0) {
 /* Box of a text item, and of the box an edit covers. */
 export const itemBox = item => ({ x: item.x, y: item.y - DESCENT * item.size, w: item.w, h: (ASCENT + DESCENT) * item.size });
 
+/* Box an edit covers: the box of its text and a point more on each side. */
+export const coverBox = item => {
+  const box = itemBox(item);
+  return { ...box, x: box.x - 1, w: box.w + 2 };
+};
+
 /* The marks pdf/ writes: form values by source and name, and text and covers by page. */
 export function toMarks(doc, measure) {
   const marks = { fields: {}, pages: {} };
@@ -489,8 +495,10 @@ export function toMarks(doc, measure) {
       }
     }
     for (const edit of doc.pdfEdits?.[page.id] ?? []) {
-      const box = itemBox(edit);
-      add(page.id, { kind: 'cover', x: box.x - 1, y: box.y, w: box.w + 2, h: box.h });
+      const cover = { kind: 'cover', ...coverBox(edit) };
+      if (edit.bg?.color) cover.color = edit.bg.color;
+      if (edit.bg?.patch) cover.patch = edit.bg.patch;
+      add(page.id, cover);
       if (edit.text) add(page.id, { kind: 'text', x: edit.x, y: edit.y, size: edit.size, text: edit.text });
     }
   }
