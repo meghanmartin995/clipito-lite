@@ -163,9 +163,10 @@ test('answering the other side leaves that party\'s blanks empty, not missing, a
 const CLOSINGS = {
   Esc: page => page.keyboard.press('Escape'),
   'a click outside it': async page => {
-    const sheet = page.locator('#pages .sheet').first();
-    const box = await sheet.boundingBox();
-    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.05);
+    // on the page, above the previews (they scrolled into view), where nothing else is
+    const sheet = await page.locator('#pages .sheet').last().boundingBox();
+    const preview = await page.locator('#pages .signprev').first().boundingBox();
+    await page.mouse.click(sheet.x + sheet.width * 0.5, preview.y - 0.12 * sheet.height);
   },
   'Deshacer': page => page.keyboard.press('ControlOrMeta+z'),
   'a request from the ask box': async (page, api) => {
