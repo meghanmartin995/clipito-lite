@@ -9,7 +9,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion, signSpotAt, signAtSpot } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion, signSpotAt, signAtSpot, theirSpotAt } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import { plusKey, plusLetter, isSticky, pickTool, toolStatus } from './plus-keys.js';
 import { watchVersion } from '../version.js';
@@ -622,11 +622,20 @@ function placeHint(){ const t=placing.t; if(!placing.sticky) return toast(`${TAP
 function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); const t=$('.toast'); if(!silent||(sticky&&t?._tool)) t?.remove(); }
 /* a dialog or another document ends a row that stays on */
 function endTool(){ if(placing?.sticky) cancelPlace(); }
-let BUSY=false; $('#pages').addEventListener('pointerdown',()=>{ BUSY=editingText||!!selPl||GROUP.size>0||!!document.activeElement?.closest?.('[contenteditable]'); },true);
+let BUSY=false, SIGNDOWN=null;
+/* the empty spot of a page or the line of underscores under the pointer: where a click may sign */
+const siteTarget=t=>isEmptySpot(t)||(Boolean(t.closest?.('#pages .pdftext span[data-item]'))&&/^[\s_.…-]+$/.test(t.textContent||''));
+$('#pages').addEventListener('pointerdown',e=>{ BUSY=editingText||!!selPl||GROUP.size>0||!!document.activeElement?.closest?.('[contenteditable]');
+  // with a text open, this press closes it and the page is drawn again, so no click follows: a press on your own site signs when it is let go
+  SIGNDOWN=null; if(BUSY&&!editingText&&!GROUP.size&&!placing&&e.button===0&&siteTarget(e.target)){ const spot=spotClicked(e); if(spot) SIGNDOWN={spot,x:e.clientX,y:e.clientY}; } },true);
+document.addEventListener('pointerup',e=>{ const d=SIGNDOWN; SIGNDOWN=null; if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<4) signAtSpot(d.spot).catch(captureError); },true);
 $('#pages').addEventListener('click',e=>{
   // a click on a signature site (the room by its label, its line of underscores, a signature field) signs there; elsewhere on an empty spot it starts a text
   const empty=isEmptySpot(e.target), onRule=!empty&&Boolean(e.target.closest?.('#pages .pdftext span[data-item]'))&&/^[\s_.…-]+$/.test(e.target.textContent||'');
-  if(!placing&&!BUSY&&!editingText&&e.detail===1&&getSelection().isCollapsed&&!selPl&&(empty||onRule)){ const spot=spotClicked(e); if(spot){ e.stopPropagation(); signAtSpot(spot).catch(captureError); return; } if(empty) placing={t:'text'}; }
+  // your own site signs at once, even with a text open (the pointerdown has just closed it); the other party's site says whose it is and offers to send it, never an empty text
+  if(!placing&&!editingText&&!GROUP.size&&e.detail===1&&getSelection().isCollapsed&&(empty||onRule)){ const spot=spotClicked(e); if(spot){ e.stopPropagation(); if(!BUSY) signAtSpot(spot).catch(captureError); return; }
+    const theirs=theirClicked(e); if(theirs){ e.stopPropagation(); theirSite(theirs.role); return; }
+    if(empty&&!BUSY&&!selPl) placing={t:'text'}; }
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   if(placing.sticky&&e.target.closest?.('.pl')){ cancelPlace(); return; } // a click on a placed item selects it and ends the row
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [px,py]=localPct(c,e.clientX,e.clientY);
@@ -643,6 +652,11 @@ $('#pages').addEventListener('click',e=>{
 const SPOT_PAD=12;
 function spotClicked(e){ if(!isReal()) return null; const c=e.target.closest?.('.sheet .content'); if(!c) return null; const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [x,y]=localPct(c,e.clientX,e.clientY), W=c.offsetWidth||1, H=c.offsetHeight||1;
   return signSpotAt({page:i,x,y},{x:SPOT_PAD/W*100,y:SPOT_PAD/H*100}); }
+/* the other party's signature site under a click: { spot, role }, or null */
+function theirClicked(e){ if(!isReal()) return null; const c=e.target.closest?.('.sheet .content'); if(!c) return null; const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [x,y]=localPct(c,e.clientX,e.clientY), W=c.offsetWidth||1, H=c.offsetHeight||1;
+  return theirSpotAt({page:i,x,y},{x:SPOT_PAD/W*100,y:SPOT_PAD/H*100}); }
+/* «Aquí firma el arrendatario», with the button that sends the document to them */
+function theirSite(role){ const the=/a$/.test(role)?'la':'el'; toast(LANG==='en'?`The ${role} signs here`:`Aquí firma ${the} ${role}`,false,{label:LANG==='en'?'Send to sign':'Enviar para que firme',fn:()=>openSend(null,'sign')}); }
 /* a signature placed with a click on a real page: its left edge on the click, smaller or moved off the text read on the page */
 function fitClicked(i,a,el){ fitPlaced({page:i,x:a.x,y:a.y}).then(g=>{ if(!g||S.pages[i]?.adds?.at(-1)!==a) return; a.x=+g.x.toFixed(2); a.y=+g.y.toFixed(2); if(g.s!==1) a.s=g.s; else delete a.s; if(el?.isConnected){ el.style.left=a.x+'%'; el.style.top=a.y+'%'; el.style.setProperty('--s',a.s||1); } },e=>captureError(e)); }
 function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; const n=p.adds.length; p.adds=p.adds.filter(a=>a.t!=='text'||(a.text||'').trim()); if(p.adds.length!==n) ch=true; }); if(ch) render(); }
@@ -842,8 +856,10 @@ function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="an
   const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.ansbody').append(q);
   o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
 /* the guided fill (#224): one question at a time in the box, with its buttons; the answer is typed in the box itself */
-function askInBox(txt,buttons=[]){ const o=$('#askOut'); o.innerHTML='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>'; o.querySelector('.anstext').textContent=txt;
-  const row=o.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>b.fn(); row.append(x); });
+/* below: the question comes back under the answer the box just gave (a request made while it waited), which stays */
+function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>';
+  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); g.querySelector('.anstext').textContent=txt;
+  const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>b.fn(); row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 function sayInBox(txt){ answer(txt); }
 /* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */
@@ -1142,7 +1158,7 @@ dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.m
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 // The box waits (isIdle) while a window is open, while signing or placing, and while a question at the foot of the page (a toast with gone) waits for its answer.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
-startAsk({ intercept:text=>fx.take(text), undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
+startAsk({ intercept:text=>fx.take(text), resume:()=>fx.reaskQuestion(), undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
   sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!isChatAsking()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; },
   /* each document keeps its conversation with the box (#211): a saved file in IndexedDB with the file, a sample only in memory */
   documentKey:()=>FILES[curDoc]?`file:${FILES[curDoc]}`:`sample:${curDoc}`,

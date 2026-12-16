@@ -117,6 +117,50 @@ describe('guided questions', () => {
   });
 });
 
+describe('the guide and the ask box', () => {
+  test('a question or a request while a question waits goes to the ask box; the question is shown once more after it', async () => {
+    const { guide, last, asked, applied } = setup();
+    guide.start({ entries: entries() });
+    for (const text of ['rellénalo', '¿Y quiénes son las partes del contrato?', 'quién firma esto', 'resume el documento', 'y el precio total?']) {
+      expect(await guide.take(text), text).toBe(false);
+    }
+    expect(applied).toEqual({});
+    expect(guide.active()).toBe(true);
+    expect(guide.reask()).toBe(true);
+    expect(last()).toMatchObject({ text: '¿Quién es el huésped? (nombre y DNI)' });
+    expect(asked.at(-1).buttons.map(b => b.label)).toEqual(['Saltar', 'Parar']);
+    expect(guide.reask()).toBe(false); // once only
+    expect(await guide.take('Ana López, 12345678Z')).toBe(true);
+    expect(applied).toEqual({ n: 'Ana López', d: '12345678Z' });
+  });
+
+  test('while the side question waits, a message that names no side goes to the ask box instead of the side question again', async () => {
+    const { guide, asked } = setup();
+    guide.start({ entries: entries(), roles: ['titular', 'huesped'], onSide: () => entries() });
+    expect(asked.map(a => a.text)).toEqual(['¿Eres el titular o el huésped?']);
+    expect(asked[0].buttons.map(b => b.label)).toEqual(['Titular', 'Huésped', 'Parar']);
+    expect(await guide.take('¿De qué trata el documento?')).toBe(false);
+    expect(await guide.take('hola, gracias')).toBe(false);
+    expect(asked).toHaveLength(1);
+  });
+
+  test('the end of the guide is told to the host: done or stopped, so the document keeps it', async () => {
+    const ended = vi.fn();
+    const stopped = setup({ ended });
+    stopped.guide.start({ entries: entries() });
+    stopped.guide.stop();
+    expect(ended).toHaveBeenLastCalledWith('stopped');
+    const done = setup({ ended });
+    done.guide.start({ entries: entries().slice(0, 2) });
+    await done.guide.take('Ana López, 12345678Z');
+    expect(ended).toHaveBeenLastCalledWith('done');
+    const reset = setup({ ended: vi.fn() });
+    reset.guide.start({ entries: entries() });
+    reset.guide.reset();
+    expect(reset.guide.active()).toBe(false);
+  });
+});
+
 describe('contacts in this browser', () => {
   test('saved in IndexedDB, updated by DNI, listed latest first and cleared by Olvidar', async () => {
     let now = 1;
