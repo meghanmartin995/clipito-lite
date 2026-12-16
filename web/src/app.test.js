@@ -216,7 +216,8 @@ describe('web app', () => {
       await vi.waitFor(() => expect($('#sendWho')).not.toBeNull());
       expect($('#sendWho').value).toBe('Laura');
       expect(await actions.run('ask_user', { window: 'signer' })).toEqual({ ok: true });
-      expect(fetchSpy).not.toHaveBeenCalled();
+      // only the question of which channels the code to sign has: nothing is uploaded
+      expect(fetchSpy.mock.calls.filter(([, init]) => init?.method !== 'GET')).toEqual([]);
       $('#sendCancel').click();
       expect($('#layer').children).toHaveLength(0);
       vi.unstubAllGlobals();
@@ -231,7 +232,7 @@ describe('web app', () => {
       $('#sendGo').click();
       expect(document.activeElement).toBe($('#sendWho'));
       expect($('#sendError').hidden).toBe(false);
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(fetchSpy.mock.calls.filter(([, init]) => init?.method !== 'GET')).toEqual([]);
       $('#sendCancel').click();
       vi.unstubAllGlobals();
     });
