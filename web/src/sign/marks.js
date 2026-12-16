@@ -10,6 +10,9 @@ export const isMark = t => MARK_KINDS.includes(t);
 export const INK_COLOR = '#1d2138';
 export const INK_WIDTH = 0.003; // fraction of the page width
 export const HL_COLOR = '#ffe000';
+/* the highlighter colours of Clipito for the Mac: yellow, green, blue, pink, orange */
+export const HL_COLORS = ['#ffe000', '#7ee07a', '#7cc4ff', '#ff8fc7', '#ffad4d'];
+export const hlRgba = c => { const n = parseInt((HL_COLORS.includes(c) ? c : HL_COLOR).slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${HL_OPACITY})`; };
 export const HL_OPACITY = 0.55;
 const MIN_HL = 2; // a highlighter stroke at least this tall, in % of the page width (12 pt on a 612 pt page)
 const MIN_BOX = 0.4; // smaller than this (in % of the page) is a click, not a box
@@ -64,7 +67,7 @@ export function markHTML(item) {
 }
 
 /* The style of the element on screen: its size in % of the page. */
-export const markStyle = item => `;width:${item.w}%;height:${item.h}%`;
+export const markStyle = item => `;width:${item.w}%;height:${item.h}%${item.t === 'hl' && item.c ? `;--hlc:${hlRgba(item.c)}` : ''}`;
 
 /* What the PDF download draws, as toDrawable in items.js: x, y the centre and w the width in fractions of the page width,
    h the height in fractions of its height; everything times the element's scale s. */
@@ -74,7 +77,7 @@ export function markDrawable(item) {
   const box = { x: item.x / 100, y: item.y / 100, w: (item.w / 100) * s, h: (item.h / 100) * s };
   switch (item.t) {
     case 'ink': return item.pts?.length > 1 ? { ...box, kind: 'ink', pts: item.pts, width: INK_WIDTH * s, color: INK_COLOR } : null;
-    case 'hl': return { ...box, kind: 'box', color: HL_COLOR, opacity: HL_OPACITY, multiply: true };
+    case 'hl': return { ...box, kind: 'box', color: HL_COLORS.includes(item.c) ? item.c : HL_COLOR, opacity: HL_OPACITY, multiply: true };
     case 'white': return { ...box, kind: 'box', color: '#ffffff' };
     case 'redact': return { ...box, kind: 'box', color: '#000000', redact: true };
     default: return null;

@@ -12,6 +12,8 @@ import '../pdf/pdf.css';
 import { isMark, markHTML, markStyle, drawMark } from '../sign/index.js';
 import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, stampSpec, stampArt, stampWidth, STAMP_INKS, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion, signSpotAt, signAtSpot, theirSpotAt, claimSide, revealSite, revealEl } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
+import { installCursors, setHighlightColor, buttonImage } from '../sign/cursors.js';
+import { HL_COLORS, hlRgba } from '../sign/marks.js';
 import { plusKey, plusLetter, isSticky, pickTool, toolStatus } from './plus-keys.js';
 import { watchVersion } from '../version.js';
 import '../sign/sign.css';
@@ -645,11 +647,11 @@ const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la fi
 const placeLabel={stamp:'Sello',sig:'Firma',ini:'Iniciales',cert:'Firma digital',text:'Texto',date:'Fecha',check:'Marca',ink:'Dibujar',hl:'Resaltar',white:'Tapar',redact:'Tachar'};
 document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){ g.hidden=true; return; } g.hidden=!e.target.closest?.('#pages .sheet'); g.style.transform=`translate(${e.clientX+14}px,${e.clientY+14}px)`; });
 const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
-function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); document.body.classList.toggle('marking',isMark(t)); placeHint(); }
+function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); document.body.classList.toggle('marking',isMark(t)); document.body.classList.remove('tool-ink','tool-hl','tool-white','tool-redact'); if(isMark(t)) document.body.classList.add('tool-'+t); placeHint(); }
 /* the hint while placing; a row that stays on (issue #213) says so until it ends: «Firma · Esc para terminar», on a phone with Listo */
 function placeHint(){ const t=placing.t; if(!placing.sticky) return toast(`${TAPW} donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()});
-  toast(toolStatus(placeLabel[t],placeName[t],TAPW==='Toca',t),false,TAPW==='Toca'?{label:'Listo',fn:()=>cancelPlace(),stay:true}:{buttons:[],stay:true}); $('.toast')._tool=true; }
-function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing','marking'); const t=$('.toast'); if(!silent||(sticky&&t?._tool)) t?.remove(); }
+  toast(toolStatus(placeLabel[t],placeName[t],TAPW==='Toca',t),false,TAPW==='Toca'?{label:'Listo',fn:()=>cancelPlace(),stay:true}:{buttons:[],stay:true}); $('.toast')._tool=true; if(t==='hl') hlDots($('.toast')); }
+function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing','marking','tool-ink','tool-hl','tool-white','tool-redact'); const t=$('.toast'); if(!silent||(sticky&&t?._tool)) t?.remove(); }
 /* a dialog or another document ends a row that stays on */
 function endTool(){ if(placing?.sticky) cancelPlace(); }
 let BUSY=false, SIGNDOWN=null;
@@ -664,7 +666,7 @@ document.addEventListener('pointerup',e=>{ const d=SIGNDOWN; SIGNDOWN=null; if(d
 $('#pages').addEventListener('pointerdown',e=>{ if(!placing||!isMark(placing.t)||(e.pointerType==='mouse'&&e.button!==0)) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
   e.preventDefault(); e.stopPropagation(); select(null); const kind=placing.t, i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement);
   drawMark(e,{content:c,kind,toPct:(X,Y)=>localPct(c,X,Y)}).then(m=>{ if(placing?.t!==kind) return; if(!m) return cancelPlace();
-    push(); const a={...m,k:Date.now()}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null; if(!$('.toast')?._tool) placeHint(); }); },true);
+    push(); const a={...m,k:Date.now(),...(kind==='hl'?{c:hlNow()}:{})}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null; if(!$('.toast')?._tool) placeHint(); }); },true);
 $('#pages').addEventListener('click',e=>{
   if(placing&&isMark(placing.t)){ e.stopPropagation(); return; } // the press drew; its click places nothing
   // a click on a signature site (the room by its label, its line of underscores, a signature field) signs there; elsewhere on an empty spot it starts a text
@@ -1232,3 +1234,15 @@ startAsk({ intercept:text=>fx.take(text), resume:()=>fx.reaskQuestion(), undoDep
   onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'}) });
 if(SIGN_TOKEN) openToSign(SIGN_TOKEN);
 }
+
+/* Resaltar's colours, as in Clipito for the Mac: kept in this browser; the pen in the hand, the + menu row and what is drawn next follow it */
+function hlNow(){ try{ const c=localStorage.getItem('clipito.hlColor'); return HL_COLORS.includes(c)?c:HL_COLORS[0]; }catch{ return HL_COLORS[0]; } }
+function hlPaint(c){ document.documentElement.style.setProperty('--hlc',hlRgba(c)); setHighlightColor(c); const row=document.querySelector('#addMenu [data-add="hl"]'); if(row) buttonImage('highlight',c).then(src=>{ const img=row.querySelector('img.tool-pic'); if(img) img.src=src; }).catch(()=>{}); }
+function hlDots(host){ if(!host) return; const box=document.createElement('span'); box.className='hlcolors'; const names=['Amarillo','Verde','Azul','Rosa','Naranja'];
+  HL_COLORS.forEach((c,i)=>{ const b=document.createElement('button'); b.type='button'; b.style.setProperty('--c',c); b.title=names[i]; b.setAttribute('aria-label',names[i]); b.setAttribute('aria-pressed',String(c===hlNow()));
+    b.addEventListener('click',e=>{ e.stopPropagation(); try{ localStorage.setItem('clipito.hlColor',c); }catch{} box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); hlPaint(c); }); box.append(b); });
+  (host.querySelector('.msg,span,p')||host).after?.(box) ?? host.append(box); }
+/* the + menu rows of the four pens show the pens themselves */
+(async()=>{ try{ await installCursors(hlNow()); hlPaint(hlNow());
+  for(const [k,n] of [['ink','ink'],['hl','highlight'],['white','whiteout'],['redact','redact']]){ const row=document.querySelector(`#addMenu [data-add="${k}"]`), svg=row?.querySelector('svg'); if(!svg) continue;
+    const img=document.createElement('img'); img.className='tool-pic'; img.alt=''; img.src=await buttonImage(n,k==='hl'?hlNow():null); svg.replaceWith(img); } }catch(e){ console.warn('pens',e); } })();
