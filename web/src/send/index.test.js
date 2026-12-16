@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
 import { createSendStore } from './send-store.js';
-import { SEND_EN, forgetSends, startSend } from './index.js';
+import { SEND_EN, forgetSends, startSend, startSigning } from './index.js';
 import { isApiAwake, markApiAwake, resetApiWake } from '../api-wake.js';
 
 const memoryStorage = () => {
@@ -903,5 +903,43 @@ describe('while the API wakes', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(el.textContent).toContain('Esperando a tu móvil');
     tab.stop();
+  });
+});
+
+describe('a signing link opened in the app on a computer', () => {
+  const client = (info = {}) => ({
+    findForSigner: vi.fn(async () => ({ ok: true, kind: 'document', status: 'waiting', senderName: 'Ana', spot: { page: 1, x: 70, y: 82 }, ...info })),
+    findDocument: vi.fn(async () => ({ ok: true, bytes: new Uint8Array([1]) })),
+    signDocument: vi.fn(async () => ({ ok: true })),
+    declineToSign: vi.fn(async () => ({ ok: true })),
+  });
+
+  test('loads what the request says and the document, with the same calls as /firmar/', async () => {
+    const c = client();
+    const got = await startSigning('TOK', { client: c }).load();
+    expect(got).toMatchObject({ ok: true, info: { senderName: 'Ana' }, bytes: new Uint8Array([1]) });
+    expect(c.findForSigner).toHaveBeenCalledWith('TOK');
+    expect(c.findDocument).toHaveBeenCalledWith('TOK');
+  });
+
+  test('an answered request or a phone pad does not open', async () => {
+    expect(await startSigning('T', { client: client({ status: 'signed' }) }).load()).toEqual({ ok: false, reason: 'already_answered' });
+    expect(await startSigning('T', { client: client({ kind: 'signature' }) }).load()).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  test('signs with the bytes and declines with the reason cleaned', async () => {
+    const c = client();
+    const signing = startSigning('TOK', { client: c });
+    await signing.sign(new Uint8Array([9]));
+    expect(c.signDocument).toHaveBeenCalledWith('TOK', new Uint8Array([9]));
+    await signing.decline('  No me cuadra  ');
+    expect(c.declineToSign).toHaveBeenCalledWith('TOK', 'No me cuadra');
+  });
+
+  test('without a page to read, her signature keeps the size it has on /firmar/', async () => {
+    const signing = startSigning('TOK', { client: client() });
+    const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAQCAYAAABQrvyxAAAAEklEQVR42mNgGAWjYBSMgsEEAAAIEAABVhXvXAAAAABJRU5ErkJggg==', 'base64'));
+    const item = await signing.signatureItem([], { page: 1, x: 50, y: 80 }, png);
+    expect(item).toMatchObject({ kind: 'image', png, x: 0.5, y: 0.8 });
   });
 });

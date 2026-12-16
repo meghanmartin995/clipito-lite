@@ -44,7 +44,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
   Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel() {} });
   // the pad: a canvas that remembers nothing but gives a PNG
-  const context = { setTransform() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, clearRect() {}, arc() {}, fill() {}, quadraticCurveTo() {}, measureText: text => ({ width: text.length * 50 }), fillText() {} };
+  const context = { setTransform() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, clearRect() {} };
   HTMLCanvasElement.prototype.getContext = () => context;
   HTMLCanvasElement.prototype.toDataURL = () => `data:image/png;base64,${Buffer.from(pngBytes()).toString('base64')}`;
 });
@@ -258,101 +258,26 @@ describe('not signing', () => {
 });
 
 describe('on a computer', () => {
-  const openDesk = options => open({ desktop: true, ...options });
-  const blanks = [{ page: 1, kind: 'field', key: 'dni', name: 'dni_f', x: 40, y: 300, w: 120, size: 10 }];
-  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
-
-  test('the pages and a panel with who asks, Dibujar chosen and focused, Escribir, Firmar, No firmar and the privacy link', async () => {
+  test('a document to sign opens in the app, with the token after the #', async () => {
     const client = await makeClient();
-    await openDesk({ hash: '#tok', client });
-    await nextFrame();
-    expect(root.classList.contains('sg-desk')).toBe(true);
-    expect($('.sg-panel').textContent).toContain('Ana Pérez te pide que firmes');
-    expect($('.sg-panel').textContent).toContain('Contrato del trastero');
-    const [draw, type] = root.querySelectorAll('[role="tab"]');
-    expect(draw.textContent).toBe('Dibujar');
-    expect(draw.getAttribute('aria-selected')).toBe('true');
-    expect(document.activeElement).toBe(draw);
-    expect(type.textContent).toBe('Escribir');
-    expect(type.getAttribute('aria-selected')).toBe('false');
-    expect($('#sgDraw').hidden).toBe(false);
-    expect($('#sgType').hidden).toBe(true);
-    expect($('#sgDone').textContent).toBe('Firmar');
-    expect($('#sgNo').textContent).toBe('No firmar');
-    expect($('.sg-panel a.sg-priv').getAttribute('href')).toBe('/privacidad');
-    expect(root.textContent).not.toContain('con el dedo');
-    expect($('.sg-spot').textContent).toBe('Firma aquí');
+    const goTo = vi.fn();
+    await open({ hash: '#tok/1', client, desktop: true, goTo });
+    expect(goTo).toHaveBeenCalledWith('/app/#firmar=tok%2F1');
+    expect(client.findDocument).not.toHaveBeenCalled();
   });
 
-  test('the arrows move between the tabs', async () => {
-    await openDesk({ hash: '#tok', client: await makeClient() });
-    const [draw, type] = root.querySelectorAll('[role="tab"]');
-    draw.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    expect(type.getAttribute('aria-selected')).toBe('true');
-    expect(document.activeElement).toBe(type);
-    expect($('#sgType').hidden).toBe(false);
-    type.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    expect(draw.getAttribute('aria-selected')).toBe('true');
+  test('a link that does not work says so here, as on a phone', async () => {
+    const goTo = vi.fn();
+    await open({ hash: '#tok', client: { findForSigner: vi.fn(async () => ({ ok: false, reason: 'not_found' })) }, desktop: true, goTo });
+    expect(goTo).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Este enlace no existe o ha caducado.');
   });
 
-  test('she fills her blank in the panel, draws with the mouse and signs', async () => {
-    const client = await makeClient({ infoExtra: { blanks } });
-    await openDesk({ hash: '#tok', client });
-    $('#sgDone').click();
-    expect($('#sgEdit').hidden).toBe(false);
-    expect($('#sgSign').hidden).toBe(false); // the panel has room for both
-    $('#sgEditIn').value = '12345678Z';
-    $('#sgEditIn').dispatchEvent(new Event('input', { bubbles: true }));
-    $('#sgEditDone').click();
-    $('#sgDone').click();
-    await waitFor(() => expect($('#sgError').textContent).toContain('Dibuja tu firma'));
-    draw();
-    $('#sgDone').click();
-    await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
-    expect(await readFields(client.signDocument.mock.calls[0][1])).toEqual([expect.objectContaining({ name: 'dni_f', value: '12345678Z' })]);
-    await waitFor(() => expect(root.textContent).toContain('¡Firmado!'));
-    expect(root.classList.contains('sg-desk')).toBe(false);
-  });
-
-  test('she can type her name instead', async () => {
-    const client = await makeClient();
-    await openDesk({ hash: '#tok', client });
-    $('#sgTabType').click();
-    $('#sgDone').click();
-    await waitFor(() => expect($('#sgError').textContent).toContain('Escribe tu nombre'));
-    expect(client.signDocument).not.toHaveBeenCalled();
-    $('#sgName').value = 'Laura Martín';
-    $('#sgName').dispatchEvent(new Event('input', { bubbles: true }));
-    expect($('#sgTyped').textContent).toBe('Laura Martín');
-    $('#sgDone').click();
-    await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(root.textContent).toContain('¡Firmado!'));
-  });
-
-  test('not signing asks the reason in the panel and keeps the document in view', async () => {
-    const client = await makeClient();
-    await openDesk({ hash: '#tok', client });
-    $('#sgNo').click();
-    expect($('.sg-panel #sgDecline')).not.toBeNull();
-    expect($('#sgScroll').hidden).toBe(false);
-    expect($('.sg-phead').hidden).toBe(false);
-    $('#sgBack').click();
-    expect($('#sgDecline')).toBeNull();
-    expect($('#sgDone').closest('[hidden]')).toBeNull();
-    $('#sgNo').click();
-    $('#sgWhy').value = 'No';
-    $('#sgSendNo').click();
-    await waitFor(() => expect(client.declineToSign).toHaveBeenCalledWith('tok', 'No'));
-    await waitFor(() => expect(root.textContent).toContain('Respuesta enviada'));
-  });
-
-  test('without a site she clicks where to sign', async () => {
-    const client = await makeClient({ infoExtra: { spot: null } });
-    await openDesk({ hash: '#tok', client });
-    expect($('#sgTapHint').textContent).toBe('Haz clic en el documento donde quieres firmar');
-    draw();
-    $('#sgDone').click();
-    await waitFor(() => expect($('#sgError').textContent).toContain('Haz clic en el documento'));
+  test('the pad opened from the QR of a computer stays a pad', async () => {
+    const goTo = vi.fn();
+    await open({ hash: '#tok', client: { findForSigner: vi.fn(async () => ({ ok: true, kind: 'signature', status: 'waiting' })) }, desktop: true, goTo });
+    expect(goTo).not.toHaveBeenCalled();
+    expect(root.querySelector('#sgPad')).not.toBeNull();
   });
 });
 

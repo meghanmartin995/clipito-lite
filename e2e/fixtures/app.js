@@ -91,3 +91,26 @@ export async function downloadPdf(page) {
   const bytes = readFileSync(await file.path());
   return { name: file.suggestedFilename(), bytes, pdf: await PDFDocument.load(bytes) };
 }
+
+/* Who signs from a link on a computer: the link opens the app with Firmar y devolver as the main button. Draws with the mouse in Tu firma
+   (it opens on Dibujar when there is no saved signature) and gives the document back; with a saved signature it goes back at once. */
+export async function signBackInApp(laura, { type } = {}) {
+  await expect(laura.locator('#doc')).toBeVisible();
+  const dialog = laura.getByRole('dialog');
+  const pad = dialog.getByRole('heading', { name: 'Tu firma' });
+  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
+  if (await pad.isVisible()) {
+    if (type) {
+      await dialog.getByRole('tab', { name: 'Escribir' }).click();
+      await dialog.getByLabel('Tu nombre', { exact: true }).fill(type);
+    } else {
+      const pad = await dialog.locator('#mp canvas').boundingBox();
+      await laura.mouse.move(pad.x + 30, pad.y + 80);
+      await laura.mouse.down();
+      for (const [x, y] of [[60, 40], [90, 90], [120, 35], [150, 85], [190, 50], [230, 75]]) await laura.mouse.move(pad.x + x, pad.y + y, { steps: 6 });
+      await laura.mouse.up();
+    }
+    await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
+  }
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+}

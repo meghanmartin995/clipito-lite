@@ -9,11 +9,14 @@ import { createSendView } from './send-view.js';
 import { copyLink } from './copy-link.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
+import { lineOfSite } from './site-fit.js';
 import {
-  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, cleanReason, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink, signatureItem,
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
+/* Why a signing link opened in the app does not open, and why her answer did not go: the words of /firmar/. */
+export { PROBLEMS as SIGNING_PROBLEMS, SEND_FAILED as SIGNING_FAILED } from './signer-view.js';
 
 /* The signature record of a signed send as a PDF of one page, for the download window. */
 export const recordPdf = (record, { lang = 'es' } = {}) => recordPagePdf(record, { lang });
@@ -28,6 +31,35 @@ const markingAwake = client => Object.fromEntries(Object.entries(client).map(([n
   if (result?.reason !== 'network') markApiAwake();
   return result;
 }]));
+
+/* The document of a signing link opened in the app on a computer (/app/#firmar=<token>): the same calls as the page of /firmar/.
+   load() -> { ok, info, bytes } | { ok: false, reason }; sign(bytes) and decline(reason) -> { ok } | { ok: false, reason }.
+   Who signs has no client id, as on /firmar/. deps (tests): client. */
+export function startSigning(token, deps = {}) {
+  const client = markingAwake(deps.client ?? createSignRequestsClient({
+    baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
+    fetch: (...args) => globalThis.fetch(...args),
+    clientId: () => '',
+  }));
+  return {
+    async load() {
+      const info = await client.findForSigner(token);
+      if (!info.ok) return info;
+      if (info.status !== 'waiting') return { ok: false, reason: 'already_answered' };
+      if (info.kind !== 'document') return { ok: false, reason: 'not_found' };
+      const original = await client.findDocument(token);
+      if (!original.ok) return original;
+      return { ok: true, info, bytes: original.bytes };
+    },
+    /* Her signature as the item pdf/ draws on the page of her site, fitted to its line as on /firmar/ (signatureItem); null for a PNG that cannot be read.
+       pages: the pages of the PDF that goes back; at: { page (1-based in pages), x, y }. */
+    async signatureItem(pages, at, png) {
+      return signatureItem(at, png, await lineOfSite(pages, at));
+    },
+    sign: bytes => client.signDocument(token, bytes),
+    decline: reason => client.declineToSign(token, cleanReason(reason)),
+  };
+}
 
 /* Forgets what this browser kept about its sends (Olvidar). */
 export const forgetSends = () => createSendStore().clear();
