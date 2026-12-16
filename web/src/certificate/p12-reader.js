@@ -1,5 +1,6 @@
 /* Reads a PKCS#12 certificate file with node-forge. Infrastructure: no UI, no storage. */
 import forge from 'node-forge';
+import { binaryString } from './binary.js';
 import { wrongPassword, noPrivateKey, unsupportedKey, notCertificate } from './errors.js';
 
 const { pki, asn1, pkcs12 } = forge;
@@ -26,7 +27,7 @@ function orderChain(leaf, others) {
 export function readCertificate(bytes, password) {
   let p12;
   try {
-    const root = asn1.fromDer(forge.util.binary.raw.encode(bytes));
+    const root = asn1.fromDer(binaryString(bytes));
     p12 = pkcs12.pkcs12FromAsn1(root, password);
   } catch (e) {
     throw PASSWORD_FAILED.test(e?.message ?? '') ? wrongPassword(e) : notCertificate(e);
@@ -54,7 +55,7 @@ const described = (key, chain) => ({
 });
 
 const toBytes = der => Uint8Array.from(der, c => c.charCodeAt(0));
-const fromBytes = bytes => forge.util.binary.raw.encode(bytes);
+const fromBytes = binaryString;
 
 /* The private key as PKCS#8 DER bytes, to be encrypted. The caller zeroes them after use. */
 export const keyBytes = key => toBytes(asn1.toDer(pki.wrapRsaPrivateKey(pki.privateKeyToAsn1(key))).getBytes());

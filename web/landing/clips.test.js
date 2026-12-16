@@ -204,7 +204,7 @@ describe('clips arrastrables', () => {
 
   it('se engancha a una imagen, a una tarjeta o a una hoja', () => {
     const targets = [
-      ['.mini.pic-scan', 'una imagen'],
+      ['.mini.pic-open', 'una imagen'],
       ['.plan-free', 'una tarjeta'],
       ['#faq', 'una hoja'],
       ['.leaf-close', 'la hoja de cierre'],
