@@ -4,6 +4,7 @@ import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js'
 import { buildPdf } from './writer.js';
 import { compressPdf } from './compress.js';
 import { lockPdf } from './lock.js';
+import { exportFile, compressAt, drawCloseUp, plainName, MIN_GAIN } from './export.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
 import { coverFromPixels } from './background.js';
@@ -287,7 +288,7 @@ export async function preparePngs(pages, name, marks) {
 }
 
 /* Below this gain the smaller PDF is not worth it and the normal one is downloaded. */
-export const MIN_GAIN = 0.05;
+export { MIN_GAIN, plainName };
 const withSuffix = (filename, suffix) => filename.replace(/(\.pdf)?$/i, ` (${suffix}).pdf`);
 
 /* A prepared PDF download made smaller: its images redrawn as JPEG and what nothing uses dropped.
@@ -303,6 +304,25 @@ export async function prepareSmaller({ blob, filename, skipped }) {
 export async function prepareLocked({ blob, filename, skipped }) {
   const bytes = await lockPdf(new Uint8Array(await blob.arrayBuffer()));
   return { blob: pdfBlob(bytes), filename: withSuffix(filename, 'bloqueado'), skipped };
+}
+
+/* The file of one choice of the Descargar window, from the PDF of the chosen pages (see export.exportFile):
+   base { bytes, name, skipped, numbers }; { blob, filename, skipped, before, after, smaller, over, empty }. */
+export const prepareExport = (base, options) => exportFile(base, options, { lang: options.lang });
+
+/* The size of a PDF compressed at a level ('' for none): { size, smaller }. Once per bytes and level. */
+export async function compressedSize(bytes, level) {
+  if (!level) return { size: bytes.length, smaller: false };
+  const r = await compressAt(bytes, level);
+  return { size: r.bytes.length, smaller: r.smaller };
+}
+
+/* Draws the close-up of the first page before and after compressing at a level on two canvases. */
+export async function drawCompression(bytes, level, before, after) {
+  const r = await compressAt(bytes, level);
+  await drawCloseUp(bytes, before);
+  await drawCloseUp(r.bytes, after);
+  return { smaller: r.smaller };
 }
 
 /* Saves a prepared download with the download link. */
