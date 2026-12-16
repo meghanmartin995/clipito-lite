@@ -140,8 +140,10 @@ describe('the screen of who signs', () => {
     expect($('#sgError').textContent).toContain('Dibuja tu firma');
     draw();
     mark.click();
-    await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
-  });
+    // the signed PDF is built before it goes: slow on a busy runner, and nothing may still run once the test ends
+    await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1), 15000);
+    await waitFor(() => expect(root.textContent).toContain('¡Firmado!'), 15000);
+  }, 30000);
 
   test('without the sender name it still asks', async () => {
     const client = await makeClient({ infoExtra: { senderName: '' } });

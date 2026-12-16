@@ -245,7 +245,7 @@ function watchTabs() {
   tabsWatch?.disconnect();
   const sheets = [...document.querySelectorAll('#pages .sheet .content')].filter(c => c.querySelector(':scope > .signprev'));
   const fit = () => {
-    if (!document.querySelector('#pages .signprev')) { tabsWatch?.disconnect(); tabsWatch = null; return; }
+    if (typeof document === 'undefined' || !document.querySelector('#pages .signprev')) { tabsWatch?.disconnect(); tabsWatch = null; return; }
     sheets.forEach(c => keepTabsOnSheet([...c.querySelectorAll(':scope > .signprev')], c));
   };
   fit();
