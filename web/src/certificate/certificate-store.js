@@ -40,11 +40,14 @@ async function run(mode, fn) {
 const isBytes = v => v instanceof Uint8Array || ArrayBuffer.isView(v);
 const readable = r => r && isBytes(r.bytes) && typeof r.holder === 'string' && typeof r.issuer === 'string' && typeof r.fileName === 'string' && !Number.isNaN(new Date(r.notAfter).getTime());
 
+/* Names saved before the fix as raw UTF-8 bytes («RepresentaciÃ³n») read as text again; correct ones stay as they are. */
+const utf8 = text => { try { return decodeURIComponent(escape(text)); } catch { return text; } };
+
 /* The saved certificate { bytes, fileName, holder, issuer, notAfter } or null: none saved, or a damaged record. Throws storage_failed. */
 export async function findStoredCertificate() {
   const record = await run('readonly', s => s.get(KEY));
   if (!readable(record)) return null;
-  return { bytes: new Uint8Array(record.bytes), fileName: record.fileName, holder: record.holder, issuer: record.issuer, notAfter: new Date(record.notAfter) };
+  return { bytes: new Uint8Array(record.bytes), fileName: record.fileName, holder: utf8(record.holder), issuer: utf8(record.issuer), notAfter: new Date(record.notAfter) };
 }
 
 /* Replaces the saved certificate and deletes the encrypted key of the one before. record: { bytes, fileName, holder, issuer, notAfter }. Throws storage_failed. */

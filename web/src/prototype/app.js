@@ -112,7 +112,7 @@ function pageHTML(id){
 }
 /* a preview with nothing saved shows the empty spot, never a name typed for the person (#196): the sample's own line says «Firma aquí»,
    and a preview of sign/ leaves the words to its «Firma aquí» tab (cue false) */
-function sigInner(cls,cue=true){ if(cls==='ghost'&&!mySig&&!SIGTXT) return `<span class="sig ghost sigempty">${cue?(LANG==='en'?'Sign here':'Firma aquí'):''}</span>`; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
+function sigInner(cls,cue=true){ if(cls==='ghost'&&!mySig&&!SIGTXT) return cue?`<span class="sig ghost sigempty cue"><span class="signpill">${IC.pen}<span>${LANG==='en'?'Sign here':'Firma aquí'}</span></span></span>`:'<span class="sig ghost sigempty"></span>'; return mySig?`<span class="sig ${cls}"><img src="${mySig}" alt="Tu firma"></span>`:`<span class="sig ${cls}" style="color:${INK}">${esc(SIGTXT||ME.name||S.fields?.name||(LANG==='en'?'Your signature':'Tu firma'))}</span>`; }
 
 /* ---------- render ---------- */
 /* Functions that come later: change a value to true to show one again. */
@@ -986,6 +986,7 @@ async function openToSign(token){
   toast('Abriendo el documento…');
   let got; try{ got=await signing.load(); }catch{ got={ok:false,reason:'network'}; }
   const problem=reason=>{ const [title,hint]=SIGNING_PROBLEMS[reason]??SIGNING_PROBLEMS.unavailable; toast(`${title} ${hint}`); };
+  if(got.reason==='code_required') return location.replace(`/firmar/#${token}`); // the sender asked for a code: /firmar/ asks it, then comes back here
   if(!got.ok) return problem(got.reason);
   let r; try{ r=await openPdf(new File([got.bytes],`${stemOf(got.info.documentName)}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ captureError(e); return problem('bad_document'); }
   removeUnusedSources([r.srcId]).catch(e=>captureError(e)); // she reads and signs: nothing of the document stays in this browser
@@ -995,14 +996,14 @@ async function openToSign(token){
   setTimeout(()=>document.querySelector('#pages .signersite')?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),600);
   toast(`${senderOf()==='Quien te lo envió'?'Te piden que firmes':`${senderOf()} te pide que firmes`}`);
 }
-/* Her site on the page while she signs: a dashed box that says «Firma aquí»; pressing it is Firmar y devolver.
+/* Her site on the page while she signs: a dashed box with a «Firma aquí» button in it (.signpill); pressing either is Firmar y devolver.
    Drawn after each render, never part of the page: the download and the thumbnails do not have it. */
 function markSignerSite(){
   document.querySelectorAll('#pages .signersite').forEach(el=>el.remove());
   const spot=signingHere()?SIGNER.info.spot:null; if(!spot||S.pages.some(p=>p.adds?.some(a=>a.t==='sig'))) return;
   const k=S.pages.findIndex(p=>p.src===SIGNER.src&&p.n===spot.page-1), c=document.querySelectorAll('#pages .sheet')[k]?.querySelector('.content'); if(!c) return;
   const b=document.createElement('button'); b.type='button'; b.className='signersite'; b.style.left=`${spot.x}%`; b.style.top=`${spot.y}%`;
-  b.setAttribute('aria-label','Firma aquí'); b.title='Firma aquí'; b.textContent=LANG==='en'?'Sign here':'Firma aquí';
+  b.setAttribute('aria-label','Firma aquí'); b.title='Firma aquí'; b.innerHTML=`<span class="signpill" aria-hidden="true">${IC.pen}<span>${LANG==='en'?'Sign here':'Firma aquí'}</span></span>`;
   b.onclick=e=>{ e.stopPropagation(); returnSigned(); }; c.appendChild(b);
 }
 /* The main button while she signs: Firmar y devolver; Rellenar por mí beside it while her details can fill blanks of the document. */
@@ -1203,7 +1204,7 @@ send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, sig
   applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 watchCards();
 dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', hasRecord:()=>S.theirs==='signed'&&(!isReal()||!!S.record), certified:()=>isReal()&&(isSignedSource(S.pages)||!!findSignedPdf(docKey(),curDoc)||hasPlacedCert()),
-  preparing:(c,mount)=>showStatus({text:(c.format==='png'||c.format==='jpg')?PREPARING_IMAGES:c.format==='record'?PREPARING_RECORD:(c.variant==='small'||c.compress)?COMPRESSING:(c.variant==='locked'||c.password||c.locked)?LOCKING:PREPARING_PDF,hint:LONG_HINT,mount,delayMs:200}), sizes:async level=>{ if(!isReal()) return null; const b=await estimateBase(); return b?compressedSize(b,level):null; }, preview:async(level,before,after)=>{ const b=await estimateBase(); return b?drawCompression(b,level,before,after):null; }, certificate:()=>isReal()?(findCertificateSummary()||'').replace(/ \(.*$/,''):'', signExport, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
+  preparing:(c,mount)=>showStatus({text:(c.format==='png'||c.format==='jpg')?PREPARING_IMAGES:c.format==='record'?PREPARING_RECORD:(c.variant==='small'||c.compress)?COMPRESSING:(c.variant==='locked'||c.password||c.locked)?LOCKING:PREPARING_PDF,hint:LONG_HINT,mount,delayMs:200}), sizes:async level=>{ if(!isReal()) return null; const b=await estimateBase(); return b?compressedSize(b,level):null; }, preview:async(level,before,after)=>{ const b=await estimateBase(); return b?drawCompression(b,level,before,after):null; }, certificate:()=>isReal()?(findCertificateSummary()||'').replace(/ \(.*$/,''):'', signExport, signedHere:()=>isReal()&&!!findSignedPdf(docKey(),curDoc), onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 // The box waits (isIdle) while a window is open, while signing or placing, and while a question at the foot of the page (a toast with gone) waits for its answer.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };

@@ -1,10 +1,12 @@
 /* The windows of the side that sends: Enviar, the signature record, and the text of the button in the top bar. Presentation. */
 import { NO_STAMP, buttonText, recordRows } from './service.js';
 import { showStatus, SENDING, COMPRESSING_TO_SEND, LONG_HINT, SLOW_HINT, WAKING_HINT } from '../status/index.js';
+import { codeDestination, codeRows, codeWords } from './code.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 const SEND_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>';
+const INFO_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><path d="M12 7.5v.01"/></svg>';
 const CHECK_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
 
 /* Why a send failed, in the words of the window. */
@@ -14,6 +16,8 @@ export const SEND_ERRORS = {
   rate_limited: 'Has llegado al límite de envíos de hoy. Vuelve mañana.',
   unavailable: 'El servicio de envío no está disponible ahora. Inténtalo más tarde.',
   network: 'No se ha podido enviar. Comprueba la conexión e inténtalo de nuevo.',
+  bad_destination: 'Revisa el móvil o el correo.',
+  channel_off: 'Ahora no se pueden enviar códigos. Envíalo sin código.',
 };
 
 /* The words of the window Enviar in each way. */
@@ -40,12 +44,20 @@ export function createSendView(host) {
      later (optional): a Promise of the mode to show first, for when it is only known after the window opens; it applies only if she
      has not picked one and nothing was sent.
      awake() says whether the API has answered on this page; while it has not, the button says «Despertando…» after wakingAfterMs. */
-  function showSend({ name = '', mode: firstMode = 'sign', modes = ['sign', 'share'], later = null, onSubmit, awake = () => true, wakingAfterMs = 4000 }) {
+  /* codeChannels (optional): a Promise of the channels of the code to sign (['sms', 'email'], one or none). With any, «Para que firme»
+     shows one row, «Pedir un código para firmar», off by default; on, it asks for the mobile or email and onSubmit gets { code: { channel, to } }. */
+  function showSend({ name = '', mode: firstMode = 'sign', modes = ['sign', 'share'], later = null, onSubmit, awake = () => true, wakingAfterMs = 4000, codeChannels = null }) {
     const seg = modes.length > 1
       ? `<div class="sd-seg" role="radiogroup" aria-label="Cómo enviarlo">${modes.map(m => `<button type="button" role="radio" data-mode="${m}">${MODES[m].tab}</button>`).join('')}</div>`
       : '';
     const root = host.modal(`<h2>${MODES[firstMode].title}</h2>${seg}
       <div class="field"><label for="sendWho">${MODES[firstMode].who}</label><input id="sendWho" maxlength="80" autocomplete="off" value="${esc(name)}"></div>
+      <div class="sd-code" id="sendCode" hidden>
+        <label class="sd-code-on"><input type="checkbox" id="sendCodeOn"><span>Pedir un código para firmar</span></label>
+        <button type="button" class="sd-tip" id="sendCodeTip" aria-label="Cuándo usarlo" aria-describedby="sendCodeTipText" aria-expanded="false">${INFO_ICON}</button>
+        <span class="sd-tip-text" id="sendCodeTipText" role="tooltip" hidden></span>
+      </div>
+      <div class="field" id="sendCodeField" hidden><label for="sendCodeTo">Móvil o correo</label><input id="sendCodeTo" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="email"></div>
       <div class="field" id="sendLinkField" hidden><label for="sendLink">${MODES[firstMode].link}</label><input id="sendLink" readonly></div>
       <p class="muted sd-note" id="sendNote">${MODES[firstMode].note}</p>
       <p class="sd-error" id="sendError" role="alert" hidden></p>
@@ -70,6 +82,7 @@ export function createSendView(host) {
       root.querySelector('label[for="sendWho"]').textContent = words.who;
       root.querySelector('label[for="sendLink"]').textContent = words.link;
       note.textContent = words.note;
+      paintCode();
       tabs.forEach(tab => {
         const on = tab.dataset.mode === mode;
         tab.setAttribute('aria-checked', String(on));
@@ -77,6 +90,40 @@ export function createSendView(host) {
       });
     };
     const locked = () => busy || Boolean(link.value);
+
+    /* The code to sign: hidden until the API says which channels it has, and only for «Para que firme». */
+    const codeRow = root.querySelector('#sendCode');
+    const codeOn = root.querySelector('#sendCodeOn');
+    const codeField = root.querySelector('#sendCodeField');
+    const codeTo = root.querySelector('#sendCodeTo');
+    const tip = root.querySelector('#sendCodeTip');
+    const tipText = root.querySelector('#sendCodeTipText');
+    let channels = [];
+    function paintCode() {
+      const offered = channels.length > 0 && mode === 'sign';
+      codeRow.hidden = !offered;
+      codeField.hidden = !offered || !codeOn.checked;
+    }
+    const showTip = on => { tipText.hidden = !on; tip.setAttribute('aria-expanded', String(on)); };
+    tip.onclick = () => showTip(tipText.hidden);
+    tip.onmouseenter = () => showTip(true);
+    tip.onmouseleave = () => showTip(false);
+    tip.onblur = () => showTip(false);
+    codeOn.onchange = () => {
+      showError('');
+      paintCode();
+      if (codeOn.checked) codeTo.focus();
+    };
+    codeTo.oninput = () => showError('');
+    codeChannels?.then(list => {
+      if (!root.isConnected || !Array.isArray(list) || !list.length) return;
+      channels = list;
+      const words = codeWords(channels);
+      root.querySelector('label[for="sendCodeTo"]').textContent = words.label;
+      codeTo.inputMode = channels.includes('email') ? 'email' : 'tel';
+      tipText.textContent = words.tip;
+      paintCode();
+    }, () => {});
     tabs.forEach((tab, i) => {
       tab.onclick = () => {
         if (locked()) return;
@@ -103,6 +150,8 @@ export function createSendView(host) {
        the link exists now, so that click copies at once. Only if that fails too does it ask to copy it by hand. */
     const showSent = copied => {
       who.readOnly = true;
+      codeTo.readOnly = true;
+      codeOn.disabled = true;
       tabs.forEach(tab => { tab.disabled = true; });
       root.querySelector('#sendLinkField').hidden = false;
       cancel.hidden = true;
@@ -133,6 +182,13 @@ export function createSendView(host) {
         who.focus();
         return;
       }
+      const wantsCode = mode === 'sign' && !codeRow.hidden && codeOn.checked;
+      const code = wantsCode ? codeDestination(codeTo.value, channels) : null;
+      if (wantsCode && !code) {
+        showError(SEND_ERRORS.bad_destination);
+        codeTo.focus();
+        return;
+      }
       busy = true;
       go.disabled = true;
       showError('');
@@ -146,7 +202,7 @@ export function createSendView(host) {
       try {
         // a PDF over the limit is compressed first: the line says so, then goes back to sending
         const onStage = stage => status.update(stage === 'compress' ? { text: COMPRESSING_TO_SEND, hint: LONG_HINT } : { text: SENDING, hint: awake() ? SLOW_HINT : WAKING_HINT });
-        result = await onSubmit(who.value, mode, { onStage });
+        result = await onSubmit(who.value, mode, code ? { onStage, code } : { onStage });
       } catch {
         result = { ok: false, reason: 'network' };
       }
@@ -197,8 +253,9 @@ export function createSendView(host) {
   /* The record of a signature in a window. */
   function showRecord(entry) {
     const rows = recordRows({ ...entry.record, signerName: entry.record?.signerName ?? entry.signer });
+    const code = codeRows(entry.record?.code).map(r => `<dt>${esc(r.label)}</dt><dd><span class="a-noi18n">${esc(dateText(r.time, host.lang()))}</span> · <span>${esc(r.via)}</span></dd>`).join('');
     const root = host.modal(`<h2>Registro de firma</h2>
-      <dl class="sd-record">${rows.map(r => `<dt>${esc(r.label)}</dt><dd class="${r.value === NO_STAMP ? '' : 'a-noi18n'}${r.label.startsWith('Huella') ? ' sd-hash' : ''}">${esc(r.label === 'Cuándo' ? dateText(r.value, host.lang()) : r.time ? `${dateText(r.time, host.lang())}, ${r.authority}` : r.value)}</dd>`).join('')}</dl>
+      <dl class="sd-record">${rows.map(r => `<dt>${esc(r.label)}</dt><dd class="${r.value === NO_STAMP ? '' : 'a-noi18n'}${r.label.startsWith('Huella') ? ' sd-hash' : ''}">${esc(r.label === 'Cuándo' ? dateText(r.value, host.lang()) : r.time ? `${dateText(r.time, host.lang())}, ${r.authority}` : r.value)}</dd>`).join('')}${code}</dl>
       <p class="muted sd-note">Firma electrónica simple. La última página del documento lleva este registro.</p>
       <div class="actions"><button class="btn primary" type="button" id="recordClose">Cerrar</button></div>`);
     root.querySelector('#recordClose').onclick = host.close;

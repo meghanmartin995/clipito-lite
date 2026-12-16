@@ -21,6 +21,7 @@ from api.sign_requests.application import (
     SignStoreUnavailable,
     Visit,
 )
+from api.sign_requests.code_router import code_router, require_code
 from api.sign_requests.domain import (
     MAX_BLANKS,
     MAX_DOCUMENT_BYTES,
@@ -82,6 +83,8 @@ Token = Annotated[str, Header(alias="X-Sign-Token", max_length=200)]
 ClientId = Annotated[str, Header(alias="X-Client-Id", min_length=1, max_length=100)]
 Cases = Annotated[UseCases, Depends(get_use_cases)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+# Ver, firmar y rechazar esperan al código para firmar, si el envío lo pide (code_router.py).
+CodeOpen = [Depends(require_code)]
 
 
 class SpotIn(BaseModel):
@@ -296,7 +299,7 @@ def find_for_signer(request: Request, cases: Cases, x_sign_token: Token = "") ->
     }
 
 
-@router.get("/signer/document")
+@router.get("/signer/document", dependencies=CodeOpen)
 def find_original_document(cases: Cases, x_sign_token: Token = "") -> Any:
     try:
         return _pdf(cases.find_for_signer.find_document(x_sign_token))
@@ -306,7 +309,7 @@ def find_original_document(cases: Cases, x_sign_token: Token = "") -> Any:
         raise _unavailable(error) from error
 
 
-@router.post("/signer/sign", max_body_size=SIGN_BODY_BYTES)
+@router.post("/signer/sign", max_body_size=SIGN_BODY_BYTES, dependencies=CodeOpen)
 def sign_document(
     body: SignBody, request: Request, cases: Cases, x_sign_token: Token = ""
 ) -> Any:
@@ -340,7 +343,7 @@ def give_phone_signature(body: SignatureBody, cases: Cases, x_sign_token: Token 
     return {"signed_at": _iso(signed_at)}
 
 
-@router.post("/signer/decline", max_body_size=DECLINE_BODY_BYTES)
+@router.post("/signer/decline", max_body_size=DECLINE_BODY_BYTES, dependencies=CodeOpen)
 def decline_to_sign(
     body: DeclineBody, request: Request, cases: Cases, x_sign_token: Token = ""
 ) -> Any:
@@ -402,3 +405,7 @@ def collect_phone_signature(cases: Cases, x_sign_token: Token = "") -> Any:
     except SignStoreUnavailable as error:
         raise _unavailable(error) from error
     return {"png": base64.b64encode(png).decode("ascii")}
+
+
+# El código para firmar: sus rutas van bajo el mismo prefijo.
+router.include_router(code_router)
