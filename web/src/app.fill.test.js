@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makePdf, asFile, readFields } from './test-support/fixtures.js';
 import { drawSignature, stubCanvas } from './test-support/signature.js';
+import { answerDetails, detailChip, detailQuestion, pressUseWhile, typeInBox } from './test-support/details-chat.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -43,6 +44,7 @@ beforeAll(async () => {
   actions = await import('./actions.js');
   const { start } = await import('./prototype/app.js');
   start();
+  pressUseWhile(() => autoUse);
 });
 
 beforeEach(async () => {
@@ -75,6 +77,9 @@ const fillWindow = async values => {
   $$('#layer .field input').forEach(input => { input.value = values[input.id]; input.dispatchEvent(new Event('input')); });
   $('#ds').click();
 };
+const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+// Saved details are shown in the box before they go in («Voy a usar»); the tests about other things press Usar at once.
+let autoUse = true;
 const press = async () => {
   await new Promise(r => setTimeout(r, 500)); // the button ignores clicks closer than 450 ms
   $('#main').click();
@@ -88,9 +93,9 @@ const chooseSide = async name => {
 describe('the sample document keeps working', () => {
   test('fill asks for the details the contract needs, fills the blanks and Tus datos updates them', async () => {
     expect(label()).toBe('Rellenar por mí');
-    const filling = actions.run('fill', {}); // fill waits for the window of the details
-    await vi.waitFor(() => expect($('#layer h2').textContent).toBe('Este documento pide 4 datos'));
-    await fillWindow(ANA);
+    const filling = actions.run('fill', {}); // fill waits for the details, asked in the box
+    expect(await answerDetails(ANA)).toEqual(['name', 'dni', 'address', 'email']);
+    expect($('#layer .modal')).toBeNull();
     await expect(filling).resolves.toEqual({ ok: true });
     await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
     expect($('#pages').textContent).toContain(ANA.d_name);
@@ -111,38 +116,38 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect($('#layer h2')?.textContent).toBe('Este documento pide 4 datos'));
-    expect($$('#layer .field input').map(i => i.id)).toEqual(['d_name', 'd_dni', 'd_address', 'd_email']);
-    await fillWindow(ANA);
+    expect(await answerDetails(ANA)).toEqual(['name', 'dni', 'address', 'email']);
+    expect($('#layer .modal')).toBeNull();
     await vi.waitFor(() => expect(spots()).toEqual([['name', ANA.d_name], ['dni', ANA.d_dni], ['address', ANA.d_address], ['email', ANA.d_email]]));
     expect(JSON.parse(localStorage.getItem('clipito.details'))).toMatchObject({ name: ANA.d_name, dni: ANA.d_dni, phone: '' });
     expect(label()).toBe('Firmar por mí');
   });
 
-  test('closing the window without saving changes nothing', async () => {
+  test('stopping the questions without an answer changes nothing', async () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect($('#dx')).not.toBeNull());
-    $('#dx').click();
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    expect($('#askIn').placeholder).toBe('Tu nombre completo');
+    escape();
     expect(spots()).toEqual([]);
     expect(localStorage.getItem('clipito.details')).toBeNull();
     expect(label()).toBe('Rellenar por mí');
   });
 
-  test('the fill action waits for the window and answers cancelled when it closes without the details', async () => {
+  test('the fill action waits for the details and answers cancelled when the person stops', async () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
-    const byButton = actions.run('fill', {});
-    await vi.waitFor(() => expect($('#dx')).not.toBeNull());
-    $('#dx').click();
-    await expect(byButton).resolves.toEqual({ ok: false, reason: 'cancelled' });
+    const byWord = actions.run('fill', {});
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    typeInBox('para');
+    await expect(byWord).resolves.toEqual({ ok: false, reason: 'cancelled' });
     const byEscape = actions.run('fill', {});
-    await vi.waitFor(() => expect($('#dx')).not.toBeNull());
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    escape();
     await expect(byEscape).resolves.toEqual({ ok: false, reason: 'cancelled' });
     const filled = actions.run('fill', {});
-    await fillWindow(ANA);
+    await answerDetails(ANA);
     await expect(filled).resolves.toEqual({ ok: true });
     await actions.run('undo', {});
   });
@@ -173,11 +178,12 @@ describe('Rellenar por mí on real PDFs', () => {
     await actions.run('undo', {});
   });
 
-  test('Deshacer takes the whole fill out in one step', async () => {
+  test('Deshacer takes the whole fill out in one step, when the details come in one message', async () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await fillWindow(ANA);
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    typeInBox(`Nombre ${ANA.d_name}, DNI ${ANA.d_dni}, domicilio ${ANA.d_address}, correo ${ANA.d_email}`);
     await vi.waitFor(() => expect(spots()).toHaveLength(4));
     await actions.run('undo', {});
     expect(spots()).toEqual([]);
@@ -195,9 +201,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await flatPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect($('#layer h2')?.textContent).toBe('Este documento pide 2 datos'));
-    expect($$('#layer .field input').map(i => i.id)).toEqual(['d_phone', 'd_iban']);
-    await fillWindow(ANA);
+    expect(await answerDetails(ANA)).toEqual(['phone', 'iban']);
     // the alumno's line stays empty; the solicitante's name is filled
     await vi.waitFor(() => expect(spots().map(s => s[0])).toEqual(['name', 'dni', 'phone', 'iban', 'name']));
     const filled = Object.fromEntries(spots());
@@ -205,11 +209,52 @@ describe('Rellenar por mí on real PDFs', () => {
     expect($$('#pages .fillspot')).toHaveLength(5);
   });
 
+  test('saved details never go in silently: the box shows them first and fills only after Usar', async () => {
+    autoUse = false;
+    try {
+      localStorage.setItem('clipito.details', JSON.stringify({ name: 'Persona De Prueba', dni: ANA.d_dni, address: 'Calle Ficticia 1', email: 'a@b.es', phone: '', iban: '' }));
+      await open(await formPdf());
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toBe(`Voy a usar: Nombre Persona De Prueba, DNI / NIE ${ANA.d_dni}, Domicilio Calle Ficticia 1, Correo a@b.es.`));
+      await new Promise(r => setTimeout(r, 400));
+      expect(spots()).toEqual([]);
+      expect(label()).toBe('Rellenar por mí');
+      // Cambiar: each saved one in turn, a new value typed or kept
+      detailChip('Cambiar').click();
+      await vi.waitFor(() => expect(detailQuestion()).toBe('Nombre: Persona De Prueba'));
+      typeInBox(ANA.d_name);
+      await vi.waitFor(() => expect(detailQuestion()).toBe(`DNI / NIE: ${ANA.d_dni}`));
+      expect(spots()).toEqual([]);
+      detailChip('Dejar').click();
+      await vi.waitFor(() => expect(detailQuestion()).toBe('Domicilio: Calle Ficticia 1'));
+      typeInBox(ANA.d_address);
+      await vi.waitFor(() => expect(detailQuestion()).toBe('Correo: a@b.es'));
+      detailChip('Dejar').click();
+      await vi.waitFor(() => expect(spots()).toEqual([['name', ANA.d_name], ['dni', ANA.d_dni], ['address', ANA.d_address], ['email', 'a@b.es']]));
+      expect(JSON.parse(localStorage.getItem('clipito.details'))).toMatchObject({ name: ANA.d_name, address: ANA.d_address });
+    } finally { autoUse = true; }
+  });
+
+  test('details typed in one message with the role are saved and filled at once, without asking again', async () => {
+    autoUse = false;
+    try {
+      localStorage.setItem('clipito.details', JSON.stringify({ name: '', dni: '', address: 'Calle Vieja 9', email: '', phone: '', iban: '' }));
+      await open(await formPdf());
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      typeInBox(`Soy el cliente. Nombre ${ANA.d_name}, DNI ${ANA.d_dni}, domicilio ${ANA.d_address}, correo ${ANA.d_email}`);
+      await vi.waitFor(() => expect(spots()).toEqual([['name', ANA.d_name], ['dni', ANA.d_dni], ['address', ANA.d_address], ['email', ANA.d_email]]));
+      expect(detailQuestion()).toBe('');
+      expect(JSON.parse(localStorage.getItem('clipito.details'))).toMatchObject({ name: ANA.d_name, dni: ANA.d_dni, address: ANA.d_address, email: ANA.d_email });
+      expect($('.toast')?.textContent ?? '').not.toContain('¿Cambiar');
+    } finally { autoUse = true; }
+  });
+
   test('a detail left empty shows as missing and the button says how many', async () => {
     await open(await flatPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await fillWindow({ d_name: 'Ana', d_dni: '', d_phone: '', d_iban: '' });
+    await answerDetails({ d_name: 'Ana', d_dni: '', d_phone: '', d_iban: '' });
     await vi.waitFor(() => expect(label()).toBe('Faltan 3 datos'));
     expect($$('#pages .fillspot.missing').map(b => b.dataset.k)).toEqual(['dni', 'phone', 'iban']);
   });
@@ -220,7 +265,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     expect($('#signToo').hidden).toBe(true);
     await press();
-    await fillWindow({ d_name: 'Ana', d_dni: '', d_phone: '' });
+    await answerDetails({ d_name: 'Ana', d_dni: '', d_phone: '' });
     await vi.waitFor(() => expect(label()).toBe('Faltan 2 datos'));
     expect($('#signToo').hidden).toBe(false);
     expect($('#signToo').getAttribute('aria-label')).toBe('Firmar por mí');
@@ -381,13 +426,13 @@ describe('Tus datos', () => {
     expect(FILL_EN.Privacidad).toBe('Privacy');
   });
 
-  test('la ventana Este documento pide N datos no lleva el enlace', async () => {
+  test('Rellenar por mí asks for the details in the box and opens no window', async () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect($('#layer h2')?.textContent).toBe('Este documento pide 4 datos'));
-    expect($('#layer a[href^="/privacidad"]')).toBeNull();
-    $('#dx').click();
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    expect($('#layer .modal')).toBeNull();
+    escape();
   });
 
   test('if the server cannot delete, the data is gone here, a warning shows and Olvidar stays', async () => {
@@ -464,7 +509,7 @@ describe('Tus datos', () => {
     expect($('#myData').hidden).toBe(true);
     await open(await formPdf());
     await press(); // Rellenar por mí asks for the missing details
-    await fillWindow(ANA);
+    await answerDetails(ANA);
     goStart();
     expect($('#myData').hidden).toBe(false);
     $('#myData').click();
@@ -689,7 +734,7 @@ describe('real sample documents and downloads', () => {
     await open(bytes, await pageCount(bytes));
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(spots().length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(spots().length, document.querySelector('#askOut').textContent).toBeGreaterThan(0));
     const byName = Object.fromEntries((await readFields(await download())).map(f => [f.name, f.value]));
     expect(Object.keys(byName).some(n => /alumno/i.test(n))).toBe(true);
     for (const [n, v] of Object.entries(byName)) if (/alumno/i.test(n)) expect(v ?? '').toBe('');
@@ -754,7 +799,7 @@ describe('real sample documents and downloads', () => {
       await open(await formPdf());
       await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
       await press();
-      await fillWindow(ANA);
+      await answerDetails(ANA);
       await vi.waitFor(() => expect(spots()).toHaveLength(4));
       expect(toast()).not.toBe('');
     } finally { spy.mockRestore(); }

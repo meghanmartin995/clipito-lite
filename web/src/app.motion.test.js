@@ -3,6 +3,7 @@ import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { answerDetails, pressUseWhile } from './test-support/details-chat.js';
 import { makePdf, asFile } from './test-support/fixtures.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
@@ -35,6 +36,7 @@ beforeAll(async () => {
   actions = await import('./actions.js');
   const { start } = await import('./prototype/app.js');
   start();
+  pressUseWhile(); // saved details show in the box first («Voy a usar»): these tests press Usar at once
 });
 
 beforeEach(async () => {
@@ -57,11 +59,7 @@ const addAnnex = () => {
   Object.defineProperty(input, 'files', { value: [new File(['x'], 'Anexo.docx')], configurable: true });
   input.dispatchEvent(new Event('change'));
 };
-const fillWindow = async () => {
-  await vi.waitFor(() => expect($('#d_name')).not.toBeNull());
-  $$('#layer .field input').forEach(input => { if (ANA[input.id] !== undefined) { input.value = ANA[input.id]; input.dispatchEvent(new Event('input')); } });
-  $('#ds').click();
-};
+const fillWindow = () => answerDetails(ANA); // the details, asked in the box
 
 describe('motion in the sample document', () => {
   test('rellenar escalona los huecos', async () => {

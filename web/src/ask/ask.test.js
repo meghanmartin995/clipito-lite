@@ -29,6 +29,11 @@ const send = text => {
   $('#askForm').dispatchEvent(new Event('submit', { cancelable: true }));
 };
 const answerText = () => $('#askOut .answer span')?.textContent;
+const guideText = () => $('#askOut .guide .anstext')?.textContent;
+const guideChip = label => $$('#askOut .guide .guidebtns button').find(b => b.textContent === label);
+// The saved details are shown in the box before they go in («Voy a usar: …»); tests about other things press Usar at once.
+let autoUse = true;
+const pressUse = new MutationObserver(() => { if (autoUse) guideChip('Usar')?.click(); });
 const settle = () => vi.waitFor(() => expect($('#askForm .go').disabled).toBe(true), { timeout: 3000 });
 const idle = () => vi.waitFor(() => expect($('#askOut .waiting')).toBeNull(), { timeout: 3000 });
 
@@ -43,9 +48,11 @@ beforeAll(async () => {
   actions = await import('../actions.js');
   const { start } = await import('../prototype/app.js');
   start();
+  pressUse.observe($('#askOut'), { childList: true, subtree: true });
 });
 
 beforeEach(() => {
+  autoUse = true;
   localStorage.clear();
   // The usage store keeps a copy in memory; start every test with no requests used today.
   localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: new Date().toISOString().slice(0, 10), used: 0 }));
@@ -65,15 +72,21 @@ const mainLabel = () => $('#main').textContent.trim();
 describe('ask box with the real actions', () => {
   test('main button runs fill then sign through the registry', async () => {
     expect(mainLabel()).toBe('Rellenar por mí');
+    autoUse = false;
     $('#main').click();
-    await vi.waitFor(() => expect($('#d_name')).not.toBeNull());
-    const values = { d_name: 'Ana Pérez Ruiz', d_dni: '12345678Z', d_address: 'Calle Mayor 1, Madrid', d_email: 'ana@example.com', d_phone: '600123123', d_iban: 'ES9121000418450200051332' };
-    document.querySelectorAll('#layer .field input').forEach(input => {
-      input.value = values[input.id];
-      input.dispatchEvent(new Event('input'));
-    });
-    $('#ds').click();
+    // no window: the box asks for each detail, and nothing goes in before the answer
+    await vi.waitFor(() => expect(guideText()).toBe('¿Tu nombre completo?'));
+    expect($('#layer .modal')).toBeNull();
+    expect($('#askIn').placeholder).toBe('Tu nombre completo');
+    expect($('.ask').classList.contains('convo-wide')).toBe(true); // the fill runs as a conversation in the expanded box
+    expect(mainLabel()).toBe('Rellenar por mí');
+    // several details in one message
+    send('Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid, ana@example.com');
     await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
+    // it ends with «Listo» and the chips of the next step
+    await vi.waitFor(() => expect($('#askOut .answer .anstext').textContent).toBe('Listo. Revisa los huecos.'));
+    await vi.waitFor(() => expect($$('#askOut .answer .guidebtns button').map(b => b.textContent)).toContain('Firmar'));
+    expect($('#askIn').placeholder).not.toBe('Tu nombre completo');
     // nothing saved: the preview is the empty spot with «Firma aquí», never the name in a script font (#196)
     expect($('#pages .sig.ghost').textContent).toBe('Firma aquí');
     expect($('#pages .sigrow').textContent).not.toContain('Ana Pérez Ruiz');
@@ -89,6 +102,30 @@ describe('ask box with the real actions', () => {
     await actions.run('undo', {});
     await actions.run('undo', {});
     await vi.waitFor(() => expect(mainLabel()).toBe('Rellenar por mí'));
+  });
+
+  test('saved details are shown in the box first: nothing goes in before Usar, and Cambiar walks them one by one', async () => {
+    autoUse = false;
+    await new Promise(resolve => setTimeout(resolve, 500)); // the button ignores clicks closer than 450 ms
+    $('#main').click();
+    await vi.waitFor(() => expect(guideText()).toMatch(/^Voy a usar: Nombre Ana Pérez Ruiz, DNI \/ NIE 12345678Z, Domicilio Calle Mayor 1, Madrid/));
+    expect(guideChip('Usar')).toBeTruthy();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(mainLabel()).toBe('Rellenar por mí');
+    expect($('#pages').textContent).not.toContain('Ana Pérez Ruiz');
+    guideChip('Cambiar').click();
+    await vi.waitFor(() => expect(guideText()).toBe('Nombre: Ana Pérez Ruiz'));
+    expect($('#pages').textContent).not.toContain('Ana Pérez');
+    send('Ana Pérez Gil');
+    await vi.waitFor(() => expect(guideText()).toBe('DNI / NIE: 12345678Z'));
+    guideChip('Dejar').click();
+    guideChip('Dejar').click();
+    guideChip('Dejar').click();
+    await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
+    expect($('#pages').textContent).toContain('Ana Pérez Gil');
+    await actions.run('undo', {});
+    await vi.waitFor(() => expect(mainLabel()).toBe('Rellenar por mí'));
+    await actions.run('set_detail', { key: 'name', value: 'Ana Pérez Ruiz' }); // the name the next tests expect
   });
 
   test('runs three steps in order with the AI tag and gives each its own undo entry', async () => {
@@ -480,22 +517,30 @@ describe('ask box in the app', () => {
     const second = sentBody(fetchFake, 1);
     expect(second.history.at(-1)).toEqual({ request: 'cuánto es la renta', result: 'Respuesta: Son 420 € al mes.' });
     expect(second.history.map(turn => turn.request)).not.toContain('y la fianza');
-    // the list: collapsed by default, opens upward with the turns, closes with Esc and with a click outside
-    const handle = $('.convo-handle');
-    await vi.waitFor(() => expect(handle.textContent).toMatch(/^Conversación \(\d+\)$/));
-    expect($('.convo-list').hidden).toBe(true);
-    handle.click();
-    expect($('.convo-list').hidden).toBe(false);
-    expect(handle.getAttribute('aria-expanded')).toBe('true');
+    // the conversation: folded by default, «Ampliar» next to the × of the answer expands the box with every turn, Esc folds it
+    const toggle = () => $('.convo-expand');
+    if ($('.ask.convo-wide')) toggle().click(); // a fill of an earlier test left it expanded
+    await vi.waitFor(() => expect(toggle().closest('.answer')).toBeTruthy());
+    expect($('.convo-handle')).toBeNull();
+    expect(toggle().getAttribute('aria-label')).toBe('Ampliar');
+    expect($('.convo').hidden).toBe(true);
+    toggle().click();
+    expect($('.convo').hidden).toBe(false);
+    expect($('.ask').classList.contains('convo-wide')).toBe(true);
+    expect(toggle().closest('.convo')).toBeTruthy();
+    expect(toggle().getAttribute('aria-label')).toBe('Reducir');
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
     const last = $$('.convo-turn').at(-1);
     expect(last.querySelector('.convo-req').textContent).toBe('y la fianza');
     expect(last.querySelector('.convo-ans').textContent).toBe('Dos meses.');
     expect($$('.convo-turn').at(-2).querySelector('.quote small').textContent).toBe('pág. 1');
+    expect($('#askOut .answer').classList.contains('convo-dup')).toBe(true); // the last answer shows once, in the list
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect($('.convo-list').hidden).toBe(true);
-    handle.click();
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    expect($('.convo-list').hidden).toBe(true);
+    expect($('.convo').hidden).toBe(true);
+    expect($('.ask').classList.contains('convo-wide')).toBe(false);
+    toggle().click();
+    toggle().click(); // «Reducir»
+    expect($('.convo').hidden).toBe(true);
   });
 
   test('stops at a call that is not registered and shows the message', async () => {
