@@ -4,7 +4,7 @@ import { getClientId } from '../client-id.js';
 import { WAKING_AFTER_MS, isApiAwake, markApiAwake } from '../api-wake.js';
 import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
-import { addRecordPage, recordPagePdf } from './record-page.js';
+import { recordPagePdf } from './record-page.js';
 import { createSendView } from './send-view.js';
 import { copyLink } from './copy-link.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
@@ -73,7 +73,7 @@ export const hasSends = () => createSendStore().count() > 0;
    sentPdf() -> Promise<Uint8Array> the bytes as Descargar PDF gives them, shrinkPdf(bytes, maxBytes) -> Promise<Uint8Array> a smaller copy (optional), signSites() -> Promise<{ spots, mine }>, blanks() -> { pages, fills },
    pagesKey() a key of the pages, contentKey() a key of the content,
    applySigned({ fileId, bytes, name, record, changed }) -> Promise: the file fileId becomes the signed copy, open or not (false when it was not applied), setTheirs(patch | null): patch { status, name, sentAt, reason, record },
-   toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
+   toast(text, canUndo, action), modal(html) -> element, close(), save(blob, filename) saves a file (optional: the record window offers Descargar registro), onError(error).
    deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs, phonePollMs, staggerMs. */
 export function startSend(host, deps = {}) {
   const client = markingAwake(deps.client ?? createSignRequestsClient({
@@ -212,6 +212,12 @@ export function startSend(host, deps = {}) {
     return { ok: true, link };
   }
 
+  /* The record of a signed send as its own PDF, saved with the name of the document. */
+  async function downloadRecord(entry) {
+    const bytes = await recordPagePdf({ ...entry.record, signerName: entry.record.signerName ?? entry.signer }, { lang: host.lang() });
+    host.save(new Blob([bytes], { type: 'application/pdf' }), `${host.docName() || 'Documento'} (registro de firma).pdf`);
+  }
+
   /* Whether the open document has a site for someone else: { now } when it is known (refresh), and otherwise { later }, a Promise of it. */
   function siteForWindow() {
     if (site.ready && site.key !== null && site.key === host.pagesKey()) return { now: Boolean(site.spot) };
@@ -225,7 +231,7 @@ export function startSend(host, deps = {}) {
   function open(prefWho, mode = null) {
     const entry = current();
     const action = sendAction(entry);
-    if (action === 'record' && entry.record) return view.showRecord(entry);
+    if (action === 'record' && entry.record) return view.showRecord(entry, { onDownload: host.save ? () => downloadRecord(entry) : null });
     if (action === 'copy') return copyAgain(entry);
     const certified = blocksSend({ hasCert: host.hasCert(), entry });
     const known = mode === 'sign' ? { now: true } : siteForWindow();
@@ -239,7 +245,7 @@ export function startSend(host, deps = {}) {
   }
 
   /* One look at the state of one file's send: it is forgotten when it no longer exists, saved when it was refused, and when it was signed
-     the signed copy with the record page becomes the file (host.applySigned). onScreen: the file is the one on screen, which hears it in a toast;
+     the signed copy, as she uploaded it, becomes the file (host.applySigned); the record is kept apart in the send. onScreen: the file is the one on screen, which hears it in a toast;
      a signed copy then waits until the open document is that file.
      Returns the state it leaves: waiting, signed, declined, gone, or rate_limited when the API asks to wait. */
   async function lookAt(fileId, { onScreen = false } = {}) {
@@ -272,7 +278,7 @@ export function startSend(host, deps = {}) {
         if (!log.ok) return log.reason === 'rate_limited' ? 'rate_limited' : 'waiting';
         answer.record = { ...answer.record, code: log.events };
       }
-      const bytes = await addRecordPage(signed.bytes, answer.record, { lang: host.lang() });
+      const { bytes } = signed; // the signed PDF stays as it was signed: its hash is the record's signedSha256, and the record is downloaded apart
       const changed = sentKeys.has(fileId) && host.fileId() === fileId && sentKeys.get(fileId) !== host.contentKey();
       // saved as signed first, so the page that applySigned paints already says «Firmado por …»; back to waiting if it is not applied
       // (unless the file and its send were dropped meanwhile)

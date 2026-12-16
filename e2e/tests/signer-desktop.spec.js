@@ -59,6 +59,8 @@ async function expectSignedBack(page, api) {
   expect(imagesOn(after, at)).toBe(imagesOn(before, at) + 1);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Laura ha firmado. Ya están las dos firmas.')).toBeVisible();
+  // the sender's copy is the PDF Laura signed, without a page for the record
+  await expect(thumbnails(page)).toHaveCount(after.getPageCount());
 }
 
 test('on a computer the link opens the app; Tu firma opens on Dibujar, she draws with the mouse and the sender gets it', async ({ page, browser, api }) => {

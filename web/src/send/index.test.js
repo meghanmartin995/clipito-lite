@@ -331,7 +331,7 @@ describe('the answer', () => {
     send.watch(null);
   });
 
-  test('a signature turns her copy into the signed PDF with the record page', async () => {
+  test('a signature turns her copy into the signed PDF as it was signed, without a record page', async () => {
     const signed = await makePdf({ pages: 2 });
     const { send, store, client, host } = setup({
       client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
@@ -343,7 +343,8 @@ describe('the answer', () => {
     expect(host.applySigned).toHaveBeenCalledTimes(1);
     const arg = host.applySigned.mock.calls[0][0];
     expect(arg).toMatchObject({ name: 'Laura', record, changed: false });
-    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(3);
+    expect(arg.bytes).toBe(signed); // the same bytes she signed, so their SHA-256 is the record's
+    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(2);
     expect(store.find('file-1')).toMatchObject({ status: 'signed', record });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(client.findForSender).toHaveBeenCalledTimes(1);
@@ -463,6 +464,25 @@ describe('the answer', () => {
     expect(layer.textContent).toContain('a'.repeat(64));
     expect(layer.textContent).toContain('b'.repeat(64));
     expect(layer.textContent).toContain('Firma electrónica simple');
+    expect(layer.textContent).toContain('El registro se guarda aparte del documento firmado.');
+    expect(layer.textContent).not.toContain('última página');
+    expect($('#recordDownload')).toBeNull(); // without host.save there is nothing to save with
+  });
+
+  test('Descargar registro saves the record alone as a PDF with the name of the document', async () => {
+    const save = vi.fn();
+    const { send, store } = setup({ host: { save } });
+    store.save('file-1', { ...sent, status: 'signed', record });
+    send.open();
+    expect($('#recordDownload').textContent).toBe('Descargar registro');
+    $('#recordDownload').click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const [blob, filename] = save.mock.calls[0];
+    expect(filename).toBe('Contrato (registro de firma).pdf');
+    expect(blob.type).toBe('application/pdf');
+    const doc = await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()));
+    expect(doc.getTitle()).toBe('Registro de firma');
+    expect(doc.getPageCount()).toBe(1);
   });
 
   test('the record window shows the time stamp with its time and authority', () => {
@@ -518,7 +538,7 @@ describe('Archivos', () => {
     expect(host.applySigned).toHaveBeenCalledTimes(1);
     const arg = host.applySigned.mock.calls[0][0];
     expect(arg).toMatchObject({ fileId: 'b', name: 'Laura', record, changed: false });
-    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(3);
+    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(2);
     expect(store.find('b')).toMatchObject({ status: 'signed', record });
     expect(onChange).toHaveBeenCalledWith('b');
     expect(onChange.mock.results[0].value).toBe('Firmado');
