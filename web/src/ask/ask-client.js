@@ -17,19 +17,78 @@ async function hasApiBody(response) {
 
 function readTranslation(value) {
   if (typeof value?.text !== 'string' || typeof value.language !== 'string') return null;
-  return { language: value.language, text: value.text, partial: value.partial === true };
+  const translation = { language: value.language, text: value.text, partial: value.partial === true };
+  // The model that translated, which can differ from the one that planned (the API always translates with Haiku).
+  return typeof value.model === 'string' && value.model ? { ...translation, model: value.model } : translation;
+}
+
+export const MODELS = ['sonnet', 'haiku'];
+const EVENT_STREAM = 'text/event-stream';
+
+/* Reads the SSE events of a streamed answer: each step and text event goes to onEvent as it arrives; the last event,
+   result or error, becomes { status, body }, the code and body the JSON answer would have had. null if the stream ends
+   without one. */
+export async function readEvents(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let end = null;
+  const handle = chunk => {
+    let event = 'message';
+    const data = [];
+    for (const line of chunk.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    let value;
+    try {
+      value = JSON.parse(data.join('\n'));
+    } catch {
+      return;
+    }
+    if (event === 'result') end = { status: 200, body: value };
+    else if (event === 'error') {
+      const { status, ...body } = value ?? {};
+      end = { status: Number.isInteger(status) ? status : 502, body };
+    } else if (event === 'step' || event === 'text') {
+      try { onEvent(value); } catch { /* a progress line that cannot be shown changes nothing */ }
+    }
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf('\n\n')) >= 0) {
+      handle(buffer.slice(0, cut));
+      buffer = buffer.slice(cut + 2);
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) handle(buffer);
+  return end;
+}
+
+/* A streamed answer as the same { status, json() } the JSON path reads. */
+async function streamed(response, onEvent) {
+  const end = await readEvents(response, onEvent);
+  if (!end) return { status: 500, json: async () => ({}) }; // cut before the result: unavailable, not asleep (asking again would count twice)
+  return { status: end.status, json: async () => end.body };
 }
 
 export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/api/ask`;
 
-  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, history, historySummary, translateOnServer = false }, { timeoutMs } = {}) {
+  /* With onEvent, asks for the answer as a stream: steps and the draft of the answer reach onEvent while the model writes,
+     and only the final, validated result is returned. model is 'sonnet' or 'haiku'; the API's default without it. */
+  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, history, historySummary, translateOnServer = false, model }, { timeoutMs, onEvent } = {}) {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const key = ownKey();
       const headers = { 'Content-Type': 'application/json', 'X-Client-Id': clientId() };
       if (typeof key === 'string' && key !== '') headers['X-Api-Key'] = key;
+      if (typeof onEvent === 'function') headers.Accept = EVENT_STREAM;
       let response;
       try {
         response = await fetch(url, {
@@ -48,11 +107,15 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
             // The conversation about this document (#211), already masked: the recent turns and the summary of the older ones.
             ...(Array.isArray(history) && history.length ? { history: history.map(t => ({ request: t.request, result: t.result })) } : {}),
             ...(typeof historySummary === 'string' && historySummary ? { history_summary: historySummary } : {}),
+            ...(MODELS.includes(model) ? { model } : {}),
           }),
           signal: controller.signal,
         });
       } catch {
         return { ...ASLEEP }; // network failure or an attempt cut at its time limit
+      }
+      if (headers.Accept && String(response.headers?.get?.('content-type') ?? '').includes(EVENT_STREAM)) {
+        response = await streamed(response, onEvent);
       }
       if (response.status === 401 && headers['X-Api-Key']) return { ok: false, reason: 'key_rejected', counted: false };
       if (SLEEPING_STATUSES.includes(response.status)) {

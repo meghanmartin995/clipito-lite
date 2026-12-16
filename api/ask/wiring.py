@@ -21,6 +21,8 @@ from api.ask.domain import (
     DAILY_LIMIT_PER_CLIENT,
     DAILY_LIMIT_PER_IP,
     DAILY_QUESTION_LIMIT,
+    DEFAULT_MODEL_CHOICE,
+    FALLBACK_MODEL_CHOICE,
     MONTHLY_BUDGET_USD,
     DailyLimits,
     is_budget_exhausted,
@@ -37,7 +39,7 @@ from api.ask.infrastructure.prompts import PROMPT_VERSION, PROMPTS
 from api.counters import Counters, counters_from_env
 
 if TYPE_CHECKING:
-    from api.ask.infrastructure.anthropic_model import HaikuModel
+    from api.ask.infrastructure.anthropic_model import ClaudeModel
     from api.ask.infrastructure.ollama_model import OllamaModel
 
 logger = logging.getLogger(__name__)
@@ -131,14 +133,24 @@ def prompt_version_from_env(environ: Mapping[str, str]) -> str:
     return raw
 
 
-def anthropic_model_from_env(environ: Mapping[str, str]) -> str:
+# Variable de entorno del id de Anthropic de cada modelo que se elige en la caja.
+MODEL_ENV = {"sonnet": "ANTHROPIC_MODEL_SONNET", "haiku": "ANTHROPIC_MODEL_HAIKU"}
+
+
+def anthropic_model_from_env(
+    environ: Mapping[str, str], choice: str = FALLBACK_MODEL_CHOICE
+) -> str:
+    """Id de Anthropic de `sonnet` o `haiku`: el de su variable si tiene precio en la tabla
+    de costes; si no, el de por defecto (`claude-sonnet-5-5` o `claude-haiku-5-5`)."""
     anthropic_model = _anthropic()
-    raw = (environ.get("ANTHROPIC_MODEL") or "").strip()
+    default = {"sonnet": anthropic_model.SONNET, "haiku": anthropic_model.HAIKU}[choice]
+    name = MODEL_ENV[choice]
+    raw = (environ.get(name) or "").strip()
     if not raw:
-        return anthropic_model.MODEL
+        return default
     if raw not in anthropic_model.PRICES_PER_MTOK:
-        logger.warning("ANTHROPIC_MODEL no admitido: se usa %s", anthropic_model.MODEL)
-        return anthropic_model.MODEL
+        logger.warning("%s no admitido: se usa %s", name, default)
+        return default
     return raw
 
 
@@ -164,7 +176,7 @@ def tracing_environment_from_env(environ: Mapping[str, str]) -> str:
 
 def model_from_env(
     environ: Mapping[str, str],
-) -> HaikuModel | OllamaModel | FakeModel:
+) -> ClaudeModel | OllamaModel | FakeModel:
     """Con `ASK_MODEL=fake`, el simulado; con `ANTHROPIC_API_KEY`, Claude; sin ella, Ollama."""
     prompt_version = prompt_version_from_env(environ)
     selected = (environ.get("ASK_MODEL") or "").strip()
@@ -179,7 +191,7 @@ def model_from_env(
         )
     api_key = (environ.get("ANTHROPIC_API_KEY") or "").strip()
     if api_key:
-        return _anthropic().HaikuModel(
+        return _anthropic().ClaudeModel(
             build_client(api_key),
             prompt_version=prompt_version,
             model=anthropic_model_from_env(environ),
@@ -188,6 +200,22 @@ def model_from_env(
     from api.ask.infrastructure.ollama_model import OllamaModel
 
     return OllamaModel(environ.get("OLLAMA_URL"), prompt_version=prompt_version)
+
+
+def model_choices(
+    haiku: object, environ: Mapping[str, str]
+) -> dict[str, ClaudeModel] | None:
+    """Los modelos que se eligen en la caja, con el mismo cliente: el Haiku que llega y un
+    Sonnet. `None` si el modelo no es Claude (Ollama o el simulado): responde siempre él."""
+    anthropic_model = _anthropic()
+    if not isinstance(haiku, anthropic_model.ClaudeModel):
+        return None
+    sonnet = anthropic_model.ClaudeModel(
+        haiku.client,
+        prompt_version=haiku.prompt_version,
+        model=anthropic_model_from_env(environ, "sonnet"),
+    )
+    return {"sonnet": sonnet, "haiku": haiku}
 
 
 @lru_cache(maxsize=1)
@@ -248,8 +276,11 @@ def _spend() -> CounterSpend:
 @lru_cache(maxsize=1)
 def get_answer_ask() -> AnswerAsk:
     model = model_from_env(os.environ)
+    models = model_choices(model, os.environ)
     return AnswerAsk(
-        model=model,
+        # Sin elección, responde el de por defecto (Haiku); traduce siempre Haiku.
+        model=models[DEFAULT_MODEL_CHOICE] if models else model,
+        models=models,
         translator=model,
         usage=CounterUsage(counters_from_env(os.environ)),
         limits=daily_limits_from_env(os.environ),
@@ -264,13 +295,15 @@ def own_key_answer_ask(api_key: str) -> Iterator[AnswerAsk]:
     """Caso de uso con un cliente de Anthropic de la clave propia, cerrado al salir."""
     client = build_client(api_key)
     try:
-        model = _anthropic().HaikuModel(
+        model = _anthropic().ClaudeModel(
             client,
             prompt_version=prompt_version_from_env(os.environ),
             model=anthropic_model_from_env(os.environ),
         )
+        models = model_choices(model, os.environ)
         yield AnswerAsk(
-            model=model,
+            model=models[DEFAULT_MODEL_CHOICE] if models else model,
+            models=models,
             translator=model,
             usage=_own_key_usage(),
             limits=own_key_limits_from_env(os.environ),

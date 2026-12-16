@@ -1,4 +1,4 @@
-import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
+import { test, expect, actions, answer, blocked, streamed, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
 import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
@@ -371,4 +371,33 @@ test('the second request carries the first as history, and the conversation list
   await ask(page, '¿y cuánto dura?');
   await expect(page.locator('#askOut').getByText('Tres meses.')).toBeVisible();
   expect(api.callsTo('POST', '/api/ask').at(-1).body.history.map(t => t.request)).toEqual(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
+});
+
+test('the model chip sends Haiku by default and Sonnet once chosen, and remembers it', async ({ page, api }) => {
+  const chip = page.getByRole('button', { name: 'Modelo: Haiku' });
+  await expect(chip).toBeVisible();
+  api.replyAsk(answer('Uno.'), answer('Dos.'));
+  await ask(page, '¿De qué va?');
+  await expect(page.locator('#askOut').getByText('Uno.')).toBeVisible();
+  await chip.click();
+  await page.getByRole('menuitemradio', { name: /Sonnet/ }).click();
+  await expect(page.getByRole('button', { name: 'Modelo: Sonnet' })).toBeVisible();
+  await ask(page, '¿Y la fecha?');
+  await expect(page.locator('#askOut').getByText('Dos.')).toBeVisible();
+  const [first, second] = api.callsTo('POST', '/api/ask');
+  expect(first.body.model).toBe('haiku');
+  expect(second.body.model).toBe('sonnet');
+  expect(first.headers.accept).toBe('text/event-stream');
+  expect(await page.evaluate(() => localStorage.getItem('clipito.ask-model'))).toBe('sonnet');
+});
+
+test('a streamed answer runs the validated result and names the model that answered', async ({ page, api }) => {
+  api.replyAsk(streamed(
+    [{ type: 'step', name: 'rotate_pages' }, { type: 'text', text: 'Giro' }],
+    { body: { blocked: false, message: null, model: 'claude-sonnet-5-5', route: 'llm', tool_calls: [{ name: 'rotate_pages', input: { pages: [1], degrees: 90 } }, { name: 'answer', input: { text: 'Girada.' } }] } },
+  ));
+  await ask(page, 'Gira la primera página');
+  await expect(page.locator('#pages .sheet').first()).toHaveCSS('aspect-ratio', '842 / 595');
+  await expect(page.locator('#askOut').getByText('Girada.')).toBeVisible();
+  await expect(page.locator('#askOut .ai')).toHaveAttribute('title', 'Responde una IA (Claude Sonnet 5.5). Puede equivocarse.');
 });

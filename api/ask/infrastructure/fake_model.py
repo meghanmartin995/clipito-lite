@@ -36,7 +36,9 @@ class FakeModel:
         items: Sequence[Any] | None = None,
         history: Sequence[Any] = (),
         history_summary: str = "",
+        on_event: Any = None,
     ) -> ModelReply:
+        # Sin streaming: los avances no se envían y la respuesta llega entera al final.
         # Una copia nueva en cada llamada: nadie muta la constante.
         return ModelReply(
             tool_calls=[

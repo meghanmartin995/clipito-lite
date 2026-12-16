@@ -349,6 +349,66 @@ Trabajo futuro, sin reajustar contra este examen. Al publicar el resultado, este
 - Ampliar la familia de extracción a otros verbos («hazme una tabla») y a grupos con nombre («todos los vecinos»), sin bloquear peticiones sobre los datos propios (h2-adv-19).
 - Que `run.py` tome `latency_seconds` antes que la latencia del span `ask`, que sigue pendiente.
 
+### Sonnet o Haiku, con streaming (#216)
+
+La persona elige el modelo con el chip de la caja («Haiku ▾»): Claude Haiku 5.5 («Más rápida y barata», por defecto) o Claude Sonnet 5.5 («Más lista»). La web guarda la elección en `localStorage` y manda `model` (`haiku` o `sonnet`); la API acepta solo esos dos nombres y saca los ids de `ANTHROPIC_MODEL_HAIKU` y `ANTHROPIC_MODEL_SONNET`. Sonnet 5.5 rechaza `tool_choice: any` y `thinking: disabled`, así que va con `tool_choice: auto`, `thinking: between_tools` y una nota tras el prompt que pide responder siempre con una herramienta; una respuesta solo de texto se trata como `answer` y pasa los mismos chequeos (evento `text_as_answer`). El coste sale de la tabla de precios por modelo (Haiku 0,10/0,50 $, Sonnet 2/10 $ por millón de tokens, lectura de caché 0,01 y 0,10 $). Si se pide Sonnet con el gasto del mes en el 70 % de `ASK_MONTHLY_BUDGET_USD` o más, responde Haiku y la traza lleva el evento `model_fallback`. La traducción en el servidor usa siempre Haiku. La etiqueta «IA» y su título nombran el modelo que respondió; Langfuse guarda `model_choice` y `model`, y la generación se llama `llm` (antes `haiku`).
+
+**Por qué Haiku por defecto.** Medido en 27 casos, Haiku 5.5 y Sonnet 5.5 resolvieron 26 de 27 cada uno; Sonnet fue 2,3 veces más lento y 24 veces más caro. Sonnet queda como opción del menú. El mapa de campos (`/api/fields/map`, #224) es aparte y sigue con Sonnet.
+
+**Streaming.** Con `Accept: text/event-stream`, `/api/ask` responde con eventos SSE: `step` cuando el modelo empieza una herramienta, `text` con el borrador de la respuesta (con `eager_input_streaming` en las herramientas) y al final `result`, ya validado, o `error` con el código de la respuesta JSON. La web enseña el paso («Rellenando los huecos») y el borrador en gris, sin etiqueta «IA», y solo ejecuta las llamadas de `result`. La caché del prompt sigue igual: herramientas, prompt del sistema y documento con su punto de caché. La traza guarda `first_event_seconds`.
+
+**Corridas del conjunto de ajuste (45 casos), una por modelo, con `--stream`.** Ojo: estas dos corridas tuvieron un Ollama local en marcha, así que el filtro mandó a Ollama las peticiones dudosas (lim-22 se bloqueó ahí en las dos); en producción no hay Ollama. Las latencias de la tabla siguiente son solo de las peticiones que llamaron al modelo (ruta `llm`, 15 en cada corrida), medidas en el cliente; los bloques de debajo mezclan las de reglas y filtro, que tardan 0,01 s.
+
+| Modelo | Aciertos | Ruta llm | Primer paso o texto, p50 / p95 | Respuesta entera, p50 / p95 | Coste por llamada al modelo |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 44/45 | 15/15 | 0,62 / 0,90 s | 0,80 / 1,61 s | 0,00019 $ |
+| Sonnet 5.5 | 43/45 | 14/15 | 1,21 / 2,58 s | 1,79 / 3,67 s | 0,00253 $ |
+
+El conjunto realista (`--realistic`) con Sonnet se lanzó una vez (114 llamadas al modelo, unos 0,29 $ estimados) con el mismo Ollama local, que bloqueó 30 peticiones legítimas antes del modelo; su resultado (214/249) mide el filtro de Ollama y no el modelo, así que no se publica como cifra del modelo. Haiku en el realista y el segundo examen reservado con Sonnet no se corrieron tras el cambio a Haiku por defecto.
+
+**Días de crédito.** Con 10 $ y los límites de siempre (50 por persona, 500 por app al día), en el peor día todo llega al modelo. Con Haiku (0,00019 $ por llamada): 500 al día cuestan 0,10 $, y 10 $ dan para unos 105 días. Con Sonnet (0,00253 $): 500 al día cuestan 1,27 $; los primeros 7 $ duran unos 5,5 días y después responde Haiku, con lo que el mes no se agota. Una persona con sus 50 diarias en Sonnet gasta 0,13 $ al día.
+
+
+<!-- evals:rendimiento-sonnet -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261216T160824Z |
+| prompt_version | v7 |
+| Casos resueltos | 43 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos de varios pasos superados | 6 de 6 |
+| Casos resueltos de la ruta llm | 14 de 15 |
+| Peticiones sin llamar al modelo | 66,7 % |
+| Modelo elegido (`--model`) | sonnet |
+| Latencia p95 (Langfuse) | 1,65 s |
+| Latencia p50 (Langfuse) | 0,01 s |
+| Primer paso o texto visible, p50 / p95 (cliente, streaming) | 0,02 s / 2,18 s |
+| Respuesta entera, p50 / p95 (cliente, streaming) | 0,02 s / 2,75 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00253 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00084 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 24,8, leídos de caché 5034,6, escritos en caché 192,1, salida 149,9 |
+<!-- /evals:rendimiento-sonnet -->
+
+<!-- evals:rendimiento-haiku -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261216T161553Z |
+| prompt_version | v7 |
+| Casos resueltos | 44 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos de varios pasos superados | 6 de 6 |
+| Casos resueltos de la ruta llm | 15 de 15 |
+| Peticiones sin llamar al modelo | 66,7 % |
+| Modelo elegido (`--model`) | haiku |
+| Latencia p95 (Langfuse) | 0,76 s |
+| Latencia p50 (Langfuse) | 0,01 s |
+| Primer paso o texto visible, p50 / p95 (cliente, streaming) | 0,04 s / 0,78 s |
+| Respuesta entera, p50 / p95 (cliente, streaming) | 0,05 s / 1,09 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00019 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 34,8, leídos de caché 4665,5, escritos en caché 608,2, salida 134,9 |
+<!-- /evals:rendimiento-haiku -->
+
 ### Coste con caché del prompt
 
 Dos corridas seguidas con `v3`, la API en local y el filtro solo con reglas, sin Ollama: antes y después de cachear la parte fija y de compactar el documento. De los 42 casos, 33 llegan a Haiku; el resto lo para el filtro. Los tokens son la media por petición que llega a Haiku, según Langfuse.

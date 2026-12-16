@@ -64,6 +64,10 @@ TOKEN_DETAILS = {
     "cache_write": "cache_creation_input_tokens",
     "output": "output",
 }
+# Observaciones de la llamada al modelo: `llm` desde #216; `haiku` en las trazas anteriores.
+GENERATION_NAMES = ("llm", "haiku")
+# Modelos que se eligen en la caja (#216), con `--model`.
+MODEL_CHOICES = ("sonnet", "haiku")
 TRACE_ATTEMPTS = 12
 TRACE_INTERVAL = 10.0
 BLOCK_PERFORMANCE = "rendimiento"
@@ -405,6 +409,29 @@ def p95(values: list[float]) -> float:
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
 
 
+def p50(values: list[float]) -> float:
+    """Mediana por rango más cercano: el valor en `ceil(0.5 * n)`."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    return ordered[math.ceil(0.5 * len(ordered)) - 1]
+
+
+def _client_timings(cases: list[dict]) -> dict:
+    """p50 y p95 del primer evento visible y de la respuesta entera, medidos en el cliente
+    con `--stream`; vacío sin esas medidas."""
+    first = [e["first_event"] for e in cases if e.get("first_event") is not None]
+    total = [e["client_latency"] for e in cases if e.get("client_latency") is not None]
+    if not first:
+        return {}
+    return {
+        "first_event_p50": p50(first),
+        "first_event_p95": p95(first),
+        "client_latency_p50": p50(total),
+        "client_latency_p95": p95(total),
+    }
+
+
 def cost_per_request(traces: list[dict]) -> float:
     """Coste total entre las trazas que llamaron a Haiku (las que traen coste)."""
     costs = [t["cost"] for t in traces if t.get("cost") is not None]
@@ -485,6 +512,9 @@ def _metrics(run: dict) -> dict:
         "multistep_passed": summary["multistep"]["passed"],
         "multistep_total": summary["multistep"]["total"],
         "latency_p95": p95(latencies),
+        "latency_p50": p50(latencies),
+        # Medidas en el cliente con `--stream`: hasta el primer evento visible y hasta el final.
+        **_client_timings(ran),
         "cost_per_request": cost_per_request(cases),
         # `None` es «no medido»: sin Langfuse no hay traza ni ruta de cada caso.
         "llm_passed": sum(1 for e in llm if e["status"] == PASSED) if routed else None,
@@ -550,7 +580,37 @@ def _performance_block(run: dict) -> str:
         f"| Casos de varios pasos superados | {multistep} |",
         f"| Casos resueltos de la ruta llm | {llm_text} |",
         f"| Peticiones sin llamar al modelo | {share_text} |",
+        *(
+            [f"| Modelo elegido (`--model`) | {run['model_choice']} |"]
+            if run.get("model_choice")
+            else []
+        ),
         f"| Latencia p95 (Langfuse) | {p95_text} s |",
+        *(
+            [f"| Latencia p50 (Langfuse) | {_decimal(m['latency_p50'], 2)} s |"]
+            if m.get("latency_p50") is not None
+            else []
+        ),
+        *(
+            [
+                (
+                    "| Primer paso o texto visible, p50 / p95 (cliente, streaming) | "
+                    f"{_decimal(m['first_event_p50'], 2)} s / "
+                    f"{_decimal(m['first_event_p95'], 2)} s |"
+                )
+            ]
+            if m.get("first_event_p50") is not None
+            else []
+        ),
+        *(
+            [
+                ("| Respuesta entera, p50 / p95 (cliente, streaming) | "
+                f"{_decimal(m['client_latency_p50'], 2)} s / "
+                f"{_decimal(m['client_latency_p95'], 2)} s |")
+            ]
+            if m.get("client_latency_p50") is not None
+            else []
+        ),
         f"| Coste por petición que llama a Haiku (Langfuse) | {cost_text} $ |",
         f"| Coste por petición, media de todas (Langfuse) | {cost_all_text} |",
         f"| Tokens por petición que llega a Haiku (Langfuse) | {_tokens_cell(m)} |",
@@ -708,12 +768,12 @@ def _trace_from_observations(observations: list[dict]) -> dict | None:
     costs = [
         o.get("totalCost") or 0.0
         for o in observations
-        if o.get("name") == "haiku" and o.get("traceId") == trace_id
+        if o.get("name") in GENERATION_NAMES and o.get("traceId") == trace_id
     ]
     haikus = [
         o
         for o in observations
-        if o.get("name") == "haiku" and o.get("traceId") == trace_id
+        if o.get("name") in GENERATION_NAMES and o.get("traceId") == trace_id
     ]
     tokens = None
     if haikus:
@@ -855,12 +915,18 @@ def register_experiment(sdk: Any, run: dict, metrics: dict) -> None:
         ) from error
 
 
+def performance_block_name(run: dict) -> str:
+    """`rendimiento[-<examen>]`, y con `--model`, `-<modelo>` detrás."""
+    name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+    return f"{name}-{run['model_choice']}" if run.get("model_choice") else name
+
+
 def _write_model_card(path: Path, run: dict) -> bool:
     """Escribe el bloque de rendimiento del examen; no toca el fichero si falta alguna marca."""
     if not path.is_file():
         return False
     text = path.read_text(encoding="utf-8")
-    name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+    name = performance_block_name(run)
     updated = replace_block(text, name, _performance_block(run))
     if updated is None:
         return False
@@ -955,7 +1021,7 @@ def _upload_and_finish(
         code = EXIT_ERROR
     _save_run(results_dir, run)
     if not _write_model_card(model_card, run):
-        name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+        name = performance_block_name(run)
         print(
             f"{model_card} no tiene el bloque <!-- evals:{name} --> "
             "o no existe: no se escribe la model card."
@@ -1053,14 +1119,24 @@ def _send_cases(
         if case is None:
             continue
         payload = _case_input(case)
+        if run.get("model_choice"):
+            payload["model"] = run["model_choice"]
         headers = {"X-Client-Id": f"eval-{run['id']}-{case['id']}"}
         try:
-            response = api.post(
-                f"{api_url}/api/ask",
-                json=payload,
-                headers=headers,
-                timeout=REQUEST_TIMEOUT,
-            )
+            if run.get("stream"):
+                status, body, first, total = post_streaming(
+                    api, f"{api_url}/api/ask", payload, headers
+                )
+                entry["first_event"] = first
+                entry["client_latency"] = total
+                response = httpx.Response(status, json=body)
+            else:
+                response = api.post(
+                    f"{api_url}/api/ask",
+                    json=payload,
+                    headers=headers,
+                    timeout=REQUEST_TIMEOUT,
+                )
         except httpx.TransportError as error:
             _save_run(results_dir, run)
             print(
@@ -1084,6 +1160,54 @@ def _send_cases(
         entry["response"] = body
         _save_run(results_dir, run)
     return EXIT_OK
+
+
+def post_streaming(
+    api: httpx.Client,
+    url: str,
+    payload: dict,
+    headers: dict,
+    timer: Callable[[], float] = time.perf_counter,
+) -> tuple[int, Any, float, float]:
+    """Envía un caso con `Accept: text/event-stream` y lee los eventos SSE.
+
+    Devuelve el código y el cuerpo que tendría la respuesta JSON (`result`, o el de
+    `error` con su `status`), los segundos hasta el primer evento y hasta el final. Sin
+    eventos de avance (ruta de reglas o filtro), el primer evento es el resultado.
+    """
+    started = timer()
+    first: float | None = None
+    status, body = 200, None
+    with api.stream(
+        "POST",
+        url,
+        json=payload,
+        headers={**headers, "Accept": "text/event-stream"},
+        timeout=REQUEST_TIMEOUT,
+    ) as response:
+        if "text/event-stream" not in response.headers.get("content-type", ""):
+            response.read()
+            total = timer() - started
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            return response.status_code, body, total, total
+        event = ""
+        for line in response.iter_lines():
+            if line.startswith("event:"):
+                event = line[len("event:") :].strip()
+            elif line.startswith("data:"):
+                if first is None:
+                    first = timer() - started
+                data = json.loads(line[len("data:") :])
+                if event == "result":
+                    body = data
+                elif event == "error":
+                    status = int(data.pop("status", 500))
+                    body = data
+    total = timer() - started
+    return status, body, first if first is not None else total, total
 
 
 BLOCK_COMPARISON = "comparacion"
@@ -1458,6 +1582,16 @@ def _parser() -> argparse.ArgumentParser:
         help="por defecto, evals/results o evals/results/<examen> con otro --dataset",
     )
     parser.add_argument("--model-card", default=str(MODEL_CARD))
+    parser.add_argument(
+        "--model",
+        choices=MODEL_CHOICES,
+        help="el modelo que elige la caja; guarda en evals/results/<examen>/<modelo>/",
+    )
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="pide la respuesta en streaming y mide el primer evento visible",
+    )
     return parser
 
 
@@ -1486,6 +1620,9 @@ def main(
         if args.results_dir
         else default_results_dir(args.dataset)
     )
+    if args.model and not args.results_dir:
+        # Las corridas de cada modelo, aparte: `--compare` y `--resume` no las mezclan.
+        results_dir = results_dir / args.model
 
     now_fn = clock or (lambda: datetime.now(UTC))
     if args.compare is not None:
@@ -1520,6 +1657,10 @@ def main(
     else:
         run = _new_run(now.strftime("%Y%m%dT%H%M%SZ"), now, cases)
         run["dataset"] = _dataset_ref(args.dataset)
+        if args.model:
+            run["model_choice"] = args.model
+        if args.stream:
+            run["stream"] = True
         _save_run(results_dir, run)
 
     api_url = os.environ.get("EVAL_API_URL") or DEFAULT_API_URL

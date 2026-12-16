@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any, Protocol, TypeVar
 
 from api.ask.domain import (
     BLOCKED_MESSAGE,
+    DEFAULT_MODEL_CHOICE,
     MAX_TRANSLATION_CHARS,
     MONTHLY_BUDGET_USD,
     AddedItem,
@@ -35,14 +36,23 @@ from api.ask.domain import (
     is_limit_reached,
     is_question_limit_reached,
     limit_reached,
+    model_for,
     month_of,
     not_found_answer,
     plan_by_rules,
     restore_markers,
     restore_translation,
+    text_reply_as_answer,
     too_many_steps_answer,
     translation_source,
 )
+
+# Lo que el modelo deja ver mientras responde (#216), para la web en streaming:
+# `{"type": "step", "name": ...}` cuando empieza una llamada a una herramienta y
+# `{"type": "text", "text": ...}` con el borrador de la respuesta hasta ese momento.
+# Son avances: la web solo ejecuta las llamadas validadas que llegan al final.
+ModelEvent = dict[str, Any]
+OnEvent = Callable[[ModelEvent], None]
 
 # Motivo con el que el guardrail de salida descarta un plan de más de `max_steps` pasos.
 TOO_MANY_STEPS = "too_many_steps"
@@ -196,6 +206,10 @@ class AskTrace:
     # el resumen de los turnos más antiguos.
     history: list[dict[str, str]] = field(default_factory=list)
     history_summary: str = ""
+    # Modelo que pidió la persona (`sonnet` o `haiku`); `model` es el que respondió.
+    model_choice: str = ""
+    # Segundos hasta el primer avance visible (un paso o texto); `None` sin streaming.
+    first_event_seconds: float | None = None
 
 
 class Guards(Protocol):
@@ -230,6 +244,7 @@ class ActionModel(Protocol):
         items: Sequence[AddedItem] | None = None,
         history: Sequence[HistoryTurn] = (),
         history_summary: str = "",
+        on_event: OnEvent | None = None,
     ) -> ModelReply: ...
 
 
@@ -277,8 +292,12 @@ class AnswerAsk:
         spend: SpendRepository | None = None,
         budget: float | None = None,
         translator: DocumentTranslator | None = None,
+        models: Mapping[str, ActionModel] | None = None,
     ) -> None:
+        """`models` son los modelos que la persona elige, por nombre (`sonnet`, `haiku`);
+        sin ellos, responde siempre `model`."""
         self._translator = translator
+        self._models = dict(models or {})
         self._usage_lock = threading.Lock()
         self._guards = guards
         self._model = model
@@ -295,7 +314,9 @@ class AnswerAsk:
         """Dice si la caja está en pausa por un error de crédito o de límite del modelo."""
         return self._pause.active(self._clock.elapsed())
 
-    def answer(self, command: AskCommand) -> AskAnswer:
+    def answer(self, command: AskCommand, on_event: OnEvent | None = None) -> AskAnswer:
+        """Responde a la petición. Con `on_event`, avisa de cada avance del modelo mientras
+        responde; la respuesta validada es siempre la que devuelve."""
         started = self._clock.elapsed()
         day = self._clock.today()
         usage = self._usage.find(day, command.client_id, command.ip)
@@ -320,14 +341,47 @@ class AnswerAsk:
             ],
             history_summary=masked.history_summary,
         )
+        events = None
+        if on_event is not None:
+            events = self._visible_events(command, mapping, trace, started, on_event)
         try:
-            answer = self._run(command, masked, mapping, trace)
+            answer = self._run(command, masked, mapping, trace, events)
         finally:
             trace.latency_seconds = self._clock.elapsed() - started
             self._metrics.count(trace.outcome)
             self._metrics.latency(trace.latency_seconds)
             trace_id = self._record_trace(trace)
         return replace(answer, trace_id=trace_id)
+
+    def _visible_events(
+        self,
+        command: AskCommand,
+        mapping: dict[str, str],
+        trace: AskTrace,
+        started: float,
+        on_event: OnEvent,
+    ) -> OnEvent:
+        """Avisos del modelo para la web: el borrador sin marcadores, con las mismas reglas
+        que la respuesta final, y la hora del primero en la traza."""
+
+        def forward(event: ModelEvent) -> None:
+            if trace.first_event_seconds is None:
+                trace.first_event_seconds = self._clock.elapsed() - started
+            if event.get("type") == "text":
+                draft = {
+                    "name": "answer",
+                    "input": {"text": str(event.get("text", ""))},
+                }
+                text = restore_markers([draft], mapping, command.request)[0]["input"][
+                    "text"
+                ]
+                event = {"type": "text", "text": text}
+            try:
+                on_event(event)
+            except Exception:  # noqa: BLE001 - un aviso perdido no cambia la respuesta
+                logger.warning("No se pudo enviar un avance de la respuesta")
+
+        return forward
 
     def _is_over_limit(self, usage: DailyUsage) -> bool:
         actions_left = not is_limit_reached(usage, self._limits)
@@ -404,6 +458,7 @@ class AnswerAsk:
         masked: AskCommand,
         mapping: dict[str, str],
         trace: AskTrace,
+        on_event: OnEvent | None = None,
     ) -> AskAnswer:
         day = self._clock.today()
         month = month_of(day)
@@ -446,13 +501,18 @@ class AnswerAsk:
                 trace.outcome = "budget"
                 raise budget_exhausted()
             actions_left = self._count(command, day, trace)
-        reply = self._plan(command, masked, trace, month, by_rules)
+        reply = self._plan(command, masked, trace, month, by_rules, on_event)
         trace.model_tool_calls = reply.tool_calls
         trace.model = reply.model
         trace.prompt_version = reply.prompt_version
 
+        # Sin uso forzado de herramientas (Sonnet), el modelo puede responder solo con
+        # texto: cuenta como `answer` y pasa por los mismos chequeos.
+        planned = text_reply_as_answer(reply.tool_calls, reply.text)
+        if planned is not reply.tool_calls:
+            trace.events.append({"guard": "output", "reason": "text_as_answer"})
         valid, dropped = self._guards.validate(
-            clip_answers(reply.tool_calls), command.page_count
+            clip_answers(planned), command.page_count
         )
         valid, unnamed = drop_unnamed_details(valid, masked.request)
         valid = ask_for_signature(valid, masked.request, command.has_signature)
@@ -546,6 +606,7 @@ class AnswerAsk:
         trace: AskTrace,
         month: date,
         by_rules: list[dict[str, Any]] | None,
+        on_event: OnEvent | None = None,
     ) -> ModelReply:
         """Plan de la ruta de reglas si ya lo hay (`by_rules`); si no, el del modelo."""
         if by_rules is not None:
@@ -554,10 +615,13 @@ class AnswerAsk:
                 tool_calls=by_rules, prompt_version=self._model.prompt_version
             )
         trace.route = "llm"
+        model = self._choose_model(command, month, trace)
+        # Solo con avisos: los modelos que no hacen streaming no reciben el argumento.
+        extra: dict[str, Any] = {} if on_event is None else {"on_event": on_event}
         return self._call_model(
             trace,
             month,
-            lambda: self._model.plan(
+            lambda: model.plan(
                 masked.request,
                 masked.page_text,
                 command.page_count,
@@ -566,8 +630,42 @@ class AnswerAsk:
                 items=command.items,
                 history=masked.history,
                 history_summary=masked.history_summary,
+                **extra,
             ),
         )
+
+    def _choose_model(
+        self, command: AskCommand, month: date, trace: AskTrace
+    ) -> ActionModel:
+        """El modelo que pide la persona (Haiku sin elección); Haiku si pide Sonnet y el gasto
+        del mes pasa del 70 %.
+
+        La traza guarda lo pedido y, si cambia, por qué."""
+        if not self._models:
+            return self._model
+        asked = command.model_choice or DEFAULT_MODEL_CHOICE
+        spend = self._spend.find(month) if self._spend is not None else None
+        chosen = model_for(asked, spend, self._budget)
+        if chosen not in self._models:
+            chosen = (
+                DEFAULT_MODEL_CHOICE
+                if DEFAULT_MODEL_CHOICE in self._models
+                else next(iter(self._models))
+            )
+        trace.model_choice = asked
+        if chosen != asked:
+            trace.events.append(
+                {
+                    "guard": "budget",
+                    "reason": "model_fallback",
+                    "from": asked,
+                    "to": chosen,
+                }
+            )
+            logger.info(
+                "Gasto del mes en el 70 %% del presupuesto: %s pasa a %s", asked, chosen
+            )
+        return self._models[chosen]
 
     def _call_model(
         self,
@@ -637,6 +735,7 @@ class AnswerAsk:
             "language": language,
             "text": reply.text,
             "partial": len(whole) > MAX_TRANSLATION_CHARS,
+            "model": reply.model or None,
         }
 
     def _is_off_topic(self, masked: AskCommand, call: dict[str, Any]) -> bool:

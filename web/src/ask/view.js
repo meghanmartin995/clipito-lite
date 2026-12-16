@@ -223,10 +223,38 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   function stopWaiting() {
-    if (out.querySelector('.waiting, .waking')) out.innerHTML = '';
+    if (out.querySelector('.waiting, .waking, .pending')) out.innerHTML = '';
     waiting?.close();
     waiting = null;
     syncSend();
+  }
+
+  /* What the model is doing while it answers (a streamed event): a step it starts, as «Rellenando los huecos» next to the
+     dots, or the draft of its answer. Nothing runs from here: the steps run only after the API validates them, and the
+     validated answer replaces the draft. event: { type: 'step', name } or { type: 'text', text }. */
+  function showProgress(event) {
+    const bubble = out.querySelector('.answer.pending') ?? out.querySelector('.dots')?.closest('.answer');
+    if (!bubble) return;
+    bubble.classList.add('pending');
+    if (event?.type === 'step') {
+      const doing = nameIn(texts.doing, { name: event.name });
+      if (!doing || bubble.querySelector('.anstext')) return;
+      let line = bubble.querySelector('.doing');
+      if (!line) {
+        line = root.createElement('span');
+        line.className = 'doing';
+        bubble.append(line);
+      }
+      line.textContent = doing;
+    } else if (event?.type === 'text' && typeof event.text === 'string' && event.text.trim()) {
+      let draft = bubble.querySelector('.anstext');
+      if (!draft) {
+        draft = root.createElement('span');
+        draft.className = 'anstext draft';
+        bubble.replaceChildren(draft);
+      }
+      draft.textContent = event.text;
+    }
   }
 
   /* The tooltip of the IA label: which AI answers, by the model that did. */
@@ -266,7 +294,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     };
     const labelled = Boolean(currentModel || currentRoute);
     for (const answer of out.querySelectorAll('.answer:not(.notice):not(.waking)')) {
-      if (answer.classList.contains('waiting')) continue;
+      if (answer.classList.contains('waiting') || answer.querySelector('.dots') || answer.classList.contains('pending')) continue;
       const tag = answer.querySelector(':scope > .ansmeta > .ai');
       if (!labelled) {
         tag?.remove();
@@ -460,5 +488,5 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     return `${texts.did} ${stepNames(steps).join(', ')}.`;
   }
 
-  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showThinking, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showThinking, showWaking, showNotice, stopWaiting, showProgress, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
 }

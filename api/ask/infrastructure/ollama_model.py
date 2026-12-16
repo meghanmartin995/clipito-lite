@@ -77,7 +77,9 @@ class OllamaModel:
         items: Sequence[Any] | None = None,
         history: Sequence[Any] = (),
         history_summary: str = "",
+        on_event: Any = None,
     ) -> ModelReply:
+        # Sin streaming: los avances no se envían y la respuesta llega entera al final.
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         data = self._chat(
             {

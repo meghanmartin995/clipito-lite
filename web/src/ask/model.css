@@ -1,0 +1,9 @@
+.askform .model-chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px;border-radius:999px;flex:none;color:var(--muted);font-size:12px;transition:background .15s,color .15s}
+.askform .model-chip:hover,.askform .model-chip[aria-expanded="true"]{background:var(--hover);color:var(--text)}
+.model-menu{display:grid;gap:2px;justify-self:end;width:max-content;min-width:200px;padding:4px;border-radius:14px;background:var(--raised);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
+.model-menu[hidden]{display:none}
+.model-menu button{display:grid;gap:1px;padding:7px 10px;border-radius:10px;text-align:left;color:var(--text)}
+.model-menu button:hover,.model-menu button:focus-visible{background:var(--hover)}
+.model-menu button[aria-checked="true"] b{color:var(--accent)}
+.model-menu b{font-size:13px;font-weight:500}
+.model-menu small{font-size:12px;color:var(--muted)}

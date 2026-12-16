@@ -453,7 +453,10 @@ describe('ask box in the app', () => {
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
     // history and history_summary (#211) come with the conversation of earlier tests on this document
-    expect(Object.keys(sentBody(fetchFake)).filter(key => !key.startsWith('history')).sort()).toEqual(['current_page', 'has_signature', 'items', 'page_count', 'pages', 'request', 'translate_on_server']);
+    expect(Object.keys(sentBody(fetchFake)).filter(key => !key.startsWith('history')).sort()).toEqual(['current_page', 'has_signature', 'items', 'model', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // Haiku unless the person chose Sonnet; the answer comes as a stream
+    expect(sentBody(fetchFake).model).toBe('haiku');
+    expect(init.headers.Accept).toBe('text/event-stream');
     // what was added to the pages, without the text of a text
     expect(Array.isArray(sentBody(fetchFake).items)).toBe(true);
     // every page with its number, and the current one; no note, since the document was not sent
@@ -954,5 +957,66 @@ describe('ask box with the AI of the browser and the new answers', () => {
       await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento'));
       expect($('#askOut .answer .ai')).toBeNull();
     });
+  });
+});
+
+
+describe('model choice and streamed answers (#216)', () => {
+  const chip = () => $('#askForm .model-chip');
+  const menu = () => $('.model-menu');
+  const option = model => $(`.model-menu [data-model="${model}"]`);
+
+  test('a small chip in the ask box names the model and opens two options with one line each', () => {
+    expect(chip().textContent).toBe('Haiku');
+    expect(menu().hidden).toBe(true);
+    chip().click();
+    expect(menu().hidden).toBe(false);
+    expect(chip().getAttribute('aria-expanded')).toBe('true');
+    expect($$('.model-menu [role="menuitemradio"]').map(item => item.textContent)).toEqual(['SonnetMás lista', 'HaikuMás rápida y barata']);
+    expect(option('haiku').getAttribute('aria-checked')).toBe('true');
+    menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu().hidden).toBe(true);
+  });
+
+  test('choosing Sonnet sends it and is remembered', async () => {
+    const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'listo' } }]));
+    chip().click();
+    option('sonnet').click();
+    expect(chip().textContent).toBe('Sonnet');
+    expect(localStorage.getItem('clipito.ask-model')).toBe('sonnet');
+    send('pregunta');
+    await vi.waitFor(() => expect(answerText()).toBe('listo'));
+    expect(sentBody(fetchFake).model).toBe('sonnet');
+    chip().click();
+    option('haiku').click();
+    expect(localStorage.getItem('clipito.ask-model')).toBe('haiku');
+  });
+
+  test('shows each streamed step and the draft, then runs only the validated result', async () => {
+    const encoder = new TextEncoder();
+    let push;
+    const body = new ReadableStream({ start(controller) { push = controller; } });
+    const event = (name, data) => push.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`));
+    stubApi({ status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body });
+    send('dime la renta');
+    await vi.waitFor(() => expect($('#askOut .dots')).not.toBeNull());
+    event('step', { type: 'step', name: 'fill' });
+    await vi.waitFor(() => expect($('#askOut .doing')?.textContent).toBe('Rellenando los huecos'));
+    event('text', { type: 'text', text: 'La renta es' });
+    await vi.waitFor(() => expect($('#askOut .anstext.draft')?.textContent).toBe('La renta es'));
+    // a draft carries no IA label: only the validated answer does
+    expect($('#askOut .ai')).toBeNull();
+    event('result', { blocked: false, message: null, model: 'claude-sonnet-5-5', route: 'llm', tool_calls: [{ name: 'answer', input: { text: 'No lo encuentro en el documento' } }] });
+    push.close();
+    await vi.waitFor(() => expect(answerText()).toBe('No lo encuentro en el documento'));
+    expect($('#askOut .draft')).toBeNull();
+    expect($('#askOut .ai').title).toBe('Responde una IA (Claude Sonnet 5.5). Puede equivocarse.');
+  });
+
+  test('a streamed error keeps its status: a 429 says the limit', async () => {
+    const text = 'event: error\ndata: {"status": 429, "detail": "Límite de hoy alcanzado", "error": "limit_reached"}\n\n';
+    stubApi({ status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body: new Response(text).body });
+    send('pregunta');
+    await vi.waitFor(() => expect(answerText()).toBe('Límite de hoy alcanzado'));
   });
 });

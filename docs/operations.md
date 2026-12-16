@@ -320,7 +320,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | Variable | Dónde vive | Cómo se recupera |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Render (secreto) | Crear una clave nueva en el workspace de Clipito Lite de la Claude Console, revocar la anterior y pegarla en Render |
-| `ANTHROPIC_MODEL`, `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `CONVERT_LIMIT_PER_IP` y `PORT` de la API | `render.yaml` | Están en el repositorio |
+| `ANTHROPIC_MODEL_SONNET`, `ANTHROPIC_MODEL_HAIKU`, `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `CONVERT_LIMIT_PER_IP` y `PORT` de la API | `render.yaml` | Están en el repositorio |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Render y secretos de Actions (`ai-usage.yml`, `langfuse-export.yml`) | Crear un par nuevo en los ajustes del proyecto de Langfuse, borrar el anterior y pegarlo en los dos sitios |
 | `LANGFUSE_HOST` | Render y secretos de Actions | Es la dirección de Langfuse Cloud en la UE, la misma de `.env.example` |
 | `SENTRY_DSN` | Render | El DSN del proyecto `api` en los ajustes de Sentry |

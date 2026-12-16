@@ -22,6 +22,16 @@ MAX_REQUEST_CHARS = 1_000
 # de citas (`SEND_STATUS_HEADING` de api/guards/output.py) la reconoce.
 SEND_STATUS_HEADING = "Estado del envío a firmar de este documento:"
 MONTHLY_BUDGET_USD = 10.0
+# Modelos que la persona elige en la caja (#216): Haiku, por defecto, o Sonnet. La API solo
+# acepta estos nombres; los ids de Anthropic de cada uno salen del entorno (`api/ask/wiring.py`).
+MODEL_CHOICES = ("sonnet", "haiku")
+# Haiku por defecto: en 27 casos medidos, Haiku 5.5 y Sonnet 5.5 resolvieron 26; Sonnet fue
+# 2,3 veces más lento y 24 veces más caro.
+DEFAULT_MODEL_CHOICE = "haiku"
+# Con el gasto del mes en el 70 % del presupuesto o más, la caja usa Haiku aunque se pida
+# Sonnet: el resto del mes sigue respondiendo con lo que queda.
+FALLBACK_MODEL_CHOICE = "haiku"
+FALLBACK_BUDGET_SHARE = 0.7
 
 BLOCKED_MESSAGE = "Solo puedo ayudarte con este documento"
 LIMIT_MESSAGE = "Límite de hoy alcanzado"
@@ -507,6 +517,8 @@ class AskCommand:
     # recientes, del más antiguo al más reciente.
     history: tuple[HistoryTurn, ...] = ()
     history_summary: str = ""
+    # Modelo que pide la persona (`MODEL_CHOICES`); vacío, el de por defecto.
+    model_choice: str = ""
 
     @property
     def document_text(self) -> str:
@@ -536,6 +548,7 @@ class AskCommand:
         items: Sequence[AddedItem] | None = None,
         history: Sequence[HistoryTurn] | None = None,
         history_summary: str = "",
+        model_choice: str = "",
     ) -> AskCommand:
         """Valida la petición y arma el texto del documento que ve el modelo.
 
@@ -553,6 +566,8 @@ class AskCommand:
         if items is not None:
             _check_items(items, page_count)
         _check_history(history or (), history_summary or "")
+        if model_choice and model_choice not in MODEL_CHOICES:
+            raise invalid_request("Modelo no admitido")
         command = cls(
             request,
             "",
@@ -564,6 +579,7 @@ class AskCommand:
             items=None if items is None else tuple(items),
             history=tuple(history or ()),
             history_summary=history_summary or "",
+            model_choice=model_choice,
         )
         note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
@@ -1667,7 +1683,34 @@ def is_budget_exhausted(spend: MonthlySpend, budget: float) -> bool:
     return spend.spent >= budget
 
 
+def is_budget_tight(spend: MonthlySpend, budget: float) -> bool:
+    """Dice si el gasto del mes llegó al 70 % del presupuesto: desde ahí, Sonnet pasa a Haiku."""
+    return spend.spent >= FALLBACK_BUDGET_SHARE * budget
+
+
+def model_for(choice: str, spend: MonthlySpend | None, budget: float) -> str:
+    """El modelo que responde: el elegido, o Haiku si se pidió Sonnet y el gasto del mes ya
+    está en el 70 %.
+
+    Sin gasto que mirar (la clave propia de la persona), siempre el elegido.
+    """
+    chosen = choice if choice in MODEL_CHOICES else DEFAULT_MODEL_CHOICE
+    tight = spend is not None and is_budget_tight(spend, budget)
+    return FALLBACK_MODEL_CHOICE if tight else chosen
+
+
 class SpendRepository(Protocol):
     def find(self, month: date) -> MonthlySpend: ...
 
     def record(self, month: date, cost: float) -> None: ...
+
+
+def text_reply_as_answer(tool_calls: list[dict], text: str) -> list[dict]:
+    """Una respuesta solo de texto, sin llamadas, como una `answer` con ese texto.
+
+    Con `tool_choice: auto` (Sonnet), el modelo puede responder con texto suelto; pasa por
+    los mismos chequeos que cualquier `answer`. Con alguna llamada, las llamadas tal cual.
+    """
+    if tool_calls or not (text or "").strip():
+        return tool_calls
+    return [{"name": "answer", "input": {"text": text.strip()}}]

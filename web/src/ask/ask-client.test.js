@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createAskClient } from './ask-client.js';
+import { createAskClient, readEvents } from './ask-client.js';
 
 const reply = (status, body) => vi.fn(async () => ({ status, json: async () => body }));
 const make = fetch => createAskClient({ baseUrl: 'http://api.test/', fetch, clientId: () => 'id-1' });
@@ -217,5 +217,52 @@ describe('ask client with the new fields', () => {
     const result = await make(reply(200, { blocked: false, tool_calls: [], model: 7, translation: { language: 'en' } })).ask(input);
     expect(result).toMatchObject({ model: null, translation: null });
     expect((await make(reply(200, { blocked: false, tool_calls: [], model: '' })).ask(input)).model).toBeNull();
+  });
+});
+
+describe('model and streaming (#216)', () => {
+  const sse = text => ({ status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body: new Response(text).body });
+
+  test('sends the chosen model, only sonnet or haiku', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    await make(fetch).ask({ ...input, model: 'haiku' });
+    await make(fetch).ask({ ...input, model: 'opus' });
+    expect(JSON.parse(fetch.mock.calls[0][1].body).model).toBe('haiku');
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).not.toHaveProperty('model');
+  });
+
+  test('with onEvent asks for a stream, passes the progress on and returns the validated result', async () => {
+    const events = [
+      'event: step\ndata: {"type": "step", "name": "fill"}\n\n',
+      'event: text\ndata: {"type": "text", "text": "Hola"}\n\n',
+      'event: result\ndata: {"blocked": false, "model": "claude-sonnet-5-5", "tool_calls": [{"name": "fill", "input": {}}], "translation": {"language": "en", "text": "Hi", "model": "claude-haiku-5-5"}}\n\n',
+    ].join('');
+    const fetch = vi.fn(async () => sse(events));
+    const seen = [];
+    const result = await make(fetch).ask(input, { onEvent: event => seen.push(event) });
+    expect(fetch.mock.calls[0][1].headers.Accept).toBe('text/event-stream');
+    expect(seen).toEqual([{ type: 'step', name: 'fill' }, { type: 'text', text: 'Hola' }]);
+    expect(result).toMatchObject({ ok: true, model: 'claude-sonnet-5-5', toolCalls: [{ name: 'fill', input: {} }] });
+    expect(result.translation).toEqual({ language: 'en', text: 'Hi', partial: false, model: 'claude-haiku-5-5' });
+  });
+
+  test('a streamed error has the meaning of its status', async () => {
+    const budget = 'event: error\ndata: {"status": 429, "detail": "x", "error": "budget_exhausted"}\n\n';
+    expect(await make(vi.fn(async () => sse(budget))).ask(input, { onEvent: () => {} })).toEqual({ ok: false, reason: 'budget_exhausted', counted: false });
+    const failed = 'event: error\ndata: {"status": 502, "detail": "No se pudo atender la petición"}\n\n';
+    expect(await make(vi.fn(async () => sse(failed))).ask(input, { onEvent: () => {} })).toEqual({ ok: false, reason: 'unavailable', counted: true });
+  });
+
+  test('a stream cut before its result is unavailable, not asleep', async () => {
+    const cut = 'event: step\ndata: {"type": "step", "name": "fill"}\n\n';
+    expect(await make(vi.fn(async () => sse(cut))).ask(input, { onEvent: () => {} })).toEqual({ ok: false, reason: 'unavailable', counted: false });
+  });
+
+  test('an event split across chunks is read whole', async () => {
+    const encoder = new TextEncoder();
+    const parts = ['event: res', 'ult\ndata: {"blocked": false, "tool_c', 'alls": []}\n', '\n'];
+    const body = new ReadableStream({ start(controller) { parts.forEach(part => controller.enqueue(encoder.encode(part))); controller.close(); } });
+    const result = await readEvents({ body }, () => {});
+    expect(result).toEqual({ status: 200, body: { blocked: false, tool_calls: [] } });
   });
 });
