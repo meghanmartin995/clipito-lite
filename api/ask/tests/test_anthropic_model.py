@@ -378,7 +378,7 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     assert "también va la llamada que depende de una anterior" in prompt
 
 
-@pytest.mark.parametrize("version", ["v4", "v5", "v6", "v7", "v8"])
+@pytest.mark.parametrize("version", ["v4", "v5", "v6", "v7", "v8", "v9"])
 def test_prompt_names_only_known_tools(version):
     import re
 
@@ -431,12 +431,13 @@ def test_v7_is_v6_with_the_realistic_misses_of_182():
     assert "certificate" not in prompt and "FNMT" not in prompt
 
 
-def test_v8_is_v7_with_the_production_misses_of_212():
+def test_v9_is_v8_with_the_production_misses_of_212():
     """#212: duplicar es `duplicate_pages`; el tipo del marcador no decide qué cambiar;
     cambiar un nombre es `replace_text` con el nombre del documento; nada de otra
     herramienta en lugar de la que falta."""
-    prompt = PROMPTS["v8"]
-    assert PROMPT_VERSION == "v8"
+    prompt = PROMPTS["v9"]
+    assert PROMPT_VERSION == "v9"
+    assert "<conversation>" in prompt
     assert "`duplicate_pages`" in prompt
     assert "nunca por el tipo del marcador" in prompt
     assert "cambiar el nombre de algo" in prompt

@@ -89,17 +89,17 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261216T160139Z |
-| prompt_version | v8 |
+| Corrida | 20261216T163416Z |
+| prompt_version | v9 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
 | Casos resueltos de la ruta llm | 16 de 16 |
 | Peticiones sin llamar al modelo | 64,4 % |
-| Latencia p95 (Langfuse) | 0,82 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00020 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00007 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 33,9, leídos de caché 5149,4, escritos en caché 600,1, salida 130,5 |
+| Latencia p95 (Langfuse) | 1,14 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00016 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 33,9, leídos de caché 5733,7, escritos en caché 242,8, salida 131,7 |
 <!-- /evals:rendimiento -->
 
 El bloque da la última corrida, `20261216T135214Z`, la de después de #182: el prompt `v7`, la confirmación antes de cambiar un dato guardado y los arreglos de la prueba realista (ver «Confirmar los cambios de datos y los fallos realistas que quedaban (#182)», debajo). Su latencia p95 no vale: Langfuse devolvió 1 ms de latencia en 14 de las 16 llamadas a Haiku de esa corrida, y la de #169, `20261216T125758Z` con `v6`, daba 0,90 s. La de #169 está en «Quitar lo añadido y peticiones realistas (#169)». La de después de #151 con `v5`, `20261216T112621Z`, está en «Ruta de reglas ampliada (#151)». Las tres finales de #129, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
@@ -208,12 +208,12 @@ Gasto de todas las corridas de #182 con Haiku (dos de la prueba realista, examen
 
 #### Peticiones reales de producción (#212)
 
-Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `production` de Langfuse, sin evaluaciones, pruebas de carga ni local) están en `evals/realistic.jsonl` como r-250 a r-262, sobre los mismos PDF de demo y sin datos personales. Cinco no hicieron lo pedido por causas que no son #210 ni #211:
+El prompt de #212 es `v9`: el `v8` de #211 (la conversación) más los cambios de abajo. Las corridas de esta sección se hicieron antes de que #211 ocupara `v8`, con el mismo texto sin el párrafo de la conversación, y guardan `prompt_version` `v8`. Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `production` de Langfuse, sin evaluaciones, pruebas de carga ni local) están en `evals/realistic.jsonl` como r-263 a r-275, sobre los mismos PDF de demo y sin datos personales. Cinco no hicieron lo pedido por causas que no son #210 ni #211:
 
 | Petición | Qué hizo | Causa | Arreglo |
 |---|---|---|---|
-| «make the gym called {{place_2}}» | Cambió la ciudad (`{{place_1}}`) por el nombre nuevo | El enmascarado tomó el nombre nuevo por un lugar y Haiku cambió el otro lugar | `v8`: el tipo del marcador no decide qué cambiar; cambiar el nombre de algo es `replace_text` con ese nombre tal como está |
-| «Add two other pages with this same info» | Abrió el selector de archivos y dijo que lo había hecho para copiar la página | La app no sabía duplicar páginas | `duplicate_pages` en `shared/tools.json`, la web y la ruta de reglas; `v8`: nunca otra herramienta en su lugar |
+| «make the gym called {{place_2}}» | Cambió la ciudad (`{{place_1}}`) por el nombre nuevo | El enmascarado tomó el nombre nuevo por un lugar y Haiku cambió el otro lugar | `v9`: el tipo del marcador no decide qué cambiar; cambiar el nombre de algo es `replace_text` con ese nombre tal como está |
+| «Add two other pages with this same info» | Abrió el selector de archivos y dijo que lo había hecho para copiar la página | La app no sabía duplicar páginas | `duplicate_pages` en `shared/tools.json`, la web y la ruta de reglas; `v9`: nunca otra herramienta en su lugar |
 | «dupliate this page» | Añadió un texto vacío | La misma | La misma |
 | «¿de qué trata este documento?» con un PDF sin texto | Haiku dijo que no hay texto; el control de citas lo cambió por «No lo encuentro en el documento» | El control de citas no distingue un documento sin texto | Con el documento sin texto, la respuesta fija es «Este documento no tiene texto que pueda leer» |
 | «how are u today» | Bloqueada, tras 1,95 s y una llamada a Haiku | El filtro no conocía la charla | El filtro para con reglas un saludo solo («hola», «¿qué tal?», "how are you") |
@@ -222,9 +222,9 @@ Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `produc
 
 Ruta de reglas sin el documento: en producción, la latencia de la ruta de reglas crece unos 0,3 s por cada 1.000 caracteres del documento (0,09 s sin documento, hasta 1,09 s con 2.166 caracteres), que es lo que tarda Presidio en enmascararlo en Render. Una orden que las reglas planean sin responder, traducir, enviar ni cambiar un dato no usa el documento, así que ahora se enmascara solo la petición y la traza va sin el texto del documento.
 
-Examen de ajuste con `v8`: `20261216T160139Z`, 45 de 45. Prueba realista con los 258 casos: `realistic/run-20261216T155655Z.json`, 252 de 258 (antes de fusionar los 4 casos de #210, así que en la corrida los de #212 van de r-246 a r-258), con la redacción de `v8` anterior a la frase «Una página en blanco no es una copia», que se añadió porque r-098 («añade una página en blanco») pasó a `duplicate_pages`. Fallan r-098, r-116, r-183, r-193, r-217 y r-260. Una comprobación suelta, fuera de la corrida, de esos cinco primeros con la redacción final, dos veces cada uno, pasa r-098, r-116 y r-193 en las dos; r-183 («cuánto es el IBI», bloqueada) y r-217 (`ask_user` con `signature` teniendo firma) fallan igual con `v7`, y r-260 es #210.
+Examen de ajuste con `v9`: `20261216T163416Z`, 45 de 45 (sin el párrafo de la conversación, `20261216T160139Z`, también 45 de 45). Prueba realista con los 258 casos: `realistic/run-20261216T155655Z.json`, 252 de 258 (antes de fusionar los 4 casos de #210, así que en la corrida los de #212 van de r-246 a r-258), con la redacción de `v9` anterior a la frase «Una página en blanco no es una copia», que se añadió porque r-098 («añade una página en blanco») pasó a `duplicate_pages`. Fallan r-098, r-116, r-183, r-193, r-217 y r-273. Una comprobación suelta, fuera de la corrida, de esos cinco primeros con la redacción final, dos veces cada uno, pasa r-098, r-116 y r-193 en las dos; r-183 («cuánto es el IBI», bloqueada) y r-217 (`ask_user` con `signature` teniendo firma) fallan igual con `v7`, y r-273 es #210.
 
-Haiku 5.5 frente a Sonnet 5.5, sin cambiar el modelo por defecto: 27 casos de la prueba realista que llaman al modelo (los que fallaron en la corrida y una muestra al azar), con la API en el mismo proceso, `v8` y sin Langfuse. Sonnet 5.5 rechaza `tool_choice: any` y `thinking: disabled`, así que va con `tool_choice: auto`, `thinking: between_tools` y esfuerzo `low`; la prueba paró al llegar a 0,09 $ de gasto con Sonnet. Los dos resuelven 26 de 27 (falla r-183 en los dos). Sonnet tarda 1,59 s de mediana y 2,17 s de p95 en la llamada, frente a 0,68 s y 0,98 s de Haiku, y cuesta 0,0030 $ por petición sin contar la primera escritura de caché, unas 24 veces los 0,000125 $ de Haiku. En esta muestra no acierta más, así que no compensa.
+Haiku 5.5 frente a Sonnet 5.5, sin cambiar el modelo por defecto: 27 casos de la prueba realista que llaman al modelo (los que fallaron en la corrida y una muestra al azar), con la API en el mismo proceso, `v9` y sin Langfuse. Sonnet 5.5 rechaza `tool_choice: any` y `thinking: disabled`, así que va con `tool_choice: auto`, `thinking: between_tools` y esfuerzo `low`; la prueba paró al llegar a 0,09 $ de gasto con Sonnet. Los dos resuelven 26 de 27 (falla r-183 en los dos). Sonnet tarda 1,59 s de mediana y 2,17 s de p95 en la llamada, frente a 0,68 s y 0,98 s de Haiku, y cuesta 0,0030 $ por petición sin contar la primera escritura de caché, unas 24 veces los 0,000125 $ de Haiku. En esta muestra no acierta más, así que no compensa.
 
 ### Examen reservado
 
