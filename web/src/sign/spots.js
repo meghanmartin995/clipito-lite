@@ -464,3 +464,29 @@ export function freeStamp(pages, lines, sizeOf) {
   }
   return null;
 }
+
+/* The area of a signature site, in % of the page: { x0, x1, y0, y1 }. The box where pdf/ would put the signature, its label,
+   its line (findRule) and, for a role named over or under its line, the room between them; a signature field is its own box. */
+export function spotArea(spot, lines) {
+  if (spot.kind === 'field' && spot.box) return { ...spot.box };
+  const w = spot.w || NOMINAL.w;
+  const h = spot.h || NOMINAL.h;
+  const x0 = spot.align === 'start' ? spot.x : spot.x - w / 2;
+  const parts = [{ x0, x1: x0 + w, y0: spot.y - h / 2, y1: spot.y + h / 2 }];
+  if (spot.box) parts.push(spot.box);
+  const rule = spot.box && findRule(spot, lines);
+  if (rule) parts.push({ x0: rule.x, x1: rule.x1, y0: rule.y0, y1: rule.y1 });
+  return {
+    x0: Math.min(...parts.map(b => b.x0)), x1: Math.max(...parts.map(b => b.x1)),
+    y0: Math.min(...parts.map(b => b.y0)), y1: Math.max(...parts.map(b => b.y1)),
+  };
+}
+
+/* The site under a click: the one whose area (spotArea), grown by pad ({ x, y } in % of the page), holds at ({ page, x, y } in %);
+   the nearest centre when the grown areas of two sites overlap; null when there is none. */
+export function spotUnder(spots, lines, at, pad = { x: 0, y: 0 }) {
+  const near = spots.filter(s => s.page === at.page).map(s => ({ s, b: spotArea(s, lines) }))
+    .filter(({ b }) => at.x >= b.x0 - pad.x && at.x <= b.x1 + pad.x && at.y >= b.y0 - pad.y && at.y <= b.y1 + pad.y);
+  const far = ({ b }) => ((b.x0 + b.x1) / 2 - at.x) ** 2 + ((b.y0 + b.y1) / 2 - at.y) ** 2;
+  return near.sort((p, q) => far(p) - far(q))[0]?.s ?? null;
+}
