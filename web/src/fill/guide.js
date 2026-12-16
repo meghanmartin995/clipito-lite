@@ -10,6 +10,8 @@ const STOP = /^(para|parar|stop|basta|ya esta|ya|dejalo|nada mas|fin|terminar|te
 const SKIP = /^(saltar|salta|siguiente|no se|ni idea|paso|omitir)$/;
 const YES = /^(si|sí|vale|ok|correcto|eso|exacto)\b/;
 const MAX_CONTACT_BUTTONS = 3;
+/* A request to the box rather than an answer: it goes on to the box when the guide reads nothing in it. */
+const COMMAND = /^(firma|firmar|descarga|descargar|quita|quitar|borra|borrar|gira|girar|traduce|traducir|busca|buscar|cambia|cambiar|pon|añade|anade|envia|enviar|deshaz|deshacer|rehaz|abre|mueve|resume|que |qué |cuál|cual|cuánto|cuanto|cuándo|cuando|dónde|donde|por qué|explica)/;
 
 /* host: { ask(text, buttons): shows a question in the box with buttons [{ label, fn }]; say(text): a line in the box; apply(values, message):
    puts { id: value } in the document as one change; remember(contact, template): keeps them in this browser; answer(text, fields): the
@@ -135,6 +137,7 @@ export function createGuide(host) {
       if (!state) return true;
       if (result?.ok) found += put(result.values, null);
     }
+    if (!found && COMMAND.test(t)) return false;
     if (!found) {
       host.ask(`${GUIDE_NOT_UNDERSTOOD} ${question?.text ?? ''}`.trim(), stopButtons());
       return true;

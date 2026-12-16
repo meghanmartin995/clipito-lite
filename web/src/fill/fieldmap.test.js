@@ -147,12 +147,14 @@ describe('the map', () => {
     { id: 'p2:gap:x:1:2', label: 'Nombre', heading: '', kind: 'gap' },
   ];
 
-  test('rules: the guest\'s cells are theirs, prices are the booking\'s, a register number is skipped and a plain label is mine', () => {
+  test('rules: a label that names a party is theirs, prices are the booking\'s, a register number is skipped, a detail label is mine', () => {
     const map = rulesMap(spots, new Map([['p1:cell::400:590', 'email'], ['p2:gap:x:1:2', 'name']]));
     expect(map.spots.map(s => [s.owner, s.field])).toEqual([
-      ['other_party', 'name'], ['other_party', 'email'], ['booking', 'price'], ['skip', 'text'], ['me', 'name'],
+      ['other_party', 'name'], ['me', 'email'], ['booking', 'price'], ['skip', 'text'], ['me', 'name'],
     ]);
-    expect(map.spots[1].party).toBe('huesped');
+    expect(map.spots[0].party).toBe('huesped');
+    // without a key, a detail in the section of a party is that party's
+    expect(rulesMap(spots).spots[1]).toMatchObject({ owner: 'other_party', party: 'huesped' });
   });
 
   test('labels name their field', () => {

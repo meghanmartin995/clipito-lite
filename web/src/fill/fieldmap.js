@@ -161,10 +161,10 @@ export function rulesMap(spots, keyedIds = new Map()) {
       confidence: field === 'text' ? 0.5 : 0.7,
     };
   });
-  // A detail in a section where another spot names a party («Huésped principal») or that is a booking's section is that party's.
+  // Without the API, a spot whose label names a detail stays the person's, as before the map. Another detail in a section where a spot names a party («Huésped principal») or that is a booking's section is that party's.
   out.forEach((entry, i) => {
-    if (!DETAIL_FIELDS.includes(entry.field) || entry.owner !== 'me' || keyedIds.has(entry.id) && !spots[i].heading) return;
-    const sameSection = out.filter((other, j) => spots[j].heading === spots[i].heading && other.party);
+    if (!DETAIL_FIELDS.includes(entry.field) || keyedIds.has(entry.id) || !(entry.owner === 'me' || entry.party === 'otra parte')) return;
+    const sameSection = out.filter((other, j) => spots[j].heading === spots[i].heading && other.party && other.party !== 'otra parte');
     if (sameSection.length) Object.assign(entry, { owner: 'other_party', party: sameSection[0].party });
     else if (/\b(reserva|ficha|estancia|arrendatari|inquilin|huesped)/.test(fold(spots[i].heading))) Object.assign(entry, { owner: 'other_party', party: partyIn(spots[i].heading) ?? 'otra parte' });
   });
