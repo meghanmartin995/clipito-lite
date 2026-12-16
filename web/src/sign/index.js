@@ -10,6 +10,7 @@ import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
+import { addedItems, itemsForAsk, readRemoveInput, pickItems, nothingToRemove } from './remove.js';
 import { scrollBehavior } from '../motion/index.js';
 
 let host = null;
@@ -31,7 +32,9 @@ const ok = () => ({ ok: true });
      openSignature(then), signProto(): sign a prototype page, placeSignature({ page, x, y }), startPlace(type, data),
      askUser(window): the windows that are not the signature, toast(msg, canUndo, action), clearSigning(),
      selected(): { page, index, item, el } of the selected element, push(): a step for undo, refreshItem(el, item): draws the element again,
-     removeSelected(): removes it (undoable), signing(): what the download draws of the saved signature
+     removeSelected(): removes it (undoable), removeItems(keys): removes the elements with those keys "page:index" as one change, the same way as Borrar
+     (resolves when they are gone; the key 'mine' is the sample's own signature), ownItems(): the sample's own signature as [{ type, page, id: 'mine', key: 'mine' }] or [],
+     signing(): what the download draws of the saved signature
      ({ png, text, ink, initials, today }) } */
 export function setupSigning(given) {
   host = given;
@@ -39,6 +42,7 @@ export function setupSigning(given) {
   setupClipboard(() => host);
   register('sign', async () => { const out = await signForMe(); return out?.ok === false ? out : ok(); });
   register('add_item', async input => addItem(input));
+  register('remove_items', async input => removeItems(input));
   register('ask_user', async ({ window }) => {
     if (window === 'signature') host.openSignature(host.state().stage === 'done' ? null : () => signForMe());
     else host.askUser(window);
@@ -321,6 +325,23 @@ export async function addItem({ type, page, text, all_pages: allPages } = {}) {
     if (page !== undefined) host.showPage(at);
     host.addKind(KIND[type]);
   } else return bad;
+  return ok();
+}
+
+/* What the person added to the pages, as the ask box sends it: [{ type, page, id, text? }]. */
+export const askItems = () => (host ? itemsForAsk(listItems()) : []);
+
+const listItems = () => addedItems(host.state().pages, { today: host.signing?.().today ?? '', extra: host.ownItems?.() ?? [] });
+
+/* remove_items: takes away what the person added, by type, page and which (all, last or ids), in one change that one Deshacer brings back.
+   Removing the certificate signature goes the same way as Borrar: the app says the digital signature is no longer valid.
+   Nothing that matches: { ok: false, reason: 'not_available' } with the answer to show, and nothing changes. */
+export async function removeItems(input) {
+  const wanted = readRemoveInput(input);
+  if (!wanted) return { ok: false, reason: 'invalid_input' };
+  const found = pickItems(listItems(), wanted);
+  if (!found.length) return { ok: false, reason: 'not_available', message: nothingToRemove(wanted) };
+  await host.removeItems(found.map(item => item.key));
   return ok();
 }
 

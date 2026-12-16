@@ -41,7 +41,7 @@ const TEXTS = {
       add_item: { date: 'poner la fecha', signature: 'añadir una firma', initials: 'poner las iniciales', stamp: 'poner el sello', text: 'añadir un texto', check: 'poner una marca', other: 'añadir un elemento' },
       replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer', redo: 'rehacer',
       ask_user: { details: 'pedirte tus datos', signature: 'pedirte la firma', signer: 'preguntar quién firma', certificate: 'pedirte el certificado', other: 'pedirte un dato' },
-      send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+      send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir', remove_items: 'quitar lo añadido',
     },
     doing: {
       open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página',
@@ -49,7 +49,7 @@ const TEXTS = {
       add_item: { date: 'Poniendo la fecha', signature: 'Añadiendo una firma', initials: 'Poniendo las iniciales', stamp: 'Poniendo el sello', text: 'Añadiendo un texto', check: 'Poniendo una marca', other: 'Añadiendo un elemento' },
       replace_text: 'Cambiando un texto', find_text: 'Buscando un texto', download: 'Descargando el documento', undo: 'Deshaciendo', redo: 'Rehaciendo',
       ask_user: { details: 'Pidiéndote tus datos', signature: 'Pidiéndote la firma', signer: 'Preguntando quién firma', certificate: 'Pidiéndote el certificado', other: 'Pidiéndote un dato' },
-      send: 'Preparando el envío', remind: 'Copiando el recordatorio', translate: 'Traduciendo',
+      send: 'Preparando el envío', remind: 'Copiando el recordatorio', translate: 'Traduciendo', remove_items: 'Quitando lo añadido',
     },
   },
   en: {
@@ -81,7 +81,7 @@ const TEXTS = {
       add_item: { date: 'added the date', signature: 'added a signature', initials: 'added initials', stamp: 'added the stamp', text: 'added a text', check: 'added a mark', other: 'added an item' },
       replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
       ask_user: { details: 'asked for your details', signature: 'asked for your signature', signer: 'asked who signs', certificate: 'asked for your certificate', other: 'asked you for a detail' },
-      send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+      send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated', remove_items: 'removed what you added',
     },
     doing: {
       open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page',
@@ -89,7 +89,7 @@ const TEXTS = {
       add_item: { date: 'Adding the date', signature: 'Adding a signature', initials: 'Adding initials', stamp: 'Adding the stamp', text: 'Adding a text', check: 'Adding a mark', other: 'Adding an item' },
       replace_text: 'Replacing a text', find_text: 'Finding a text', download: 'Downloading the document', undo: 'Undoing', redo: 'Redoing',
       ask_user: { details: 'Asking for your details', signature: 'Asking for your signature', signer: 'Asking who signs', certificate: 'Asking for your certificate', other: 'Asking you for a detail' },
-      send: 'Preparing the sending', remind: 'Copying the reminder', translate: 'Translating',
+      send: 'Preparing the sending', remind: 'Copying the reminder', translate: 'Translating', remove_items: 'Removing what you added',
     },
   },
 };

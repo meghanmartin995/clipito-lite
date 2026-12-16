@@ -43,8 +43,9 @@ const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
 /* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
-   (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent. */
-export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, isIdle, toast, remember }) {
+   (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent;
+   items(): what the person added to the pages, [{ type, page, id, text? }] (optional). */
+export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -120,7 +121,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
       }
     : undefined;
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
-  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
