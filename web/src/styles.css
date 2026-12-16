@@ -286,6 +286,8 @@ svg{flex:none}
 .addmenu hr{border:0;height:1px;background:var(--line-strong);margin:4px 8px}
 .addmenu button:hover{background:var(--fill)}
 .addmenu button:hover svg{color:var(--text)}
+.addmenu kbd{margin-left:auto;padding:0;min-width:1em;text-align:center;background:none;box-shadow:none;font:500 11.5px var(--ui);color:var(--muted);opacity:.7}
+@media (hover:none){.addmenu kbd{display:none}}
 .placing #pages .sheet{cursor:crosshair}
 .placing #pages .sheet:hover{box-shadow:0 0 0 2px var(--accent),var(--page-shadow)}
 .pl{position:absolute;transform:translate(-50%,-50%);cursor:grab;padding:.5cqw .8cqw;border-radius:4px;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
