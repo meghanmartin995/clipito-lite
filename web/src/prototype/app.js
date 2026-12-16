@@ -818,10 +818,17 @@ function toast(msg,canUndo,action){
 }
 
 /* ---------- modals ---------- */
+/* Going to another tab or app and coming back is not a click outside (#220): after the page was hidden or lost the focus, the first click on the backdrop
+   only brings the page back and the window stays open with what was typed in it. Any other click or key first, and the backdrop closes it again. */
+let leftPage=false;
+window.addEventListener('blur',()=>{ leftPage=true; });
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') leftPage=true; });
+document.addEventListener('pointerdown',e=>{ if(!e.target.classList?.contains('scrim')) leftPage=false; },true);
+document.addEventListener('keydown',()=>{ leftPage=false; },true);
 function modal(html){
   endTool();
   const l=$('#layer'); l.innerHTML=`<div class="scrim"><div class="modal glass" role="dialog" aria-modal="true">${html}</div></div>`;
-  const s=l.firstChild, t0=Date.now(); s.onclick=e=>{if(e.target===s&&Date.now()-t0>400) close()};
+  const s=l.firstChild, t0=Date.now(); s.onclick=e=>{ if(e.target!==s||Date.now()-t0<=400) return; if(leftPage){ leftPage=false; return; } close(); };
   /* the initial focus is set once, a frame after opening, and never takes the focus from a field the person already touched or from one that has it */
   let touched=false; for(const n of ['pointerdown','focusin','input']) s.addEventListener(n,()=>{ touched=true; });
   requestAnimationFrame(()=>{ if(touched||!s.isConnected||s.contains(document.activeElement)) return; const f=s.querySelector('input:not([type=checkbox]):not([type=file]):not([readonly])')||s.querySelector('.btn.primary'); f?.focus(); });
@@ -829,7 +836,8 @@ function modal(html){
   s.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.target.closest('button,textarea')){ const b=[...s.querySelectorAll('.btn.primary')].find(b=>!b.hidden&&!b.disabled); if(b){ e.preventDefault(); b.click(); } } });
   return s;
 }
-const close=()=>$('#layer').innerHTML='';
+/* Closes the window. With owner (the element modal() returned), only while that window is the one open: work that ends later never closes another window. */
+const close=owner=>{ if(owner?.nodeType===1&&!owner.isConnected) return; $('#layer').innerHTML=''; };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();$('#askOut').innerHTML=''; const t=$('.toast'); if(t?._gone){ t.remove(); t._gone(); }}});
 
 /* ---------- certificate panel (signature window tab and + Firma digital) ----------
@@ -860,6 +868,7 @@ async function dropReplaced(k,old){ const d=k===curDoc?S:DOCS[k], rec=FILES[k]&&
 async function applySigned({fileId,bytes,name,record,changed}){
   const k=fileId===undefined?curDoc:Object.keys(NAMES).find(x=>!REMOVED.has(x)&&(x===curDoc?isReal():DOCS[x]?.pages?.some(p=>p.src))&&fileIdOf(x)===fileId);
   if(!k) return false;
+  if(k===curDoc&&$('#doc').classList.contains('on')&&$('#layer .modal')) return false; // a window is open over this document: the signed copy comes on a later look, once it has closed (#220)
   const d=()=>k===curDoc?S:DOCS[k], mine=d().stage==='done', replaced=sourceIds(d().pages);
   let opened; try{ opened=await openPdf(new File([bytes],`${NAMES[k]}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ pdfFail(e); throw e; }
   if(REMOVED.has(k)||!d()) return false;
