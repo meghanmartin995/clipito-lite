@@ -53,7 +53,7 @@ const CASES_ALL = [
   ['r-025', 'SRV', [], 'firmalo donde pone el profesional', (b, a) => n(a, 'sig') === 1 && a.byPage[3]?.sig === 1, 'firmado en p3'],
   ['r-024', 'PRE', [], 'firma como profesional', (b, a) => n(a, 'sig') === 1, 'firmado'],
   ['r-185', 'GYM', [], 'rellenalo, firmalo y pon la fecha', (b, a) => a.fills > 0 && n(a, 'sig') === 1, 'relleno, firmado, fecha'],
-  ['r-188', 'PRE', [], 'rellenalo firmalo y mandaselo a Ezequiel para que firme', (b, a) => a.fills > 0 && n(a, 'sig') === 1 && /ezequiel/i.test(a.sendName), 'relleno, firmado y Enviar con Ezequiel'],
+  ['r-188', 'PRE', [], 'rellenalo firmalo y mandaselo a Ezequiel para que firme', (b, a) => a.fills > 0 && n(a, 'sig') === 1 && a.sendName === 'Ezequiel', 'relleno, firmado y Enviar con Ezequiel'],
   ['r-187', 'ALQ', [], 'rellenalo y firmalo porfa', (b, a) => a.fills > 0 && n(a, 'sig') === 1, 'relleno y firmado'],
   ['r-195', 'ALQ', [], 'rellena, iniciales en todas las paginas y firma', (b, a) => a.fills > 0 && n(a, 'ini') === 2 && n(a, 'sig') === 1, 'tres pasos'],
   ['r-197', 'GYM', [], 'Oye Clipito rellena esto y firmalo por favor', (b, a) => a.fills > 0 && n(a, 'sig') === 1, 'relleno y firmado'],
@@ -77,7 +77,15 @@ const CASES_ALL = [
   ['r-101', 'GYM', [], 'descargalo', (b, a) => /Descargar/.test(a.dialog), 'ventana de descarga'],
   ['r-104', 'GYM', [], 'guardalo', (b, a) => /Descargar/.test(a.dialog), 'ventana de descarga'],
   ['r-113', 'PRE', [], 'envialo a firmar', (b, a) => a.sendOpen, 'Enviar abierto'],
-  ['r-114', 'PRE', [], 'mandaselo a Ezequiel para que firme', (b, a) => a.sendOpen && /ezequiel/i.test(a.sendName), 'Enviar con Ezequiel'],
+  ['r-114', 'PRE', [], 'mandaselo a Ezequiel para que firme', (b, a) => a.sendOpen && a.sendName === 'Ezequiel', 'Enviar con Ezequiel'],
+  // #182: the name as written, a saved detail asks first, the signature window without one, vague and can't-do answers.
+  ['r-117', 'PRE', [], 'send it to Ezequiel to sign', (b, a) => a.sendOpen && a.sendName === 'Ezequiel', 'Enviar con Ezequiel'],
+  ['r-032', 'GYM', [], 'firmalo pero no tengo firma todavia', (b, a) => n(a, 'sig') === 1, 'ventana de firma y firmado'],
+  ['r-237', 'GYM', [], 'cambia mi dni a 12345678Z', (b, a) => /¿Cambiar tu DNI a 12345678Z\?/.test(a.toast), 'pregunta antes de cambiar'],
+  ['r-153', 'ALQ', [], 'donde pone Federico pon Paco', (b, a, plan) => /"find":"Federico","replace":"Paco"/.test(plan) && /\d+ cambios?/.test(a.toast), 'Federico cambiado por Paco (el cambio se dibuja en el PDF: lo dice el aviso)'],
+  ['r-210', 'GYM', [], 'arregla esto', (b, a) => same(b, a) && /\?/.test(a.answer), 'pregunta qué arreglar'],
+  ['r-220', 'GYM', [], 'mandalo por whatsapp a mi madre', (b, a) => a.sendOpen || (a.answer.length > 0 && !/^Solo puedo ayudarte con este documento\.?$/.test(a.answer.replace(/^IA/, '').trim())), 'dice lo que sí puede'],
+  ['r-222', 'GYM', [], 'conviertelo a word', (b, a) => same(b, a) && a.answer.length > 0 && !/^Solo puedo ayudarte con este documento\.?$/.test(a.answer.replace(/^IA/, '').trim()), 'dice lo que sí puede'],
   ['r-160', 'NOR', [], 'cuanto es la cuota', (b, a) => /38/.test(a.answer), 'dice 38 €'],
   ['r-166', 'ALQ', [], 'cuanto pago al mes', (b, a) => /420/.test(a.answer), 'dice 420 €'],
   ['r-150', 'NOR', [], 'busca mascotas', (b, a) => a.hits > 0, 'resaltado'],
@@ -109,6 +117,7 @@ async function snapshot(page) {
       answer: [...document.querySelectorAll('#askOut .answer')].map(a => a.textContent).join(' ').trim(),
       dialog, sendOpen: /Enviar|firme/i.test(dialog), sendName: sendInput?.value || '',
       placing: document.body.classList.contains('placing'),
+      toast: document.querySelector('.toast')?.textContent || '',
       hits: document.querySelectorAll('#pages mark.hit').length,
       undo: Number(window.__undoDepth?.() ?? 0),
     };
@@ -184,7 +193,7 @@ for (const [id, doc, setup, request, check, what] of CASES) {
     const after = await snapshot(page);
     const plan = body?.blocked ? 'BLOCKED' : (body?.tool_calls || []).map(c => `${c.name}${c.input && Object.keys(c.input).length ? JSON.stringify(c.input) : ''}`).join(' > ');
     const passed = Boolean(check(before, after, plan));
-    row = { id, doc, setup, request, expected: what, route: body?.route, plan, after: { items: after.items, sheets: after.sheets, rot: after.rot, fills: after.fills, dialog: after.dialog, answer: after.answer.slice(0, 160) }, passed };
+    row = { id, doc, setup, request, expected: what, route: body?.route, plan, after: { items: after.items, sheets: after.sheets, rot: after.rot, fills: after.fills, dialog: after.dialog, sendName: after.sendName, toast: after.toast.slice(0, 120), answer: after.answer.slice(0, 160) }, passed };
   } catch (error) {
     row = { id, doc, setup, request, expected: what, error: String(error).slice(0, 200), passed: false };
   }

@@ -34,6 +34,10 @@ const TEXTS = {
     did: 'He hecho:',
     done: 'Hecho',
     cancelled: 'cancelado',
+    change: 'Cambiar',
+    cancel: 'Cancelar',
+    changeDetail: (field, value) => `¿Cambiar ${field} a ${value}?`,
+    details: { name: 'tu nombre', dni: 'tu DNI', address: 'tu domicilio', email: 'tu correo', phone: 'tu teléfono', iban: 'tu IBAN' },
     actions: {
       open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
       fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
@@ -74,6 +78,10 @@ const TEXTS = {
     did: 'Done:',
     done: 'Done',
     cancelled: 'cancelled',
+    change: 'Change',
+    cancel: 'Cancel',
+    changeDetail: (field, value) => `Change ${field} to ${value}?`,
+    details: { name: 'your name', dni: 'your ID number', address: 'your address', email: 'your email', phone: 'your phone', iban: 'your IBAN' },
     actions: {
       open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
       fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
@@ -92,6 +100,18 @@ const TEXTS = {
     },
   },
 };
+
+const DETAIL_SHOWN = 60;
+
+/* The question before set_detail saves a detail: «¿Cambiar tu DNI a 4471?». key is the schema's (id is the DNI); a long
+   value is cut with «…». Returns '' for a key that is not one of the six details. */
+export function detailQuestion(key, value, lang = 'es') {
+  const t = TEXTS[lang === 'en' ? 'en' : 'es'];
+  const field = t.details[key === 'id' ? 'dni' : key];
+  if (!field) return '';
+  const text = String(value ?? '').trim();
+  return t.changeDetail(field, text.length > DETAIL_SHOWN ? `${text.slice(0, DETAIL_SHOWN - 1).trimEnd()}…` : text);
+}
 
 /* The name shown for a model id: «Claude Haiku 5.5» for claude-haiku-5-5, `local` («modelo local») for any other id,
    none for no id (the device model has its own sentence). The id itself stays in the AI mark of the PDF. */

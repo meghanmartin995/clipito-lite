@@ -1,7 +1,7 @@
 import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
-import { DETAILS, askBox, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails } from '../fixtures/app.js';
+import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails } from '../fixtures/app.js';
 
 /* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
 const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
@@ -282,7 +282,7 @@ test('closing the side question with Esc signs nothing and the request stops the
 
   // with the signature saved, closing the question stops the request: the rotation after it does not run
   api.replyAsk(actions({ name: 'sign', input: {} }, { name: 'rotate_pages', input: { pages: [1], degrees: 90 } }));
-  await ask(page, 'Fírmalo y gira la primera página');
+  await askWhenFree(page, api, 'Fírmalo y gira la primera página');
   await expect(question).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(question).toHaveCount(0);

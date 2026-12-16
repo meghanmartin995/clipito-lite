@@ -1,7 +1,7 @@
 import { PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, askBox, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
+import { DETAILS, askBox, askWhenFree, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
 
 /* Clicks the page at a fraction of its size, so the same test works on a desktop and on a phone. */
 async function clickOnPage(page, index, at) {
@@ -78,8 +78,7 @@ const signatureLeft = async page => parseFloat(await page.locator('#pages .pl-si
 /* Firmar por mí from the ask box («fírmalo», planned by the rules), so it runs before Rellenar por mí writes any details. */
 async function askToSign(page, api) {
   api.replyAsk({ status: 200, body: { blocked: false, message: null, tool_calls: [{ name: 'sign', input: {} }], route: 'rules' } });
-  await askBox(page).fill('fírmalo');
-  await page.getByRole('button', { name: 'Enviar petición' }).click();
+  await askWhenFree(page, api, 'fírmalo');
 }
 
 test('without details that decide the side, Firmar por mí asks it with the roles of the document and signs on the one chosen', async ({ page, api }) => {

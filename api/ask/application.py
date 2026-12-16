@@ -24,6 +24,7 @@ from api.ask.domain import (
     actions_limit_reached,
     budget_exhausted,
     clip_answers,
+    drop_unnamed_details,
     is_answer_only,
     is_blocked_message,
     is_budget_exhausted,
@@ -385,6 +386,8 @@ class AnswerAsk:
         valid, dropped = self._guards.validate(
             clip_answers(reply.tool_calls), command.page_count
         )
+        valid, unnamed = drop_unnamed_details(valid, masked.request)
+        dropped = [*dropped, *unnamed]
         for item in dropped:
             reason = str(item.get("reason", ""))
             trace.events.append({"guard": "output", **item})

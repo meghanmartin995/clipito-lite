@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { FORM } from '../fixtures/samples.js';
-import { DETAILS, askBox, openApp, openPdf } from '../fixtures/app.js';
+import { DETAILS, askBox, askWhenFree, openApp, openPdf } from '../fixtures/app.js';
 
 const ask = async (page, text) => {
   await askBox(page).fill(text);
@@ -23,7 +23,7 @@ test('«quita mi firma» sends what was added and removes the signature in one u
   await expect(signatures).toHaveCount(1);
 
   api.replyAsk(actions({ name: 'remove_items', input: { type: 'signature', which: 'all' } }));
-  await ask(page, 'quita mi firma');
+  await askWhenFree(page, api, 'quita mi firma');
   await expect(signatures).toHaveCount(0);
   const sent = api.callsTo('POST', '/api/ask').at(-1).body;
   expect(sent.items).toEqual([{ type: 'signature', page: 1, id: expect.stringMatching(/^[0-9a-z]+$/) }]);

@@ -675,3 +675,74 @@ describe('askPages on the 10-page lease of the API tests', () => {
     expect(askPages(pages, 1)).toEqual(pages);
   });
 });
+
+describe('runAsk asks before changing a saved detail (#182)', () => {
+  const plan = ok([{ name: 'set_detail', input: { key: 'id', value: '4471' } }, { name: 'fill', input: {} }]);
+
+  test('saves and goes on after Cambiar', async () => {
+    const { deps, order } = setup(plan);
+    deps.confirmDetail = vi.fn(async () => true);
+    const out = await runAsk('cambia mi dni a 4471', deps);
+    expect(deps.confirmDetail).toHaveBeenCalledWith({ key: 'id', value: '4471' });
+    expect(order).toEqual(['set_detail', 'fill']);
+    expect(out).toMatchObject({ kind: 'done', steps: 2 });
+  });
+
+  test('saves nothing and stops after Cancelar', async () => {
+    const { deps, order } = setup(plan);
+    deps.confirmDetail = vi.fn(async () => false);
+    const out = await runAsk('cambia mi dni a 4471', deps);
+    expect(order).toEqual([]);
+    expect(out).toMatchObject({ kind: 'stopped', ran: [], cancelled: { name: 'set_detail', input: { key: 'id', value: '4471' } } });
+  });
+
+  test('asks with the unmasked value', async () => {
+    const { deps } = setup(ok([{ name: 'set_detail', input: { key: 'name', value: '{{name}}' } }]));
+    deps.confirmDetail = vi.fn(async () => true);
+    await runAsk('x', deps);
+    expect(deps.confirmDetail).toHaveBeenCalledWith({ key: 'name', value: 'Ana Pérez' });
+  });
+});
+
+describe('runAsk after the signature window (#182)', () => {
+  const plan = ok([{ name: 'fill', input: {} }, { name: 'ask_user', input: { window: 'signature' } }, { name: 'send', input: { signer: 'Ezequiel' } }]);
+
+  test('waits until the window closes and goes on once the signature is saved', async () => {
+    const { deps, order } = setup(plan);
+    let saved = false;
+    let open = false;
+    deps.hasSignature = () => saved;
+    deps.run = vi.fn(async name => { order.push(name); if (name === 'ask_user') open = true; return { ok: true }; });
+    deps.isIdle = () => !open;
+    deps.wait = vi.fn(async () => { open = false; saved = true; }); // the person saves the signature
+    const out = await runAsk('rellenalo, firmalo y mandaselo a Ezequiel para que firme', deps);
+    expect(order).toEqual(['fill', 'ask_user', 'send']);
+    expect(deps.wait).toHaveBeenCalled();
+    expect(out).toMatchObject({ kind: 'done', steps: 3 });
+  });
+
+  test('stops when the window closes without a signature', async () => {
+    const { deps, order } = setup(plan);
+    deps.hasSignature = () => false;
+    const out = await runAsk('x', deps);
+    expect(order).toEqual(['fill', 'ask_user']);
+    expect(out).toMatchObject({ kind: 'stopped', cancelled: { name: 'ask_user', input: { window: 'signature' } } });
+  });
+
+  test('sign without a saved signature waits the same way', async () => {
+    const { deps, order } = setup(ok([{ name: 'sign', input: {} }, { name: 'download', input: { format: 'pdf' } }]));
+    let saved = false;
+    deps.hasSignature = () => saved;
+    deps.run = vi.fn(async name => { order.push(name); if (name === 'sign') saved = true; return { ok: true }; });
+    const out = await runAsk('firmalo y descargalo', deps);
+    expect(order).toEqual(['sign', 'download']);
+    expect(out).toMatchObject({ kind: 'done' });
+  });
+
+  test('changing a saved signature goes on even if the window closes unchanged', async () => {
+    const { deps, order } = setup(ok([{ name: 'ask_user', input: { window: 'signature' } }, { name: 'download', input: { format: 'pdf' } }]));
+    deps.hasSignature = () => true;
+    await runAsk('cambia mi firma y descargalo', deps);
+    expect(order).toEqual(['ask_user', 'download']);
+  });
+});

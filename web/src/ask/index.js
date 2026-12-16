@@ -14,7 +14,7 @@ import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswe
 
 export { pageLines, documentText } from './service.js';
 export { quoteList } from './view.js';
-import { createAskView } from './view.js';
+import { createAskView, detailQuestion } from './view.js';
 import { noteAiChange } from '../pdf/index.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
@@ -120,8 +120,14 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
         return { pages: askPages(read.pages, read.current), current: read.current, status: sendStatus() };
       }
     : undefined;
+  // Before set_detail saves: one question at the foot of the page, like the side question of signing. Esc or another message is a no.
+  const confirmDetail = ({ key, value }) => new Promise(resolve => {
+    const question = detailQuestion(key, value, lang);
+    if (!question) return resolve(true); // not one of the six details: set_detail itself refuses it
+    toast(question, false, { buttons: [{ label: view.texts.cancel, fn: () => resolve(false) }, { label: view.texts.change, fn: () => resolve(true) }], stay: true, gone: () => resolve(false) });
+  });
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
-  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange, confirmDetail };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
