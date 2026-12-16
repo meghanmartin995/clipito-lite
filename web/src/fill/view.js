@@ -2,7 +2,7 @@
    The prototype gives the window and the toast; the page texts come from the service and from index.js. */
 import { itemBox, linesBox, placeOnSheet, validId } from './service.js';
 import { fillIn, glow, scrollBehavior } from '../motion/index.js';
-import { FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
+import { CONTACT_FORGET, CONTACTS_TITLE, FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
 import './fill.css';
 
 export const DETAIL_LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
@@ -50,14 +50,19 @@ export function createFillView(host, root = document) {
 
   /* The window of the details. opts: { keys, edit, values, prefill, certificate, saved, onSave(entered), onForget(), onCancel() }:
      onCancel runs when the window closes without saving (Cancelar, Escape, a click outside or another window). */
-  function openDetails({ keys, edit, values, prefill, certificate, saved, onSave, onForget, onCancel }) {
+  /* The saved contacts of the guided fill (#224), inside Tus datos: a name per line and Quitar. Nothing when there are none. */
+  const contactList = contacts => (contacts?.length
+    ? `<div class="contacts"><h3>${CONTACTS_TITLE}</h3><ul>${contacts.map(c => `<li><span>${esc(c.name || c.dni)}</span><button class="btn g sm" type="button" data-contact="${esc(c.id)}">${CONTACT_FORGET}</button></li>`).join('')}</ul></div>`
+    : '');
+
+  function openDetails({ keys, edit, values, prefill, certificate, saved, contacts = [], onSave, onForget, onCancel, onRemoveContact }) {
     const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" autocomplete="off"></div>`;
     const title = edit ? 'Tus datos' : keys.length === 1 ? 'Este documento pide 1 dato' : `Este documento pide ${keys.length} datos`;
     const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
     const cert = edit && certificate ? certLine(certificate) : '';
     const forget = edit && saved ? '<button class="btn g" type="button" id="dForget" style="margin-right:auto">Olvidar</button>' : '';
     const privacy = edit ? `<p class="muted" style="margin:-4px 0 0;font-size:12px"><a href="/privacidad${root.documentElement.lang === 'en' ? '?lang=en' : ''}" target="_blank" rel="noopener" style="color:inherit">Privacidad</a></p>` : '';
-    const s = host.modal(`<h2>${title}</h2>${muted(note)}${keys.map(field).join('')}${privacy}
+    const s = host.modal(`<h2>${title}</h2>${muted(note)}${keys.map(field).join('')}${edit ? contactList(contacts) : ''}${privacy}
       ${cert}<div class="actions">${forget}<button class="btn g" type="button" id="dx">Cancelar</button><button class="btn primary" type="button" id="ds">${edit ? 'Guardar' : 'Rellenar'}</button></div>`);
     s.querySelector('input')?.focus();
     const save = s.querySelector('#ds');
@@ -66,6 +71,13 @@ export function createFillView(host, root = document) {
     s.querySelectorAll('.field input').forEach(i => i.addEventListener('input', anyValue));
     s.querySelector('#dx').onclick = host.close;
     s.querySelector('#dForget')?.addEventListener('click', () => askForget(s, onForget));
+    s.querySelectorAll('[data-contact]').forEach(button => button.addEventListener('click', () => {
+      onRemoveContact?.(button.dataset.contact);
+      const item = button.closest('li');
+      const list = item.closest('.contacts');
+      item.remove();
+      if (!list.querySelector('li')) list.remove();
+    }));
     let kept = false;
     if (onCancel && s.parentNode) {
       const watch = new MutationObserver(() => {
