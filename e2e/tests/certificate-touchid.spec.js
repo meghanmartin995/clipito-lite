@@ -18,10 +18,17 @@ const TIMESTAMP_OID = '1.2.840.113549.1.9.16.2.14';
 
 const quickField = page => page.locator('#pages .certquick');
 
+/* Asks to sign with the certificate. The contract names «Fdo. El cliente» and «Fdo. El profesional» and no details here decide,
+   so the side is asked first, before the window, the password or Touch ID; each document here is asked once. */
 async function ask(page, api) {
   api.replyAsk(ASK_CERTIFICATE());
   await askBox(page).fill(REQUEST);
   await page.getByRole('button', { name: 'Enviar petición' }).click();
+  const question = page.locator('.toast');
+  await expect(question).toContainText('¿Firmas como cliente o como profesional?');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(quickField(page)).toHaveCount(0);
+  await question.getByRole('button', { name: 'profesional', exact: true }).click();
 }
 
 function secondCopy() {
