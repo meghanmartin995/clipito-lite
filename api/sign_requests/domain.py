@@ -39,7 +39,17 @@ SEALED_FIELDS = (
     "reason",
     "png",
     "stamp",
+    "events",
 )
+
+# El historial de un envío a firmar: qué pasó, cuándo y desde qué IP y navegador.
+EVENT_SENT = "sent"
+EVENT_OPENED = "opened"
+EVENT_CONSENT = "consent"
+EVENT_SIGNED = "signed"
+EVENT_DECLINED = "declined"
+MAX_USER_AGENT = 300
+MAX_IP = 64
 
 _TTL_BY_KIND = {KIND_SIGNATURE: PHONE_TTL, KIND_SHARE: SHARE_TTL}
 
@@ -75,6 +85,12 @@ def bad_document(message: str = "El archivo no es válido") -> SignRequestError:
 
 def too_large(message: str = "El archivo es demasiado grande") -> SignRequestError:
     return SignRequestError("TOO_LARGE", "VALIDATION", message)
+
+
+def consent_required() -> SignRequestError:
+    return SignRequestError(
+        "CONSENT_REQUIRED", "VALIDATION", "Hace falta aceptar la firma electrónica"
+    )
 
 
 def rate_limited() -> SignRequestError:
@@ -170,6 +186,11 @@ class SignRequest:
             signed_sha256=signed_sha256,
             sealed={**self.sealed, **sealed},
         )
+
+    def note(self, sealed: Mapping[str, bytes]) -> SignRequest:
+        """El mismo envío, aún esperando, con otros campos sellados (el historial tras abrirlo)."""
+        self._require_waiting()
+        return replace(self, sealed={**self.sealed, **sealed})
 
     def decline(self, now: datetime, sealed: Mapping[str, bytes]) -> SignRequest:
         self._require_waiting()

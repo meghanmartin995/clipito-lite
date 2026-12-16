@@ -34,7 +34,7 @@ const markingAwake = client => Object.fromEntries(Object.entries(client).map(([n
 }]));
 
 /* The document of a signing link opened in the app on a computer (/app/#firmar=<token>): the same calls as the page of /firmar/.
-   load() -> { ok, info, bytes } | { ok: false, reason }; sign(bytes) and decline(reason) -> { ok } | { ok: false, reason }.
+   load() -> { ok, info, bytes } | { ok: false, reason }; sign(bytes, { consent }) and decline(reason) -> { ok } | { ok: false, reason }.
    Who signs has no client id for these calls, as on /firmar/; the tab Móvil of her signature window is phoneTab, as for the owner. deps (tests): client. */
 export function startSigning(token, deps = {}) {
   const client = markingAwake(deps.client ?? createSignRequestsClient({
@@ -57,7 +57,7 @@ export function startSigning(token, deps = {}) {
     async signatureItem(pages, at, png) {
       return signatureItem(at, png, await lineOfSite(pages, at));
     },
-    sign: bytes => client.signDocument(token, bytes),
+    sign: (bytes, { consent = false } = {}) => client.signDocument(token, bytes, { consent }),
     decline: reason => client.declineToSign(token, cleanReason(reason)),
   };
 }

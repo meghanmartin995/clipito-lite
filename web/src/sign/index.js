@@ -6,7 +6,8 @@ import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint, freeStamp, partiesOf, partyAreas, partyAt, roleOfChoice, spotArea, spotUnder } from './spots.js';
 import { askSide, askFillSide, SIGN_EN } from './strings.js';
-import { textFormat, toDrawable, signatureWidth, certStampSize } from './items.js';
+import { textFormat, toDrawable, signatureWidth, certStampSize, stampSpec, STAMP_INKS, STAMP_PAGE_PT } from './items.js';
+import { stampArt } from './stamp-art.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
@@ -603,6 +604,12 @@ export async function pdfItems(pages, { withCertificate = false } = {}) {
       if (!w || !h) throw new Error('the saved signature is not a PNG');
       return { kind: 'image', x: d.x, y: d.y, w: d.h * (w / h), h: d.h, png: bytes };
     }
+    if (d.kind === 'stampart') {
+      const art = stampArt(d.spec);
+      const { bytes, w, h } = readPngDataUrl(art.src);
+      const width = (art.wPt / STAMP_PAGE_PT) * d.s;
+      return { kind: 'image', x: d.x, y: d.y, w: width, h: width * (h / w), png: bytes };
+    }
     return d;
   };
   const out = [];
@@ -616,6 +623,11 @@ export async function pdfItems(pages, { withCertificate = false } = {}) {
   }
   return out;
 }
+
+/* The company stamp: what it shows from a placed or saved stamp, its picture (the page shows the same one the download draws) and its width at
+   scale 1 in % of the page width. */
+export { stampSpec, STAMP_INKS, stampArt };
+export const stampWidth = art => (100 * art.wPt) / STAMP_PAGE_PT;
 
 /* The text bar follows the selection: the prototype calls this each time the selection changes. */
 export { syncTextBar, isEmptySpot };

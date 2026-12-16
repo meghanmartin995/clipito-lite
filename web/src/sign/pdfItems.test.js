@@ -6,6 +6,7 @@ vi.mock('./render.js', () => ({
   textPng: vi.fn(async () => ({ png: new Uint8Array([9]), w: 5, h: 2.3 })),
   readPngDataUrl: vi.fn(() => ({ bytes: new Uint8Array([7]), w: 200, h: 100 })),
 }));
+vi.mock('./stamp-art.js', () => ({ stampArt: vi.fn(() => ({ src: 'data:image/png;base64,AA==', aspect: 2, wPt: 119 })) }));
 
 const saved = { png: null, text: 'Laura', ink: '#222222', initials: 'L', today: 'hoy' };
 beforeEach(() => {
@@ -35,6 +36,13 @@ describe('pdfItems', () => {
     const [[sig]] = await pdfItems([{ adds: [{ t: 'sig', x: 10, y: 20 }] }]);
     expect(sig).toMatchObject({ kind: 'image', h: 0.09 });
     expect(sig.w).toBeCloseTo(0.18, 5);
+  });
+
+  test('the company stamp is its picture at its real size on an A4 page, times its scale, with its proportions', async () => {
+    const [[st]] = await pdfItems([{ adds: [{ t: 'stamp', name: 'Estudio', x: 70, y: 80, s: 2 }] }]);
+    expect(st).toMatchObject({ kind: 'image', x: 0.7, y: 0.8, png: new Uint8Array([7]) });
+    expect(st.w).toBeCloseTo((119 / 595) * 2, 5);
+    expect(st.h).toBeCloseTo(st.w / 2, 5);
   });
 
   test('a text with characters Helvetica lacks becomes an image', async () => {

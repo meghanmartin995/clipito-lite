@@ -9,7 +9,7 @@ function storage() {
   }
 }
 
-/* What is saved: { signature?: { text, png, ink }, initials?: string, stamp?: { name, cif, city } }, or null. An unreadable value counts as nothing saved. */
+/* What is saved: { signature?: { text, png, ink }, initials?: string, stamp?: { shape, ink, name, cif, address, city, phone } }, or null. An unreadable value counts as nothing saved. */
 export function findSaved() {
   try {
     const raw = storage()?.getItem(SIGNING_KEY);
@@ -29,7 +29,7 @@ function write(change) {
 
 export const saveSignature = ({ text = '', png = null, ink }) => write({ signature: { text, png, ink } });
 export const saveInitials = initials => write({ initials });
-export const saveStamp = ({ name = '', cif = '', city = '' }) => write({ stamp: { name, cif, city } });
+export const saveStamp = ({ shape = 'rect', ink = 'blue', name = '', cif = '', address = '', city = '', phone = '' }) => write({ stamp: { shape, ink, name, cif, address, city, phone } });
 
 export function forgetSaved() {
   try {

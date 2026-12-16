@@ -19,6 +19,7 @@ from api.sign_requests.application import (
     SignNotConfigured,
     SignRequestError,
     SignStoreUnavailable,
+    Visit,
 )
 from api.sign_requests.domain import (
     MAX_BLANKS,
@@ -117,6 +118,8 @@ class ShareBody(BaseModel):
 
 class SignBody(BaseModel):
     document: str
+    # Quien firma marca «Acepto firmar este documento de forma electrónica»; sin ello, 422.
+    consent: bool = False
 
 
 class SignatureBody(BaseModel):
@@ -167,6 +170,18 @@ def _stamp_body(stamp) -> dict[str, str] | None:
 
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+def _visit(request: Request) -> Visit:
+    """La IP (la que deja `api.proxy` tras el proxy de Render) y el navegador de quien firma."""
+    return Visit(_client_ip(request), request.headers.get("user-agent", ""))
+
+
+def _events_body(events) -> list[dict[str, str]]:
+    return [
+        {"type": e.type, "at": _iso(e.at), "ip": e.ip, "user_agent": e.user_agent}
+        for e in events
+    ]
 
 
 def _pdf(content: bytes) -> Response:
@@ -262,9 +277,9 @@ def request_phone_signature(request: Request, x_client_id: ClientId, cases: Case
 
 
 @router.get("/signer")
-def find_for_signer(cases: Cases, x_sign_token: Token = "") -> Any:
+def find_for_signer(request: Request, cases: Cases, x_sign_token: Token = "") -> Any:
     try:
-        view = cases.find_for_signer.find(x_sign_token)
+        view = cases.find_for_signer.find(x_sign_token, _visit(request))
     except SignRequestError as error:
         return _error_response(error)
     except SignStoreUnavailable as error:
@@ -292,9 +307,16 @@ def find_original_document(cases: Cases, x_sign_token: Token = "") -> Any:
 
 
 @router.post("/signer/sign", max_body_size=SIGN_BODY_BYTES)
-def sign_document(body: SignBody, cases: Cases, x_sign_token: Token = "") -> Any:
+def sign_document(
+    body: SignBody, request: Request, cases: Cases, x_sign_token: Token = ""
+) -> Any:
     try:
-        signed = cases.sign.sign(x_sign_token, _decode(body.document, MAX_SIGNED_BYTES))
+        signed = cases.sign.sign(
+            x_sign_token,
+            _decode(body.document, MAX_SIGNED_BYTES),
+            consent=body.consent,
+            visit=_visit(request),
+        )
     except SignRequestError as error:
         return _error_response(error)
     except SignStoreUnavailable as error:
@@ -319,9 +341,11 @@ def give_phone_signature(body: SignatureBody, cases: Cases, x_sign_token: Token 
 
 
 @router.post("/signer/decline", max_body_size=DECLINE_BODY_BYTES)
-def decline_to_sign(body: DeclineBody, cases: Cases, x_sign_token: Token = "") -> Any:
+def decline_to_sign(
+    body: DeclineBody, request: Request, cases: Cases, x_sign_token: Token = ""
+) -> Any:
     try:
-        declined_at = cases.decline.decline(x_sign_token, body.reason.strip())
+        declined_at = cases.decline.decline(x_sign_token, body.reason.strip(), _visit(request))
     except SignRequestError as error:
         return _error_response(error)
     except SignStoreUnavailable as error:
@@ -351,6 +375,7 @@ def find_for_sender(cases: Cases, x_sign_token: Token = "") -> Any:
             "document_sha256": record.document_sha256,
             "signed_sha256": record.signed_sha256,
             "timestamp": _stamp_body(record.stamp),
+            "events": _events_body(record.events),
         }
         if record
         else None,

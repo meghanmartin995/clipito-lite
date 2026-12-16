@@ -8,7 +8,7 @@ describe('saved signing', () => {
     saveSignature({ text: 'Laura', ink: '#1f2a6b' });
     saveInitials('LM');
     saveStamp({ name: 'Estudio', cif: 'B1', city: 'Madrid' });
-    expect(findSaved()).toEqual({ signature: { text: 'Laura', png: null, ink: '#1f2a6b' }, initials: 'LM', stamp: { name: 'Estudio', cif: 'B1', city: 'Madrid' } });
+    expect(findSaved()).toEqual({ signature: { text: 'Laura', png: null, ink: '#1f2a6b' }, initials: 'LM', stamp: { shape: 'rect', ink: 'blue', name: 'Estudio', cif: 'B1', address: '', city: 'Madrid', phone: '' } });
   });
 
   test('forget removes everything', () => {

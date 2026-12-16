@@ -126,7 +126,8 @@ export async function signBackInApp(laura, { type } = {}) {
   await expect(laura.locator('#doc')).toBeVisible();
   const dialog = laura.getByRole('dialog');
   const pad = dialog.getByRole('heading', { name: 'Tu firma' });
-  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
+  const consent = dialog.getByRole('checkbox', { name: CONSENT });
+  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(consent)).toBeVisible({ timeout: 4000 }));
   if (await pad.isVisible()) {
     if (type) {
       await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
@@ -136,6 +137,19 @@ export async function signBackInApp(laura, { type } = {}) {
     }
     await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
   }
+  await agreeAndReturn(laura);
+}
+
+/* The line she ticks before her signature goes back, on /firmar/ and in the app. */
+export const CONSENT = 'Acepto firmar este documento de forma electrónica';
+
+/* In the app: ticks that she agrees to sign electronically and presses Firmar y devolver; the sender gets it. */
+export async function agreeAndReturn(laura) {
+  const dialog = laura.getByRole('dialog');
+  const go = dialog.getByRole('button', { name: 'Firmar y devolver', exact: true });
+  await dialog.getByRole('checkbox', { name: CONSENT }).check();
+  await expect(go).toBeEnabled();
+  await go.click();
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
 }
 
