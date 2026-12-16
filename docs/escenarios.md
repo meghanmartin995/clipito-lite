@@ -38,7 +38,7 @@ Situaciones reales para probar el [prototipo](../prototype.html) de principio a 
 | L17 | Juan rechaza y ella lo reenvía | Ve el motivo; al reenviar vuelve a "Esperando a Juan" |
 | L18 | Juan abre el enlace cuando ya había firmado | Ve que ya está firmado; no puede firmar dos veces |
 | L19 | Pide firmar cuando ya está firmado | "Ya está firmado." |
-| L20 | Supera 10 peticiones en un día | Avisa del límite; todo lo demás sigue funcionando |
+| L20 | Supera 50 peticiones en un día | Avisa del límite; todo lo demás sigue funcionando |
 | L21 | Pega texto (no una imagen) fuera de un campo | No pasa nada raro |
 | L22 | Nombre de archivo muy largo en el móvil | Se corta con "…" sin romper la barra |
 

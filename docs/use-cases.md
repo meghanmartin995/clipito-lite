@@ -11,7 +11,7 @@ Cada caso parte de la pantalla Archivos del [prototipo](../prototype.html). Situ
 | 5 | Firmar con certificado | Firmar por mí → Certificado (o suelta tu .p12 en el documento) → contraseña → Firmar | Aparece "Firmado digitalmente por…" en tu línea |
 | 6 | Arreglar páginas | Borra, gira o elige varias páginas (⇧/⌘ clic), añade un PDF, descarga las páginas elegidas | Las miniaturas y el documento cambian a la vez; Descargar ofrece Todas, Esta página y Seleccionadas |
 | 7 | Añadir cosas | + → Fecha, Texto, Marca, Sello de empresa → clic donde van → mueve, duplica (⌘D) o quita; edita una frase | Cada cosa queda donde haces clic, se mueve, se quita y se deshace |
-| 8 | Pedir con palabras | "quita las páginas 2 y 3", "añade la fecha de hoy", "cambia X por Y", "¿de qué va esto?" | Las acciones se hacen con Deshacer; la pregunta tiene respuesta; tras 10 peticiones avisa del límite |
+| 8 | Pedir con palabras | "quita las páginas 2 y 3", "añade la fecha de hoy", "cambia X por Y", "¿de qué va esto?" | Las acciones se hacen con Deshacer; la pregunta tiene respuesta; tras 50 peticiones (el límite de la demo) avisa del límite |
 | 9 | Cambiar de idea | Deshaz con Deshacer o Cmd/Ctrl+Z; clic en tu firma para cambiarla | Nada se pierde |
 | 10 | En el móvil | Casos 2 y 4 en un móvil | Todo cabe; las ventanas salen desde abajo; se envía y se firma con el dedo |
 | 11 | El cliente no firma | Juan pulsa No firmar y escribe el motivo | Ves "Juan no va a firmar: «motivo»" y puedes enviarlo de nuevo |

@@ -113,12 +113,12 @@ test.describe('la landing', () => {
   });
 
   for (const lang of ['', '?lang=en']) {
-    test(`las tarjetas Gratis y Con tu clave de IA dicen 10 y 100 al día${lang ? ' (en)' : ''}`, async ({ page }) => {
+    test(`las tarjetas Gratis y Con tu clave de IA dicen 50 y 100 al día${lang ? ' (en)' : ''}`, async ({ page }) => {
       await page.goto(`/${lang}`);
       const [free, key] = [page.locator('.plan-free'), page.locator('.plan-pro')];
       await expect(free.locator('.alt')).toHaveCount(1);
       await expect(key.locator('.alt')).toHaveCount(1);
-      const per = lang ? /10 requests a day/ : /10 peticiones al día/;
+      const per = lang ? /50 requests a day to the AI box on this demo/ : /50 peticiones al día a la caja de IA en esta demo/;
       const hundred = lang ? /100 requests a day/ : /100 peticiones al día/;
       await expect(free).toContainText(per);
       await expect(key).toContainText(hundred);

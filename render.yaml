@@ -27,10 +27,14 @@ services:
         sync: false
       - key: ANTHROPIC_MODEL
         value: claude-haiku-5-5
-      # Peticiones diarias de /api/ask por IP (vacía o no válida: 10). 300 para que una clase en la
+      # Peticiones diarias de /api/ask por persona (vacía o no válida: 50). 50 es el límite de esta
+      # demo; en un producto real sería una suscripción (Clipito Plus) o la clave de Anthropic propia.
+      - key: ASK_LIMIT_PER_CLIENT
+        value: "50"
+      # Peticiones diarias de /api/ask por IP (vacía o no válida: 50). 300 para que una clase en la
       # misma wifi, que sale por una sola IP, pueda usar la demo. El gasto sigue acotado por el límite
-      # por persona (ASK_LIMIT_PER_CLIENT, no se declara y sigue en 10), el de la app (500 al día), el
-      # presupuesto del mes (ASK_MONTHLY_BUDGET_USD, 10 $) y el saldo prepago de 10 $ de Anthropic.
+      # de la app (500 al día), el presupuesto del mes (ASK_MONTHLY_BUDGET_USD, 10 $) y el saldo
+      # prepago de 10 $ de Anthropic.
       # Un cambio aquí se aplica al sincronizar el Blueprint (push a staging o Manual sync).
       - key: ASK_LIMIT_PER_IP
         value: "300"

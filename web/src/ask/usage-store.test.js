@@ -15,6 +15,14 @@ describe('usage store', () => {
     expect(createUsageStore({ storage }).load()).toEqual({ day: '2026-12-14', used: 3 });
   });
 
+  test('keeps the mark of a 429 and drops anything else', () => {
+    const storage = memoryStorage();
+    createUsageStore({ storage }).save({ day: 'd', used: 50, limited: true });
+    expect(createUsageStore({ storage }).load()).toEqual({ day: 'd', used: 50, limited: true });
+    createUsageStore({ storage }).save({ day: 'd', used: 2, limited: 'yes' });
+    expect(createUsageStore({ storage }).load()).toEqual({ day: 'd', used: 2 });
+  });
+
   test('ignores corrupt stored data', () => {
     const storage = { getItem: () => '{"day":5,"used":"x"}', setItem: () => {} };
     expect(createUsageStore({ storage }).load()).toEqual({ day: null, used: 0 });

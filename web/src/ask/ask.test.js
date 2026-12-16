@@ -356,12 +356,14 @@ describe('ask box in the app', () => {
     expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
   });
 
-  test('counts accepted requests and tells how many are left', async () => {
+  test('counts accepted requests without a countdown in the field', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 7 }));
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 47 }));
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(48);
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
 
   test('shows the generic warning when the API fails and the box stays usable', async () => {
@@ -537,8 +539,8 @@ describe('ask box with an own key', () => {
     removeKey();
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
-    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8));
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
 
   test('a 401 shows the rejected-key warning, not the generic one, and keeps the key', async () => {
@@ -802,12 +804,22 @@ describe('ask box with the AI of the browser and the new answers', () => {
     $('#layer #tx').click();
   });
 
-  test('placeholder says only questions are left at zero', async () => {
+  test('the client count alone does not change the placeholder', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 10 }));
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 50 }));
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas'));
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
+  });
+
+  test('placeholder says only questions are left after a 429, for the rest of the day', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 50, limited: true }));
+    stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
+    send('hola');
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
     await idle();
     $('#askIn').value = 'otra pregunta';
     $('#askIn').dispatchEvent(new Event('input'));

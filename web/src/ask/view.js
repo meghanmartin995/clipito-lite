@@ -1,7 +1,6 @@
 /* DOM of the ask box: waiting dots, the step bar and the help text. Texts from the API go in with textContent. */
 export const PLACEHOLDER = 'Di lo que necesitas';
 export const MAX_REQUEST_LENGTH = 1000;
-const LOW_REMAINING = 3;
 const UNDO_ALL_MS = 8000;
 const UNDO_ALL_AFTER_LEAVE_MS = 2500;
 const RATINGS = [
@@ -411,10 +410,8 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     bar = null;
   }
 
-  function showRemaining(left) {
-    input.placeholder = left <= 0
-      ? texts.onlyQuestions
-      : left <= LOW_REMAINING ? `${PLACEHOLDER} · te quedan ${left}` : PLACEHOLDER;
+  function showLimited(limited) {
+    input.placeholder = limited ? texts.onlyQuestions : PLACEHOLDER;
   }
 
   function clearInput() {
@@ -427,5 +424,5 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     return `${texts.did} ${stepNames(steps).join(', ')}.`;
   }
 
-  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
 }

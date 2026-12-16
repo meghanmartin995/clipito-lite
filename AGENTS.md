@@ -95,7 +95,7 @@ Team mode. Rama base `staging`. Una rama y una pull request por issue contra `st
 - Una acción principal cada vez; sin cuadrícula de herramientas.
 - La interfaz sigue el prototipo: oscura, sencilla, con poco texto.
 - Los archivos se editan en el navegador; solo se suben al enviarlos a firmar o, una vez y sin guardarlos, para convertir a PDF los que no lo son.
-- La caja de peticiones no puede gastar más de 10 $ en total: 10 peticiones por persona y 500 por app al día.
+- La caja de peticiones no puede gastar más de 10 $ en total: lo acotan las 500 peticiones al día de la app, el presupuesto de 10 $ al mes y el saldo prepago de 10 $. Por persona son 50 al día, el límite de esta demo; en un producto real, más uso vendría de una suscripción (Clipito Plus) o de la clave de Anthropic propia.
 
 ## Idioma
 

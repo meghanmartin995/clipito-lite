@@ -118,7 +118,7 @@ def test_use_case_uses_the_model_as_translator(monkeypatch):
 
 def test_limits_default_without_variables(caplog):
     with caplog.at_level(logging.WARNING):
-        assert wiring.daily_limits_from_env({}) == DailyLimits(10, 10, 500)
+        assert wiring.daily_limits_from_env({}) == DailyLimits(50, 50, 500)
     assert caplog.records == []
 
 

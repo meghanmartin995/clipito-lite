@@ -299,8 +299,8 @@ describe('contenido', () => {
     expect(document.querySelector('#features .wrap').lastElementChild.matches('.tiles')).toBe(true);
   });
 
-  it('las tarjetas Gratis y Con tu clave de IA dicen sus límites (10 y 100) en cada idioma', () => {
-    const per = { es: /10 peticiones al d[ií]a/, en: /10 requests a day/ };
+  it('las tarjetas Gratis y Con tu clave de IA dicen sus límites (50 y 100) en cada idioma', () => {
+    const per = { es: /50 peticiones al d[ií]a a la caja de IA en esta demo/, en: /50 requests a day to the AI box on this demo/ };
     const hundred = { es: /100 peticiones al d[ií]a/, en: /100 requests a day/ };
     const cost = { es: /0,001 \$/, en: /\$0\.001/ };
     for (const lang of ['es', 'en']) {
@@ -316,7 +316,7 @@ describe('contenido', () => {
       expect(key.querySelector('.alt').dataset.l, lang).toBe('keyAlt');
       expect(free.querySelector('.alt').textContent, lang).toBe(S.freeAlt);
       expect(key.querySelector('.alt').textContent, lang).toBe(S.keyAlt);
-      // Gratis: todo es gratis y la caja de IA incluye 10 peticiones al día.
+      // Gratis: todo es gratis y la caja de IA incluye 50 peticiones al día en esta demo.
       expect(free.querySelector('.plan-name').textContent, lang).toBe(S.freeName);
       expect(free.textContent, lang).toMatch(per[lang]);
       expect(free.textContent, lang).toMatch(lang === 'es' ? /gratis/i : /free/i);
@@ -332,8 +332,8 @@ describe('contenido', () => {
       const points = [...document.querySelectorAll('.plan li')].map((li) => li.textContent.trim());
       expect(new Set(points).size, lang).toBe(points.length);
       for (const text of [S.freeAlt, S.keyAlt, ...points]) expect(text, lang).not.toMatch(/\bAPI\b|token|claude|sonnet|haiku|opus/i);
-      // Los números son los del código: 10 por persona y 100 con clave, y la caja no dice otros límites por tarjeta.
-      expect([...document.querySelector('.plans').textContent.matchAll(/(\d+) (?:peticiones|requests)/g)].map((m) => m[1]), lang).toEqual(['10', '100']);
+      // Los números son los del código: 50 por persona y 100 con clave, y la caja no dice otros límites por tarjeta.
+      expect([...document.querySelector('.plans').textContent.matchAll(/(\d+) (?:peticiones|requests)/g)].map((m) => m[1]), lang).toEqual(['50', '100']);
     }
   });
 
