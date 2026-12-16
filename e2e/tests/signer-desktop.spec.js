@@ -65,7 +65,7 @@ test('on a computer the link opens the app; Tu firma opens on Dibujar, she draws
   const laura = await openAsSigner(browser, api, link);
 
   // the app as for any document: thumbnails, the ask box, the + menu; the token left the address
-  expect(new URL(laura.url()).hash).not.toContain('SIGNER');
+  await expect(laura).toHaveURL(/\/app\/#doc$/);
   await expect(thumbnails(laura).first()).toBeVisible();
   await expect(askBox(laura)).toBeVisible();
   await expect(laura.getByRole('button', { name: 'Añadir a la página' })).toBeVisible();
@@ -77,12 +77,11 @@ test('on a computer the link opens the app; Tu firma opens on Dibujar, she draws
   await laura.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
   const dialog = laura.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Tu firma' })).toBeVisible();
-  const draw = dialog.getByRole('tab', { name: 'Dibujar' });
-  await expect(draw).toHaveAttribute('aria-selected', 'true');
-  await expect(draw).toBeFocused();
-  await expect(dialog.getByRole('tab', { name: 'Escribir' })).toHaveAttribute('aria-selected', 'false');
-  await expect(dialog.getByRole('tab', { name: 'Móvil' })).toHaveCount(0);
-  await expect(dialog.getByRole('tab', { name: 'Certificado' })).toHaveCount(0);
+  await expect(dialog.locator('.seg3 .on')).toHaveText('Dibujar');
+  await expect(dialog.getByRole('button', { name: 'Dibujar', exact: true })).toBeFocused();
+  await expect(dialog.locator('#mp canvas')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Móvil', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Certificado', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
 
   await signBackInApp(laura);

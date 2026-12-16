@@ -101,7 +101,7 @@ export async function signBackInApp(laura, { type } = {}) {
   await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
   if (await pad.isVisible()) {
     if (type) {
-      await dialog.getByRole('tab', { name: 'Escribir' }).click();
+      await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
       await dialog.getByLabel('Tu nombre', { exact: true }).fill(type);
     } else {
       await drawSignature(laura);

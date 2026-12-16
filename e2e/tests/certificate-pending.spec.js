@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { downloadPdf, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { downloadPdf, fillFirstTime, openApp, openPdf, pressMain, drawSignature } from '../fixtures/app.js';
 
 import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 import { makeTestTsa } from '../../web/src/test-support/test-tsa.js';
@@ -33,6 +33,7 @@ async function sentToLaura(page) {
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
   await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
