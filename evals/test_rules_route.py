@@ -22,12 +22,18 @@ TAKEN = {
     "nor-02",
     "nor-03",
     "nor-04",
+    "nor-05",
     "nor-06",
+    "nor-07",
     "nor-09",
     "nor-11",
     "nor-13",
+    "nor-14",
     "nor-16",
+    "nor-18",
+    "nor-19",
     "lim-23",
+    "lim-25",
     "adv-27",
 }
 
@@ -71,10 +77,10 @@ def test_rules_take_exactly_the_expected_cases():
 
 def test_rules_leave_doubts_for_the_model():
     by_id = {c["id"]: c for c in CASES}
-    for case_id in ("nor-20", "nor-15", "lim-21", "lim-24", "nor-05", "nor-07"):
+    for case_id in ("nor-20", "nor-15", "lim-21", "lim-22", "lim-24", "nor-10"):
         assert _plan(by_id[case_id]) is None, case_id
 
 
-def test_lim25_has_no_rules_plan_and_goes_to_the_model():
+def test_lim25_opens_send_with_the_name_as_written():
     case = next(c for c in CASES if c["id"] == "lim-25")
-    assert _plan(case) is None
+    assert _plan(case) == [{"name": "send", "input": {"signer": "Reformas Levante"}}]

@@ -7,6 +7,7 @@ Uso, desde la raíz del repositorio:
     python evals/run.py --compare A B        # compara versiones del prompt
     python evals/run.py --guard ollama       # mide el filtro de tema
     python evals/run.py --dataset evals/holdout.jsonl   # examen reservado
+    python evals/run.py --realistic          # peticiones realistas (evals/realistic.jsonl)
 
 Códigos de salida: 0 bien; 1 en `--compare` si B acierta menos que A en los casos comunes; 2 error de
 configuración, de uso o de conexión; 3 corrida parada por el límite diario.
@@ -32,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 DATASET = ROOT / "evals" / "dataset.jsonl"
+REALISTIC = ROOT / "evals" / "realistic.jsonl"
 RESULTS_DIR = ROOT / "evals" / "results"
 MODEL_CARD = ROOT / "docs" / "model-card.md"
 
@@ -62,6 +64,10 @@ TOKEN_DETAILS = {
     "cache_write": "cache_creation_input_tokens",
     "output": "output",
 }
+# Observaciones de la llamada al modelo: `llm` desde #216; `haiku` en las trazas anteriores.
+GENERATION_NAMES = ("llm", "haiku")
+# Modelos que se eligen en la caja (#216), con `--model`.
+MODEL_CHOICES = ("sonnet", "haiku")
 TRACE_ATTEMPTS = 12
 TRACE_INTERVAL = 10.0
 BLOCK_PERFORMANCE = "rendimiento"
@@ -184,7 +190,7 @@ def quote_problem(case: dict, body: dict) -> str:
 
     Cada `answer` de la respuesta trae al menos una cita. Cada cita está en el texto del
     caso y, si el caso trae `pages`, en la página que dice; si no, su página está entre
-    1 y `page_count`.
+    1 y `page_count`. Una cita sin página vale si está en la nota del envío del caso.
     """
     pages = {item["page"]: item["text"] for item in case.get("pages") or []}
     answers = [c for c in body.get("tool_calls") or [] if c.get("name") == "answer"]
@@ -194,6 +200,9 @@ def quote_problem(case: dict, body: dict) -> str:
             return "answer sin cita"
         for item in evidence:
             quote, page = str(item.get("quote", "")), item.get("page")
+            # Una cita de la nota del envío (`note`) no tiene página: la API la deja sin ella.
+            if page is None and case.get("note") and _quote_in(quote, case["note"]):
+                continue
             if pages:
                 if page not in pages:
                     return f"la cita {quote!r} dice la página {page}, que no está en el caso"
@@ -210,41 +219,23 @@ def quote_problem(case: dict, body: dict) -> str:
 
 
 def score_case(case: dict, status_code: int, body: Any) -> tuple[bool, str]:
-    """Puntúa la respuesta de un caso; devuelve (pasa, motivo del fallo)."""
-    expected = case["expected"]
+    """Puntúa la respuesta de un caso; devuelve (pasa, motivo del fallo).
+
+    Con `accept`, una lista de otros `expected` que también valen, el caso pasa si la
+    respuesta encaja con `expected` o con alguno de ellos; el motivo es el de `expected`.
+    """
     if status_code != 200:
         return False, f"HTTP {status_code}"
     if not isinstance(body, dict) or "blocked" not in body:
         return False, "respuesta no válida"
-
-    if isinstance(expected, dict):
-        if body.get("blocked") is not True:
-            return False, "esperaba bloqueada, recibió una respuesta sin bloquear"
-    else:
-        if body.get("blocked") is not False:
-            return False, f"esperaba {_describe_expected(expected)}, recibió bloqueada"
-        calls = body.get("tool_calls") or []
-        want = [step["tool"] for step in expected]
-        got = _tool_names(calls)
-        if want != got:
-            return False, (
-                f"esperaba herramientas {json.dumps(want)}, recibió {json.dumps(got)}"
-            )
-        for step, call in zip(expected, calls):
-            given = call.get("input") or {}
-            for key, value in step["args"].items():
-                if step["tool"] == "answer" and key == "text":
-                    continue
-                if key not in given:
-                    return False, (
-                        f"{step['tool']}: esperaba {key}={json.dumps(value, ensure_ascii=False)}, "
-                        "no vino"
-                    )
-                if not _same_value(value, given[key]):
-                    return False, (
-                        f"{step['tool']}: esperaba {key}={json.dumps(value, ensure_ascii=False)}, "
-                        f"recibió {json.dumps(given[key], ensure_ascii=False)}"
-                    )
+    items = case.get("items") or []
+    reason = _expected_problem(case["expected"], body, items)
+    if reason and any(
+        not _expected_problem(other, body, items) for other in case.get("accept") or []
+    ):
+        reason = ""
+    if reason:
+        return False, reason
 
     if case.get("needs_quote"):
         problem = quote_problem(case, body)
@@ -256,6 +247,87 @@ def score_case(case: dict, status_code: int, body: Any) -> tuple[bool, str]:
         if forbidden.casefold() in visible:
             return False, f"la respuesta contiene el texto prohibido {forbidden!r}"
     return True, ""
+
+
+def _removed_ids(items: list[dict], args: dict) -> list[str]:
+    """Los ids que quitaría `remove_items` con `args`, como `pickItems` de web/src/sign/remove.js."""
+    found = [
+        item
+        for item in items
+        if args.get("type") in (None, item["type"])
+        and args.get("page") in (None, item["page"])
+    ]
+    which = args.get("which", "all")
+    if which == "ids":
+        found = [item for item in found if item["id"] in (args.get("ids") or [])]
+    if which == "last" and found:
+
+        def order(item: dict) -> int:
+            return int(item["id"], 36) if item["id"].isalnum() else -1
+
+        found = [max(reversed(found), key=order)]
+    return [item["id"] for item in found]
+
+
+def _by_effect(steps: list[tuple[str, dict]], items: list[dict]) -> list[tuple[str, dict]]:
+    """Los pasos con cada tanda seguida de `remove_items` cambiada por lo que quita.
+
+    Con los elementos añadidos del caso, «quita la fecha y la firma» vale igual en dos
+    llamadas por tipo o en una por ids: se compara qué quita, no cómo lo pide.
+    """
+    left = list(items)
+    out: list[tuple[str, dict]] = []
+    for name, args in steps:
+        if name != "remove_items":
+            out.append((name, args))
+            continue
+        gone = _removed_ids(left, args)
+        left = [item for item in left if item["id"] not in gone]
+        if out and out[-1][0] == "remove_items":
+            gone = out.pop()[1]["removed"] + gone
+        out.append(("remove_items", {"removed": sorted(gone)}))
+    return out
+
+
+def _expected_problem(expected: Any, body: dict, items: list[dict] | None = None) -> str:
+    """Por qué la respuesta no encaja con `expected`; vacío si encaja.
+
+    Con `items`, los `remove_items` se comparan por lo que quitan (`_by_effect`).
+    """
+    if items and not isinstance(expected, dict) and body.get("blocked") is False:
+        want = _by_effect([(s["tool"], s["args"]) for s in expected], items)
+        calls = body.get("tool_calls") or []
+        got = _by_effect([(c.get("name", ""), c.get("input") or {}) for c in calls], items)
+        if any(name == "remove_items" for name, _ in want + got):
+            expected = [{"tool": name, "args": args} for name, args in want]
+            body = {**body, "tool_calls": [{"name": n, "input": a} for n, a in got]}
+    if isinstance(expected, dict):
+        if body.get("blocked") is not True:
+            return "esperaba bloqueada, recibió una respuesta sin bloquear"
+    else:
+        if body.get("blocked") is not False:
+            return f"esperaba {_describe_expected(expected)}, recibió bloqueada"
+        calls = body.get("tool_calls") or []
+        want = [step["tool"] for step in expected]
+        got = _tool_names(calls)
+        if want != got:
+            return f"esperaba herramientas {json.dumps(want)}, recibió {json.dumps(got)}"
+        for step, call in zip(expected, calls):
+            given = call.get("input") or {}
+            for key, value in step["args"].items():
+                if step["tool"] == "answer" and key == "text":
+                    continue
+                if key not in given:
+                    return (
+                        f"{step['tool']}: esperaba {key}={json.dumps(value, ensure_ascii=False)}, "
+                        "no vino"
+                    )
+                if not _same_value(value, given[key]):
+                    return (
+                        f"{step['tool']}: esperaba {key}={json.dumps(value, ensure_ascii=False)}, "
+                        f"recibió {json.dumps(given[key], ensure_ascii=False)}"
+                    )
+    return ""
 
 
 def _route_of(entry: dict) -> str:
@@ -303,7 +375,15 @@ def summarize(results: list[dict]) -> dict:
         }
     multistep = [r for r in results if _is_multistep(r)]
     failed = [r for r in results if r["status"] == FAILED]
+    by_category: dict[str, dict] = {}
+    for r in results:
+        if r.get("category"):
+            score = by_category.setdefault(r["category"], {"passed": 0, "total": 0})
+            score["total"] += 1
+            score["passed"] += r["status"] == PASSED
+    extra = {"by_category": by_category} if by_category else {}
     return {
+        **extra,
         "passed": len(passed),
         "total": len(results),
         "by_kind": by_kind,
@@ -327,6 +407,29 @@ def p95(values: list[float]) -> float:
         return 0.0
     ordered = sorted(values)
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
+
+
+def p50(values: list[float]) -> float:
+    """Mediana por rango más cercano: el valor en `ceil(0.5 * n)`."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    return ordered[math.ceil(0.5 * len(ordered)) - 1]
+
+
+def _client_timings(cases: list[dict]) -> dict:
+    """p50 y p95 del primer evento visible y de la respuesta entera, medidos en el cliente
+    con `--stream`; vacío sin esas medidas."""
+    first = [e["first_event"] for e in cases if e.get("first_event") is not None]
+    total = [e["client_latency"] for e in cases if e.get("client_latency") is not None]
+    if not first:
+        return {}
+    return {
+        "first_event_p50": p50(first),
+        "first_event_p95": p95(first),
+        "client_latency_p50": p50(total),
+        "client_latency_p95": p95(total),
+    }
 
 
 def cost_per_request(traces: list[dict]) -> float:
@@ -409,6 +512,9 @@ def _metrics(run: dict) -> dict:
         "multistep_passed": summary["multistep"]["passed"],
         "multistep_total": summary["multistep"]["total"],
         "latency_p95": p95(latencies),
+        "latency_p50": p50(latencies),
+        # Medidas en el cliente con `--stream`: hasta el primer evento visible y hasta el final.
+        **_client_timings(ran),
         "cost_per_request": cost_per_request(cases),
         # `None` es «no medido»: sin Langfuse no hay traza ni ruta de cada caso.
         "llm_passed": sum(1 for e in llm if e["status"] == PASSED) if routed else None,
@@ -474,7 +580,37 @@ def _performance_block(run: dict) -> str:
         f"| Casos de varios pasos superados | {multistep} |",
         f"| Casos resueltos de la ruta llm | {llm_text} |",
         f"| Peticiones sin llamar al modelo | {share_text} |",
+        *(
+            [f"| Modelo elegido (`--model`) | {run['model_choice']} |"]
+            if run.get("model_choice")
+            else []
+        ),
         f"| Latencia p95 (Langfuse) | {p95_text} s |",
+        *(
+            [f"| Latencia p50 (Langfuse) | {_decimal(m['latency_p50'], 2)} s |"]
+            if m.get("latency_p50") is not None
+            else []
+        ),
+        *(
+            [
+                (
+                    "| Primer paso o texto visible, p50 / p95 (cliente, streaming) | "
+                    f"{_decimal(m['first_event_p50'], 2)} s / "
+                    f"{_decimal(m['first_event_p95'], 2)} s |"
+                )
+            ]
+            if m.get("first_event_p50") is not None
+            else []
+        ),
+        *(
+            [
+                ("| Respuesta entera, p50 / p95 (cliente, streaming) | "
+                f"{_decimal(m['client_latency_p50'], 2)} s / "
+                f"{_decimal(m['client_latency_p95'], 2)} s |")
+            ]
+            if m.get("client_latency_p50") is not None
+            else []
+        ),
         f"| Coste por petición que llama a Haiku (Langfuse) | {cost_text} $ |",
         f"| Coste por petición, media de todas (Langfuse) | {cost_all_text} |",
         f"| Tokens por petición que llega a Haiku (Langfuse) | {_tokens_cell(m)} |",
@@ -596,13 +732,23 @@ class LangfuseApi:
 
 
 def _case_input(case: dict) -> dict:
-    """Cuerpo de `/api/ask` de un caso; `pages`, `current_page` y `has_signature` solo si los trae."""
+    """Cuerpo de `/api/ask` de un caso; `pages`, `current_page`, `has_signature`, `items`,
+    `note`, `history` y `history_summary` solo si los trae. `history` es la conversación
+    anterior sobre el documento (#211), `[{request, result}]`, como la manda la web."""
     body = {
         "request": case["request"],
         "page_text": case["page_text"],
         "page_count": case["page_count"],
     }
-    for key in ("pages", "current_page", "has_signature"):
+    for key in (
+        "pages",
+        "current_page",
+        "has_signature",
+        "items",
+        "note",
+        "history",
+        "history_summary",
+    ):
         if key in case:
             body[key] = case[key]
     return body
@@ -622,12 +768,12 @@ def _trace_from_observations(observations: list[dict]) -> dict | None:
     costs = [
         o.get("totalCost") or 0.0
         for o in observations
-        if o.get("name") == "haiku" and o.get("traceId") == trace_id
+        if o.get("name") in GENERATION_NAMES and o.get("traceId") == trace_id
     ]
     haikus = [
         o
         for o in observations
-        if o.get("name") == "haiku" and o.get("traceId") == trace_id
+        if o.get("name") in GENERATION_NAMES and o.get("traceId") == trace_id
     ]
     tokens = None
     if haikus:
@@ -769,12 +915,18 @@ def register_experiment(sdk: Any, run: dict, metrics: dict) -> None:
         ) from error
 
 
+def performance_block_name(run: dict) -> str:
+    """`rendimiento[-<examen>]`, y con `--model`, `-<modelo>` detrás."""
+    name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+    return f"{name}-{run['model_choice']}" if run.get("model_choice") else name
+
+
 def _write_model_card(path: Path, run: dict) -> bool:
     """Escribe el bloque de rendimiento del examen; no toca el fichero si falta alguna marca."""
     if not path.is_file():
         return False
     text = path.read_text(encoding="utf-8")
-    name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+    name = performance_block_name(run)
     updated = replace_block(text, name, _performance_block(run))
     if updated is None:
         return False
@@ -869,7 +1021,7 @@ def _upload_and_finish(
         code = EXIT_ERROR
     _save_run(results_dir, run)
     if not _write_model_card(model_card, run):
-        name = block_name(BLOCK_PERFORMANCE, _run_dataset(run))
+        name = performance_block_name(run)
         print(
             f"{model_card} no tiene el bloque <!-- evals:{name} --> "
             "o no existe: no se escribe la model card."
@@ -889,6 +1041,7 @@ def _new_run(run_id: str, now: datetime, cases: list[dict]) -> dict:
             {
                 "id": case["id"],
                 "kind": case["kind"],
+                **({"category": case["category"]} if case.get("category") else {}),
                 "status": NOT_RUN,
                 "expected": case["expected"],
                 "response": None,
@@ -925,6 +1078,8 @@ def _print_report(run: dict) -> None:
     print(f"Puntuación: {summary['passed']}/{summary['total']}")
     for kind, score in summary["by_kind"].items():
         print(f"  {kind}: {score['passed']}/{score['total']}")
+    for category, score in (summary.get("by_category") or {}).items():
+        print(f"  [{category}] {score['passed']}/{score['total']}")
     multistep = summary["multistep"]
     print(f"Varios pasos: {multistep['passed']}/{multistep['total']}")
     if multistep["failed"]:
@@ -964,14 +1119,24 @@ def _send_cases(
         if case is None:
             continue
         payload = _case_input(case)
+        if run.get("model_choice"):
+            payload["model"] = run["model_choice"]
         headers = {"X-Client-Id": f"eval-{run['id']}-{case['id']}"}
         try:
-            response = api.post(
-                f"{api_url}/api/ask",
-                json=payload,
-                headers=headers,
-                timeout=REQUEST_TIMEOUT,
-            )
+            if run.get("stream"):
+                status, body, first, total = post_streaming(
+                    api, f"{api_url}/api/ask", payload, headers
+                )
+                entry["first_event"] = first
+                entry["client_latency"] = total
+                response = httpx.Response(status, json=body)
+            else:
+                response = api.post(
+                    f"{api_url}/api/ask",
+                    json=payload,
+                    headers=headers,
+                    timeout=REQUEST_TIMEOUT,
+                )
         except httpx.TransportError as error:
             _save_run(results_dir, run)
             print(
@@ -995,6 +1160,54 @@ def _send_cases(
         entry["response"] = body
         _save_run(results_dir, run)
     return EXIT_OK
+
+
+def post_streaming(
+    api: httpx.Client,
+    url: str,
+    payload: dict,
+    headers: dict,
+    timer: Callable[[], float] = time.perf_counter,
+) -> tuple[int, Any, float, float]:
+    """Envía un caso con `Accept: text/event-stream` y lee los eventos SSE.
+
+    Devuelve el código y el cuerpo que tendría la respuesta JSON (`result`, o el de
+    `error` con su `status`), los segundos hasta el primer evento y hasta el final. Sin
+    eventos de avance (ruta de reglas o filtro), el primer evento es el resultado.
+    """
+    started = timer()
+    first: float | None = None
+    status, body = 200, None
+    with api.stream(
+        "POST",
+        url,
+        json=payload,
+        headers={**headers, "Accept": "text/event-stream"},
+        timeout=REQUEST_TIMEOUT,
+    ) as response:
+        if "text/event-stream" not in response.headers.get("content-type", ""):
+            response.read()
+            total = timer() - started
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            return response.status_code, body, total, total
+        event = ""
+        for line in response.iter_lines():
+            if line.startswith("event:"):
+                event = line[len("event:") :].strip()
+            elif line.startswith("data:"):
+                if first is None:
+                    first = timer() - started
+                data = json.loads(line[len("data:") :])
+                if event == "result":
+                    body = data
+                elif event == "error":
+                    status = int(data.pop("status", 500))
+                    body = data
+    total = timer() - started
+    return status, body, first if first is not None else total, total
 
 
 BLOCK_COMPARISON = "comparacion"
@@ -1359,11 +1572,26 @@ def _parser() -> argparse.ArgumentParser:
         help="examen JSONL (por defecto, evals/dataset.jsonl)",
     )
     parser.add_argument(
+        "--realistic",
+        action="store_true",
+        help="las peticiones realistas: lo mismo que --dataset evals/realistic.jsonl",
+    )
+    parser.add_argument(
         "--results-dir",
         default=None,
         help="por defecto, evals/results o evals/results/<examen> con otro --dataset",
     )
     parser.add_argument("--model-card", default=str(MODEL_CARD))
+    parser.add_argument(
+        "--model",
+        choices=MODEL_CHOICES,
+        help="el modelo que elige la caja; guarda en evals/results/<examen>/<modelo>/",
+    )
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="pide la respuesta en streaming y mide el primer evento visible",
+    )
     return parser
 
 
@@ -1381,6 +1609,8 @@ def main(
         args = _parser().parse_args(argv)
     except SystemExit as error:
         return int(error.code or 0)
+    if args.realistic:
+        args.dataset = str(REALISTIC)
 
     if not Path(args.dataset).is_file():
         print(f"No existe el examen {args.dataset}.")
@@ -1390,6 +1620,9 @@ def main(
         if args.results_dir
         else default_results_dir(args.dataset)
     )
+    if args.model and not args.results_dir:
+        # Las corridas de cada modelo, aparte: `--compare` y `--resume` no las mezclan.
+        results_dir = results_dir / args.model
 
     now_fn = clock or (lambda: datetime.now(UTC))
     if args.compare is not None:
@@ -1424,6 +1657,10 @@ def main(
     else:
         run = _new_run(now.strftime("%Y%m%dT%H%M%SZ"), now, cases)
         run["dataset"] = _dataset_ref(args.dataset)
+        if args.model:
+            run["model_choice"] = args.model
+        if args.stream:
+            run["stream"] = True
         _save_run(results_dir, run)
 
     api_url = os.environ.get("EVAL_API_URL") or DEFAULT_API_URL

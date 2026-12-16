@@ -42,6 +42,10 @@ let store;
 let downloads;
 let fetchSpy;
 let captureError;
+// The sample contract names two parties and the details here decide neither, so signing asks «¿Firmas como cliente o como profesional?».
+// This file tests the certificate, so the person answers «profesional» as soon as it shows, except where a test sets autoSide to null.
+let autoSide = 'profesional';
+const sideButton = label => [...document.querySelectorAll('.convo-chips button')].find(b => b.textContent === label);
 
 beforeAll(async () => {
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -61,9 +65,11 @@ beforeAll(async () => {
   ({ captureError } = await import('./sentry.js'));
   const { start } = await import('./prototype/app.js');
   start();
+  new MutationObserver(() => { if (autoSide) sideButton(autoSide)?.click(); }).observe(document.body, { childList: true, subtree: true });
 });
 
 beforeEach(async () => {
+  autoSide = 'profesional';
   downloads = [];
   control.failSigning = false;
   fetchSpy.mockImplementation(() => Promise.reject(new Error('no network in this test')));
@@ -86,6 +92,7 @@ const openPdfFile = async (bytes, name, pages) => {
 };
 const placed = page => [...document.querySelectorAll('#pages .sheet')[page].querySelectorAll('.pl')];
 const key = (k, extra = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, ...extra }));
+const sideText = () => document.querySelector('.convo-ask')?.textContent ?? ''; // the side question, in the conversation of the box
 const toastText = () => document.querySelector('.toast')?.textContent ?? '';
 const panel = () => document.querySelector('#layer .certbody');
 const p12File = (c = made, name = 'ada.p12') => new File([c.bytes], name);
@@ -212,6 +219,44 @@ describe('signing with a certificate in the app', () => {
     const info = inspectSignature(await download(), made.certificate);
     expect(info.signatureValid).toBe(true);
     expect(info.coversFile).toBe(true);
+  });
+
+  test('when the details do not decide the side, the ask box asks it before the password field, and the answer stays for the document', async () => {
+    await openPdfFile(contract, 'contrato-lado-a.pdf', 3);
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    autoSide = null;
+    await openPdfFile(contract, 'contrato-lado-b.pdf', 3);
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
+    expect(sideText()).toContain('¿Firmas como cliente o como profesional?');
+    expect(quick()).toBeNull(); // no password field before the answer
+    sideButton('cliente').click();
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    expect(parseFloat(quick().style.getPropertyValue('--x'))).toBeLessThan(50); // «Fdo. El cliente», the left column
+    quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.waitFor(() => expect(quick()).toBeNull());
+    // the side stays for this document: the next time the password field shows at once
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(quick()).toBeTruthy());
+    expect(sideText()).not.toContain('¿Firmas');
+    quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.waitFor(() => expect(quick()).toBeNull());
+  });
+
+  test('closing the side question signs nothing and shows no password field', async () => {
+    await openPdfFile(contract, 'contrato-lado-c.pdf', 3);
+    await signAndWait();
+    await vi.waitFor(async () => expect(await store.findStoredCertificate()).not.toBeNull());
+    autoSide = null;
+    await openPdfFile(contract, 'contrato-lado-d.pdf', 3);
+    expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
+    await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise(r => setTimeout(r, 300));
+    expect(quick()).toBeNull();
+    expect(document.body.classList.contains('placing')).toBe(false);
+    expect(placed(2)).toHaveLength(0);
   });
 
   test('a wrong password in the compact field shows the error in that field and does not sign', async () => {
@@ -372,7 +417,9 @@ describe('signing with a certificate in the app', () => {
     await openPdfFile(contract, 'contrato-pagina.pdf', 3);
     await signAndWait();
     await actions.run('download', { format: 'pdf' });
-    document.querySelector('#layer [data-pages="current"]').click();
+    const range = document.querySelector('#layer .dl-range');
+    range.value = '1';
+    range.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 4000 });
     const out = new Uint8Array(await downloads[0].blob.arrayBuffer());
@@ -437,7 +484,7 @@ describe('signing with a certificate in the app', () => {
   test('the signature window offers the Certificado tab (RF-01)', async () => {
     await openPdfFile(contract, 'contrato-pestana.pdf', 3);
     await actions.run('ask_user', { window: 'signature' });
-    await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull());
     const tab = document.querySelector('.seg3 [data-m="cert"]');
     expect(tab).not.toBeNull();
     document.querySelector('#px').click();
@@ -453,14 +500,16 @@ describe('signing with a certificate in the app', () => {
     for (const i of [0, 1, 2]) expect(placed(i)).toHaveLength(0);
   });
 
-  test('signing only sends the hash of the signature to /api/timestamp and the download makes no call', async () => {
+  test('signing only sends the public certificate to /api/cert-status and the hash of the signature to /api/timestamp; the download makes no call', async () => {
     await openPdfFile(contract, 'contrato-red.pdf', 3);
     fetchSpy.mockClear();
     await signAndWait();
     const calls = fetchSpy.mock.calls.map(([url, init]) => [String(url), init]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0][0]).toMatch(/\/api\/timestamp$/);
-    expect(Object.keys(JSON.parse(calls[0][1].body))).toEqual(['hash']);
+    expect(calls).toHaveLength(2);
+    expect(calls[0][0]).toMatch(/\/api\/cert-status$/);
+    expect(Object.keys(JSON.parse(calls[0][1].body))).toEqual(['leaf']); // the test .p12 has no chain: only the public leaf
+    expect(calls[1][0]).toMatch(/\/api\/timestamp$/);
+    expect(Object.keys(JSON.parse(calls[1][1].body))).toEqual(['hash']);
     fetchSpy.mockClear();
     await download();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -570,10 +619,11 @@ describe('timestamp and the saved signed PDF', () => {
     expect(info.digestMatches).toBe(true);
     expect(toasts.seen.join(' | ')).toMatch(/Firmado con certificado/);
     expect(toasts.seen.join(' | ')).not.toMatch(/sin sello/);
-    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const [, init] = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/api/timestamp'));
+    const body = JSON.parse(init.body);
     expect(Object.keys(body)).toEqual(['hash']);
     expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(fetchSpy.mock.calls[0][1].headers['X-Client-Id']).toBeTruthy();
+    expect(init.headers['X-Client-Id']).toBeTruthy();
   });
 
   test.each([

@@ -13,7 +13,7 @@
   --glass-shadow:0 10px 28px -14px rgba(0,0,0,.6);
   --fill:rgba(120,120,128,.16); --fill-hover:rgba(120,120,128,.24);
   --page-shadow:0 0 0 1px rgba(0,0,0,.5),0 6px 16px -6px rgba(0,0,0,.6);
-  --toast-bg:rgba(44,43,52,.96); --toast-fg:#ecebf0;
+  --toast-bg:#2b2a33; --toast-fg:#ecebf0;
   --paper:#f7f6f3; --ink:#1c1b22; --pen:#1f2a6b; --blank:#fff3c4;
   --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
   --hand:"Allura","Snell Roundhand","Segoe Script",cursive;
@@ -41,9 +41,11 @@ svg{flex:none}
 .logo{display:flex;align-items:center;gap:9px;font-weight:600;font-size:14px}
 #start .topbar{border-bottom:1px solid var(--line)}
 .home{flex:1;overflow-y:auto;padding:36px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
-.home-in{margin:0 auto;display:grid;gap:36px;width:100%;max-width:560px}
+/* The licence links close the start screen: margin-top:auto pushes them to the very bottom however few files there are. */
+.home-in{margin:0 auto;display:flex;flex-direction:column;gap:36px;width:100%;max-width:560px;min-height:100%}
 .home-in>.drop{width:100%;max-width:560px;justify-self:center}
-.legalfoot{display:flex;justify-content:center;gap:20px;font-size:12px;color:var(--muted)}
+.legalfoot{margin-top:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:12px;color:var(--muted)}
+.legalfoot a{color:inherit;text-decoration:none}
 .legalfoot a:hover{color:var(--text)}
 .drop{border:1.5px dashed #4a4853;border-radius:18px;background:var(--surface);padding:44px 24px;display:grid;justify-items:center;gap:4px;transition:border-color .15s,background .15s}
 .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
@@ -69,6 +71,15 @@ svg{flex:none}
 .fcard .mini>div{position:absolute;top:0;left:0;width:640px;transform-origin:0 0}
 .fcard b{font-weight:500;font-size:13px;margin-top:6px}
 .fcard small{font-size:12px;color:var(--muted)}
+/* Ejemplos: three bundled documents under the drop area; one click opens a fresh copy */
+.examples h3{font-size:13px;font-weight:500;color:var(--muted);margin:0 0 14px}
+.exrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.excard{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 12px 8px 8px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);text-align:left;transition:background .15s,box-shadow .15s}
+.excard:hover{background:var(--hover);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.excard img{width:34px;height:44px;flex:none;border-radius:3px;background:#fff;box-shadow:var(--page-shadow);object-fit:cover;object-position:top}
+.excard span{font-size:13px;font-weight:500;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.excard[aria-busy="true"]{opacity:.6;pointer-events:none}
+@media (max-width:600px){.exrow{grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- Document ---------- */
 #doc{flex-direction:column}
@@ -127,6 +138,7 @@ svg{flex:none}
 .sig{font-family:var(--hand);font-size:7cqw;color:var(--pen);line-height:1;margin-bottom:.1em}
 .mini .sig{font-size:44px}
 .sig img{height:11cqw;display:block}
+.sig.sigempty{display:inline-flex;align-items:center;justify-content:center;min-width:22cqw;min-height:5cqw;font-family:inherit;font-size:max(11px,1.5cqw);color:#6c63e6}
 .ghost{opacity:.35;outline:1.5px dashed #6c63e6;outline-offset:6px;border-radius:4px;cursor:pointer}
 .stamp{animation:stamp .35s cubic-bezier(.34,1.56,.64,1)}
 @keyframes stamp{from{transform:scale(1.4);opacity:0}to{transform:none;opacity:1}}
@@ -143,7 +155,18 @@ svg{flex:none}
 .agent .did{display:inline-flex;align-items:center;gap:4px;color:var(--text);overflow:visible}
 .agent .did i{font-style:normal;color:var(--success)}
 .agent .did.off{color:var(--muted)}
-.ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;gap:8px;z-index:5}
+/* Phone header: while the steps bar shows, it takes the place of the file name, on the first row next to Archivos, and the
+   buttons stay on the row below. It keeps to one line: with Deshacer todo, the list of what was done is left to the answer. */
+@media (max-width:720px){
+  body:has(#doc.on):has(> .agent) #doc .topbar .dtitle{visibility:hidden;flex:1 0 calc(100% - 140px);max-width:none}
+  body:has(#doc.on) > .agent{box-sizing:border-box;left:auto;right:max(12px,env(safe-area-inset-right,0px));transform:none;top:9px;max-width:calc(100% - 120px)}
+  body:has(#doc.on) > .agent.list{flex-wrap:nowrap;white-space:nowrap;border-radius:999px}
+  body:has(#doc.on) > .agent.list:has(.undoall){top:8px;padding:3px 3px 3px 14px}
+  body:has(#doc.on) > .agent.list:has(.undoall) .did:not(.off){display:none}
+  body:has(#doc.on) > .agent .did.off{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  body:has(#doc.on) > .agent .undoall{flex:none;height:24px;margin-left:auto}
+}
+.ask{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 140px));display:grid;grid-template-columns:minmax(0,1fr);gap:8px;z-index:5}
 .answer{border-radius:14px;padding:12px 14px;line-height:1.5;background:var(--surface)!important;color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)!important}
 .sugs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .sugs button{font-size:12px;padding:5px 11px;border-radius:999px;color:var(--muted)}
@@ -157,14 +180,20 @@ svg{flex:none}
 .dots{display:inline-flex;gap:4px}
 .dots i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:b 1s infinite}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+/* while the model answers (streamed): the step it starts next to the dots, and the draft of the answer, muted until the validated one replaces it */
+.answer .doing{margin-left:10px;font-size:13px;color:var(--muted)}
+.answer .anstext.draft{display:block;max-width:64ch;font-size:14px;line-height:1.6;color:var(--muted)}
 @keyframes b{50%{opacity:.25}}
 
 /* toast + modal */
 .toast{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--toast-bg);color:var(--toast-fg);border-radius:999px;padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:20;max-width:calc(100% - 32px);box-shadow:var(--glass-edge),0 8px 24px rgba(0,0,0,.4);animation:dn .25s cubic-bezier(.16,1,.3,1)}
 .toast.has-btn{padding-right:8px}
 .toast button{color:inherit;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1)}
-#toastSlot{display:grid;justify-items:center}
-#toastSlot:empty{display:none}
+/* the ask bar and its notice slot lie over the page: only the box, the answers and the notice take taps, so a tap beside or between them still reaches the page */
+.ask{pointer-events:none}
+.ask>*,#toastSlot>*{pointer-events:auto}
+#toastSlot{display:grid;justify-items:center;pointer-events:none}
+#toastSlot:empty{position:absolute} /* stays in the page as a live region, out of the grid so it adds no gap */
 #toastSlot .toast{position:static;transform:none;animation:up2 .25s cubic-bezier(.16,1,.3,1)}
 @keyframes up2{from{transform:translateY(8px);opacity:0}}
 @keyframes dn{from{transform:translate(-50%,8px);opacity:0}}
@@ -243,7 +272,8 @@ svg{flex:none}
 .drop:hover .paper,.drop.over .paper{transform:rotate(2deg) translateY(-4px)}
 #main span{display:inline-block}
 #main.swap span,#main.swap svg{animation:swap .3s var(--ease-out)}
-@keyframes swap{from{opacity:0;transform:translateY(5px)}}
+/* never from 0: a frame of it must still show the label */
+@keyframes swap{from{opacity:.4;transform:translateY(5px)}}
 @keyframes pop{from{opacity:0;transform:scale(.96) translateY(-4px)}}
 .scrim{animation:fade .2s ease-out}
 .scrim .modal{animation:modalIn .28s var(--ease-out)}
@@ -275,6 +305,8 @@ svg{flex:none}
 .addmenu hr{border:0;height:1px;background:var(--line-strong);margin:4px 8px}
 .addmenu button:hover{background:var(--fill)}
 .addmenu button:hover svg{color:var(--text)}
+.addmenu kbd{margin-left:auto;padding:0;min-width:1em;text-align:center;background:none;box-shadow:none;font:500 11.5px var(--ui);color:var(--muted);opacity:.7}
+@media (hover:none){.addmenu kbd{display:none}}
 .placing #pages .sheet{cursor:crosshair}
 .placing #pages .sheet:hover{box-shadow:0 0 0 2px var(--accent),var(--page-shadow)}
 .pl{position:absolute;transform:translate(-50%,-50%);cursor:grab;padding:.5cqw .8cqw;border-radius:4px;touch-action:none;user-select:none;-webkit-user-select:none;z-index:2}
@@ -302,6 +334,7 @@ svg{flex:none}
 .certquick input.bad::placeholder{color:#ff8a8a;opacity:1}
 .certquick input::placeholder{color:var(--muted);opacity:.7}
 .certquick-error{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.certquick .linkbtn{padding:0 10px 0 4px;white-space:nowrap}
 @media (max-width:720px){ .fab{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px))} .addmenu{position:fixed;bottom:calc(68px + env(safe-area-inset-bottom,0px))} .ask{left:16px;transform:none;width:calc(100% - 32px - 52px)} }
 #pages .pg > :is(h1,h2,p):not(:has(.blank)){cursor:text;border-radius:3px;transition:background .15s,box-shadow .15s}
 .placing #pages .pg > *{cursor:crosshair!important}
@@ -325,6 +358,7 @@ svg{flex:none}
 @media (hover:none){.chipx{opacity:1}}
 .filebox.over,.filebox.has{box-shadow:0 0 0 1.5px var(--accent);background:var(--accent-soft)}
 .filebox small{color:var(--muted);font-size:12px}
+.filebox.has small{color:#a6a3b1} /* 4.5:1 on the tinted box */
 #sigBody,.certbody{display:grid;gap:12px}
 .certhelp{justify-self:start;font-size:12px;margin-top:-4px}
 .certsteps{margin:-6px 0 0;font-size:12px;line-height:1.5}
@@ -339,13 +373,47 @@ svg{flex:none}
 .answer{position:relative;padding-right:34px}
 .ansx{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ansx:hover{color:var(--text);background:var(--fill)}
-.quotes{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px}
-.quote{padding:0;border:0;background:none;text-align:left;font-size:12px;line-height:1.45;color:var(--muted);cursor:pointer}
-.quote small{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.quote:hover{color:var(--text)}
-.quote:focus-visible{border-radius:4px}
-.quote.status{margin:0;cursor:default}
-.quote.status:hover{color:var(--muted)}
+/* An answer of the box: its text at reading size, each quote in its own block with a hairline on the left and the page as a small
+   link, and a quiet meta row at the foot with the IA label and the thumbs. A long answer scrolls inside; the × and the meta row stay. */
+.answer:has(> .ansbody){display:flex;flex-direction:column;max-height:min(56vh,460px);padding:14px 40px 12px 16px}
+.answer > .ansbody{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.answer .anstext{display:block;max-width:64ch;font-size:14px;line-height:1.6;color:var(--text)}
+.answer .quotes{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:12px}
+.answer .quote{display:block;margin:0;padding:1px 0 1px 12px;border:0;border-left:2px solid rgba(138,131,255,.32);border-radius:0;background:none;text-align:left;font-size:13px;line-height:1.55;color:var(--muted);cursor:pointer}
+.answer .quote small{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+.answer .quote:hover{color:var(--text)}
+.answer .quote:hover small{text-decoration:underline;text-underline-offset:2px}
+.answer .quote:focus-visible{border-radius:2px}
+.answer .quote.status{cursor:default}
+.answer .quote.status:hover{color:var(--muted)}
+.answer .quote.status small{color:var(--faint)}
+/* The conversation of this document (#211): a quiet handle above the box that opens upward into the past turns, in the
+   answer card's style. Hairlines only between turns. */
+.convo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.convo[hidden]{display:none}
+.convo-handle{height:24px;padding:0 11px;cursor:grab;user-select:none;-webkit-user-select:none;border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--line-strong)}
+.convo-handle:hover,.convo-handle[aria-expanded="true"]{color:var(--text)}
+.convo-list{box-sizing:border-box;width:100%;max-height:min(68vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:4px 16px;border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55);animation:up2 .2s var(--ease-out)}
+.convo-list[hidden]{display:none}
+.convo-list:focus-visible{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
+.convo-turn{padding:12px 0;display:grid;gap:6px}
+.convo-turn + .convo-turn{border-top:1px solid var(--line)}
+.convo-turn p{margin:0;max-width:64ch;overflow-wrap:anywhere}
+.convo-req{font-size:13.5px;font-weight:500;line-height:1.5}
+.convo-steps{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;color:var(--text)}
+.convo-steps .did{display:inline-flex;align-items:center;gap:4px}
+.convo-steps .did i{font-style:normal;color:var(--success)}
+.convo-steps .did.off{color:var(--muted)}
+.convo-ans{font-size:13.5px;line-height:1.6;color:var(--muted)}
+.convo-older{margin:0;padding:12px 0 4px;font-size:12px;color:var(--faint)}
+.convo-list .quotes{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.convo-list .quote{display:block;margin:0;padding:1px 0 1px 12px;border:0;border-left:2px solid rgba(138,131,255,.32);border-radius:0;background:none;text-align:left;font-size:12.5px;line-height:1.55;color:var(--muted);cursor:pointer}
+.convo-list .quote small{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+.convo-list .quote:hover{color:var(--text)}
+.convo-list .quote.status{cursor:default}
+.answer .ansmeta{display:flex;align-items:center;gap:6px;margin-top:12px}
+.answer .ansmeta .ai,.answer .ansmeta .fb{margin:0}
+.answer .ansmeta > .fb:first-child{margin-left:-3px}
 .ai{display:inline-block;margin-right:8px;padding:0 6px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.04em;line-height:16px;color:var(--muted);text-decoration:none;box-shadow:0 0 0 1px var(--line-strong);vertical-align:1px;cursor:help}
 .fb{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle}
 .fbb{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
@@ -372,6 +440,7 @@ svg{flex:none}
 .idhint{color:#ff9a90;font-size:12px}
 @media (max-width:600px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
 .fcard .mini,.fcard .mini.pdfmini{aspect-ratio:1/1.3!important;background:#fff}
+.fcard .mini.locked:empty{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%239a9aa3' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/26px no-repeat}
 .fcard .mini canvas,.fcard .mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .seg3{display:flex;padding:3px;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong)}
 .seg3 button{flex:1;height:28px;border-radius:9px;color:var(--muted);font-weight:500;font-size:12.5px}
@@ -440,6 +509,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 @media (pointer:coarse){ .dropsub,#phoneBtn{display:none} }
 
 .toast span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* a question with one button per answer: on a narrow screen the question takes its own line and the buttons go under it */
+@media (max-width:560px){ .toast.many{flex-wrap:wrap;justify-content:flex-end;border-radius:20px;padding:10px 12px 10px 16px;row-gap:8px} .toast.many span{flex:1 0 100%} }
 
 .fcard > b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -447,3 +518,36 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .phone .scroll > .sheet{flex:none}
 .answer.waking{color:var(--muted)}
 .answer.notice .notice-btn{margin-left:10px}
+
+/* dialogs and panels (#170) */
+/* a dialog never grows past its width: long names, addresses or a long stamp stay inside it */
+.modal{grid-template-columns:minmax(0,1fr)}
+.seg3 button{min-width:0;padding:0 8px}
+.sigprev{padding:0 14px}
+.stprev{overflow:hidden}
+.stprev .stamp-box{max-width:calc(100% - 16px);white-space:normal;text-align:center;overflow-wrap:anywhere}
+/* panels over the page are opaque: over a white page a translucent one turns grey and lets the text show through */
+.agent{background:var(--raised);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--line-strong),var(--glass-shadow)}
+.certquick{background:var(--raised);box-shadow:0 0 0 1px var(--line-strong),var(--glass-shadow)}
+.addmenu{background:var(--raised);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55)}
+
+/* Touch screens: 44 px taps. The document bar, the page tools, the ink swatches and the start screen's links keep their look and
+   get a wider transparent ::after to tap, as .sg-blank does; dialog fields and buttons grow to 44 px, and fields take 16 px text,
+   so iOS does not zoom in when one gets the focus. The ask box and the + button are left as they are. */
+@media (pointer:coarse){
+  #start .topbar .btn,#doc .topbar .btn,#doc .topbar .back,.thumb .tools button,.modal .ink,.modal .seg3 button,.legalfoot a{position:relative}
+  #start .topbar .btn::after,#doc .topbar .btn::after,#doc .topbar .back::after{content:"";position:absolute;inset:-6px -2px}
+  /* the tools sit over the right half of the chosen thumbnail: their taps grow up, down and outwards, never left over the page,
+     so a tap on the middle of the thumbnail chooses it and does not hit Borrar */
+  .thumb .tools{gap:20px}
+  .thumb .tools button::after{content:"";position:absolute;inset:-12px -12px -12px 0}
+  .modal .field input,.modal .linkrow input{height:44px;font-size:16px}
+  .modal .actions .btn,.modal .btn.sm2{height:44px;padding:0 18px}
+  .modal .seg3 button{height:38px}
+  .modal .seg3 button::after{content:"";position:absolute;inset:-3px 0}
+  .modal .inks{gap:24px}
+  .modal .ink::after{content:"";position:absolute;inset:-12px}
+  .legalfoot{gap:0 20px}
+  .legalfoot a::after{content:"";position:absolute;inset:-15px -4px}
+  .fcard .frm::after{content:"";position:absolute;inset:-10px}
+}

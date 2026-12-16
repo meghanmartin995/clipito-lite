@@ -104,7 +104,8 @@ def test_quote_with_an_api_marker_is_checked_masked(harness):
 
 @pytest.mark.parametrize(
     "request_text",
-    ["¿Cuántas páginas tiene?", "¿Qué puedes hacer?", "Borra la página 7"],
+    # Meta preguntas que la ruta de reglas no responde (#151): llegan al modelo.
+    ["Dime el número de páginas", "¿Cómo funciona esto?", "Borra la página 7"],
 )
 def test_meta_questions_and_orders_keep_their_answer(harness, request_text):
     text = "El documento tiene 2 páginas."

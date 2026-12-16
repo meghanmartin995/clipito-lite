@@ -22,7 +22,7 @@ describe('certificate service', () => {
   });
 
   test('the summary names holder, issuer and expiry', () => {
-    expect(certificateSummary({ holder: 'Ada', issuer: 'FNMT', notAfter: new Date(2027, 2, 1) })).toBe('Ada (FNMT), caduca 2027-03-01');
+    expect(certificateSummary({ holder: 'Ada', issuer: 'FNMT', notAfter: new Date(2027, 2, 1) })).toBe('Ada (FNMT), caduca 01/03/2027');
   });
 
   test('export steps exist for mac and windows, and a copy is returned', () => {

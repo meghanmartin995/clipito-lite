@@ -17,6 +17,9 @@ const reply = (body, status = 200) => ({ status, body });
 export const answer = text => reply({ blocked: false, message: null, tool_calls: [{ name: 'answer', input: { text } }] });
 export const actions = (...tool_calls) => reply({ blocked: false, message: null, tool_calls });
 export const blocked = () => reply({ blocked: true, message: BLOCKED_MESSAGE, tool_calls: [] });
+/* A streamed answer of /api/ask (#216), as the API sends it with Accept: text/event-stream: the progress events, then the result. */
+const sseEvent = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+export const streamed = (events, result) => ({ status: 200, sse: [...events.map(e => sseEvent(e.type, e)), sseEvent('result', result.body)].join('') });
 
 /* Answers of POST /api/convert: the PDF it returns (the form sample by default) or an error with its code. */
 export const converted = (path = FORM) => ({ status: 200, pdf: readFileSync(path) });
@@ -30,7 +33,7 @@ const sha = text => `sha-${Buffer.from(text).toString('hex').slice(0, 24)}`;
 /* In-memory fake of /api/sign-requests with the same codes and bodies as the real one (api/sign_requests/router.py).
    It keeps the sends in the test, so the page of who sends and the page of who signs see the same state.
    Tokens are the sender's and the signer's, as the API gives them; an unknown or expired token is 404 not_found. */
-function createSignRequests() {
+export function createSignRequests() {
   const requests = [];
   let next = 1;
   const byToken = (token, field) => requests.find(item => item[field] === token && !item.expired);
@@ -38,8 +41,8 @@ function createSignRequests() {
   const answered = () => json(409, { error: 'already_answered', message: 'already_answered' });
   const store = {
     requests,
-    /* Makes the link of that signer token behave as past its deadline. */
-    expire(signerToken) { requests.find(item => item.signerToken === signerToken).expired = true; },
+    /* Makes the link of that signer (or view) token behave as past its deadline. */
+    expire(signerToken) { requests.find(item => item.signerToken === signerToken || item.viewToken === signerToken).expired = true; },
     handle(method, path, headers, body) {
       const token = headers['x-sign-token'] ?? '';
       const route = `${method} ${path.slice(SIGN.length)}`;
@@ -52,6 +55,19 @@ function createSignRequests() {
         });
         return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
       }
+      if (route === 'POST /share') { // Solo enviar: only to read and download, 7 days, no sender token in the answer
+        const id = next++;
+        requests.push({
+          id, kind: 'share', viewToken: `VIEW-${id}`, document: body.document, documentName: body.document_name, senderName: body.sender_name,
+          clientId: headers['x-client-id'], expired: false,
+        });
+        return json(201, { token: `VIEW-${id}`, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() });
+      }
+      const forShare = byToken(token, 'viewToken');
+      if (route === 'GET /shared') {
+        return forShare ? json(200, { document_name: forShare.documentName, sender_name: forShare.senderName, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }) : notFound();
+      }
+      if (route === 'GET /shared/document') return forShare ? pdfBytes(forShare.document) : notFound();
       const forSigner = byToken(token, 'signerToken');
       const forSender = byToken(token, 'senderToken');
       if (route === 'GET /signer') {
@@ -96,7 +112,7 @@ function createSignRequests() {
   return store;
 }
 
-/* Fake of the calls the web makes: POST /api/ask, POST /api/convert, DELETE /api/me and /api/sign-requests.
+/* Fake of the calls the web makes: POST /api/ask, POST /api/convert, POST /api/cert-status (good unless api.replyCertStatus(body) says otherwise), DELETE /api/me and /api/sign-requests.
    api.calls keeps every call (a conversion also keeps the bytes it sent in `raw`);
    api.replyAsk(...) and api.replyConvert(...) queue the next answers; api.signRequests is the state of the sends;
    api.serve(otherPage) lets a second page of the same test (who signs) talk to the same fake. */
@@ -107,11 +123,19 @@ export const test = base.extend({
     const queue = [];
     const signRequests = createSignRequests();
     const convertQueue = [];
+    let certStatus = { status: 'good', notAfter: '2099-01-01T00:00:00Z' };
+    // The field map (#224): by default the API has no model (503) and the web uses its rules. fieldMap(body) answers a map instead.
+    let fieldMap = null;
+    let fieldAnswer = null;
     const api = {
       calls,
       signRequests,
       replyAsk(...replies) { queue.push(...replies); },
       replyConvert(...replies) { convertQueue.push(...replies); },
+      replyCertStatus(body) { certStatus = body; },
+      /* fn(body) -> { parties, me, spots } for POST /api/fields/map; fn(body) -> [{ id, value }] for POST /api/fields/answer. */
+      replyFieldMap(fn) { fieldMap = fn; },
+      replyFieldAnswer(fn) { fieldAnswer = fn; },
       callsTo(method, path) { return calls.filter(call => call.method === method && call.path === path); },
       async serve(other) {
         await other.route(url => url.pathname.startsWith('/api/'), handle);
@@ -128,12 +152,24 @@ export const test = base.extend({
       calls.push({ method, path, headers: request.headers(), body, raw: path === '/api/convert' ? request.postDataBuffer() : undefined });
       if (method === 'POST' && path === '/api/ask') {
         const next = queue.shift() ?? answer('Respuesta de prueba');
+        if (next.sse) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/event-stream', body: next.sse });
         return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
       }
       if (method === 'POST' && path === '/api/convert') {
         const next = convertQueue.shift() ?? converted();
         if (next.pdf) return route.fulfill({ status: 200, headers: CORS, contentType: 'application/pdf', body: next.pdf });
         return route.fulfill({ status: next.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(next.body) });
+      }
+      if (method === 'POST' && path === '/api/cert-status') {
+        return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(certStatus) });
+      }
+      if (method === 'POST' && path === '/api/fields/map') {
+        if (!fieldMap) return route.fulfill(json(503, { detail: 'No se pudo leer el documento' }));
+        return route.fulfill(json(200, { map: fieldMap(body), model: 'claude-sonnet-5-5', trace_id: null }));
+      }
+      if (method === 'POST' && path === '/api/fields/answer') {
+        if (!fieldAnswer) return route.fulfill(json(503, { detail: 'No se pudo leer el documento' }));
+        return route.fulfill(json(200, { values: fieldAnswer(body), model: 'claude-sonnet-5-5', trace_id: null }));
       }
       if (method === 'DELETE' && path === '/api/me') return route.fulfill({ status: 204, headers: CORS });
       if (path.startsWith(SIGN)) {

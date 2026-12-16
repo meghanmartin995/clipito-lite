@@ -108,6 +108,37 @@ export function fitLines(text, size, width, measure, { room = null, base = 0 } =
   return { size: MIN_FILL_SIZE, lines, lift: room ? liftIn(room, base, lines.length, MIN_FILL_SIZE) ?? 0 : 0, cut: true };
 }
 
+/* Kinds of the blanks pdf/ finds drawn as a table cell, inside a box, or left under a title (see blankSpots). */
+export const BLANK_KINDS = ['cell', 'box', 'block'];
+
+/* The first baseline of n lines at size in a blank: centred in a cell or a box, from the top in a block. */
+const firstBase = (b, n, size) => (b.kind === 'block'
+  ? b.y + b.h - ASCENT * size
+  : b.y + b.h / 2 - 0.3 * size + (n - 1) * LINE_GAP * size / 2);
+const fitsTall = (b, n, size) => n * LINE_GAP * size + DESCENT * size <= b.h + 1e-6;
+
+/* { size, lines, lift, cut } for a value in a blank of pdf/ (b: { kind, x, y, w, h, base }): it never leaves the blank's rect.
+   One line at full size if it fits; else one line shrunk to ONE_LINE_SIZE or more; else, from full size down to MIN_FILL_SIZE,
+   the lines of the text wrapped to the width that fit in the height; else one line at the size that fits, down to MIN_FILL_SIZE;
+   else the lines that fit at MIN_FILL_SIZE, the last ending in «…», cut. */
+function fitInBlank(b, full, measure) {
+  const text = b.value;
+  const at = (size, lines, cut = false) => ({ size, lines, lift: firstBase(b, lines.length, size) - b.base, cut });
+  const one = oneLineSize(text, full, b.w, measure);
+  if (one >= full || one >= ONE_LINE_SIZE) return at(Math.min(full, one), [text]);
+  for (let s = Math.floor(full / WRAP_STEP) * WRAP_STEP; s >= MIN_FILL_SIZE - 1e-6; s -= WRAP_STEP) {
+    if (one >= s) return at(one, [text]);
+    const lines = wrapLines(text, s, b.w, measure);
+    if (lines.length > 1 && fitsTall(b, lines.length, s)) return at(s, lines);
+  }
+  if (one >= MIN_FILL_SIZE) return at(one, [text]);
+  const most = Math.max(1, Math.floor((b.h - DESCENT * MIN_FILL_SIZE) / (LINE_GAP * MIN_FILL_SIZE) + 1e-6));
+  const all = wrapLines(text, MIN_FILL_SIZE, b.w, measure);
+  const lines = all.slice(0, most - 1);
+  lines.push(ellipsize(all.slice(most - 1).join(' '), MIN_FILL_SIZE, b.w, measure));
+  return at(MIN_FILL_SIZE, lines, true);
+}
+
 /* Font size at which text fits in one line: the spot's size if it fits, else the size that fits, not under MIN_FILL_SIZE. */
 export const fitSize = (text, size, width, measure) => Math.max(MIN_FILL_SIZE, oneLineSize(text, size, width, measure));
 
@@ -117,8 +148,9 @@ export const firstCut = (fills, measure) => Object.values(fills ?? {}).flat().fi
 /* A fill with the size and lines its value fits at: a gap within its room (see fitLines); a form field in one line, shrunk
    to fit down to MIN_FIELD_SIZE, with cut true when even that is too wide. Spots without a value and ticked boxes keep theirs. */
 export function fitFill(fill, measure) {
-  if (isBlank(fill.value) || fill.key === CHECK_KEY || (fill.kind !== 'gap' && fill.kind !== 'field')) return fill;
+  if (isBlank(fill.value) || fill.key === CHECK_KEY || (fill.kind !== 'gap' && fill.kind !== 'field' && !BLANK_KINDS.includes(fill.kind))) return fill;
   const full = fill.full ?? fill.size;
+  if (BLANK_KINDS.includes(fill.kind)) return { ...fill, ...fitInBlank(fill, full, measure), full };
   if (fill.kind === 'field') {
     const width = fill.w - 4;
     const fits = Math.min(full, oneLineSize(fill.value, full, width, measure));
@@ -251,7 +283,7 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
       const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
       const at = (x0, x1, base) => {
         const rect = { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size };
-        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), ...extra });
+        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: normalize(m[1]), ...extra });
       };
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
@@ -272,6 +304,42 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
   }
   return out;
 }
+
+/* Words that only say more about a detail in the label of a blank, not whose it is: «Domicilio habitual y procedencia», «DNI/NIE/pasaporte». */
+const NEUTRAL = new Set(['habitual', 'actual', 'postal', 'completo', 'completa', 'contacto', 'de', 'y', 'procedencia', 'pasaporte', 'passport', 'identificativo', 'movil', 'mobile']);
+
+/* The detail a blank's label names, or null. The text after its last «X: » counts («ARRENDATARIO/A: Nombre y apellidos»), and a
+   label with a note in brackets counts by either part («Huésped principal (nombre y apellidos)», «Documento identificativo (DNI / NIE / pasaporte)»).
+   Words that only say more about the detail do not count («Domicilio habitual»); any other complement names something else («Fecha límite para…»). */
+export function classifyBlank(label) {
+  const text = String(label ?? '').split(/:\s+/).at(-1).trim();
+  const m = text.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  for (const part of m ? [m[1], m[2]] : [text]) {
+    const key = classify(part);
+    if (isKey(key)) return key;
+    if (key !== OTHER) continue;
+    const norm = normalize(part);
+    const found = LABEL_LIST.find(([l]) => norm.startsWith(`${l} `) && norm.slice(l.length + 1).split(' ').every(w => NEUTRAL.has(w)));
+    if (found) return found[1];
+  }
+  return null;
+}
+
+/* Spots of the blanks pdf/ finds (findPageBlanks): [{ id, key, kind: 'cell' | 'box' | 'block', label, heading, x, y, w, h, size, base, multiline }]
+   in PDF points. key is the detail the label names (classifyBlank) or null; base is the baseline of one line at size, centred in a cell
+   or a box and at the top of a block. A value written there stays inside x, y, w, h (fitFill). */
+export function blankSpots({ blanks = [] }) {
+  return blanks.map(b => {
+    const key = classifyBlank(b.label);
+    const rect = { x: b.x, y: b.y, w: b.w, h: b.h };
+    const base = firstBase({ ...b, ...rect }, 1, b.size);
+    const s = { key, kind: b.kind, ...rect, size: b.size, base };
+    return { id: spotId(s), ...s, label: b.label, heading: b.heading ?? '', multiline: Boolean(b.multiline), ...(key === DATE_KEY ? { lang: dateLang(b.label) } : {}) };
+  });
+}
+
+/* True when a rect crosses a border of one of the cells: it overlaps the cell without lying inside it. */
+const crossesCell = (r, cells) => cells.some(c => overlaps(r, c) && !(r.x >= c.x - 1 && r.x + r.w <= c.x + c.w + 1 && r.y >= c.y - 1 && r.y + r.h <= c.y + c.h + 1));
 
 /* The label a field has to its left, or above if there is none. */
 function labelNear(field, lines) {
@@ -388,22 +456,58 @@ function checkSpots(lines, measure) {
   return out;
 }
 
-/* Spots of one page: [{ id, key, kind: 'field' | 'gap', name?, x, y, w, h, size, base, room?, part?, sep?, lang?, test? }] in PDF points, origin bottom left.
+/* Spots of one page: [{ id, key, kind: 'field' | 'gap' | 'cell' | 'box' | 'block', name?, label?, heading?, multiline?, x, y, w, h, size, base, room?, part?, sep?, lang?, test? }] in PDF points, origin bottom left.
    room ({ top, bottom }) is the free band around a blank next to a label (see roomOf).
    key is a detail, 'date' (today's date goes there) or 'check' (a box ticked when it names the saved DNI/NIE).
    A page with text fields takes its fields and the blanks drawn with underscores that no field covers; any other page takes every gap next to a known label.
    A check box of the form labelled DNI or NIE is a 'check' spot of kind 'field' (with its name), like a box of the text; the label of a
    check box is no label of a gap, and no gap lies over a field.
-   measure(text, size), optional: the width of a text, to place the blanks of a date and the boxes inside their text. */
-export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, measure }) {
+   measure(text, size), optional: the width of a text, to place the blanks of a date and the boxes inside their text.
+   blanks, cells: what pdf/ finds drawn on the page (findPageBlanks, findPageCells). A blank whose label names a detail is a spot of
+   its kind ('cell', 'box' or 'block', see blankSpots); a gap next to a label never crosses a cell's border nor lies over such a blank. */
+export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, measure, blanks = [], cells = [] }) {
   const lines = lineSegments(text);
   const dates = dateSpots(lines, measure);
   const checks = checkSpots(lines, measure);
   const boxes = checkFieldSpots(fields, lines);
   const skip = new Set([...dates.used, ...boxes.labels]);
+  const drawn = blankSpots({ blanks }).filter(s => isKey(s.key));
   const free = s => !fields.some(f => overlaps(s, f));
-  if (!fields.some(f => f.kind === 'text')) return [...[...gapSpots(lines, text, size, { skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
-  return [...fieldSpots(fields, lines), ...[...gapSpots(lines, text, size, { blanksOnly: true, skip }), ...dates.spots, ...checks].filter(free), ...boxes.spots];
+  const clear = s => !crossesCell(s, cells) && !drawn.some(d => overlaps(s, d));
+  const gaps = opts => gapSpots(lines, text, size, { ...opts, skip }).filter(clear);
+  if (!fields.some(f => f.kind === 'text')) return [...[...gaps({}), ...dates.spots, ...checks, ...drawn].filter(free), ...boxes.spots];
+  return [...fieldSpots(fields, lines), ...[...gaps({ blanksOnly: true }), ...dates.spots, ...checks, ...drawn].filter(free), ...boxes.spots];
+}
+
+/* Saved fills placed again on the spots found now, so a document filled by another version of the app (or saved before a fix)
+   shows and writes its values where this version puts them. A fill takes the spot with its id, else the nearest unused spot
+   with its key, kind, label, name and part; it keeps its value (and theirs). A fill with no such spot stays where it was.
+   { fills, moved }: moved is true when a fill changed place. */
+export function realignFills(fills, spots) {
+  const used = new Set();
+  const same = (f, s) => s.key === f.key && s.kind === f.kind && (s.name ?? null) === (f.name ?? null) && (s.part ?? null) === (f.part ?? null)
+    && (!f.label || !s.label || f.label === s.label);
+  const byId = new Map(spots.map(s => [s.id, s]));
+  const picks = fills.map(f => {
+    const s = byId.get(f.id);
+    if (s && same(f, s)) { used.add(s); return s; }
+    return null;
+  });
+  let moved = false;
+  const out = fills.map((f, i) => {
+    let s = picks[i];
+    if (!s) {
+      s = spots.filter(c => !used.has(c) && same(f, c))
+        .sort((a, b) => Math.hypot(a.x - f.x, a.base - f.base) - Math.hypot(b.x - f.x, b.base - f.base))[0];
+      if (!s) return f;
+      used.add(s);
+    }
+    const { value, theirs } = f;
+    const next = { ...s, value, ...(theirs ? { theirs } : {}) };
+    if (['id', 'x', 'y', 'w', 'h', 'size', 'base'].some(k => next[k] !== f[k])) moved = true;
+    return next;
+  });
+  return { fills: out, moved };
 }
 
 export const neededKeys = spots => DETAIL_KEYS.filter(key => spots.some(s => s.key === key));
@@ -442,14 +546,14 @@ export function fillSpots(spots, details, previous = [], today = new Date()) {
   });
 }
 
-/* Fills that had the old value (or none) take the new one. { fills, changed }: fills is { [pageId]: [fill] }. */
+/* Fills that had the old value (or none) take the new one; the blanks of another party (theirs) stay empty. { fills, changed }: fills is { [pageId]: [fill] }. */
 export function updateFills(fills, before, after) {
   let changed = 0;
   const next = {};
   for (const [pageId, list] of Object.entries(fills ?? {})) {
     next[pageId] = list.map(fill => {
       const value = after?.[fill.key];
-      if (isBlank(value) || value === fill.value || (fill.value && fill.value !== before?.[fill.key])) return fill;
+      if (fill.theirs || isBlank(value) || value === fill.value || (fill.value && fill.value !== before?.[fill.key])) return fill;
       changed++;
       return { ...fill, value };
     });
@@ -474,6 +578,15 @@ export function placeOnSheet(rect, size, rot = 0) {
 /* Box of a text item, and of the box an edit covers. */
 export const itemBox = item => ({ x: item.x, y: item.y - DESCENT * item.size, w: item.w, h: (ASCENT + DESCENT) * item.size });
 
+/* Box an edit covers: the box of its text, a point more on each side, and a little more below, where the descenders of a serif
+   font (p, y, the parentheses) reach further than DESCENT and would otherwise leave their tips under the cover. */
+const COVER_DESCENT = 0.26;
+export const coverBox = item => {
+  const box = itemBox(item);
+  const more = (COVER_DESCENT - DESCENT) * item.size;
+  return { x: box.x - 1, y: box.y - more, w: box.w + 2, h: box.h + more };
+};
+
 /* The marks pdf/ writes: form values by source and name, and text and covers by page. */
 export function toMarks(doc, measure) {
   const marks = { fields: {}, pages: {} };
@@ -489,8 +602,10 @@ export function toMarks(doc, measure) {
       }
     }
     for (const edit of doc.pdfEdits?.[page.id] ?? []) {
-      const box = itemBox(edit);
-      add(page.id, { kind: 'cover', x: box.x - 1, y: box.y, w: box.w + 2, h: box.h });
+      const cover = { kind: 'cover', ...coverBox(edit) };
+      if (edit.bg?.color) cover.color = edit.bg.color;
+      if (edit.bg?.patch) cover.patch = edit.bg.patch;
+      add(page.id, cover);
       if (edit.text) add(page.id, { kind: 'text', x: edit.x, y: edit.y, size: edit.size, text: edit.text });
     }
   }

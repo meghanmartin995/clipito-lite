@@ -49,7 +49,7 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.toDataURL = () => `data:image/png;base64,${Buffer.from(pngBytes()).toString('base64')}`;
 });
 
-const open = options => startSignerPage({ root, lang: 'es', ...options });
+const open = options => startSignerPage({ root, lang: 'es', desktop: false, ...options });
 const draw = () => $('#sgPad canvas').dispatchEvent(new MouseEvent('pointerdown', { clientX: 5, clientY: 5, bubbles: true }));
 
 describe('links that do not open a document', () => {
@@ -254,6 +254,30 @@ describe('not signing', () => {
     expect($('#sgWhy').value).toBe('No');
     $('#sgSendNo').click();
     await waitFor(() => expect(root.textContent).toContain('Respuesta enviada'));
+  });
+});
+
+describe('on a computer', () => {
+  test('a document to sign opens in the app, with the token after the #', async () => {
+    const client = await makeClient();
+    const goTo = vi.fn();
+    await open({ hash: '#tok/1', client, desktop: true, goTo });
+    expect(goTo).toHaveBeenCalledWith('/app/#firmar=tok%2F1');
+    expect(client.findDocument).not.toHaveBeenCalled();
+  });
+
+  test('a link that does not work says so here, as on a phone', async () => {
+    const goTo = vi.fn();
+    await open({ hash: '#tok', client: { findForSigner: vi.fn(async () => ({ ok: false, reason: 'not_found' })) }, desktop: true, goTo });
+    expect(goTo).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Este enlace no existe o ha caducado.');
+  });
+
+  test('the pad opened from the QR of a computer stays a pad', async () => {
+    const goTo = vi.fn();
+    await open({ hash: '#tok', client: { findForSigner: vi.fn(async () => ({ ok: true, kind: 'signature', status: 'waiting' })) }, desktop: true, goTo });
+    expect(goTo).not.toHaveBeenCalled();
+    expect(root.querySelector('#sgPad')).not.toBeNull();
   });
 });
 

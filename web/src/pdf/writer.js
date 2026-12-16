@@ -58,11 +58,25 @@ function applyFields(doc, values, font, tally) {
   form.updateFieldAppearances(font);
 }
 
+/* A cover takes the background it was given: a patch of the page (a PNG data URL) or a flat colour ([r, g, b], 0-255);
+   white when it has neither (edits made before covers read the page). */
+async function drawCover(page, m, x, y) {
+  if (m.patch) {
+    try {
+      const image = await page.doc.embedPng(m.patch);
+      page.drawImage(image, { x, y, width: m.w, height: m.h });
+      return;
+    } catch { /* a patch that cannot be read is covered with its colour */ }
+  }
+  const [r, g, b] = Array.isArray(m.color) ? m.color.map(v => Math.min(255, Math.max(0, Number(v) || 0)) / 255) : [1, 1, 1];
+  page.drawRectangle({ x, y, width: m.w, height: m.h, color: rgb(r, g, b) });
+}
+
 /* Marks come in points from the corner of the page's visible box (see reader.js), so that corner is added back. */
-function drawMarks(page, list, font, tally) {
+async function drawMarks(page, list, font, tally) {
   const { x: ox, y: oy } = page.getCropBox();
   for (const m of list) {
-    if (m.kind === 'cover') page.drawRectangle({ x: m.x + ox, y: m.y + oy, width: m.w, height: m.h, color: rgb(1, 1, 1) });
+    if (m.kind === 'cover') await drawCover(page, m, m.x + ox, m.y + oy);
     else if (m.kind === 'text') {
       const { clean, skipped } = writable(font, m.text);
       tally.skipped += skipped;
@@ -78,7 +92,7 @@ function dropXfa(doc) {
 }
 
 /* pages: [{ id, src, n, rot }]; sources: { [srcId]: { bytes, password } }.
-   marks (optional): { fields: { [srcId]: { [name]: value } }, pages: { [pageId]: [{ kind: 'text', x, y, size, text } | { kind: 'cover', x, y, w, h }] },
+   marks (optional): { fields: { [srcId]: { [name]: value } }, pages: { [pageId]: [{ kind: 'text', x, y, size, text } | { kind: 'cover', x, y, w, h, color?, patch? }] },
      items: added items, items[k] is what is drawn on pages[k] (see overlay.js) }.
    options.ai ({ model }) marks the file as changed with AI (see markAiAssisted).
    Returns Uint8Array; report.skipped counts the characters that could not be written. */
@@ -126,7 +140,7 @@ export async function buildPdf(pages, sources, marks, report = {}, { ai } = {}) 
   const hasMarks = placed.some(pl => marks?.pages?.[pl.id]?.length);
   if (hasMarks) {
     const markFont = await out.embedFont(StandardFonts.Helvetica);
-    for (const pl of placed) drawMarks(pl.page, marks.pages[pl.id] ?? [], markFont, tally);
+    for (const pl of placed) await drawMarks(pl.page, marks.pages[pl.id] ?? [], markFont, tally);
   }
 
   // Flatten the page tree: one root node whose kids are the pages in the wanted order.

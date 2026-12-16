@@ -75,7 +75,7 @@ def test_restore_text_leaves_unknown_markers():
 def test_use_case_restores_the_answer_but_traces_masked(harness):
     reply = ModelReply(
         tool_calls=[
-            {"name": "set_detail", "input": {"value": "{{dni_1}}"}},
+            {"name": "set_detail", "input": {"key": "id", "value": "{{dni_1}}"}},
             {"name": "answer", "input": {"text": "Tu DNI es {{dni_1}}"}},
         ]
     )

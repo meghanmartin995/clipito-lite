@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf, asFile, readFields, pageSizes } from './test-support/fixtures.js';
+import { drawSignature, stubCanvas } from './test-support/signature.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -24,6 +25,7 @@ let downloads;
 let files;
 
 beforeAll(async () => {
+  stubCanvas();
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
   doc.body.querySelectorAll('script').forEach(s => s.remove());
   document.body.innerHTML = doc.body.innerHTML;
@@ -417,22 +419,69 @@ describe('real pdf in the app', () => {
 
   const win = () => document.querySelector('#layer .modal');
   const chip = f => win().querySelector(`[data-format="${f}"]`);
-  const seg = p => win().querySelector(`[data-pages="${p}"]`);
+  const scope = v => win().querySelector(`input[name="dlScope"][value="${v}"]`);
+  const setOpt = (name, value) => {
+    const el = name === 'range' ? win().querySelector('.dl-range') : win().querySelector(`[data-opt="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  };
+  const toggle = name => { const el = win().querySelector(`[data-opt="${name}"]`); el.checked = !el.checked; el.dispatchEvent(new Event('change', { bubbles: true })); };
   const goDownload = () => document.querySelector('#layer [data-dl="go"]').click();
   const pick = i => thumbs()[i].dispatchEvent(new MouseEvent('click', { metaKey: true, bubbles: true }));
 
   test('the download window offers only what works', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'ventana.pdf', 3);
     await actions.run('download', { format: 'pdf' });
-    expect(win().querySelectorAll('[data-format]')).toHaveLength(2);
-    expect([...win().querySelectorAll('[data-pages]')].map(b => b.dataset.pages)).toEqual(['all', 'current']);
-    expect(seg('all').textContent).toBe('Todas3');
-    expect(seg('current').textContent).toBe('Esta página1');
-    expect(seg('all').getAttribute('aria-checked')).toBe('true');
+    expect([...win().querySelectorAll('[data-format]')].map(b => b.dataset.format)).toEqual(['pdf', 'jpg', 'png', 'heic', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'epub']);
+    expect([...win().querySelectorAll('input[name="dlScope"]')].map(r => r.value)).toEqual(['all', 'range']);
+    expect(scope('all').checked).toBe(true);
+    expect(scope('all').closest('label').textContent).toContain('(3)');
     expect(win().querySelectorAll('.btn.primary')).toHaveLength(1);
     expect(win().querySelector('.dl-cancel').textContent).toBe('Cancelar');
-    expect(win().textContent).not.toMatch(/más pequeño|bloqueado|Registro de firma|2,4 MB|310 KB/i);
-    expect(win().querySelector('[data-dl="small"], [data-dl="flat"], [data-dl="record"], #dd')).toBeNull();
+    expect([...win().querySelectorAll('[data-level]')].map(b => b.dataset.level)).toEqual(['', 'low', 'medium', 'high']);
+    // no signed send: no signature record; no saved certificate: no firma digital; no made-up sizes
+    expect(win().textContent).not.toMatch(/Registro de firma|Firma digital|2,4 MB|310 KB/i);
+    expect(win().querySelector('[data-format="record"], #dd')).toBeNull();
+    // the real size of the PDF as it is
+    await vi.waitFor(() => expect(win().querySelector('small[data-size=""]').textContent).toMatch(/^\d+ KB$/), { timeout: 5000 });
+  });
+
+  test('a locked pdf has no form and cannot be changed without the owner password', async () => {
+    await openPdfFile(await makePdf({ pages: 2, fields: [{ name: 'nombre', value: 'Laura' }] }), 'bloquear.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    toggle('locked');
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
+    expect(downloads[0].name).toBe('bloquear (bloqueado).pdf');
+    const bytes = new Uint8Array(await downloads[0].blob.arrayBuffer());
+    expect((await PDFDocument.load(bytes, { ignoreEncryption: true })).isEncrypted).toBe(true);
+    const doc = await PDFDocument.load(bytes, { password: '' });
+    expect(doc.getPageCount()).toBe(2);
+    expect(doc.getForm().getFields()).toHaveLength(0);
+  });
+
+  test('a compressed pdf of a text document keeps its bytes and its name', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'texto.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    win().querySelector('[data-level="high"]').click();
+    await vi.waitFor(() => expect(win().querySelector('small[data-size="high"]').textContent).not.toBe('…'), { timeout: 5000 });
+    expect(win().querySelector('small[data-size="high"]').textContent).toBe(win().querySelector('small[data-size=""]').textContent);
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
+    expect(downloads[0].name).toBe('texto.pdf');
+  });
+
+  test('page numbers, a watermark and a password reach the downloaded pdf', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'opciones.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    setOpt('pageNumbers', 'es');
+    setOpt('watermark', 'COPIA');
+    setOpt('password', 'clave');
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
+    const bytes = new Uint8Array(await downloads[0].blob.arrayBuffer());
+    expect((await PDFDocument.load(bytes, { ignoreEncryption: true })).isEncrypted).toBe(true);
+    expect((await PDFDocument.load(bytes, { password: 'clave' })).getPageCount()).toBe(2);
   });
 
   test('pdf and all pages downloads the whole pdf', async () => {
@@ -446,14 +495,14 @@ describe('real pdf in the app', () => {
     expect(toastText()).toContain('Descargado · entero.pdf');
   });
 
-  test('images and this page downloads one png', async () => {
+  test('png of a range of one page downloads one png named after it', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'imagen.pdf', 3);
     await actions.run('download', { format: 'pdf' });
     chip('png').click();
-    seg('current').click();
+    setOpt('range', '2');
     goDownload();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
-    expect(downloads[0].name).toMatch(/^imagen p\d\.png$/);
+    expect(downloads[0].name).toBe('imagen p2.png');
     expect(downloads[0].blob.type).toBe('image/png');
     expect(win()).toBeNull();
   });
@@ -474,8 +523,8 @@ describe('real pdf in the app', () => {
     pick(0);
     pick(2);
     await actions.run('download', { format: 'pdf' });
-    expect(seg('selected').textContent).toBe('Seleccionadas2');
-    expect(seg('selected').getAttribute('aria-checked')).toBe('true');
+    expect(scope('selected').closest('label').textContent).toContain('Seleccionadas (2)');
+    expect(scope('selected').checked).toBe(true);
     goDownload();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
     expect(downloads[0].name).toBe('seleccion (extracto).pdf');
@@ -540,7 +589,7 @@ describe('real pdf in the app', () => {
       localStorage.removeItem('clipito.details');
     }
   });
-  test('Firmar por mí firma en la columna del profesional del contrato de ejemplo, cuyos huecos rellena', async () => {
+  test('Rellenar por mí pregunta el lado del contrato de ejemplo y Firmar por mí firma en ese lado sin volver a preguntar', async () => {
     const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
     const pdf = await import('./pdf/index.js');
     const { pages } = await pdf.openPdf(asFile(contract, 'contrato-referencia.pdf'));
@@ -548,7 +597,7 @@ describe('real pdf in the app', () => {
     const client = spots.find(s => s.label === 'Fdo. El cliente');
     const pro = spots.find(s => s.label === 'Fdo. El profesional');
     expect(pro.x).toBeGreaterThan(client.x);
-    // the client is already written in the contract and Rellenar por mí fills the professional's blanks: the signature goes on the professional's line, centred on it
+    // the professional's blanks are in the contract: Rellenar por mí asks the side first; after «profesional», the signature goes on the professional's line, centred on it
     const rule = lines.find(l => l.page === pro.page && /^_{3,}$/.test(l.text) && l.x < pro.x && l.x1 > pro.x && l.y0 > pro.box.y1);
     expect(pro.y).toBeGreaterThan(pro.box.y1);
     expect(pro.y).toBeLessThan(rule.y0);
@@ -560,15 +609,19 @@ describe('real pdf in the app', () => {
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Rellenar por mí'));
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
+      const sideButtons = () => [...document.querySelectorAll('.convo-chips button')];
+      await vi.waitFor(() => expect(sideButtons().map(b => b.textContent)).toEqual(['cliente', 'profesional']), { timeout: 4000 });
+      expect(document.querySelector('.convo-ask').textContent).toContain('¿Rellenas como cliente o como profesional?');
+      expect(document.querySelectorAll('#pages .fillspot')).toHaveLength(0);
+      sideButtons()[1].click();
       await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });
       expect(document.querySelector('#layer .modal')).toBeNull();
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
-      await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull(), { timeout: 4000 });
-      document.querySelector('#sigTxt').value = 'Ana García López';
-      document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-      document.querySelector('#ps').click();
+      await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull(), { timeout: 4000 });
+      expect(document.querySelector('.toast')?.textContent ?? '').not.toContain('¿Firmas');
+      drawSignature();
       const sheet = () => document.querySelectorAll('#pages .sheet')[2];
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       expect(document.querySelectorAll('#pages .sheet')[0].querySelectorAll('.pl')).toHaveLength(0);
@@ -585,8 +638,8 @@ describe('real pdf in the app', () => {
       document.querySelector('#layer').innerHTML = '';
     }
   }, 20000);
-  test('con el DNI de la otra parte en el contrato, Firmar por mí sigue en los huecos que rellenó', async () => {
-    // 12345678Z is the client's DNI in the sample; the person has the same one and Rellenar por mí writes it over the professional's blanks
+  test('con tu DNI impreso para el cliente, Rellenar por mí no escribe en los huecos del profesional y Firmar por mí firma como cliente', async () => {
+    // 12345678Z is the client's DNI in the sample's own text: the person with that DNI is the client, so nothing is asked
     const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
     const pdf = await import('./pdf/index.js');
     const { spots } = await pdf.findSignSpots((await pdf.openPdf(asFile(contract, 'contrato-dni.pdf'))).pages);
@@ -601,20 +654,21 @@ describe('real pdf in the app', () => {
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
       await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });
+      expect(document.querySelector('.toast')?.textContent ?? '').not.toContain('¿Rellenas');
+      // the professional's blanks stay empty, and are not missing: the date is the only thing written
+      const written = [...document.querySelectorAll('#pages .fillspot')].filter(b => b.textContent.trim());
+      expect(written.every(b => b.dataset.k === 'date')).toBe(true);
+      expect(document.querySelectorAll('#pages .fillspot.missing')).toHaveLength(0);
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
       await new Promise(r => setTimeout(r, 500));
       const sheet = () => document.querySelectorAll('#pages .sheet')[2];
       document.querySelector('#main').click();
       // the signature window opens unless a signature is already saved from an earlier test
-      await vi.waitFor(() => expect(document.querySelector('#sigTxt') ?? sheet().querySelector('.pl')).not.toBeNull(), { timeout: 4000 });
-      if (document.querySelector('#sigTxt')) {
-        document.querySelector('#sigTxt').value = 'Laura Martín Ruiz';
-        document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-        document.querySelector('#ps').click();
-      }
+      await vi.waitFor(() => expect(document.querySelector('#layer #mp') ?? sheet().querySelector('.pl')).not.toBeNull(), { timeout: 4000 });
+      if (document.querySelector('#layer #mp')) drawSignature();
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       const left = parseFloat(sheet().querySelector('.pl').style.left);
-      expect(Math.abs(left - pro.x)).toBeLessThan(Math.abs(left - client.x));
+      expect(Math.abs(left - client.x)).toBeLessThan(Math.abs(left - pro.x));
     } finally {
       localStorage.removeItem('clipito.details');
       document.querySelector('#layer').innerHTML = '';
@@ -639,12 +693,8 @@ describe('real pdf in the app', () => {
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
       // a signature saved by an earlier test is placed at once; otherwise the window asks for one
-      await vi.waitFor(() => expect(document.querySelector('#sigTxt') || document.querySelector('#pages .pl')).not.toBeNull(), { timeout: 4000 });
-      if (document.querySelector('#sigTxt')) {
-        document.querySelector('#sigTxt').value = 'Ana García López';
-        document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
-        document.querySelector('#ps').click();
-      }
+      await vi.waitFor(() => expect(document.querySelector('#layer #mp') || document.querySelector('#pages .pl')).not.toBeNull(), { timeout: 4000 });
+      if (document.querySelector('#layer #mp')) drawSignature();
       const sheet = () => document.querySelectorAll('#pages .sheet')[0];
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       const placed = sheet().querySelector('.pl');

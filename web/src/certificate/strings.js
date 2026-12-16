@@ -10,6 +10,9 @@ export const ON_MAC = 'En el Mac';
 export const ON_WINDOWS = 'En Windows';
 export const PASSWORD = 'Contraseña del certificado';
 export const SIGN = 'Firmar';
+export const REMEMBER_TOUCH = 'Recordar con Touch ID';
+export const SIGN_TOUCH = 'Firmar con Touch ID';
+export const USE_PASSWORD = 'Usar contraseña';
 export const CANCEL = 'Cancelar';
 export const NEED_P12 = 'Usa un archivo .p12 o .pfx';
 export const SIGNED = 'Firmado con certificado';
@@ -27,6 +30,7 @@ export const ERROR_TEXT = {
   expired: 'El certificado ha caducado',
   not_certificate: 'Elige un archivo .p12 o .pfx válido',
   unsupported_key: 'Este tipo de certificado no se puede usar',
+  revoked: 'Este certificado está revocado. Pide uno nuevo.',
 };
 
 export const CERT_EN = {
@@ -40,6 +44,9 @@ export const CERT_EN = {
   [ON_MAC]: 'On a Mac',
   [ON_WINDOWS]: 'On Windows',
   [PASSWORD]: 'Certificate password',
+  [REMEMBER_TOUCH]: 'Remember with Touch ID',
+  [SIGN_TOUCH]: 'Sign with Touch ID',
+  [USE_PASSWORD]: 'Use password',
   [NEED_P12]: 'Use a .p12 or .pfx file',
   [SIGNED]: 'Signed with a certificate',
   [SIGNED_NOT_SAVED]: 'Signed, but the certificate was not saved in this browser',
@@ -52,9 +59,11 @@ export const CERT_EN = {
   [ERROR_TEXT.expired]: 'The certificate has expired',
   [ERROR_TEXT.not_certificate]: 'Choose a valid .p12 or .pfx file',
   [ERROR_TEXT.unsupported_key]: 'This type of certificate cannot be used',
+  [ERROR_TEXT.revoked]: 'This certificate has been revoked. Ask for a new one.',
+  'No se pudo comprobar si el certificado está revocado': 'Could not check whether the certificate is revoked',
   'Abre Acceso a Llaveros.': 'Open Keychain Access.',
   'Elige Mis certificados y selecciona el tuyo.': 'Choose My Certificates and select yours.',
-  'Archivo → Exportar objetos y guarda como Intercambio de información personal (.p12).': 'File → Export Items and save as Personal Information Exchange (.p12).',
+  'Archivo → Exportar ítems y guarda como Intercambio de información personal (.p12).': 'File → Export Items and save as Personal Information Exchange (.p12).',
   'Escribe una contraseña para el fichero.': 'Type a password for the file.',
   'Pulsa Windows + R, escribe certmgr.msc y acepta; o abre Opciones de Internet → Contenido → Certificados.': 'Press Windows + R, type certmgr.msc and accept; or open Internet Options → Content → Certificates.',
   'En Personal → Certificados, selecciona el tuyo.': 'In Personal → Certificates, select yours.',

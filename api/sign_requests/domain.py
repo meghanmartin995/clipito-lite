@@ -17,10 +17,13 @@ DAILY_CREATION_LIMIT = 20
 UNANSWERED_TTL = timedelta(days=30)
 ANSWERED_TTL = timedelta(days=7)
 PHONE_TTL = timedelta(minutes=15)
+SHARE_TTL = timedelta(days=7)
 
 KIND_DOCUMENT = "document"
 KIND_SIGNATURE = "signature"
+KIND_SHARE = "share"
 WAITING = "waiting"
+SHARED = "shared"
 SIGNED = "signed"
 DECLINED = "declined"
 
@@ -37,6 +40,8 @@ SEALED_FIELDS = (
     "png",
     "stamp",
 )
+
+_TTL_BY_KIND = {KIND_SIGNATURE: PHONE_TTL, KIND_SHARE: SHARE_TTL}
 
 _PDF_MAGIC = b"%PDF-"
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -102,7 +107,7 @@ def check_png(content: bytes) -> None:
 
 @dataclass(frozen=True)
 class SignRequest:
-    """Un envío (`document`) o una firma por móvil (`signature`).
+    """Un envío a firmar (`document`), una firma por móvil (`signature`) o un envío solo para ver (`share`).
 
     Inmutable: responder devuelve otro. Lo personal vive en `sealed`, ya cifrado.
     """
@@ -133,10 +138,11 @@ class SignRequest:
         document_sha256: str = "",
         sealed: Mapping[str, bytes] | None = None,
     ) -> SignRequest:
-        ttl = PHONE_TTL if kind == KIND_SIGNATURE else UNANSWERED_TTL
+        ttl = _TTL_BY_KIND.get(kind, UNANSWERED_TTL)
         return cls(
             kind=kind,
-            status=WAITING,
+            # Un envío solo para ver no espera respuesta: nace `shared` y nunca se responde.
+            status=SHARED if kind == KIND_SHARE else WAITING,
             signer_hash=signer_hash,
             sender_hash=sender_hash,
             client_hash=client_hash,

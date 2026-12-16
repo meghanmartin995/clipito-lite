@@ -136,7 +136,12 @@ describe('web app', () => {
       await vi.waitFor(() => expect($$('#rail .thumb')).toHaveLength(3), { timeout: 4000 });
       expect($('#sendBtn').hidden).toBe(false);
       expect($('#sendBtn').textContent).toContain('Enviar');
-      expect(await actions.run('sign', {})).toEqual({ ok: true });
+      // the details do not decide the side: Firmar por mí asks, and the answer signs
+      const signed = actions.run('sign', {});
+      const side = () => [...document.querySelectorAll('.convo-chips button')].find(b => b.textContent === 'profesional');
+      await vi.waitFor(() => expect(side()).toBeTruthy(), { timeout: 4000 });
+      side().click();
+      expect(await signed).toEqual({ ok: true });
       await vi.waitFor(() => expect($$('#pages .pl').length).toBeGreaterThan(0), { timeout: 4000 });
       // I signed and the contract has another site: Enviar is the main button; Descargar stays beside it
       await vi.waitFor(() => expect($('#main').textContent).toContain('Enviar'), { timeout: 4000 });
@@ -280,9 +285,17 @@ describe('web app', () => {
       });
 
       test('la tarjeta del archivo dice que espera', async () => {
+        answers['GET /api/sign-requests/sender'] = { kind: 'document', status: 'waiting', signer_name: 'Laura', sent_at: 'x', answered_at: null, reason: null, record: null, expires_at: 'z' };
+        const fetchSpy = apiStub();
+        vi.stubGlobal('fetch', fetchSpy);
         $('[data-go="start"]').click();
         await vi.waitFor(() => expect($('#start').classList.contains('on')).toBe(true));
         expect($('[data-open] .fst').textContent).toBe('Esperando a Laura');
+        // Archivos asks for the state of the send at once. Its answer is in before the next test opens the file: while Archivos
+        // asks, the open file does not ask for the same send, and would only ask again 20 s later.
+        await vi.waitFor(() => expect(fetchSpy.mock.settledResults.some(r => r.type === 'fulfilled')).toBe(true));
+        await new Promise(resolve => { setTimeout(resolve, 0); }); // the rest of that look runs on promises alone
+        vi.unstubAllGlobals();
       });
 
       test('cuando Laura firma, tu copia es el PDF firmado con el registro y Deshacer no lo quita', async () => {
@@ -389,6 +402,23 @@ describe('the focus of the windows', () => {
     await frames(3);
     expect(document.activeElement).not.toBe(button);
     button.click();
+  });
+
+  test('coming back from another tab, the first click on the backdrop keeps the window and what was typed; the next one closes it (#220)', async () => {
+    const now = vi.spyOn(Date, 'now');
+    await open();
+    $('#d_name').value = 'Laura';
+    now.mockReturnValue(Date.now() + 1000); // past the first 400 ms, when a click on the backdrop closes the window
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    const scrim = $('#layer .scrim');
+    scrim.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    scrim.click();
+    expect($('#d_name')?.value).toBe('Laura');
+    scrim.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    scrim.click();
+    expect($('#layer .modal')).toBeNull();
+    now.mockRestore();
   });
 
   test('the initial focus does not move a field that already has it', async () => {

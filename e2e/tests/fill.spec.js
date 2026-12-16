@@ -24,6 +24,26 @@ function drawnTexts(pdf, index) {
 
 const fieldsOf = pdf => Object.fromEntries(pdf.getForm().getFields().map(field => [field.getName(), field.getText?.() ?? '']));
 
+/* The first step after opening: the box names it, and «Rellenar» in the box fills through the same conversation as typing. */
+test('the box shows the first step and its Rellenar chip fills, kept as a turn of the conversation', async ({ page, api }) => {
+  await openApp(page);
+  await openPdf(page, FORM);
+  const box = page.locator('#askIn');
+  await expect(box).toHaveAttribute('placeholder', 'Escribe «rellénalo» o pregunta lo que quieras');
+  const chips = page.locator('#nextStep button');
+  await expect(chips).toHaveText(['Rellenar', 'Firmar']);
+  await chips.first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await fillDetails(page);
+  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await expect(page.locator('#pages').getByText(DETAILS.Nombre)).toBeVisible();
+  await expect(box).toHaveAttribute('placeholder', '¿Lo firmas o lo envías?');
+  await expect(chips).toHaveText(['Firmar', 'Enviar']);
+  await expect(page.locator('.convo-handle')).toHaveText('Conversación (1)');
+  expect(api.callsTo('POST', '/api/ask')).toHaveLength(0); // the API plans «Rellénalo» by rules into this same step: it runs here
+});
+
 test('Rellenar por mí asks for the details the first time and fills the second time', async ({ page }) => {
   await openApp(page);
   await openPdf(page, FORM);
@@ -52,15 +72,15 @@ test('Rellenar por mí asks for the details the first time and fills the second 
     nombre: DETAILS.Nombre, dni: DETAILS['DNI / NIE'], domicilio: DETAILS.Domicilio,
     correo: DETAILS.Correo, telefono: DETAILS.Teléfono, iban: DETAILS.IBAN, alumno: '',
   });
+  // The values went into the fields: nothing was drawn as loose text over the form page (#198).
+  const drawn = drawnTexts(pdf, 0).map(t => t.text);
+  for (const value of Object.values(DETAILS)) expect(drawn).not.toContain(value);
 });
 
 test('a long address fits whole and never covers the next line, on screen and in the PDF', async ({ page }) => {
   await openApp(page);
   await openPdf(page, STORAGE);
-  const dialog = page.getByRole('dialog');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await fillDetails(page, { ...DETAILS, Domicilio: LONG_ADDRESS });
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await fillFirstTime(page, { ...DETAILS, Domicilio: LONG_ADDRESS }, { side: 'arrendatario' });
   await expect(page.getByText('Rellenado con tus datos')).toBeVisible();
 
   // On screen: the address box stays between the line of «DNI/NIE» and the line of «Correo», whole.
@@ -109,4 +129,21 @@ test('a long address in a form field shows whole, in a smaller size, in the PDF'
   const font = await pdf.embedFont('Helvetica');
   expect(size).toBeLessThan(13);
   expect(font.widthOfTextAtSize(medium, size)).toBeLessThanOrEqual(width - 2);
+});
+
+/* Where a value sits against the line of its label, in points of the page: 0 when its box ends on the label's baseline row. */
+const offsetFromLabel = (page, key, label) => page.evaluate(([key, source]) => {
+  const sheet = [...document.querySelectorAll('#pages .sheet')].find(sh => sh.querySelector(`.fillspot[data-k="${key}"]`));
+  const spot = sheet.querySelector(`.fillspot[data-k="${key}"]`).getBoundingClientRect();
+  const text = [...sheet.querySelectorAll('.pdftext span')].find(s => new RegExp(source).test(s.textContent)).getBoundingClientRect();
+  return ((spot.bottom - text.bottom) / sheet.getBoundingClientRect().height) * 842;
+}, [key, label.source]);
+
+test('the values of a contract sit on the lines of their labels, not a row below (#198)', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  for (const [key, label] of [['name', /^Nombre/], ['dni', /^DNI\/NIE/]]) {
+    expect(Math.abs(await offsetFromLabel(page, key, label)), key).toBeLessThan(3);
+  }
 });

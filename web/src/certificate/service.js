@@ -5,7 +5,6 @@ const pad = n => String(n).padStart(2, '0');
 
 /* Local date and time as 2026-12-14 10:32, the same in Spanish and English. */
 export const formatStampDate = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-const formatDay = date => formatStampDate(date).slice(0, 10);
 
 /* Throws expired (with the date) when the certificate stopped being valid before now. */
 export function checkValidity({ notAfter }, now) {
@@ -22,14 +21,14 @@ export const formatAutoFirmaDay = date => `${pad(date.getDate())}/${pad(date.get
    (https://github.com/ctt-gob-es/clienteafirma, commit 7699f3b). holder and issuer are the CN of the subject and of the issuer of the certificate. */
 export const stampLines = (holder, issuer, signedAt) => [`Firmado por ${holder} el día ${formatAutoFirmaDay(signedAt)} con un certificado emitido por ${issuer}`];
 
-/* The line Tus datos shows for the saved certificate. */
-export const certificateSummary = ({ holder, issuer, notAfter }) => `${holder} (${issuer}), caduca ${formatDay(new Date(notAfter))}`;
+/* The line Tus datos shows for the saved certificate, with the day as dd/mm/yyyy. */
+export const certificateSummary = ({ holder, issuer, notAfter }) => `${holder} (${issuer}), caduca ${formatAutoFirmaDay(new Date(notAfter))}`;
 
 const STEPS = {
   mac: [
     'Abre Acceso a Llaveros.',
     'Elige Mis certificados y selecciona el tuyo.',
-    'Archivo → Exportar objetos y guarda como Intercambio de información personal (.p12).',
+    'Archivo → Exportar ítems y guarda como Intercambio de información personal (.p12).',
     'Escribe una contraseña para el fichero.',
   ],
   windows: [

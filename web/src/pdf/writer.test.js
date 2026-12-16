@@ -322,6 +322,20 @@ describe('writer marks', () => {
     expect(await textOf(out)).toContain('Ana');
   });
 
+  test('a cover takes the colour it was given, or the patch of the page', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    // a 1×1 grey PNG
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGO4BwAAvwC+6r9gOQAAAABJRU5ErkJggg==';
+    const marks = { pages: { 'a:0': [{ kind: 'cover', x: 10, y: 10, w: 50, h: 20, color: [230, 230, 230] }, { kind: 'cover', x: 10, y: 40, w: 50, h: 20, color: [9, 9, 9], patch: png }] } };
+    const out = await PDFDocument.load(await buildPdf([pg('a', 0)], { a: { bytes } }, marks));
+    const contents = out.getPage(0).node.Contents();
+    const streams = contents.asArray ? contents.asArray().map(r => out.context.lookup(r)) : [contents];
+    const ops = streams.filter(s => s instanceof PDFRawStream).map(s => new TextDecoder('latin1').decode(decodePDFRawStream(s).decode())).join('\n');
+    expect(ops).toMatch(/0\.9019\d* 0\.9019\d* 0\.9019\d* rg/);
+    expect(ops).toMatch(/\/Image-\S+ Do/);
+    expect(ops).not.toMatch(/0\.0352\d* 0\.0352\d* 0\.0352\d* rg/);
+  });
+
   test('marks go on the copy that carries the id, not on other pages', async () => {
     const bytes = await makePdf({ pages: 2 });
     const out = await buildPdf([pg('a', 0), pg('a', 1)], { a: { bytes } }, { pages: { 'a:1': [{ kind: 'text', x: 20, y: 100, size: 12, text: 'Marca' }] } });

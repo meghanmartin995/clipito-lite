@@ -82,6 +82,37 @@ export function toDrawable(item, saved = {}) {
   }
 }
 
+/* The certificate stamp as pdf/overlay.js draws it: Courier, whose every character is 0.6 of the font size wide, wrapped by words
+   (a word longer than a row by characters) inside the box less its padding (0.8 font sizes each side, 0.6 above and below), 1.15 font sizes a row. */
+const COURIER_EM = 0.6;
+const CERT_PAD = { x: 0.8, y: 0.6 };
+const CERT_LINE = 1.15;
+export const CERT_MIN_PT = 6; // the smallest legible Courier: the stamp is never shrunk below it
+
+/* The rows the stamp's lines wrap into, as overlay.js wraps them. */
+export function certRows(lines) {
+  const fit = Math.floor((CERT_WIDTH / SIZE.cert - 2 * CERT_PAD.x) / COURIER_EM + 1e-9);
+  let rows = 0;
+  for (const text of lines) {
+    let current = 0;
+    for (const word of String(text).split(/\s+/).filter(Boolean).map(w => [...w].length)) {
+      if (current && current + 1 + word <= fit) { current += 1 + word; continue; }
+      if (current) rows += 1;
+      rows += Math.ceil(word / fit) - 1;
+      current = word - (Math.ceil(word / fit) - 1) * fit;
+    }
+    if (current) rows += 1;
+  }
+  return rows;
+}
+
+/* The certificate stamp at scale 1 on a page of W by H points as it is seen: { w, h } in % of its width and height, and min, the smallest scale
+   that keeps its Courier at CERT_MIN_PT (1 on a page too narrow for that: the stamp is not shrunk there). */
+export function certStampSize(lines, W, H) {
+  const h = (certRows(lines) * CERT_LINE + 2 * CERT_PAD.y) * SIZE.cert * W / H;
+  return { w: 100 * CERT_WIDTH, h: 100 * h, min: Math.min(1, CERT_MIN_PT / (SIZE.cert * W)) };
+}
+
 /* The width of the saved signature at scale 1, in % of the page width as the download draws it. handEm: width in em of the typed signature; png: { w, h } in pixels of the drawn one. Null when there is no signature. */
 export function signatureWidth(saved = {}, { handEm = 0, png = null } = {}) {
   if (saved.png) return png?.w && png?.h ? 100 * SIZE.drawn * png.w / png.h : null;

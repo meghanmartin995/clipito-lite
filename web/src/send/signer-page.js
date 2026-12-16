@@ -2,11 +2,13 @@
 import '../styles.css';
 import '../pdf/pdf.css';
 import './send.css';
+import '../status/status.css';
 import { initSentry, captureError } from '../sentry.js';
-import { openPdf, buildPdfBytes, downloadPdfBytes, findSignSpots, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
+import { openPdf, buildPdfBytes, downloadPdfBytes, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
 import { removeUnusedSources } from '../files/index.js';
 import { createSignRequestsClient, toBase64 } from './sign-requests-client.js';
 import { createSignerView } from './signer-view.js';
+import { lineOfSite } from './site-fit.js';
 import { marksOfBlanks, signatureItem, tokenOf } from './service.js';
 import { translate } from './strings.js';
 
@@ -16,6 +18,8 @@ export const detectLang = (language = globalThis.navigator?.language) => (/^en\b
 
 /* The logo is the icon that web/firmar/index.html declares, which Vite serves from this origin; src/ never imports from the landing. */
 const pageLogo = () => globalThis.document?.querySelector('link[rel="icon"]')?.href ?? '';
+
+export { lineOfSite };
 
 const stemOf = name => String(name || 'document').replace(/\.pdf$/i, '');
 
@@ -34,22 +38,15 @@ export function marksOfSigning({ pages, srcId, blanks, values, png, at, measure,
   return marks;
 }
 
-/* The lines of the page of the sender's site and its size as it is seen, for the signature to fit that line; {} when they cannot be read.
-   Only that page is read; its lines take the index of the page in the document. */
-export async function lineOfSite(pages, at) {
-  const page = at ? pages[at.page - 1] : null;
-  if (!page) return {};
-  try {
-    const { lines } = await findSignSpots([page]);
-    return { lines: lines.map(line => ({ ...line, page: at.page - 1 })), size: pageSize(page) };
-  } catch (error) {
-    captureError(error);
-    return {};
-  }
-}
+/* A computer: a window 900 px wide or more, or a mouse or trackpad. There the link opens the whole app (signerAppLink), not this page. */
+export const DESKTOP = '(min-width: 900px), (pointer: fine)';
+const isDesktop = () => globalThis.matchMedia?.(DESKTOP)?.matches === true;
 
-/* options: { root, hash, lang, client }; the defaults are those of the page. */
-export async function startSignerPage({ root, hash = globalThis.location?.hash, lang = detectLang(), client } = {}) {
+/* The app with the document of the link open for signing (prototype/app.js reads the token from #firmar=). The token stays after the #. */
+export const signerAppLink = token => `/app/#firmar=${encodeURIComponent(token)}`;
+
+/* options: { root, hash, lang, client, desktop, goTo(url) }; the defaults are those of the page (desktop: what the window says). */
+export async function startSignerPage({ root, hash = globalThis.location?.hash, lang = detectLang(), client, desktop = isDesktop(), goTo = url => globalThis.location.replace(url) } = {}) {
   const api = client ?? createSignRequestsClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: (...args) => globalThis.fetch(...args),
@@ -76,6 +73,8 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
       });
     }
     if (info.kind !== 'document') return view.showProblem('not_found');
+    // on a computer the document opens in the app, as any other document, with Firmar y devolver as its main button
+    if (desktop) return goTo(signerAppLink(token));
     const original = await api.findDocument(token);
     if (!original.ok) return problem(original.reason);
 

@@ -263,15 +263,8 @@ main { position: relative; }
 .postit::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: rgba(255, 255, 255, 0.25); }
 .js .tile:not(.in) .postit { visibility: hidden; transform: rotate(10deg) translateY(10px); }
 
-/* Scan to PDF: the receipt clipped to the page it became. */
-.pp-scan { top: 58px; left: 132px; right: 40px; }
-.pp-total { display: flex; justify-content: space-between; margin-top: 14px !important; padding-top: 8px; border-top: 1px solid #ecebe6; font-weight: 700; font-family: 'Inter', system-ui, sans-serif; font-size: 11px; }
-.receipt { position: absolute; left: -96px; top: -22px; width: 82px; height: 168px; padding: 16px 10px; transform: rotate(-6deg); background: #fbfaf6; font: 7px/1 'Inter', system-ui, sans-serif; color: #55555c; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06), 0 12px 24px -10px rgba(20, 20, 40, 0.35); clip-path: polygon(0 -40px, 100% -40px, 100% 96%, 92% 100%, 84% 96%, 76% 100%, 68% 96%, 60% 100%, 52% 96%, 44% 100%, 36% 96%, 28% 100%, 20% 96%, 12% 100%, 4% 96%, 0 100%); }
-.receipt b { display: block; letter-spacing: 0.1em; margin-bottom: 10px; }
-.receipt i { display: block; height: 3px; margin-bottom: 7px; border-radius: 2px; background: #dedcd5; }
-.receipt i.s { width: 60%; }
-.receipt span { position: absolute; right: 10px; bottom: 26px; font-weight: 700; font-size: 8px; color: #33333a; }
-.c-tile { left: 56px; top: -18px; width: 12px; height: 37px; transform: rotate(6deg); }
+/* The binder clip holds the receipt photo (Recibo.jpg, the third file) among the files to open; it sits on .merge so it stays put when the file moves on hover. */
+.c-tile { left: 178px; top: 32px; width: 12px; height: 37px; transform: rotate(6deg); }
 
 /* Merge and compress: a stack held by a binder clip. */
 .stack { position: absolute; inset: 0; }
@@ -521,9 +514,10 @@ main { position: relative; }
 .itab.on { color: #f1f1f5; }
 
 /* ---------------------------------------------------------------- border beam: a soft light running round the edge */
-.beam { position: absolute; inset: 0; z-index: 25; border-radius: inherit; pointer-events: none; border: 1.5px solid transparent;
-  -webkit-mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); -webkit-mask-clip: padding-box, border-box; -webkit-mask-composite: source-in;
-  mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); mask-clip: padding-box, border-box; mask-composite: intersect; }
+/* The ring is padding, not border, so overflow can clip the running light at the outer edge: masked or not, it would still widen the page. */
+.beam { position: absolute; inset: 0; z-index: 25; border-radius: inherit; pointer-events: none; padding: 1.5px; overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); -webkit-mask-clip: content-box, padding-box; -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, transparent), linear-gradient(#000, #000); mask-clip: content-box, padding-box; mask-composite: intersect; }
 .beam::after { content: ''; position: absolute; aspect-ratio: 1; width: 220px;
   background: linear-gradient(to left, #f2c2d4, #a8a3ff 40%, #8cc0d6 70%, transparent);
   offset-anchor: 90% 50%; offset-path: rect(0 auto auto 0 round 220px); animation: beam 9s linear infinite; }
@@ -554,10 +548,6 @@ main { position: relative; }
 .tile .postit { transition: transform 0.5s var(--eo) var(--md, 0ms), box-shadow 0.5s var(--eo), visibility 0s linear var(--md, 0ms); transform-origin: 50% 0; }
 .tile:hover .postit { transform: rotate(1deg) translateY(-2px) skewY(-1deg); box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08), 0 18px 26px -10px rgba(60, 50, 0, 0.4); }
 
-/* Scan: the receipt swings from its clip. */
-.tile .receipt { transform-origin: 46% 2%; }
-.tile:hover .receipt { animation: swing 1.4s cubic-bezier(0.36, 0, 0.3, 1) both; }
-@keyframes swing { 0% { transform: rotate(-6deg); } 30% { transform: rotate(4deg); } 55% { transform: rotate(-3deg); } 78% { transform: rotate(1deg); } 100% { transform: rotate(-2deg); } }
 
 /* Merge: the pages fan out under the binder clip. */
 .tile .pp-s3, .tile .pp-s2, .tile .binder { transition: transform 0.6s var(--eo); }
@@ -572,7 +562,7 @@ main { position: relative; }
 @media (prefers-reduced-motion: reduce) { .tile:hover * { animation: none !important; transition: none !important; } }
 
 /* ---------------------------------------------------------------- calmer: flat colour, a quiet beam, a smooth clip */
-.beam { border-width: 1px; opacity: 0.55; }
+.beam { padding: 1px; opacity: 0.55; }
 .beam::after { width: 120px; background: linear-gradient(to left, rgba(214, 211, 255, 0.9), transparent); offset-anchor: 90% 50%; offset-path: rect(0 auto auto 0 round 120px); animation-duration: 16s; }
 .beam-slow::after { width: 100px; offset-path: rect(0 auto auto 0 round 100px); animation-duration: 14s; }
 .folder { background: #121218; }
@@ -625,14 +615,6 @@ main { position: relative; }
 
 /* Digital signature: the validation box a signed PDF shows next to the signature. */
 .pp-sign .ink { width: 100px; }
-.dsig { position: absolute; right: 26px; top: 34px; display: flex; align-items: center; gap: 7px; padding-left: 9px; border-left: 1px solid #e6e5e0; font: 7px/1.4 'Inter', system-ui, sans-serif; color: #6b6b73; }
-.dsig em { display: block; font-style: normal; }
-.dsig b { display: block; font-weight: 600; color: #2b2b31; letter-spacing: 0.02em; }
-.dsig small { display: block; font-size: 6.5px; color: #74747c; }
-.dsig .ok { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #2f9e5b; }
-.dsig .ok svg { width: 10px; height: 10px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.tile:hover .dsig .ok { animation: okpop 0.5s var(--eo) 1.3s both; }
-@keyframes okpop { 0% { transform: scale(0.6); opacity: 0.3; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
 
 /* Merge and compress: a PDF, a photo and a Word file become one smaller PDF. */
 .merge { position: absolute; inset: 0; }
@@ -879,4 +861,32 @@ body:not(.lp) .foot a:hover { color: var(--text); }
   .tl li i { background: #6a61e6; box-shadow: 0 0 0 3px rgba(104, 94, 230, 0.15); }
   .tl li:last-child i { background: #2f9a63; box-shadow: 0 0 0 3px rgba(40, 160, 100, 0.15); }
   .tool.wait { background: rgba(104, 94, 230, 0.12); color: #4b43c9; }
+}
+
+/* The Project sheet: the heading and its line on the left, one link per row on the right, as in the questions. */
+.proj-lede { margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.proj { margin: 0; padding: 0; list-style: none; }
+.proj li { border-bottom: 1px solid var(--line); }
+.proj li:first-child { border-top: 1px solid var(--line); }
+.proj a { display: grid; grid-template-columns: minmax(0, 220px) 1fr 16px; align-items: baseline; gap: 4px 24px; padding: 18px 0; color: var(--text); text-decoration: none; }
+.proj-t { font-size: 15.5px; font-weight: 500; letter-spacing: -0.01em; transition: color 0.2s ease; }
+.proj-d { font-size: 14.5px; color: var(--muted); }
+.proj a svg { align-self: center; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.3s var(--eo), stroke 0.2s ease; }
+.proj a:hover .proj-t { color: #fff; }
+.proj a:hover svg { stroke: var(--text); transform: translateX(2px); }
+@media (max-width: 640px) {
+  .proj a { grid-template-columns: 1fr 16px; padding: 16px 0; }
+  .proj-d { grid-column: 1; grid-row: 2; font-size: 14px; }
+  .proj a svg { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* Digital signature: the stamp as the app writes it, a thin black frame with the AutoFirma line in Courier, beside the drawn line. */
+.cstamp { position: absolute; right: 22px; top: 22px; width: 112px; padding: 5px 6px; border: 0.75px solid #111; background: #fff; font: 6.5px/1.35 'Courier New', Courier, monospace; color: #111; text-align: left; }
+
+/* Touch screens: the index tabs stay 28 px wide on a phone and take a 44 px tap; the footer links take a 44 px tap too. */
+@media (pointer:coarse){
+  .itab::after{content:'';position:absolute;inset:0 -8px}
+  .lp .foot-col{gap:22px}
+  .lp .foot-col a,.lp .foot-brand .brand,.lp .foot-base .lang{position:relative}
+  .lp .foot-col a::after,.lp .foot-brand .brand::after,.lp .foot-base .lang::after{content:'';position:absolute;inset:-11px 0}
 }

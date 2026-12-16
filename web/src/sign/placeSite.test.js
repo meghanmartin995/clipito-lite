@@ -123,7 +123,7 @@ describe('placing the signature at a site', () => {
   });
 });
 
-describe('what Rellenar por mí wrote decides the side', () => {
+describe('what Rellenar por mí wrote never decides the side', () => {
   const text = (t, y, x = 10) => ({ page: 0, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text: t });
   const labelSite = (label, x) => ({ page: 0, kind: 'label', label, x: x + 10, y: 66, s: 1, w: 20, h: 6, box: { x0: x, x1: x + 15, y0: 69, y1: 71 } });
   const cliente = labelSite('Fdo. El cliente', 10);
@@ -147,8 +147,14 @@ describe('what Rellenar por mí wrote decides the side', () => {
     expect(await findSignSite()).toMatchObject({ x: cliente.x });
   });
 
-  test('what Rellenar por mí wrote over the blanks of a party picks that party, even with the other party\'s DNI', async () => {
+  test('what Rellenar por mí wrote over the blanks of a party does not turn the side: the DNI in the text still picks the client', async () => {
     host.state = () => doc({ p1: [over('Laura Martín Ruiz', 23), { ...over('12345678Z', 26), key: 'dni' }, { ...over('', 30), key: 'email' }] });
-    expect(await findSignSite()).toMatchObject({ x: profesional.x });
+    expect(await findSignSite()).toMatchObject({ x: cliente.x });
+  });
+
+  test('with details that are only in what was filled there is no clear site: the person chooses', async () => {
+    host.details = () => ({ name: 'Laura Martín Ruiz', dni: '00000000T' });
+    host.state = () => doc({ p1: [over('Laura Martín Ruiz', 23), { ...over('00000000T', 26), key: 'dni' }] });
+    expect(await findSignSite()).toBeNull();
   });
 });

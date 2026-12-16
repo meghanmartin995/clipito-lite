@@ -46,10 +46,9 @@ function wrap(font, text, size, width) {
   return lines;
 }
 
-/* bytes: the signed PDF; record: { signerName, signedAt, documentSha256, signedSha256, timestamp: { time, authority } | null }. Returns the bytes of the PDF with the record page last. */
-export async function addRecordPage(bytes, record, { lang = 'es' } = {}) {
+/* Draws the record on a new A4 page at the end of doc. record: { signerName, signedAt, documentSha256, signedSha256, timestamp: { time, authority } | null }. */
+async function drawRecordPage(doc, record, lang) {
   const t = TEXT[lang === 'en' ? 'en' : 'es'];
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const mono = await doc.embedFont(StandardFonts.Courier);
@@ -78,5 +77,19 @@ export async function addRecordPage(bytes, record, { lang = 'es' } = {}) {
   put(record.timestamp ? `${whenText(record.timestamp.time, lang)}, ${record.timestamp.authority}` : t.noStamp, { size: 12, gap: 18 });
   put(t.kind, { font: bold, size: 11, gap: 4 });
   put(t.note, { size: 9, color: rgb(0.4, 0.4, 0.45) });
+}
+
+/* bytes: the signed PDF; record as in drawRecordPage. Returns the bytes of the PDF with the record page last. */
+export async function addRecordPage(bytes, record, { lang = 'es' } = {}) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  await drawRecordPage(doc, record, lang);
+  return doc.save();
+}
+
+/* The record page alone, as a one-page PDF: the same page addRecordPage adds to the signed copy. */
+export async function recordPagePdf(record, { lang = 'es' } = {}) {
+  const doc = await PDFDocument.create();
+  doc.setTitle(TEXT[lang === 'en' ? 'en' : 'es'].title);
+  await drawRecordPage(doc, record, lang);
   return doc.save();
 }

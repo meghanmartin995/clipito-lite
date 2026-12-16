@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askPages, askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
+import { askPages, askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, isLimited, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -46,10 +46,14 @@ describe('masking', () => {
 });
 
 describe('counter', () => {
-  test('remaining resets on a new day', () => {
-    expect(remaining({ day: 'a', used: 7 }, 'a')).toBe(3);
-    expect(remaining({ day: 'a', used: 7 }, 'b')).toBe(DAILY_LIMIT);
-    expect(remaining({ day: 'a', used: 12 }, 'a')).toBe(0);
+  test('the daily limit is 50 per person', () => {
+    expect(DAILY_LIMIT).toBe(50);
+  });
+
+  test('only a 429 of the same day marks the day as limited, not the count', () => {
+    expect(isLimited({ day: 'a', used: DAILY_LIMIT }, 'a')).toBe(false);
+    expect(isLimited({ day: 'a', used: 1, limited: true }, 'a')).toBe(true);
+    expect(isLimited({ day: 'a', used: 1, limited: true }, 'b')).toBe(false);
   });
 
   test('counts 200 not blocked and 502 only', () => {
@@ -74,8 +78,14 @@ describe('counter', () => {
     expect(countAnswer(usage, 'a', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'a', used: 8 });
   });
 
-  test('limited fills the day', () => {
-    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'limited' })).toEqual({ day: 'a', used: 10 });
+  test('limited fills the day and marks it', () => {
+    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'limited' })).toEqual({ day: 'a', used: DAILY_LIMIT, limited: true });
+  });
+
+  test('the mark stays for the rest of the day and goes the next day', () => {
+    const limited = { day: 'a', used: DAILY_LIMIT, limited: true };
+    expect(countAnswer(limited, 'a', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'a', used: DAILY_LIMIT + 1, limited: true });
+    expect(countAnswer(limited, 'b', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'b', used: 1 });
   });
 });
 
@@ -117,6 +127,13 @@ describe('runAsk', () => {
     deps.hasSignature = () => false;
     await runAsk('x', deps);
     expect(deps.client.ask).toHaveBeenCalledWith({ request: 'x', pageText: '{{name}} vive aquí', pageCount: 2, hasSignature: false });
+  });
+
+  test('sends what the person added when the dependency exists', async () => {
+    const { deps } = setup(ok([]));
+    deps.items = () => [{ type: 'date', page: 1, id: 'k2', text: '16/12/2026' }];
+    await runAsk('quita la fecha', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith(expect.objectContaining({ items: [{ type: 'date', page: 1, id: 'k2', text: '16/12/2026' }] }));
   });
 
   test('sends the pages, the current page and the state of the send when pages() exists, with the saved details masked', async () => {
@@ -478,7 +495,7 @@ describe('runAsk with the server translation', () => {
   });
 
   test('actions_limited fills the day', () => {
-    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'actions_limited' })).toEqual({ day: 'a', used: DAILY_LIMIT });
+    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'actions_limited' })).toEqual({ day: 'a', used: DAILY_LIMIT, limited: true });
   });
 });
 
@@ -656,5 +673,76 @@ describe('askPages on the 10-page lease of the API tests', () => {
     const lease = JSON.parse(readFileSync(resolve(__dirname, '../../../api/ask/tests/fixtures/alquiler-10-paginas.json'), 'utf8'));
     const pages = lease.pages.map(p => ({ n: p.page, text: p.text }));
     expect(askPages(pages, 1)).toEqual(pages);
+  });
+});
+
+describe('runAsk asks before changing a saved detail (#182)', () => {
+  const plan = ok([{ name: 'set_detail', input: { key: 'id', value: '4471' } }, { name: 'fill', input: {} }]);
+
+  test('saves and goes on after Cambiar', async () => {
+    const { deps, order } = setup(plan);
+    deps.confirmDetail = vi.fn(async () => true);
+    const out = await runAsk('cambia mi dni a 4471', deps);
+    expect(deps.confirmDetail).toHaveBeenCalledWith({ key: 'id', value: '4471' });
+    expect(order).toEqual(['set_detail', 'fill']);
+    expect(out).toMatchObject({ kind: 'done', steps: 2 });
+  });
+
+  test('saves nothing and stops after Cancelar', async () => {
+    const { deps, order } = setup(plan);
+    deps.confirmDetail = vi.fn(async () => false);
+    const out = await runAsk('cambia mi dni a 4471', deps);
+    expect(order).toEqual([]);
+    expect(out).toMatchObject({ kind: 'stopped', ran: [], cancelled: { name: 'set_detail', input: { key: 'id', value: '4471' } } });
+  });
+
+  test('asks with the unmasked value', async () => {
+    const { deps } = setup(ok([{ name: 'set_detail', input: { key: 'name', value: '{{name}}' } }]));
+    deps.confirmDetail = vi.fn(async () => true);
+    await runAsk('x', deps);
+    expect(deps.confirmDetail).toHaveBeenCalledWith({ key: 'name', value: 'Ana Pérez' });
+  });
+});
+
+describe('runAsk after the signature window (#182)', () => {
+  const plan = ok([{ name: 'fill', input: {} }, { name: 'ask_user', input: { window: 'signature' } }, { name: 'send', input: { signer: 'Ezequiel' } }]);
+
+  test('waits until the window closes and goes on once the signature is saved', async () => {
+    const { deps, order } = setup(plan);
+    let saved = false;
+    let open = false;
+    deps.hasSignature = () => saved;
+    deps.run = vi.fn(async name => { order.push(name); if (name === 'ask_user') open = true; return { ok: true }; });
+    deps.isIdle = () => !open;
+    deps.wait = vi.fn(async () => { open = false; saved = true; }); // the person saves the signature
+    const out = await runAsk('rellenalo, firmalo y mandaselo a Ezequiel para que firme', deps);
+    expect(order).toEqual(['fill', 'ask_user', 'send']);
+    expect(deps.wait).toHaveBeenCalled();
+    expect(out).toMatchObject({ kind: 'done', steps: 3 });
+  });
+
+  test('stops when the window closes without a signature', async () => {
+    const { deps, order } = setup(plan);
+    deps.hasSignature = () => false;
+    const out = await runAsk('x', deps);
+    expect(order).toEqual(['fill', 'ask_user']);
+    expect(out).toMatchObject({ kind: 'stopped', cancelled: { name: 'ask_user', input: { window: 'signature' } } });
+  });
+
+  test('sign without a saved signature waits the same way', async () => {
+    const { deps, order } = setup(ok([{ name: 'sign', input: {} }, { name: 'download', input: { format: 'pdf' } }]));
+    let saved = false;
+    deps.hasSignature = () => saved;
+    deps.run = vi.fn(async name => { order.push(name); if (name === 'sign') saved = true; return { ok: true }; });
+    const out = await runAsk('firmalo y descargalo', deps);
+    expect(order).toEqual(['sign', 'download']);
+    expect(out).toMatchObject({ kind: 'done' });
+  });
+
+  test('changing a saved signature goes on even if the window closes unchanged', async () => {
+    const { deps, order } = setup(ok([{ name: 'ask_user', input: { window: 'signature' } }, { name: 'download', input: { format: 'pdf' } }]));
+    deps.hasSignature = () => true;
+    await runAsk('cambia mi firma y descargalo', deps);
+    expect(order).toEqual(['ask_user', 'download']);
   });
 });

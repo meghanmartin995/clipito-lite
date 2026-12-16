@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { createPanelView } from './view.js';
+import { createPanelView, createQuickView } from './view.js';
 import { exportSteps } from './service.js';
-import { NEED_P12, ON_MAC, ON_WINDOWS, STORED } from './strings.js';
+import { NEED_P12, ON_MAC, ON_WINDOWS, STORED, REMEMBER_TOUCH, SIGN_TOUCH, USE_PASSWORD, PASSWORD } from './strings.js';
 
 let root;
 let ready;
@@ -73,7 +73,7 @@ describe('certificate panel view', () => {
     expect(ready).toHaveBeenLastCalledWith(false);
     type('abc');
     expect(ready).toHaveBeenLastCalledWith(true);
-    expect(view.current()).toEqual({ file: null, password: 'abc' });
+    expect(view.current()).toEqual({ file: null, password: 'abc', remember: false, touch: false });
   });
 
   test('Cambiar lets the person choose another file', () => {
@@ -118,5 +118,97 @@ describe('certificate panel view', () => {
     const view = make();
     view.show({ file: p12('<img src=x onerror=alert(1)>.p12') });
     expect(root.querySelector('img')).toBeNull();
+  });
+
+  test('without Touch ID there is no checkbox', () => {
+    make().show({ file: p12() });
+    expect(root.querySelector('#p12touch')).toBeNull();
+    expect(root.textContent).not.toContain(REMEMBER_TOUCH);
+  });
+
+  test('with Touch ID the checkbox Recordar con Touch ID is ticked, and the person can untick it', () => {
+    const view = make();
+    view.show({ file: p12(), offerTouch: true });
+    const box = root.querySelector('#p12touch');
+    expect(box.closest('label').textContent).toBe(REMEMBER_TOUCH);
+    expect(box.checked).toBe(true);
+    type('abc');
+    expect(view.current()).toMatchObject({ password: 'abc', remember: true, touch: false });
+    box.checked = false;
+    expect(view.current().remember).toBe(false);
+  });
+
+  test('a saved certificate with its key remembered asks no password, and Usar contraseña brings the field back', () => {
+    const view = make();
+    view.show({ stored: { fileName: 'ada.p12', holder: 'Ada Prueba' }, offerTouch: true, touch: true });
+    expect(root.querySelector('#p12pw')).toBeNull();
+    expect(root.querySelector('#p12touch')).toBeNull();
+    expect(ready).toHaveBeenLastCalledWith(true);
+    expect(view.current()).toEqual({ file: null, password: '', remember: false, touch: true });
+    root.querySelector('.certpw').click();
+    expect(root.querySelector('.certpw')).toBeNull();
+    expect(root.querySelector('#p12pw')).not.toBeNull();
+    expect(root.querySelector('#p12touch')).toBeNull(); // already remembered
+    expect(ready).toHaveBeenLastCalledWith(false);
+    type('abc');
+    expect(view.current()).toEqual({ file: null, password: 'abc', remember: false, touch: false });
+  });
+
+  test('Cambiar on a remembered certificate offers the checkbox for the new file', () => {
+    const view = make();
+    view.show({ stored: { fileName: 'ada.p12', holder: 'Ada Prueba' }, offerTouch: true, touch: true });
+    root.querySelector('.certchg').click();
+    choose(p12('otro.p12'));
+    expect(root.querySelector('#p12touch').checked).toBe(true);
+    expect(view.current().touch).toBe(false);
+  });
+});
+
+describe('certificate quick field', () => {
+  const quick = opts => createQuickView(root, { x: 50, y: 50, holder: 'Ada Prueba', onSubmit: vi.fn(), onTouch: vi.fn(), onCancel: vi.fn(), ...opts });
+
+  test('without a remembered key it is the password field', () => {
+    quick();
+    expect(root.querySelector('.certquick input[type=password]')).not.toBeNull();
+    expect(root.querySelector('.certtouch')).toBeNull();
+  });
+
+  test('with a remembered key it is one Firmar con Touch ID button and Usar contraseña', () => {
+    const onTouch = vi.fn();
+    const onSubmit = vi.fn();
+    const view = quick({ touch: true, onTouch, onSubmit });
+    const form = root.querySelector('.certquick');
+    expect(form.querySelector('input')).toBeNull();
+    const button = form.querySelector('.certtouch');
+    expect(button.textContent).toBe(SIGN_TOUCH);
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(form.querySelector('.certpw').textContent).toBe(USE_PASSWORD);
+    button.click();
+    expect(onTouch).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+    view.setBusy(true);
+    expect(button.disabled).toBe(true);
+    view.setBusy(false);
+    form.querySelector('.certpw').click();
+    const input = form.querySelector('input');
+    expect(input.placeholder).toBe(PASSWORD);
+    input.value = 'abc';
+    input.dispatchEvent(new Event('input'));
+    form.querySelector('button[type=submit]').click();
+    expect(onSubmit).toHaveBeenCalledWith('abc');
+    expect(onTouch).toHaveBeenCalledTimes(1);
+  });
+
+  test('Escape cancels the Touch ID button', () => {
+    const onCancel = vi.fn();
+    quick({ touch: true, onCancel });
+    root.querySelector('.certtouch').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+
+  test('usePassword switches to the password field', () => {
+    const view = quick({ touch: true });
+    view.usePassword();
+    expect(root.querySelector('.certquick input[type=password]')).not.toBeNull();
   });
 });

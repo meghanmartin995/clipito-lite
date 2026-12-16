@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { expect } from './fake-api.js';
 
-/* What the details window asks for, by its labels. */
+/* What the details window asks for, by its labels. The DNI is none the samples print: 12345678Z is the other party's in two of them, and a DNI
+   printed for a party makes the person that party. */
 export const DETAILS = {
   Nombre: 'Laura Martín Ruiz',
-  'DNI / NIE': '12345678Z',
+  'DNI / NIE': '00000000T',
   Domicilio: 'Calle del Pez 14, 28004 Madrid',
   Correo: 'laura@correo.es',
   Teléfono: '600 000 000',
@@ -13,6 +14,19 @@ export const DETAILS = {
 };
 
 export const askBox = page => page.getByRole('textbox', { name: 'Di lo que necesitas' });
+
+/* Sends a request to the ask box once it takes one: after a step that opens the signature window, the request before
+   finishes only when the window has closed and the signature is placed (#182), and a request sent before that is ignored. */
+export async function askWhenFree(page, api, request) {
+  const before = api.callsTo('POST', '/api/ask').length;
+  const sent = () => api.callsTo('POST', '/api/ask').length > before;
+  await expect(async () => {
+    if (sent()) return; // the request went: the window it opens covers the box now
+    await askBox(page).fill(request, { timeout: 1000 });
+    await page.getByRole('button', { name: 'Enviar petición' }).click({ timeout: 1000 });
+    await expect.poll(sent, { timeout: 1000 }).toBe(true);
+  }).toPass({ intervals: [100], timeout: 8000 });
+}
 export const thumbnails = page => page.locator('#rail').getByLabel(/^Página \d+$/);
 
 /* Opens a PDF from the home screen of the app and waits until the document view shows its pages. */
@@ -48,10 +62,20 @@ export async function fillDetails(page, details = DETAILS) {
   for (const [label, value] of Object.entries(details)) await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
 }
 
-/* Fills the details window that Rellenar por mí opens and confirms it. */
-export async function fillFirstTime(page, details = DETAILS) {
+/* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
+export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
+
+/* Fills the details window that Rellenar por mí opens and confirms it. On a document with two parties it first answers «¿Rellenas como…?»
+   with side, or with the last party: in the samples, the one whose blanks are open. */
+export async function fillFirstTime(page, details = DETAILS, { side } = {}) {
   const dialog = page.getByRole('dialog');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  const question = sideQuestion(page, 'Rellenas');
+  await pressMain(page, 'Rellenar por mí', () => expect(dialog.or(question)).toBeVisible({ timeout: 2000 }));
+  if (await question.isVisible()) {
+    const buttons = question.getByRole('button');
+    await (side ? buttons.filter({ hasText: new RegExp(`^${side}$`) }) : buttons.last()).click();
+    await expect(dialog).toBeVisible();
+  }
   await fillDetails(page, details);
   await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -66,4 +90,38 @@ export async function downloadPdf(page) {
   const file = await download;
   const bytes = readFileSync(await file.path());
   return { name: file.suggestedFilename(), bytes, pdf: await PDFDocument.load(bytes) };
+}
+
+/* Who signs from a link on a computer: the link opens the app with Firmar y devolver as the main button. Draws with the mouse in Tu firma
+   (it opens on Dibujar when there is no saved signature) and gives the document back; with a saved signature it goes back at once. */
+export async function signBackInApp(laura, { type } = {}) {
+  await expect(laura.locator('#doc')).toBeVisible();
+  const dialog = laura.getByRole('dialog');
+  const pad = dialog.getByRole('heading', { name: 'Tu firma' });
+  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
+  if (await pad.isVisible()) {
+    if (type) {
+      await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
+      await dialog.getByLabel('Tu nombre', { exact: true }).fill(type);
+    } else {
+      await drawSignature(laura);
+    }
+    await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
+  }
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+}
+
+/* «Tu firma» opens on Dibujar (#196): draws one stroke on its pad, so its main button (Firmar or Guardar) can save it. With press, presses it too. */
+export async function drawSignature(page, { press = false } = {}) {
+  const dialog = page.getByRole('dialog');
+  const canvas = dialog.locator('#mp canvas');
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.3, { steps: 6 });
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.55, { steps: 6 });
+  await page.mouse.up();
+  await expect(dialog.locator('#ps')).toBeEnabled();
+  if (press) await dialog.locator('#ps').click();
 }

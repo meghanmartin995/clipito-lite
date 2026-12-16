@@ -110,7 +110,7 @@ describe('the new signature labels', () => {
   });
 });
 
-describe('the recipient\'s side with the new labels', () => {
+describe('the parties to ask about with the new labels', () => {
   const twoColumns = (a, b) => found([
     ['De una parte, EL ARRENDADOR: Trasteros Ordóñez, S.L., con CIF B12345674.', 40, 700],
     ['De otra parte, EL ARRENDATARIO:', 40, 670],
@@ -118,26 +118,28 @@ describe('the recipient\'s side with the new labels', () => {
     [RULE, 60, 300], [RULE, 330, 300], [a, 60, 285], [b, 330, 285],
   ]);
 
-  test('bare roles pick the recipient, in Spanish and English', async () => {
-    for (const [a, b, want] of [['El arrendador', 'El arrendatario', 'El arrendatario'], ['The Landlord', 'The Tenant', 'The Tenant'], ['La persona solicitante', 'El colegio', 'La persona solicitante']]) {
+  test('bare roles: it asks with the roles, in Spanish and English', async () => {
+    for (const [a, b, want] of [['El arrendador', 'El arrendatario', ['arrendador', 'arrendatario']], ['The Landlord', 'The Tenant', ['landlord', 'tenant']], ['La persona solicitante', 'El colegio', ['persona solicitante', 'colegio']]]) {
       const f = await twoColumns(a, b);
       const all = spots.allSpots(f);
       expect(all.map(s => s.label), a).toEqual([a, b]);
-      expect(spots.chooseSpot({ spots: all, lines: f.lines }, {}).spot?.label, a).toBe(want);
+      const choice = spots.chooseSpot({ spots: all, lines: f.lines }, {});
+      expect(choice.spot, a).toBeUndefined();
+      expect(choice.roles.map(r => r.name), a).toEqual(want);
     }
   });
 
-  test('details in the document still win over the role words', async () => {
+  test('details in the document still decide without asking', async () => {
     const f = await twoColumns('El arrendador', 'El arrendatario');
     const all = spots.allSpots(f);
     expect(spots.chooseSpot({ spots: all, lines: f.lines }, { name: '', dni: 'B12345674' }).spot?.label).toBe('El arrendador');
   });
 
-  test('Signed by and Firmado por labels follow the same rules', async () => {
+  test('Signed by labels ask the same way', async () => {
     const f = await found([[RULE, 60, 320], [RULE, 330, 320], ['Signed by the Company', 60, 300], ['Signed by the Customer', 330, 300]]);
     const all = spots.allSpots(f);
     expect(all).toHaveLength(2);
-    expect(spots.chooseSpot({ spots: all, lines: f.lines }, {}).spot?.label).toBe('Signed by the Customer');
+    expect(spots.chooseSpot({ spots: all, lines: f.lines }, {}).roles.map(r => r.name)).toEqual(['company', 'customer']);
   });
 });
 

@@ -73,6 +73,13 @@ module.exports = {
       to: { path: ['/view\\.js$', '/service\\.js$', '^src/[^/]+/index\\.js$'] },
     },
     {
+      name: 'status-imports-nothing',
+      comment: 'status/ (the status line of every wait) imports nothing from web/src/: any module can show it.',
+      severity: 'error',
+      from: { path: '^src/status/' },
+      to: { path: '^src/', pathNot: '^src/status/' },
+    },
+    {
       name: 'api-wake-imports-nothing',
       comment: 'api-wake.js (whether the API answered on this page, and the /healthz that wakes it) imports nothing: the landing loads it too.',
       severity: 'error',
@@ -191,7 +198,7 @@ module.exports = {
       name: 'certificate-service-imports-nothing',
       comment: 'The certificate service has no DOM and no network: it imports nothing from web/src/ except errors.js.',
       severity: 'error',
-      from: { path: '^src/certificate/(service|errors)\\.js$' },
+      from: { path: '^src/certificate/(service|errors|revocation)\\.js$' },
       to: { path: '^src/', pathNot: ['^src/certificate/errors\\.js$'] },
     },
     {
@@ -199,13 +206,13 @@ module.exports = {
       comment: 'The certificate view gets what it needs from index.js, not from infrastructure, pdf/ or files/.',
       severity: 'error',
       from: { path: '^src/certificate/view\\.js$' },
-      to: { path: ['^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client)\\.js$', '^src/(pdf|files|sign|fill|ask)/', '^src/sentry\\.js$'] },
+      to: { path: ['^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client|cert-status-client|passkey|key-wrap)\\.js$', '^src/(pdf|files|sign|fill|ask)/', '^src/sentry\\.js$'] },
     },
     {
       name: 'certificate-infrastructure-imports-no-upper-layers',
       comment: 'Certificate infrastructure imports no view, service, module root, prototype or other module.',
       severity: 'error',
-      from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client)\\.js$' },
+      from: { path: '^src/certificate/(p12-reader|pdf-signer|certificate-store|timestamp-client|cert-status-client|passkey|key-wrap)\\.js$' },
       to: { path: ['^src/certificate/(view|service|index|strings)\\.js$', '^src/(client-id|api-wake|sentry|actions)\\.js$', '^src/(pdf|files|ask|fill|sign|prototype)/'] },
     },
     {
@@ -230,6 +237,13 @@ module.exports = {
       to: { path: '^src/send/signer-page\\.js$' },
     },
     {
+      name: 'nobody-imports-share-page',
+      comment: 'share-page.js is the root of /ver/: only its HTML loads it.',
+      severity: 'error',
+      from: {},
+      to: { path: '^src/send/share-page\\.js$' },
+    },
+    {
       name: 'send-service-imports-nothing',
       comment: 'The send service has no DOM and no network: it imports nothing.',
       severity: 'error',
@@ -248,20 +262,20 @@ module.exports = {
       comment: 'Send infrastructure imports no view, service, root, strings, common piece or other module (pdf-lib only).',
       severity: 'error',
       from: { path: '^src/send/(sign-requests-client|send-store|record-page|qr)\\.js$' },
-      to: { path: ['^src/send/(service|index|signer-page|strings)\\.js$', '^src/send/[^/]*-view\\.js$', '^src/(client-id|api-wake|sentry|actions)\\.js$', '^src/(pdf|files|fill|sign|ask|certificate|ocr|motion|download|prototype)/'] },
+      to: { path: ['^src/send/(service|index|signer-page|share-page|strings)\\.js$', '^src/send/[^/]*-view\\.js$', '^src/(client-id|api-wake|sentry|actions)\\.js$', '^src/(pdf|files|fill|sign|ask|certificate|ocr|motion|download|prototype)/'] },
     },
     {
       name: 'send-uses-only-pdf-files-and-motion',
-      comment: 'send/ uses pdf/ (index.js and view.js), motion/ (index.js) and, only from signer-page.js, files/ (index.js, to delete the original it opened); no other module.',
+      comment: 'send/ uses pdf/ (index.js and view.js), motion/ (index.js) and, only from signer-page.js and share-page.js, files/ (index.js, to delete the original it opened); no other module.',
       severity: 'error',
-      from: { path: '^src/send/', pathNot: '^src/send/signer-page\\.js$' },
+      from: { path: '^src/send/', pathNot: '^src/send/(signer|share)-page\\.js$' },
       to: { path: '^src/(files|fill|sign|ask|certificate|ocr|download)/' },
     },
     {
       name: 'send-signer-page-uses-no-other-module',
-      comment: 'signer-page.js uses pdf/, motion/ and files/ (index.js); no other module.',
+      comment: 'signer-page.js and share-page.js use pdf/, motion/ and files/ (index.js); no other module.',
       severity: 'error',
-      from: { path: '^src/send/signer-page\\.js$' },
+      from: { path: '^src/send/(signer|share)-page\\.js$' },
       to: { path: '^src/(fill|sign|ask|certificate|ocr|download)/' },
     },
     {

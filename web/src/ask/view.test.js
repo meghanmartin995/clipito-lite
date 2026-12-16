@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createAskView, modelName } from './view.js';
+import { createAskView, detailQuestion, modelName } from './view.js';
 
 const make = lang => {
   document.body.innerHTML = '<form id="askForm"><input id="askIn"><button class="go"></button></form><div id="askOut"></div>';
@@ -33,5 +33,19 @@ describe('ask view labels', () => {
       expect(document.querySelector('.agent .ai').textContent).toBe('IA');
       view.hideSteps();
     }
+  });
+});
+
+describe('detailQuestion (#182)', () => {
+  test('names the field and the value', () => {
+    expect(detailQuestion('id', '4471')).toBe('¿Cambiar tu DNI a 4471?');
+    expect(detailQuestion('dni', '4471')).toBe('¿Cambiar tu DNI a 4471?');
+    expect(detailQuestion('phone', ' 611222333 ')).toBe('¿Cambiar tu teléfono a 611222333?');
+    expect(detailQuestion('email', 'a@b.es', 'en')).toBe('Change your email to a@b.es?');
+  });
+
+  test('cuts a long value and refuses an unknown key', () => {
+    expect(detailQuestion('address', 'x'.repeat(80))).toBe(`¿Cambiar tu domicilio a ${'x'.repeat(59)}…?`);
+    expect(detailQuestion('color', 'azul')).toBe('');
   });
 });

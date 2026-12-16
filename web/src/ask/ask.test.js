@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { drawSignature, stubCanvas } from '../test-support/signature.js';
 
 const indexHtml = readFileSync(resolve(__dirname, '../../app/index.html'), 'utf8');
 
@@ -29,9 +30,10 @@ const send = text => {
 };
 const answerText = () => $('#askOut .answer span')?.textContent;
 const settle = () => vi.waitFor(() => expect($('#askForm .go').disabled).toBe(true), { timeout: 3000 });
-const idle = () => vi.waitFor(() => expect($('#askOut .dots')).toBeNull(), { timeout: 3000 });
+const idle = () => vi.waitFor(() => expect($('#askOut .waiting')).toBeNull(), { timeout: 3000 });
 
 beforeAll(async () => {
+  stubCanvas();
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
   doc.body.querySelectorAll('script').forEach(s => s.remove());
   document.body.innerHTML = doc.body.innerHTML;
@@ -72,10 +74,17 @@ describe('ask box with the real actions', () => {
     });
     $('#ds').click();
     await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
+    // nothing saved: the preview is the empty spot with «Firma aquí», never the name in a script font (#196)
+    expect($('#pages .sig.ghost').textContent).toBe('Firma aquí');
+    expect($('#pages .sigrow').textContent).not.toContain('Ana Pérez Ruiz');
     await new Promise(resolve => setTimeout(resolve, 500)); // the button ignores clicks closer than 450 ms
     $('#main').click();
-    await vi.waitFor(() => expect($('#ps')).not.toBeNull());
-    $('#ps').click();
+    // the signature window opens on Dibujar, the first tab
+    await vi.waitFor(() => expect($('#layer #mp')).not.toBeNull());
+    expect($$('#layer .seg3 button').map(b => b.dataset.m).slice(0, 2)).toEqual(['draw', 'write']);
+    expect($('#layer .seg3 .on').dataset.m).toBe('draw');
+    expect($('#ps').disabled).toBe(true);
+    drawSignature();
     await vi.waitFor(() => expect(mainLabel()).toBe(SIGNED_LABEL));
     await actions.run('undo', {});
     await actions.run('undo', {});
@@ -124,6 +133,43 @@ describe('ask box with the real actions', () => {
     expect(mainLabel()).toBe(SIGNED_LABEL);
     expect(items()).toBe(withDate);
     await undoTimes(3);
+  });
+
+  test('sends what was added and remove_items takes it away in one undo step (#169)', async () => {
+    const fetchFake = stubApi(
+      ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date', page: 1 } }]),
+      ok([{ name: 'remove_items', input: { type: 'signature', which: 'all' } }]),
+      ok([{ name: 'remove_items', input: { type: 'date', which: 'all' } }]),
+      ok([{ name: 'remove_items', input: { type: 'stamp', which: 'all' } }]),
+    );
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(mainLabel()).toBe(SIGNED_LABEL), { timeout: 3000 });
+    await idle();
+    const dates = () => document.querySelectorAll('#pages .pl-date').length;
+    expect(dates()).toBe(1);
+    send('quita mi firma');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(2));
+    const sent = sentBody(fetchFake, 1).items;
+    expect(sent.map(i => i.type).sort()).toEqual(['date', 'signature']);
+    expect(sent.find(i => i.type === 'date').text).toBeTruthy();
+    expect(sent.every(i => typeof i.id === 'string' && i.page >= 1 && !('key' in i))).toBe(true);
+    await vi.waitFor(() => expect(mainLabel()).not.toBe(SIGNED_LABEL), { timeout: 3000 });
+    await idle();
+    expect(dates()).toBe(1);
+    await actions.run('undo', {});
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    send('quita la fecha');
+    await vi.waitFor(() => expect(dates()).toBe(0), { timeout: 3000 });
+    await idle();
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    await actions.run('undo', {});
+    expect(dates()).toBe(1);
+    send('quita el sello');
+    await vi.waitFor(() => expect(answerText()).toBe('No hay ningún sello añadido.'), { timeout: 3000 });
+    await idle();
+    expect(dates()).toBe(1);
+    await undoTimes(3);
+    for (const bar of $$('.agent')) bar.remove();
   });
 
   const threeSteps = () => ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date' } }]);
@@ -356,12 +402,14 @@ describe('ask box in the app', () => {
     expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
   });
 
-  test('counts accepted requests and tells how many are left', async () => {
+  test('counts accepted requests without a countdown in the field', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 7 }));
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 47 }));
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(48);
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
 
   test('shows the generic warning when the API fails and the box stays usable', async () => {
@@ -385,7 +433,7 @@ describe('ask box in the app', () => {
     expect($('#askIn').maxLength).toBe(1000);
     send('pregunta');
     expect($('#askForm .go').disabled).toBe(true);
-    expect($('#askOut .dots')).not.toBeNull();
+    expect($('#askOut .waiting .status-text').textContent).toBe('Leyendo el documento…');
     await vi.waitFor(() => expect(answerText()).toBe('ok'));
     expect(fetchFake).toHaveBeenCalledTimes(1);
   });
@@ -404,13 +452,50 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // history and history_summary (#211) come with the conversation of earlier tests on this document
+    expect(Object.keys(sentBody(fetchFake)).filter(key => !key.startsWith('history')).sort()).toEqual(['current_page', 'has_signature', 'items', 'model', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // Haiku unless the person chose Sonnet; the answer comes as a stream
+    expect(sentBody(fetchFake).model).toBe('haiku');
+    expect(init.headers.Accept).toBe('text/event-stream');
+    // what was added to the pages, without the text of a text
+    expect(Array.isArray(sentBody(fetchFake).items)).toBe(true);
     // every page with its number, and the current one; no note, since the document was not sent
     expect(sentBody(fetchFake).pages.map(p => p.page)).toEqual(Array.from({ length: sentBody(fetchFake).page_count }, (_, i) => i + 1));
     expect(sentBody(fetchFake).current_page).toBeGreaterThanOrEqual(1);
     expect(typeof sentBody(fetchFake).has_signature).toBe('boolean');
     expect(fetchFake.mock.calls[1][1].headers['X-Client-Id']).toBe(init.headers['X-Client-Id']);
     expect(init.headers['X-Client-Id']).toBe(localStorage.getItem('clipito.client-id'));
+  });
+
+  test('the next request carries the earlier one as history and the list above the box shows it (#211)', async () => {
+    const fetchFake = stubApi(
+      ok([{ name: 'answer', input: { text: 'Son 420 € al mes.', evidence: [{ quote: 'renta mensual', page: 1 }] } }]),
+      ok([{ name: 'answer', input: { text: 'Dos meses.' } }]),
+    );
+    send('cuánto es la renta');
+    await vi.waitFor(() => expect(answerText()).toBe('Son 420 € al mes.'));
+    send('y la fianza');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(answerText()).toBe('Dos meses.'));
+    const second = sentBody(fetchFake, 1);
+    expect(second.history.at(-1)).toEqual({ request: 'cuánto es la renta', result: 'Respuesta: Son 420 € al mes.' });
+    expect(second.history.map(turn => turn.request)).not.toContain('y la fianza');
+    // the list: collapsed by default, opens upward with the turns, closes with Esc and with a click outside
+    const handle = $('.convo-handle');
+    await vi.waitFor(() => expect(handle.textContent).toMatch(/^Conversación \(\d+\)$/));
+    expect($('.convo-list').hidden).toBe(true);
+    handle.click();
+    expect($('.convo-list').hidden).toBe(false);
+    expect(handle.getAttribute('aria-expanded')).toBe('true');
+    const last = $$('.convo-turn').at(-1);
+    expect(last.querySelector('.convo-req').textContent).toBe('y la fianza');
+    expect(last.querySelector('.convo-ans').textContent).toBe('Dos meses.');
+    expect($$('.convo-turn').at(-2).querySelector('.quote small').textContent).toBe('pág. 1');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect($('.convo-list').hidden).toBe(true);
+    handle.click();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect($('.convo-list').hidden).toBe(true);
   });
 
   test('stops at a call that is not registered and shows the message', async () => {
@@ -537,8 +622,8 @@ describe('ask box with an own key', () => {
     removeKey();
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
-    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8));
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
 
   test('a 401 shows the rejected-key warning, not the generic one, and keeps the key', async () => {
@@ -588,6 +673,10 @@ describe('feedback icons', () => {
     await vi.waitFor(() => expect(buttons('#askOut .answer')).toHaveLength(2));
     const tag = $('#askOut .answer .ai');
     expect(tag.nextElementSibling.classList.contains('fb')).toBe(true);
+    // both sit in the meta row at the foot of the answer, after its text
+    expect(tag.parentElement.classList.contains('ansmeta')).toBe(true);
+    expect($('#askOut .answer').lastElementChild).toBe(tag.parentElement);
+    expect(answerText()).toBe('hola');
     const [up, down] = buttons('#askOut .answer');
     expect(up.dataset.value).toBe('1');
     expect(down.dataset.value).toBe('0');
@@ -798,12 +887,22 @@ describe('ask box with the AI of the browser and the new answers', () => {
     $('#layer #tx').click();
   });
 
-  test('placeholder says only questions are left at zero', async () => {
+  test('the client count alone does not change the placeholder', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 10 }));
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 50 }));
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas'));
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
+  });
+
+  test('placeholder says only questions are left after a 429, for the rest of the day', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 50, limited: true }));
+    stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
+    send('hola');
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
     await idle();
     $('#askIn').value = 'otra pregunta';
     $('#askIn').dispatchEvent(new Event('input'));
@@ -858,5 +957,66 @@ describe('ask box with the AI of the browser and the new answers', () => {
       await vi.waitFor(() => expect(answerText()).toBe('Solo puedo ayudarte con este documento'));
       expect($('#askOut .answer .ai')).toBeNull();
     });
+  });
+});
+
+
+describe('model choice and streamed answers (#216)', () => {
+  const chip = () => $('#askForm .model-chip');
+  const menu = () => $('.model-menu');
+  const option = model => $(`.model-menu [data-model="${model}"]`);
+
+  test('a small chip in the ask box names the model and opens two options with one line each', () => {
+    expect(chip().textContent).toBe('Haiku');
+    expect(menu().hidden).toBe(true);
+    chip().click();
+    expect(menu().hidden).toBe(false);
+    expect(chip().getAttribute('aria-expanded')).toBe('true');
+    expect($$('.model-menu [role="menuitemradio"]').map(item => item.textContent)).toEqual(['SonnetMás lista', 'HaikuMás rápida y barata']);
+    expect(option('haiku').getAttribute('aria-checked')).toBe('true');
+    menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu().hidden).toBe(true);
+  });
+
+  test('choosing Sonnet sends it and is remembered', async () => {
+    const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'listo' } }]));
+    chip().click();
+    option('sonnet').click();
+    expect(chip().textContent).toBe('Sonnet');
+    expect(localStorage.getItem('clipito.ask-model')).toBe('sonnet');
+    send('pregunta');
+    await vi.waitFor(() => expect(answerText()).toBe('listo'));
+    expect(sentBody(fetchFake).model).toBe('sonnet');
+    chip().click();
+    option('haiku').click();
+    expect(localStorage.getItem('clipito.ask-model')).toBe('haiku');
+  });
+
+  test('shows each streamed step and the draft, then runs only the validated result', async () => {
+    const encoder = new TextEncoder();
+    let push;
+    const body = new ReadableStream({ start(controller) { push = controller; } });
+    const event = (name, data) => push.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`));
+    stubApi({ status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body });
+    send('dime la renta');
+    await vi.waitFor(() => expect($('#askOut .answer.waiting')).not.toBeNull());
+    event('step', { type: 'step', name: 'fill' });
+    await vi.waitFor(() => expect($('#askOut .doing')?.textContent).toBe('Rellenando los huecos'));
+    event('text', { type: 'text', text: 'La renta es' });
+    await vi.waitFor(() => expect($('#askOut .anstext.draft')?.textContent).toBe('La renta es'));
+    // a draft carries no IA label: only the validated answer does
+    expect($('#askOut .ai')).toBeNull();
+    event('result', { blocked: false, message: null, model: 'claude-sonnet-5-5', route: 'llm', tool_calls: [{ name: 'answer', input: { text: 'No lo encuentro en el documento' } }] });
+    push.close();
+    await vi.waitFor(() => expect(answerText()).toBe('No lo encuentro en el documento'));
+    expect($('#askOut .draft')).toBeNull();
+    expect($('#askOut .ai').title).toBe('Responde una IA (Claude Sonnet 5.5). Puede equivocarse.');
+  });
+
+  test('a streamed error keeps its status: a 429 says the limit', async () => {
+    const text = 'event: error\ndata: {"status": 429, "detail": "Límite de hoy alcanzado", "error": "limit_reached"}\n\n';
+    stubApi({ status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }), body: new Response(text).body });
+    send('pregunta');
+    await vi.waitFor(() => expect(answerText()).toBe('Límite de hoy alcanzado'));
   });
 });

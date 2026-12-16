@@ -71,7 +71,8 @@ describe('páginas legales', () => {
 
   it('las condiciones dicen los límites, la IA y la firma simple', () => {
     const text = read('condiciones');
-    expect(text).toMatch(/10 peticiones al día/);
+    expect(text).toMatch(/En esta demo, 50 peticiones al día por persona/);
+    expect(text).toMatch(/In this demo, 50 requests a day per person/);
     expect(text).toMatch(/500 al día/);
     expect(text).toMatch(/firma electrónica simple/);
     expect(text).toMatch(/etiqueta «IA»/);

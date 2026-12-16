@@ -150,6 +150,8 @@ gh run list --workflow langfuse-export.yml
 gh run download <id de la ejecución>
 ```
 
+La primera ejecución, lanzada a mano desde `main` el 2026-12-16, terminó en verde en 2 min 50 s: 17 261 observaciones y 5295 puntuaciones del 2026-12-09 al 2026-12-15, en un artefacto de 610 643 bytes que caduca el 2027-01-08.
+
 `gh run download` deja el fichero `.json.gz` en una carpeta con el nombre del artefacto; `gunzip -c` lo muestra como JSON.
 
 En local, con las claves de Langfuse en el `.env` y el entorno de `scripts/` de `AGENTS.md`: `python scripts/langfuse_export.py`. `--since` y `--until` (`AAAA-MM-DD`, `until` excluido) cambian el periodo y `--output` la ruta. Sale con 0 si escribe el fichero, con 1 si Langfuse falla y con 2 si faltan claves o el periodo no es válido.
@@ -204,6 +206,43 @@ Con el presupuesto agotado, por el contador o porque Anthropic responde que no h
 
 Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una vez ante un fallo pasajero (conexión, tiempo agotado, 408, 409, 429, 5xx o 529). Si el último intento acaba en 429, la API mira la cabecera `retry-after`: con ella es un límite de velocidad y la API responde 502, sin pausa; sin ella puede ser el límite de gasto del workspace o uno de velocidad, y la caja se pausa como dice el párrafo anterior.
 
+## Docker Compose
+
+`docker compose up` arranca las cuatro piezas en local: la web (nginx con el build de Vite) en `http://localhost:5173`, la API en `http://localhost:8000`, Ollama con `qwen2.5:1.5b` y Gotenberg en `127.0.0.1:3000`. La API espera a que Ollama y Gotenberg estén sanos. La web no hace de proxy: su build lleva `VITE_API_URL` (`http://localhost:8000` por defecto) y el navegador llama a la API directamente.
+
+El job `docker` del CI construye las imágenes de la web y de la API con `docker compose build web api`, sin publicarlas, en cada pull request y en cada push a `staging` y `main`. No es obligatorio para fusionar.
+
+### Comprobación del 16/12/2026
+
+Sobre el commit aa08d49, en un Mac con Apple Silicon (imágenes `linux/arm64`), con el `.env` de desarrollo (clave de Anthropic y de Langfuse), sin ventanas:
+
+| Paso | Resultado |
+| --- | --- |
+| `docker compose build web api` | 13 s, con la caché de capas de builds anteriores. Sin caché, en el job `docker` del CI (Ubuntu, `linux/amd64`), 58 s, con la API en 734 MB y la web en 151 MB |
+| `docker compose up -d --build` | 69 s hasta volver la orden; las cuatro piezas `healthy` a los 81 s. Las imágenes de Ollama y Gotenberg ya estaban descargadas; el modelo no: `ollama pull qwen2.5:1.5b` tardó 61 s en un volumen nuevo |
+| `GET :5173/` y `GET :5173/app/` | 200 en 27 y 26 ms; el JS de la app lleva `http://localhost:8000` |
+| `GET :8000/healthz` | 200 `{"status":"ok"}` en 31 ms |
+| `OPTIONS :8000/api/ask` con `Origin: http://localhost:5173` | 200 con `access-control-allow-origin: http://localhost:5173` |
+| `POST :8000/api/ask`, «Fírmalo» sobre el contrato de muestra | 200 en 987 ms, `sign` con `route` `rules` y sin modelo. Es la primera petición del proceso: carga Presidio |
+| `POST :8000/api/ask`, «¿Cuánto dura el contrato?» | 200 en 766 ms, `answer` con la cita de la página 2, `claude-haiku-5-5`, `route` `llm`, 0,0001 $ en Langfuse |
+| `POST :8000/api/convert` de `docs/samples/carta-ejemplo.docx` (954 bytes) | 200 en 1,07 s: un PDF 1.7 de una página y 8440 bytes |
+| `docker compose down` | Para y borra los cuatro contenedores y la red; el volumen del modelo se queda |
+
+| Imagen | Tamaño en disco |
+| --- | --- |
+| `clipito-class-159-web` (nginx 1.29.4) | 151 MB |
+| `clipito-class-159-api` (Python 3.12.8) | 723 MB |
+| `ollama/ollama:0.12.6` | 7,84 GB |
+| `gotenberg/gotenberg:9.15.0-libreoffice` | 1,31 GB |
+| Volumen `ollama-models` con `qwen2.5:1.5b` | 986 MB |
+
+El nombre de las imágenes de la web y de la API lleva el de la carpeta del proyecto (aquí, el worktree `clipito-class-159`).
+
+Observaciones:
+
+- Las dos peticiones las decidieron las reglas del filtro de tema, así que la API no llamó a Ollama (`check` en `api/guards/topic.py` solo le pregunta cuando las reglas no deciden). La comprobación prueba que Ollama arranca y tiene el modelo, no una respuesta suya.
+- La API escribe al arrancar un aviso de `tldextract`: no puede guardar la lista de sufijos en `/home/app/.cache` porque el usuario `app` no tiene carpeta de inicio (`useradd --no-create-home` en `api/Dockerfile`). Funciona con la copia que trae el paquete.
+
 ## Desplegar
 
 **Blueprint de Render.** [`render.yaml`](../render.yaml) declara todo lo que corre en Render, en un solo workspace y en Fráncfort: dos servicios web gratis, la API `clipito-lite-api` y el conversor `clipito-lite-gotenberg`, y la base `clipito-lite-db`. Los dos servicios comparten las 750 horas gratis al mes del workspace: con el monitor 22 horas al día, la API gasta como mucho unas 687 en un mes de 31 días y deja unas 63 al conversor (ver «Horas gratis de Render»). La Postgres gratis tiene 1 GB, es la única gratis del workspace y caduca 30 días después de crearse, con 14 días de gracia antes de que Render la borre (ver «Base de los envíos»). Render genera tres valores con `generateValue`: en la API, `SIGN_STORE_KEY`, de la que la API deriva con HKDF la clave que cifra los envíos, y `METRICS_TOKEN`, y en el conversor, `GOTENBERG_API_BASIC_AUTH_PASSWORD`. Y da a la API otros dos: `DATABASE_URL`, tomada de la base, y `GOTENBERG_PASSWORD`, copiada del conversor. Nadie escribe ninguno de los cinco.
@@ -218,12 +257,15 @@ Cada llamada a Anthropic espera como mucho 15 segundos y el SDK la reintenta una
 
 ```sh
 cd web
-VITE_API_URL=https://clipito-lite-api.onrender.com npm run build
+VITE_API_URL=https://clipito-lite-api.onrender.com \
+VITE_SENTRY_DSN="$(grep '^VITE_SENTRY_DSN=' ../.env | cut -d= -f2-)" \
+npm run build
+grep -q 'ingest.de.sentry.io' dist/assets/app-*.js && echo "Sentry en el build" || echo "FALTA VITE_SENTRY_DSN"
 cd ..
 netlify deploy --prod --no-build --dir web/dist --site clipito-lite-demo
 ```
 
-Vite mete `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) en el build: sin ella, la caja de peticiones no llega a la API. `--no-build` publica `web/dist` tal cual, sin que Netlify vuelva a construir.
+Vite mete `VITE_API_URL` y `VITE_SENTRY_DSN` en el build, y solo en el build: cambiarlas después no hace nada hasta construir otra vez. Sin `VITE_API_URL`, la caja de peticiones no llega a la API. Sin `VITE_SENTRY_DSN`, la web no manda errores a Sentry: los fallos no previstos, como el «Algo ha fallado» de la firma con certificado (#186), no se ven. Vite lee los `.env` de `web/`, no el `.env` de la raíz del repositorio, por eso el comando toma el DSN de `../.env` (el del proyecto `web` de Sentry, distinto de `SENTRY_DSN` de la API). Si no está ahí, se copia de Netlify (**Site configuration > Environment variables**) o de Sentry (proyecto `web` > **Settings > Client Keys (DSN)**). La comprobación con `grep` avisa antes de publicar un build sin Sentry. `--no-build` publica `web/dist` tal cual, sin que Netlify vuelva a construir.
 
 ### Conversor en Render
 
@@ -234,10 +276,10 @@ Lo que declara `render.yaml` para el conversor:
 | Ajuste | Valor |
 |---|---|
 | Nombre | `clipito-lite-gotenberg` |
-| Origen | Imagen ya construida (`runtime: image`): `docker.io/gotenberg/gotenberg:8.15.3`, la misma versión que `docker-compose.yml` |
+| Origen | Imagen ya construida (`runtime: image`): `docker.io/gotenberg/gotenberg:9.15.0-libreoffice`, la misma versión que `docker-compose.yml`. Es la variante solo con LibreOffice, sin Chromium; con LibreOffice 26.8 lee el texto de las tablas de Pages 14, que la 8.15.3 perdía |
 | Plan y región | Free, Frankfurt |
 | Puerto | Variable `PORT` = `3000`, el puerto en el que escucha Gotenberg |
-| Docker Command | `gotenberg --api-enable-basic-auth --chromium-disable-routes=true`: pide autenticación básica en todas las rutas salvo `/health` y apaga las rutas de Chromium, que la API no usa |
+| Docker Command | `gotenberg --api-enable-basic-auth`: pide autenticación básica en todas las rutas salvo `/health`. La imagen no trae Chromium, así que no hay rutas de Chromium que apagar y Gotenberg 9 no acepta `--chromium-disable-routes` |
 | Health Check Path | `/health` |
 | Usuario | `GOTENBERG_API_BASIC_AUTH_USERNAME` = `clipito-lite`, un valor fijo y no secreto; la API usa el mismo en `GOTENBERG_USERNAME` |
 | Contraseña | `GOTENBERG_API_BASIC_AUTH_PASSWORD` con `generateValue: true`: Render la genera al crear la variable y la conserva al sincronizar; la API la copia en `GOTENBERG_PASSWORD` con `fromService` en cada sincronización |
@@ -254,7 +296,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 
 **Conversor creado a mano en otro workspace (limpieza opcional).** El despliegue no lo necesita: la API usa el del Blueprint, y dejarlo no rompe nada. Si existe un `clipito-lite-gotenberg` creado a mano en otro workspace, se puede borrar en **Settings > Delete Web Service** de ese workspace la próxima vez que alguien entre en el panel. La única excepción es que ocupe el nombre y el del Blueprint reciba un sufijo: entonces se aplica el párrafo anterior.
 
-**Cambiar de versión.** Se cambia la etiqueta de la imagen en `docker-compose.yml` y, a la vez, en `image.url` de `render.yaml`. Con el push a `staging`, Render sincroniza el Blueprint y despliega la nueva.
+**Cambiar de versión.** Se cambia la etiqueta de la imagen en `docker-compose.yml` y, a la vez, en `image.url` de `render.yaml`. Con el push a `staging`, Render sincroniza el Blueprint y despliega la nueva. Para volver a la 8.15.3 se revierte el commit del cambio (imagen y `dockerCommand`, que con la 8 era `gotenberg --api-enable-basic-auth --chromium-disable-routes=true`) y se hace push a `staging`; si hace falta antes, **Deploys** de `clipito-lite-gotenberg` > **Rollback** al último deploy de la 8.15.3. Con la 8.15.3 los `.pages` de Pages 14 vuelven a salir sin el texto de las tablas.
 
 ## Volver atrás
 
@@ -278,7 +320,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | Variable | Dónde vive | Cómo se recupera |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Render (secreto) | Crear una clave nueva en el workspace de Clipito Lite de la Claude Console, revocar la anterior y pegarla en Render |
-| `ANTHROPIC_MODEL`, `ASK_LIMIT_PER_IP`, `CONVERT_LIMIT_PER_IP` y `PORT` de la API | `render.yaml` | Están en el repositorio |
+| `ANTHROPIC_MODEL_SONNET`, `ANTHROPIC_MODEL_HAIKU`, `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP`, `CONVERT_LIMIT_PER_IP` y `PORT` de la API | `render.yaml` | Están en el repositorio |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Render y secretos de Actions (`ai-usage.yml`, `langfuse-export.yml`) | Crear un par nuevo en los ajustes del proyecto de Langfuse, borrar el anterior y pegarlo en los dos sitios |
 | `LANGFUSE_HOST` | Render y secretos de Actions | Es la dirección de Langfuse Cloud en la UE, la misma de `.env.example` |
 | `SENTRY_DSN` | Render | El DSN del proyecto `api` en los ajustes de Sentry |
@@ -335,7 +377,7 @@ Por orden:
 2. **Errores:** el proyecto `api` de Sentry, y el `web` si el fallo es del navegador.
 3. **Trazas:** Langfuse, proyecto de Clipito Lite, **Tracing**: si la petición llegó, qué guardrail la paró, qué devolvió Haiku y cuánto tardó. La puntuación `user_feedback` de la traza es 0 si la persona marcó la respuesta con 👎 y 1 si la marcó con 👍; cómo leer la tasa de 👍, en [model-card.md](model-card.md).
 4. **Saldo de Anthropic:** el saldo y el límite del workspace en la Claude Console. Sin saldo, con el límite alcanzado o con el contador mensual agotado, la API devuelve 429 con `"error": "budget_exhausted"`; ver «Gasto de Anthropic». Un 502 indica otro fallo de Haiku.
-5. **Límites diarios:** 10 peticiones por persona, 300 por IP y 500 por app al día. Viven en la Postgres y siguen tras reiniciar la API (ver «Contadores y límites»). Una clase que comparte una wifi sale por una sola IP, así que `render.yaml` pone `ASK_LIMIT_PER_IP` a 300 (sin él, 10). El gasto sigue acotado: 300 peticiones a unos 0,0001 $ cada una son unos 0,03 $, y por encima están el límite de la app, el presupuesto del mes y el saldo prepago de 10 $. El valor se aplica al sincronizar el Blueprint (push a `staging` o **Manual sync**); un cambio solo en el panel de Render puede volver al valor de `render.yaml` en la sincronización siguiente. El límite por persona sigue en 10, y las preguntas de después (`ASK_QUESTION_LIMIT`) también cuentan por IP. Las conversiones son 20 al día por persona y 20 por IP: ese día sube también `CONVERT_LIMIT_PER_IP` en `render.yaml` y vuelve a 20 después. Pasadas las 10, una persona sigue con hasta 20 preguntas más (`ASK_QUESTION_LIMIT`), y una petición de acciones recibe 429 con `"error": "actions_limit_reached"`. Con las preguntas agotadas o el límite de la app alcanzado, la API devuelve 429 con `"error": "limit_reached"`. Solo cuentan las peticiones que llegan al modelo. Las órdenes que planea la ruta de reglas no cuentan y siguen funcionando con cualquier límite alcanzado.
+5. **Límites diarios:** 50 peticiones por persona, 300 por IP y 500 por app al día. 50 al día es el límite de esta demo; en un producto real, más uso vendría de una suscripción (Clipito Plus) o de la clave de Anthropic de cada persona. Viven en la Postgres y siguen tras reiniciar la API (ver «Contadores y límites»). Una clase que comparte una wifi sale por una sola IP, así que `render.yaml` pone `ASK_LIMIT_PER_IP` a 300 (sin él, 50). El gasto sigue acotado: 300 peticiones a unos 0,0001 $ cada una son unos 0,03 $, y por encima están el límite de la app, el presupuesto del mes y el saldo prepago de 10 $. El valor se aplica al sincronizar el Blueprint (push a `staging` o **Manual sync**); un cambio solo en el panel de Render puede volver al valor de `render.yaml` en la sincronización siguiente. El límite por persona sigue en 50 (`ASK_LIMIT_PER_CLIENT`, declarado en `render.yaml`), y las preguntas de después (`ASK_QUESTION_LIMIT`) también cuentan por IP. Las conversiones son 20 al día por persona y 20 por IP: ese día sube también `CONVERT_LIMIT_PER_IP` en `render.yaml` y vuelve a 20 después. Pasadas las 50, una persona sigue con hasta 20 preguntas más (`ASK_QUESTION_LIMIT`), y una petición de acciones recibe 429 con `"error": "actions_limit_reached"`. Con las preguntas agotadas o el límite de la app alcanzado, la API devuelve 429 con `"error": "limit_reached"`. Solo cuentan las peticiones que llegan al modelo. Las órdenes que planea la ruta de reglas no cuentan y siguen funcionando con cualquier límite alcanzado.
 6. **Origen permitido:** `ALLOWED_ORIGINS` en Render tiene que incluir el origen desde el que se abre la web (`https://lite.clipito.app` y la URL `*.netlify.app`). Si falta, el navegador bloquea la respuesta por CORS.
 7. **CSP:** la consola del navegador. Un error de *Content Security Policy* en la llamada a la API indica que `connect-src` no admite su origen; ver «Ajustar la CSP».
 

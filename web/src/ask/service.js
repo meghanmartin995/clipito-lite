@@ -1,6 +1,6 @@
 import { NOT_AVAILABLE_MESSAGE } from '../actions.js';
 
-export const DAILY_LIMIT = 10;
+export const DAILY_LIMIT = 50;
 export const WAKE_DELAYS_MS = [2000, 4000, 8000, 16000];
 export const WAKE_WINDOW_MS = 60000;
 export const ATTEMPT_TIMEOUT_MS = 40000;
@@ -193,18 +193,20 @@ export function splitPages(text) {
   return [...pages].sort((a, b) => a[0] - b[0]).map(([n, body]) => ({ n, text: body }));
 }
 
-export function remaining(usage, today) {
-  return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
+/* Whether the API answered 429 today: only then does the box say that only questions are left. */
+export function isLimited(usage, today) {
+  return usage.day === today && usage.limited === true;
 }
 
 /* New usage after an answer, as the API counts it: only what reaches the model. A 200 with route «llm» counts, blocked
    or not (the output check), and so does a 502; route «rules» and the topic filter (no route) do not; 429 fills the day.
-   A 200 without a route, from an API older than routes, counts unless it is blocked. */
+   A 200 without a route, from an API older than routes, counts unless it is blocked. A 429 also marks the day as limited. */
 export function countAnswer(usage, today, result) {
   const used = usage.day === today ? usage.used : 0;
-  if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT };
+  if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT, limited: true };
   const counts = result.ok ? (result.route ? result.route === 'llm' : !result.blocked) : result.counted === true;
-  return { day: today, used: counts ? used + 1 : used };
+  const next = { day: today, used: counts ? used + 1 : used };
+  return isLimited(usage, today) ? { ...next, limited: true } : next;
 }
 
 /* One rating per request: the first value sticks, later ones and a missing feedback change nothing. */
@@ -214,12 +216,14 @@ export function rate(feedback, value) {
 }
 
 /* Asks again while the API is asleep: waits 2, 4, 8 and then 16 s, inside a 60 s window from the first send.
+   onEvent, if given, gets the streamed progress of each attempt (ask-client.js).
    Each attempt is cut at 40 s or at what is left of the window. Returns the first answer that is not asleep, or the last one. */
-export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {} }) {
+export async function askUntilAwake(ask, args, { now, sleep, onWaking = () => {}, onEvent }) {
   const start = now();
   for (let attempt = 0; ; attempt++) {
     const left = WAKE_WINDOW_MS - (now() - start);
-    const result = await ask(args, { timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, left) });
+    // With onEvent, the answer comes as a stream and each step or draft reaches it as it arrives.
+    const result = await ask(args, { timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, left), ...(onEvent ? { onEvent } : {}) });
     if (result.reason !== 'asleep') return result;
     onWaking();
     const delay = WAKE_DELAYS_MS[Math.min(attempt, WAKE_DELAYS_MS.length - 1)];
@@ -234,12 +238,17 @@ const LEAVES_DOCUMENT = new Set(['answer', 'find_text', 'ask_user', 'translate',
 /* True when a tool the AI runs changes the document, so the written PDF carries the AI mark (AI Act art. 50.2). */
 export const changesDocument = name => !LEAVES_DOCUMENT.has(name);
 
+/* True when a step opens the signature window: ask_user for the signature, or sign without a saved signature. */
+const opensSignature = (name, input, hadSignature) => (name === 'ask_user' && input?.window === 'signature') || (name === 'sign' && !hadSignature);
+
 /* Asks the API and runs the tool calls it returns, in order. Everything comes in through deps.
    deps.onChange({ tool, model }), if given, runs after each step that changed the document, except the steps
    that rules without AI planned (route «rules»): the PDF does not get the AI mark for them.
    A request that ends returns ran: the steps done, as [{ name, input }], so the bar can name each one («Poner la fecha» for add_item with type date).
    A step whose action answers { ok: false, reason: 'cancelled' } (the person closed its window) stops the request with
-   kind 'stopped', the steps done before it in ran and that step in cancelled; it does not count as a change. */
+   kind 'stopped', the steps done before it in ran and that step in cancelled; it does not count as a change.
+   deps.confirmDetail(input), if given, asks before set_detail and resolves true to save; false stops the request the same way.
+   A step that opens the signature window waits until it closes; without a saved signature then, the request stops there. */
 export async function runAsk(request, deps) {
   const { client, run, details, pageText, pageCount, isIdle, wait, onStep, captureError } = deps;
   const saved = details();
@@ -259,7 +268,11 @@ export async function runAsk(request, deps) {
     ...text,
     pageCount: pageCount(),
     ...(deps.hasSignature ? { hasSignature: deps.hasSignature() } : {}),
+    // What the person added to the pages, so «quita mi firma» knows there is one: type, page and id, never the text of a text.
+    ...(deps.items ? { items: deps.items() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
+    // The conversation about this document (#211), masked by deps.conversation with the saved details.
+    ...(deps.conversation ? deps.conversation(saved) : {}),
   });
   if (!result.ok) {
     if (result.reason === 'budget_exhausted') return { kind: 'paused', result };
@@ -280,17 +293,25 @@ export async function runAsk(request, deps) {
   const steps = result.toolCalls.filter(call => call.name !== 'answer').length;
   const ran = [];
   let step = 0;
+  const stop = cancelled => ({ kind: 'stopped', steps: step, ran, cancelled, result });
   for (const { name, input } of result.toolCalls) {
     while (!isIdle()) await wait();
     if (name !== 'answer') onStep(++step, steps, { name, input });
     try {
-      const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.model } } : input, details());
+      const unmasked = unmaskDetails(name === 'translate' && result.translation ? { ...input, translation: { ...result.translation, model: result.translation.model ?? result.model } } : input, details());
+      // A saved detail never changes without a yes: «¿Cambiar tu DNI a 4471?». Cancelar stops the request there.
+      if (name === 'set_detail' && deps.confirmDetail && !(await deps.confirmDetail(unmasked))) return stop({ name, input });
+      const hadSignature = deps.hasSignature ? deps.hasSignature() : true;
       const outcome = await run(name, unmasked);
       if (outcome?.ok === false) {
         if (outcome.reason === 'not_available') await run('answer', { text: outcome.message });
         // The person closed the window the step opened: it is not done, and the request stops there.
-        const cancelled = outcome.reason === 'cancelled' ? { name, input } : null;
-        return { kind: 'stopped', steps: step, ran, cancelled, result };
+        return stop(outcome.reason === 'cancelled' ? { name, input } : null);
+      }
+      // The signature window opened: the next steps wait until it closes (and the signature is placed), and run only if a signature was saved.
+      if (deps.hasSignature && opensSignature(name, input, hadSignature)) {
+        while (!isIdle()) await wait();
+        if (!deps.hasSignature()) return stop({ name, input });
       }
       if (changesDocument(name) && result.route !== 'rules') deps.onChange?.({ tool: name, model: result.model ?? null });
       if (name !== 'answer') ran.push({ name, input });

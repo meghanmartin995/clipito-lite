@@ -1,9 +1,14 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
 import { StandardFontEmbedder } from '@cantoo/pdf-lib';
-import { loadPdf, drawPage, readText, readFields, hasImages } from './reader.js';
+import { loadPdf, drawPage, readText, readFields, hasImages, OPS } from './reader.js';
+import { readBlanks } from './blanks.js';
 import { buildPdf } from './writer.js';
+import { compressPdf } from './compress.js';
+import { lockPdf } from './lock.js';
+import { exportFile, compressAt, drawCloseUp, plainName, MIN_GAIN } from './export.js';
 import { pagePng, zipPngs, bytesPng } from './images.js';
 import { findSpots } from './spots.js';
+import { coverFromPixels } from './background.js';
 import { notPdf, damaged, badImage, heicUnsupported, convertError, FILE_TOO_LARGE } from './errors.js';
 import { XFA_DYNAMIC, REPAIRED } from './strings.js';
 import { createConvertClient } from './convert-client.js';
@@ -22,15 +27,16 @@ const DOCUMENT = /\.(docx?|odt|rtf|txt|pages|xlsx?|ods|csv|pptx?|odp|key|numbers
 export const isDocument = file => DOCUMENT.test(file?.name || '');
 
 /* Converts a document to a PDF File named after it. Over 20 MB it fails without touching the network.
-   onSlow runs once if the converter takes more than 8 seconds, or 4 while the API has not answered on this page (it may be waking up). */
-export async function convertDocument(file, { onSlow } = {}) {
+   onSlow runs once if the converter takes more than 8 seconds, or 4 while the API has not answered on this page (it may be waking up).
+   signal (an AbortSignal) stops the call: it then throws as if the converter did not answer. */
+export async function convertDocument(file, { onSlow, signal } = {}) {
   if (file.size > MAX_CONVERT_BYTES) throw convertError(FILE_TOO_LARGE);
   const client = createConvertClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: async (...args) => { const response = await globalThis.fetch(...args); markApiAwake(); return response; }, // a PDF or an HTTP error: it is awake
     clientId: getClientId,
   });
-  const bytes = await client.convert(file, { onSlow, slowMs: isApiAwake() ? undefined : WAKING_AFTER_MS });
+  const bytes = await client.convert(file, { onSlow, signal, slowMs: isApiAwake() ? undefined : WAKING_AFTER_MS });
   return new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' });
 }
 
@@ -121,7 +127,7 @@ export function closePdf(srcId) {
   if (!entry) return;
   open.delete(srcId);
   aiChanged.delete(srcId);
-  for (const key of [...readings.keys()]) if (key.startsWith(`${srcId}:`)) readings.delete(key);
+  for (const map of [readings, blankReadings]) for (const key of [...map.keys()]) if (key.startsWith(`${srcId}:`)) map.delete(key);
   entry.pdf.loadingTask?.destroy().catch(() => {});
   for (const listener of closedListeners) listener(srcId);
 }
@@ -175,6 +181,34 @@ export function findSignSpots(pages) {
 
 export function renderPage(page, width) {
   return drawPage(open.get(page.src).pdf, page.n, width, page.rot || 0);
+}
+
+/* Pixels per point at which a page is drawn to read the background behind edited text. */
+const COVER_SCALE = 2;
+
+/* What covers each box (PDF points from the corner of the visible box, as text items) on the page as drawn without turns:
+   [{ color: [r, g, b], patch?: PNG data URL }], see background.coverFromPixels. A page that cannot be drawn gives [] . */
+export async function findCovers(page, boxes) {
+  const entry = open.get(page.src);
+  if (!entry || !boxes.length) return [];
+  try {
+    const { w, h, rot } = pageGeometry({ ...page, rot: 0 });
+    // the page's own turn is undone, so the canvas has the axes of the points (y down)
+    const canvas = await drawPage(entry.pdf, page.n, w * COVER_SCALE, (360 - rot) % 360, { dpr: 1 });
+    const k = canvas.width / w;
+    const img = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height);
+    return boxes.map(b => {
+      const cover = coverFromPixels(img, { x0: b.x * k, x1: (b.x + b.w) * k, y0: (h - b.y - b.h) * k, y1: (h - b.y) * k });
+      if (!cover.patch) return cover;
+      const c = document.createElement('canvas');
+      c.width = cover.patch.width;
+      c.height = cover.patch.height;
+      c.getContext('2d').putImageData(new ImageData(cover.patch.data, c.width, c.height), 0, 0);
+      return { color: cover.color, patch: c.toDataURL('image/png') };
+    });
+  } catch {
+    return [];
+  }
 }
 
 const sourcesFor = pages => Object.fromEntries(sourceIds(pages).map(id => [id, { bytes: open.get(id).bytes, password: open.get(id).password }]));
@@ -253,6 +287,56 @@ export async function preparePngs(pages, name, marks) {
     entries.push({ name: `${stem(name)} p${i + 1}.png`, blob: png.blob });
   }
   return { blob: await zipPngs(entries), filename: `${stem(name)} (imágenes).zip`, skipped };
+}
+
+/* The PDF made small enough to send (at most maxBytes): compressed at Recomendada, then at Máxima if that is not enough.
+   Returns the smallest of the copies tried, which may still be over maxBytes. */
+export async function shrinkToFit(bytes, maxBytes, { compress = compressAt } = {}) {
+  let best = bytes;
+  for (const level of ['medium', 'high']) {
+    if (best.length <= maxBytes) break;
+    const { bytes: out } = await compress(bytes, level);
+    if (out.length < best.length) best = out;
+  }
+  return best;
+}
+
+/* Below this gain the smaller PDF is not worth it and the normal one is downloaded. */
+export { MIN_GAIN, plainName };
+const withSuffix = (filename, suffix) => filename.replace(/(\.pdf)?$/i, ` (${suffix}).pdf`);
+
+/* A prepared PDF download made smaller: its images redrawn as JPEG and what nothing uses dropped.
+   Adds { before, after, smaller }; when it gains less than MIN_GAIN, the download is the normal one and smaller is false. */
+export async function prepareSmaller({ blob, filename, skipped }) {
+  const original = new Uint8Array(await blob.arrayBuffer());
+  const { bytes } = await compressPdf(original);
+  if (bytes.length > original.length * (1 - MIN_GAIN)) return { blob, filename, skipped, before: original.length, after: original.length, smaller: false };
+  return { blob: pdfBlob(bytes), filename: withSuffix(filename, 'reducido'), skipped, before: original.length, after: bytes.length, smaller: true };
+}
+
+/* A prepared PDF download locked: fields, comments and added items drawn into the pages, and read-only permissions. */
+export async function prepareLocked({ blob, filename, skipped }) {
+  const bytes = await lockPdf(new Uint8Array(await blob.arrayBuffer()));
+  return { blob: pdfBlob(bytes), filename: withSuffix(filename, 'bloqueado'), skipped };
+}
+
+/* The file of one choice of the Descargar window, from the PDF of the chosen pages (see export.exportFile):
+   base { bytes, name, skipped, numbers }; { blob, filename, skipped, before, after, smaller, over, empty }. */
+export const prepareExport = (base, options) => exportFile(base, options, { lang: options.lang });
+
+/* The size of a PDF compressed at a level ('' for none): { size, smaller }. Once per bytes and level. */
+export async function compressedSize(bytes, level) {
+  if (!level) return { size: bytes.length, smaller: false };
+  const r = await compressAt(bytes, level);
+  return { size: r.bytes.length, smaller: r.smaller };
+}
+
+/* Draws the close-up of the first page before and after compressing at a level on two canvases. */
+export async function drawCompression(bytes, level, before, after) {
+  const r = await compressAt(bytes, level);
+  await drawCloseUp(bytes, before);
+  await drawCloseUp(r.bytes, after);
+  return { smaller: r.smaller };
 }
 
 /* Saves a prepared download with the download link. */
@@ -359,6 +443,29 @@ export function textWidth(text, size) {
 /* Text items of a page: [{ str, x, y, w, h, size }] in PDF points, unrotated page space, origin bottom left, y on the baseline. */
 export function findPageText(page) {
   return findPageReading(page).then(r => r.items);
+}
+
+const blankReadings = new Map();
+
+/* Blanks of a page drawn as a table or a box, or left under a bold title: [{ kind: 'cell' | 'box' | 'block', label, heading, x, y, w, h,
+   size, multiline }] in PDF points, unrotated page space, origin bottom left, like findPageText; x, y, w, h is the room to write in,
+   inside the borders. [] on a page read with OCR and on a page that cannot be read. Once per visit. */
+export const findPageBlanks = page => readPageBlanks(page).then(r => r.blanks);
+
+/* The cells the drawn lines of a page close: [{ x, y, w, h }] in the same points as findPageBlanks. A blank «label ____» never crosses their borders. */
+export const findPageCells = page => readPageBlanks(page).then(r => r.cells);
+
+function readPageBlanks(page) {
+  const key = `${page.src}:${page.n}`;
+  if (!blankReadings.has(key)) {
+    const entry = open.get(page.src);
+    const reading = (async () => {
+      if (!entry || (await findPageReading(page)).ocr) return { blanks: [], cells: [] };
+      return readBlanks(entry.pdf, page.n, OPS);
+    })().catch(() => ({ blanks: [], cells: [] }));
+    blankReadings.set(key, reading);
+  }
+  return blankReadings.get(key);
 }
 
 /* Form fields with a widget: [{ name, n, x, y, w, h, kind, value, readOnly }]; kind is text, check, choice, sign or other. */

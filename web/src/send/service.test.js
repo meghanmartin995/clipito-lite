@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
-  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pickSignerSpot,
-  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, signLink, signatureItem, signerRule, tokenOf,
+  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pendingSends, pickSignerSpot,
+  momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, sendModes, shareAlive, signLink, signatureItem, signerRule, tokenOf, viewLink,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
 
@@ -218,11 +218,44 @@ describe('texts of the state', () => {
     }
   });
 
+  test('a document only sent to read: «Enviado a Laura» on its card until the link expires, Enviar on the buttons', () => {
+    const now = Date.parse('2026-12-16T10:00:00Z');
+    const shared = { signer: 'Laura', status: 'shared', expiresAt: '2026-12-23T10:00:00Z' };
+    expect(cardText(shared, now)).toBe('Enviado a Laura');
+    expect(cardText(shared, Date.parse('2026-12-23T10:00:00Z'))).toBe('');
+    expect(shareAlive(shared, now)).toBe(true);
+    expect(shareAlive({ ...shared, expiresAt: undefined }, now)).toBe(true);
+    expect(shareAlive(entry('waiting'), now)).toBe(false);
+    expect(buttonText(shared)).toBe('Enviar');
+    expect(mainText(shared)).toBe('Enviar');
+    expect(sendAction(shared)).toBe('window');
+    expect(pendingSends(['f'], () => shared)).toEqual([]);
+  });
+
+  test('Enviar is never the main button without a site for someone else, also after only sending it to read', () => {
+    const base = { isReal: true, hasCert: false, signed: true, hasSite: true, entry: { signer: 'Laura', status: 'shared' } };
+    expect(offersSend(base)).toBe(true);
+    expect(offersSend({ ...base, hasSite: false })).toBe(false);
+    expect(offersSend({ ...base, hasSite: false, entry: null })).toBe(false);
+  });
+
+  test('the window opens on «Para que firme» with a site for someone else, on «Solo enviar» without one, and only shares a certified document', () => {
+    expect(sendModes({ hasSite: true })).toEqual({ modes: ['sign', 'share'], mode: 'sign' });
+    expect(sendModes({ hasSite: false })).toEqual({ modes: ['sign', 'share'], mode: 'share' });
+    expect(sendModes({ hasSite: true, certified: true })).toEqual({ modes: ['share'], mode: 'share' });
+  });
+
   test('what pressing Enviar does', () => {
     expect(sendAction(null)).toBe('window');
     expect(sendAction(entry('declined'))).toBe('window');
     expect(sendAction(entry('waiting'))).toBe('copy');
     expect(sendAction(entry('signed'))).toBe('record');
+  });
+});
+
+describe('the link to read', () => {
+  test('goes to /ver/ with the token after the #', () => {
+    expect(viewLink('https://lite.clipito.app/', 'VIEW')).toBe('https://lite.clipito.app/ver/#VIEW');
   });
 });
 
@@ -307,5 +340,14 @@ describe('the record rows', () => {
       expect(last).toEqual({ label: STAMP_LABEL, value: NO_STAMP });
       expect(last.time).toBeUndefined();
     }
+  });
+});
+
+describe('pendingSends', () => {
+  test('gives the files whose send waits, each once and in order', () => {
+    const kept = { a: { status: 'waiting' }, b: { status: 'signed' }, c: { status: 'declined' }, d: { status: 'waiting' } };
+    const find = id => kept[id] ?? null;
+    expect(pendingSends(['d', 'a', 'b', 'c', 'x', 'd', '', null], find)).toEqual(['d', 'a']);
+    expect(pendingSends(undefined, find)).toEqual([]);
   });
 });

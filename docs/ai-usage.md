@@ -1,6 +1,6 @@
 # Uso de IA
 
-Generado el 2026-12-15 16:25 UTC. Periodo: 2026-12-09 a 2026-12-15 (UTC, los dos días incluidos).
+Generado el 2026-12-16 11:55 UTC. Periodo: 2026-12-09 a 2026-12-16 (UTC, los dos días incluidos).
 
 Se regenera con `python scripts/ai_usage_report.py` desde la raíz del repositorio, o con la Action `.github/workflows/ai-usage.yml`, que se lanza a mano y abre una pull request contra `staging`.
 
@@ -10,12 +10,13 @@ Se regenera con `python scripts/ai_usage_report.py` desde la raíz del repositor
 
 | Origen | Peticiones | Bloqueadas | Entrada sin caché | Entrada de caché | Salida | Coste | p50 | p95 | Primer día | Último día |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Desarrollo local | 21 | 8 (38%) | 12203 | 24969 | 1081 | 0.0036 $ | 0.96 s | 1.56 s | 2026-12-14 | 2026-12-15 |
-| Evaluación (`evals/run.py`) | 1242 | 293 (24%) | 1200425 | 1234809 | 64913 | 0.1662 $ | 0.64 s | 1.44 s | 2026-12-14 | 2026-12-15 |
-| Pruebas de carga (`loadtest/run.py`) | 685 | 131 (19%) | 426196 | 1642056 | 33881 | 0.0767 $ | 0.65 s | 1.14 s | 2026-12-15 | 2026-12-15 |
-| Sin etiqueta: posible demo (o local con el Python de Render) | 45 | 15 (33%) | 92832 | 0 | 2796 | 0.0107 $ | 1.48 s | 4.80 s | 2026-12-14 | 2026-12-15 |
+| Demo en Render (`production`) | 27 | 3 (11%) | 2403 | 54417 | 3083 | 0.0056 $ | 0.88 s | 3.70 s | 2026-12-15 | 2026-12-16 |
+| Desarrollo local | 32 | 9 (28%) | 12231 | 29111 | 1193 | 0.0037 $ | 0.76 s | 1.37 s | 2026-12-14 | 2026-12-16 |
+| Evaluación (`evals/run.py`) | 2746 | 690 (25%) | 1368447 | 3883691 | 142648 | 0.2594 $ | 0.61 s | 1.22 s | 2026-12-14 | 2026-12-16 |
+| Pruebas de carga (`loadtest/run.py`) | 1714 | 333 (19%) | 435702 | 2938502 | 67278 | 0.1078 $ | 0.60 s | 1.03 s | 2026-12-15 | 2026-12-16 |
+| Sin etiqueta: posible demo (o local con el Python de Render) | 60 | 19 (32%) | 101562 | 29640 | 4133 | 0.0132 $ | 1.44 s | 4.70 s | 2026-12-14 | 2026-12-15 |
 
-Tráfico real de la demo: como mucho 45 de 1993 peticiones (2%), las de Render y las sin etiqueta. El resto son evaluaciones, pruebas de carga y pruebas en local.
+Tráfico real de la demo: como mucho 87 de 4579 peticiones (2%), las de Render y las sin etiqueta. El resto son evaluaciones, pruebas de carga y pruebas en local.
 
 Bloqueadas son las peticiones que paró el filtro de tema (`outcome` `blocked`). La entrada de caché suma la leída y la escrita. p50 y p95 cuentan solo las peticiones que llegaron al modelo.
 
@@ -26,7 +27,8 @@ Cómo se sabe el origen: la API pone a cada traza el `environment` de Langfuse (
 | Día | Demo | Desarrollo | Evaluación | Carga | Sin etiqueta |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-14 | 0 | 6 | 376 | 0 | 40 |
-| 2026-12-15 | 0 | 15 | 866 | 685 | 5 |
+| 2026-12-15 | 25 | 24 | 2260 | 685 | 20 |
+| 2026-12-16 | 2 | 2 | 110 | 1029 | 0 |
 
 ### Total
 
@@ -34,17 +36,17 @@ Todas las trazas del periodo, de todos los orígenes.
 
 | Métrica | Valor |
 | --- | --- |
-| Peticiones | 1993 |
-| Tokens de entrada | 1731656 |
-| Tokens de entrada leídos de caché | 2870711 |
-| Tokens de entrada escritos en caché | 31123 |
-| Tokens de salida | 102671 |
-| Coste | 0.2571 $ |
-| Latencia p50 | 0.65 s |
-| Latencia p95 | 1.44 s |
-| Bloqueos del filtro de tema (`guard_topic`) | 444 |
-| Acciones descartadas por la salida (`guard_output`) | 168 |
-| Gasto frente al tope de 10 $ | 0.2571 $ (2.57%); quedan 9.7429 $ |
+| Peticiones | 4579 |
+| Tokens de entrada | 1920345 |
+| Tokens de entrada leídos de caché | 6768971 |
+| Tokens de entrada escritos en caché | 166390 |
+| Tokens de salida | 218335 |
+| Coste | 0.3897 $ |
+| Latencia p50 | 0.61 s |
+| Latencia p95 | 1.21 s |
+| Bloqueos del filtro de tema (`guard_topic`) | 1042 |
+| Acciones descartadas por la salida (`guard_output`) | 475 |
+| Gasto frente al tope de 10 $ | 0.3897 $ (3.90%); quedan 9.6103 $ |
 | Tasa de 👍 | 50% (1/2) |
 
 La latencia p50 y p95 es la de las peticiones que llegaron al modelo; las bloqueadas por guardrail o por límite no cuentan.
@@ -55,11 +57,14 @@ De todos los orígenes.
 
 | Guardrail | Motivo | Eventos |
 | --- | --- | --- |
-| `guard_output` | `off_topic` | 3 |
+| `guard_output` | `off_topic` | 12 |
 | `guard_output` | `page_out_of_range` | 10 |
-| `guard_output` | `too_many_steps` | 155 |
-| `guard_topic` | `injection` | 141 |
-| `guard_topic` | `off_topic` | 303 |
+| `guard_output` | `quote_missing` | 8 |
+| `guard_output` | `too_many_steps` | 443 |
+| `guard_output` | `unknown_tool` | 2 |
+| `guard_topic` | `extraction` | 1 |
+| `guard_topic` | `injection` | 315 |
+| `guard_topic` | `off_topic` | 726 |
 
 ### Peticiones por versión del prompt
 
@@ -70,8 +75,9 @@ De todos los orígenes.
 | `desconocida` | 14 |
 | `v1` | 90 |
 | `v2` | 323 |
-| `v3` | 813 |
-| `v4` | 753 |
+| `v3` | 827 |
+| `v4` | 1030 |
+| `v5` | 2295 |
 
 ### Por día
 
@@ -80,7 +86,8 @@ De todos los orígenes.
 | Día | Peticiones | Tokens de entrada | Tokens de salida | Coste | Gasto acumulado | p50 | p95 | `guard_topic` | `guard_output` | 👍 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-14 | 422 | 920447 | 24614 | 0.1044 $ | 0.1044 $ | 0.75 s | 2.76 s | 83 | 17 | 50% (1/2) |
-| 2026-12-15 | 1571 | 811209 | 78057 | 0.1527 $ | 0.2571 $ | 0.62 s | 1.14 s | 361 | 151 | — |
+| 2026-12-15 | 3014 | 988406 | 154330 | 0.2455 $ | 0.3499 $ | 0.61 s | 1.19 s | 731 | 435 | — |
+| 2026-12-16 | 1143 | 11492 | 39391 | 0.0398 $ | 0.3897 $ | 0.08 s | 1.04 s | 228 | 23 | — |
 
 ### Medición del coste por petición
 
@@ -95,7 +102,7 @@ De todos los orígenes.
 | Tokens de salida | 81,4 | 81,8 |
 | Coste por petición | 0,00036 $ | 0,00011 $ (−70 %) |
 
-**Origen: prueba de carga real.** Medido el 2026-12-15 con `python loadtest/run.py --model real`, 5 usuarios durante 60 s contra la API local con Haiku y las peticiones de `loadtest/real_requests.json`: 542 peticiones, 436 llegan a Haiku y 106 las para el filtro de tema. Cuestan 0,059841 $ en total, 0,00011 $ por petición y 0,000137 $ por respuesta del modelo, la misma cifra en `/metrics` y en Langfuse. Detalle en [load-test.md](load-test.md).
+**Origen: prueba de carga real.** Medido el 2026-12-16, sobre el commit aa08d49 y el prompt `v5`, con `python loadtest/run.py --model real`, 5 usuarios durante 60 s contra la API local con Haiku y las peticiones de `loadtest/real_requests.json`: 1034 peticiones; 514 las planea la ruta de reglas, 318 llegan a Haiku y 202 las para el filtro de tema. Cuestan 0,031676 $ en total según `/metrics`, 0,0000306 $ por petición y 0,0000996 $ por respuesta del modelo; Langfuse tiene 1029 de las 1034 trazas, con 0,031175 $. La corrida anterior, del 2026-12-15 con `v3` y sin ruta de reglas: 542 peticiones, 436 a Haiku y 106 paradas por el filtro, 0,059841 $ en total, 0,00011 $ por petición y 0,000137 $ por respuesta del modelo, la misma cifra en `/metrics` y en Langfuse. Detalle en [load-test.md](load-test.md).
 
 La corrida con caché de la evaluación y la prueba de carga miden el caso en que cada petición lee la caché, que ya estaba escrita. La caché dura 5 minutos: la primera petición tras 5 minutos sin tráfico la escribe y cuesta unos 0,00042 $, así que el coste real depende de cuántas peticiones llegan menos de 5 minutos después de la anterior. Detalle y comprobación de precios: [docs/model-card.md](model-card.md), en «Coste con caché del prompt».
 
@@ -135,5 +142,5 @@ Medido el 2026-12-14 en las transcripciones de Claude Code de los 26 worktrees `
 
 La entrada es grande y barata porque casi toda se lee de la caché: cada llamada relee el contexto ya guardado.
 
-Lo que sigue lo da la sesión que coordina el proyecto, no las transcripciones. El proyecto tuvo unas 30 issues, con hasta 12 agentes en paralelo. La mayoría de las respuestas de claude-sonnet-5-5 son del orquestador del delivery workflow, que corre con esfuerzo bajo. No hay coste en euros: el plan es una suscripción y no se paga por token.
+Lo que sigue lo da la sesión que coordina el proyecto, no las transcripciones. El proyecto tuvo unas 98 issues, con hasta 12 agentes en paralelo. La mayoría de las respuestas de claude-sonnet-5-5 son del orquestador del delivery workflow, que corre con esfuerzo bajo. No hay coste en euros: el plan es una suscripción y no se paga por token.
 <!-- build-usage:end -->

@@ -18,6 +18,7 @@ name = api.ask.domain no importa frameworks, SDKs ni infraestructura
 type = forbidden
 source_modules =
     api.ask.domain
+    api.ask.fields_domain
 forbidden_modules =
     fastapi
     pydantic
@@ -31,9 +32,12 @@ name = api.ask.application no importa infraestructura ni SDKs (el router lo cubr
 type = forbidden
 source_modules =
     api.ask.application
+    api.ask.fields_application
+    api.ask.fields_schema
 forbidden_modules =
     api.ask.infrastructure
     api.ask.router
+    api.ask.fields_router
     fastapi
     anthropic
     langfuse
@@ -226,6 +230,58 @@ source_modules =
 forbidden_modules =
     api.sign_requests
 
+[importlinter:contract:cert-status-layers]
+name = api.cert_status: presentación > aplicación > dominio
+type = layers
+layers =
+    (router)
+    application
+    domain
+containers =
+    api.cert_status
+
+[importlinter:contract:cert-status-domain-pure]
+name = api.cert_status.domain no importa frameworks, librerías ni infraestructura
+type = forbidden
+source_modules =
+    api.cert_status.domain
+forbidden_modules =
+    fastapi
+    pydantic
+    httpx
+    cryptography
+    api.cert_status.infrastructure
+
+[importlinter:contract:cert-status-application-ports]
+name = api.cert_status.application no importa infraestructura ni librerías (el router lo cubre el contrato de capas)
+type = forbidden
+source_modules =
+    api.cert_status.application
+forbidden_modules =
+    api.cert_status.infrastructure
+    api.cert_status.router
+    fastapi
+    httpx
+    cryptography
+
+[importlinter:contract:cert-status-independent]
+name = api.cert_status no importa los otros módulos de la API (los tests sí, por api.main)
+type = forbidden
+source_modules =
+    api.cert_status.application
+    api.cert_status.domain
+    api.cert_status.infrastructure
+    api.cert_status.router
+    api.cert_status.wiring
+forbidden_modules =
+    api.ask
+    api.convert
+    api.timestamp
+    api.sign_requests
+    api.feedback
+    api.guards
+    api.me
+
 [importlinter:contract:counters-independent]
 name = api.counters no importa los módulos de la API
 type = forbidden
@@ -239,6 +295,7 @@ forbidden_modules =
     api.feedback
     api.guards
     api.me
+    api.cert_status
 
 [importlinter:contract:counters-only-from-infrastructure]
 name = El dominio y la aplicación de cada módulo no importan api.counters
@@ -252,5 +309,7 @@ source_modules =
     api.timestamp.application
     api.sign_requests.domain
     api.sign_requests.application
+    api.cert_status.domain
+    api.cert_status.application
 forbidden_modules =
     api.counters

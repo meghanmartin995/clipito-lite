@@ -47,5 +47,33 @@
   .sg-blank:not(.filled), .sg-spot, #sendBtn[data-send="waiting"] svg { animation: none; }
 }
 
+/* the site of who signs from a link, in the app on a computer (prototype/app.js markSignerSite) */
+.signersite { position: absolute; z-index: 3; width: 22cqw; height: 6cqw; transform: translate(-50%, -50%); border-radius: 4px; border: 1.5px dashed #6c63e6; background: rgba(108, 99, 230, .06); color: #5d54d9; font: 500 max(11px, 1.5cqw)/1 var(--ui); cursor: pointer; }
+.signersite:hover { background: rgba(108, 99, 230, .12); }
+.signersite:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+
 /* the state of the send on the card of a file */
 .fcard .fst { font-size: 11px; color: var(--muted); }
+
+/* ---------- /ver/: a document sent only to read ---------- */
+#svRoot { display: flex; flex-direction: column; height: 100dvh; max-width: 720px; margin: 0 auto; }
+.sv-head { display: flex; align-items: center; gap: 10px; flex: none; padding: calc(14px + env(safe-area-inset-top, 0px)) max(18px, env(safe-area-inset-right, 0px)) 10px max(18px, env(safe-area-inset-left, 0px)); }
+.sv-title { display: grid; min-width: 0; flex: 1; }
+.sv-title b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-title small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sv-head .btn { flex: none; }
+.sv-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.sv-body .sheet { flex: none; width: min(640px, 100%); }
+.sv-center { justify-content: center; }
+.sv-priv { padding: 6px 2px; font-size: 12px; color: var(--muted); text-decoration: underline; }
+.sv-priv:hover { color: var(--text); }
+
+/* the two ways of the window Enviar: Para que firme and Solo enviar */
+.sd-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill); }
+.sd-seg button { height: 28px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--muted); transition: background .12s, color .12s; }
+.sd-seg button[aria-checked="true"] { background: var(--raised); color: var(--text); box-shadow: var(--glass-edge); }
+.sd-seg button:disabled { cursor: default; }
+.sd-seg button:not([aria-checked="true"]):disabled { opacity: .5; }
+
+/* the status line while the document comes (status/index.js) */
+.sg-status{width:min(280px,100%)}

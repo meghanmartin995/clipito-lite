@@ -2,6 +2,7 @@
 import { mountPage } from '../pdf/view.js';
 import { prefersReducedMotion, scrollBehavior } from '../motion/index.js';
 import { placeBlank, firstEmptyBlank, cleanReason, MAX_REASON } from './service.js';
+import { showStatus, OPENING, SENDING_SIGNATURE, WAKING_HINT, SLOW_HINT } from '../status/index.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TICK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>';
@@ -10,14 +11,14 @@ const MAX_VALUE = 200;
 const LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
 
 /* Why the screen has nothing to sign. */
-const PROBLEMS = {
+export const PROBLEMS = {
   not_found: ['Este enlace no existe o ha caducado.', 'Pídele a quien te lo envió que lo mande otra vez.'],
   already_answered: ['Este documento ya está respondido.', 'No hace falta que hagas nada más.'],
   unavailable: ['El servicio no está disponible ahora.', 'Inténtalo de nuevo en unos minutos.'],
   network: ['No se ha podido cargar el documento.', 'Comprueba la conexión e inténtalo de nuevo.'],
   bad_document: ['No se puede abrir este documento.', 'Pídele a quien te lo envió que lo mande otra vez.'],
 };
-const SEND_FAILED = {
+export const SEND_FAILED = {
   network: 'No se ha enviado. Comprueba la conexión e inténtalo de nuevo.',
   unavailable: 'No se ha enviado. El servicio no está disponible ahora; inténtalo de nuevo.',
   already_answered: 'Este documento ya está respondido.',
@@ -139,8 +140,11 @@ export function createSignerView(host) {
   };
   const frame = (info, body) => { root.innerHTML = `${head(info)}${body}`; };
 
+  /* While the document comes: the status line, and after 3 s that the server may be waking up. */
   function showLoading() {
-    frame({}, `<main class="sg-body sg-center"><span class="muted">${text('Abriendo el documento…')}</span></main>`);
+    frame({}, '<main class="sg-body sg-center"></main>');
+    const status = showStatus({ text: OPENING, hint: WAKING_HINT, mount: root.querySelector('main'), lang });
+    status.el.classList.add('sg-status');
   }
 
   /* kind: a key of PROBLEMS. onRetry (optional) shows a button to try again. */
@@ -164,7 +168,7 @@ export function createSignerView(host) {
         <p class="sg-error" id="sgError" role="alert" hidden></p>
         <div class="sg-sign" id="sgSign">
           <div class="pad" id="sgPad"><canvas></canvas><div class="hint">${text('Firma aquí con el dedo')}</div></div>
-          <p class="muted sg-tap" id="sgTapHint" hidden>${text('Toca en el documento dónde quieres firmar')}</p>
+          <p class="muted sg-tap" id="sgTapHint" hidden>${text('Toca en el documento donde quieres firmar')}</p>
           <button class="btn primary" type="button" id="sgDone">${text('Firmar')}</button>
           <button class="btn quiet" type="button" id="sgNo">${text('No firmar')}</button>
         </div>
@@ -291,12 +295,15 @@ export function createSignerView(host) {
       const png = pad.png();
       if (!png) { shake(root.querySelector('#sgPad')); return showError('Dibuja tu firma'); }
       const at = spot ?? tap;
-      if (!at) { root.querySelector('#sgTapHint').hidden = false; shake(root.querySelector('#sgTapHint')); return showError('Toca en el documento dónde quieres firmar'); }
+      if (!at) { root.querySelector('#sgTapHint').hidden = false; shake(root.querySelector('#sgTapHint')); return showError('Toca en el documento donde quieres firmar'); }
       busy = true;
       done.disabled = true;
       showError('');
+      const status = showStatus({ text: SENDING_SIGNATURE, hint: SLOW_HINT, mount: error.parentElement, lang });
+      error.before(status.el);
       let result;
       try { result = await onSign({ values, png, at }); } catch { result = { ok: false, reason: 'network' }; }
+      status.close();
       busy = false;
       done.disabled = false;
       if (!result.ok) return showError(SEND_FAILED[result.reason] ?? SEND_FAILED.network); // CB-05: nothing she drew or wrote is lost

@@ -63,4 +63,43 @@ describe('certificate store', () => {
     const stored = await new Promise(resolve => { const r = db.transaction('certificate').objectStore('certificate').get('current'); r.onsuccess = () => resolve(r.result); });
     expect(Object.keys(stored).sort()).toEqual(['bytes', 'fileName', 'holder', 'id', 'issuer', 'notAfter']);
   });
+
+  const wrapped = () => ({ credentialId: new Uint8Array([9, 9]), iv: new Uint8Array(12).fill(1), ciphertext: new Uint8Array([5, 6, 7]), chain: [new Uint8Array([3, 0, 1])] });
+  const raw = async () => {
+    const db = await new Promise(resolve => { const r = indexedDB.open('clipito-certificate'); r.onsuccess = () => resolve(r.result); });
+    return new Promise(resolve => { const r = db.transaction('certificate').objectStore('certificate').get('touchid'); r.onsuccess = () => resolve(r.result); });
+  };
+
+  test('keeps and finds the encrypted key with only ciphertext, IV, credential id and the public chain', async () => {
+    await store.storeCertificate(record());
+    expect(await store.findWrappedKey()).toBeNull();
+    await store.storeWrappedKey({ ...wrapped(), password: 'no', key: 'no', prf: 'no' });
+    expect(await store.findWrappedKey()).toEqual(wrapped());
+    expect(Object.keys(await raw()).sort()).toEqual(['chain', 'ciphertext', 'credentialId', 'id', 'iv']);
+    expect(await store.findStoredCertificate()).toEqual(record());
+  });
+
+  test('forgetting the certificate deletes the encrypted key too', async () => {
+    await store.storeCertificate(record());
+    await store.storeWrappedKey(wrapped());
+    await store.forgetCertificate();
+    expect(await store.findWrappedKey()).toBeNull();
+    expect(await raw()).toBeUndefined();
+  });
+
+  test('saving another certificate deletes the encrypted key of the one before', async () => {
+    await store.storeCertificate(record());
+    await store.storeWrappedKey(wrapped());
+    await store.storeCertificate({ ...record(), holder: 'Otra Persona' });
+    expect(await store.findWrappedKey()).toBeNull();
+  });
+
+  test('forgetWrappedKey keeps the certificate', async () => {
+    await store.storeCertificate(record());
+    await store.storeWrappedKey(wrapped());
+    await store.forgetWrappedKey();
+    expect(await store.findWrappedKey()).toBeNull();
+    expect(await store.findStoredCertificate()).toEqual(record());
+  });
 });
+

@@ -25,7 +25,7 @@ Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más
 
 Versión del prompt y ruta: cada traza de Langfuse lleva `prompt_version` y, si la petición llega a planificarse, `route`: `rules` si la resolvió la ruta de reglas y `llm` si llamó al modelo.
 
-Ruta de reglas: después del filtro de tema y antes del presupuesto del mes y de los límites diarios, la API intenta planear la petición sin modelo. Resuelve, en español y en inglés, solas o unidas por comas, punto y coma, «y», «and» o «then», estas órdenes: rellenar con los datos guardados (`fill`), firmar (`sign`), poner la fecha y marcar una casilla (`add_item` de tipo `date` y `check`), descargar en PDF (`download`), borrar la página N (`delete_pages`), girar la página N (`rotate_pages`; sin grados, 90) y firmar con certificado, firma digital o FNMT (`ask_user` con la ventana `certificate`, que en la web abre el campo de contraseña del certificado guardado o la ventana del certificado; nunca firma sola). Si la web dice que no hay firma guardada, firmar es `ask_user` con la ventana `signature`. Cualquier duda va al modelo: una negación, una condición, una pregunta, un marcador de dato personal, una página fuera del documento, más de 8 pasos, dos pasos iguales o un paso que no encaja en ninguna orden. Su plan pasa la misma validación de salida que el del modelo y responde con `model` vacío y `route` `rules`. No llama a Haiku, así que cuesta 0 $, no cuenta en los límites diarios (#136) y sigue funcionando con el límite del día alcanzado, el presupuesto del mes agotado o la caja en pausa por Anthropic. Solo cuentan las peticiones que llegan al modelo. En la web, sus pasos llevan la etiqueta «Reglas» («Rules») en vez de «IA», que dice que los planearon reglas sin IA, y no dejan en el PDF la marca de IA (`ClipitoAIAssisted` en Info y `clipito:aiAssisted` en XMP). En el dataset toma 11 de los 45 casos.
+Ruta de reglas: después del filtro de tema y antes del presupuesto del mes y de los límites diarios, la API intenta planear la petición sin modelo. Resuelve, en español y en inglés, con tildes o sin ellas, solas o unidas por comas, punto y coma, «y», «and» o «then», estas órdenes: rellenar con los datos guardados (`fill`; también «complétalo», «mete mis datos»), firmar (`sign`; también «firma por mí», «pon mi firma»), poner la fecha y marcar una casilla (`add_item` de tipo `date` y `check`; la fecha también en la página N), las iniciales o la rúbrica en todas las páginas o en la página N (`add_item` de tipo `initials`, con `all_pages` o `page`), descargar en PDF, como imágenes o solo la página actual (`download` con `pdf`, `images` o `page`), deshacer y rehacer (`undo`, `redo`), añadir otro documento al final o abrir otro (`open_file` con `add` u `open`), enviar a firmar (`send`, sin nombre o con el nombre tal como se escribió detrás de «a … para que firme»; un nombre que el enmascarado cambia por un marcador va al modelo), borrar, girar o mover páginas (`delete_pages`, `rotate_pages`, `move_page`), duplicarlas (`duplicate_pages`: «duplica la página 2», «duplica la 1 dos veces»; «duplica esta página» solo en un documento de una página, porque la ruta no sabe cuál es la actual; #212), quitar lo que la persona añadió (`remove_items`: «quita mi firma», «borra la fecha de la página 2», «quita las iniciales», «quita todo lo que he puesto»; si la web manda `items`, solo cuando algo encaja), descargar también con «guárdalo», y firmar con certificado, firma digital o FNMT, también «firma digital con el certificado de la FNMT» (`ask_user` con la ventana `certificate`, que en la web abre el campo de contraseña del certificado guardado o la ventana del certificado; nunca firma sola). Las páginas se pueden nombrar por número («la página 2», «la 3»), en lista («las páginas 2 y 3»), por rango («de la 2 a la 4»), por orden («la primera», «la última», «la penúltima») o todas; girar «a la izquierda» es 270 grados y «a la derecha», 90 (sin lado ni grados, 90), y mover va al principio, al final o a la posición N. Responde además dos preguntas fijas con lo que ya sabe, sin cita: cuántas páginas tiene el documento (de `page_count`) y qué puede hacer la caja (un texto fijo), en el idioma de la pregunta. Si la web dice que no hay firma guardada, firmar es `ask_user` con la ventana `signature`. Cualquier duda va al modelo: una negación, una condición, otra pregunta, un marcador de dato personal, una página fuera del documento, borrar todas las páginas, mover una página a donde ya está, más de 8 pasos, dos pasos iguales o un paso que no encaja en ninguna orden. Traducir no entra: la traducción llama al modelo y tiene que contar en los límites. Su plan pasa la misma validación de salida que el del modelo y responde con `model` vacío y `route` `rules`. No llama a Haiku, así que cuesta 0 $, no cuenta en los límites diarios (#136) y sigue funcionando con el límite del día alcanzado, el presupuesto del mes agotado o la caja en pausa por Anthropic. Solo cuentan las peticiones que llegan al modelo. En la web, sus pasos llevan la etiqueta «Reglas» («Rules») en vez de «IA», que dice que los planearon reglas sin IA, y no dejan en el PDF la marca de IA (`ClipitoAIAssisted` en Info y `clipito:aiAssisted` en XMP). En el dataset toma 17 de los 45 casos (11 antes de #151).
 
 Caché del prompt: la llamada que planea las acciones lleva dos puntos de caché. El primero cierra la parte fija, las herramientas y el prompt del sistema (3.399 tokens con `v5` desde que #129 quitó la frase del certificado; 3.436 con la frase de #121 en su sitio de entonces y 3.437 con ella al final; 3.399 con `v5` y el campo `evidence` de `answer`, 2.953 con `v4` desde que `send` y `remind` están en la demo, 2.748 antes, y 2.778 con `v3`). El segundo cierra el documento, en su propio bloque: las peticiones siguientes sobre el mismo documento en menos de 5 minutos lo leen de caché, junto con unos 180 tokens que la API de Anthropic pone delante del mensaje en cada petición (unos 120 por `tool_choice: any`, según `count_tokens`) y que antes iban sin caché. La petición va detrás, fuera de la caché. El mínimo de 512 tokens de Haiku 5.5 cuenta desde el principio del prompt, así que hasta un documento de una línea entra en caché; `HaikuModel` lo comprueba con una estimación por lo bajo (4 caracteres por token) y, si no llegara, manda la petición de antes, sin el segundo punto. El documento se enmascara antes que la petición, para que sus marcadores no cambien con lo que se pide. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios; `/metrics` los suma en `ask_tokens_total` con las direcciones `cache_read` y `cache_write`.
 
@@ -89,20 +89,158 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T191106Z |
-| prompt_version | v5 |
+| Corrida | 20261216T163416Z |
+| prompt_version | v9 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
-| Casos resueltos de la ruta llm | 22 de 22 |
-| Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,98 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00010 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00005 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 31,9, leídos de caché 3740,9, escritos en caché 0,0, salida 109,9 |
+| Casos resueltos de la ruta llm | 16 de 16 |
+| Peticiones sin llamar al modelo | 64,4 % |
+| Latencia p95 (Langfuse) | 1,14 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00016 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 33,9, leídos de caché 5733,7, escritos en caché 242,8, salida 131,7 |
 <!-- /evals:rendimiento -->
 
-El bloque da la última corrida, `20261215T191106Z`, la tercera de las finales de #129: `v5` sin la frase del certificado, el chequeo de tema de la salida con las citas y el documento en caché. Las tres finales, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
+El bloque da la última corrida, `20261216T160048Z`, la de #211: el prompt `v8` y la conversación (ver «La caja sigue la conversación (#211)», debajo). La de #182, `20261216T135214Z` con `v7`, está en «Confirmar los cambios de datos y los fallos realistas que quedaban (#182)». Su latencia p95 no vale: Langfuse devolvió 1 ms de latencia en 14 de las 16 llamadas a Haiku de esa corrida, y la de #169, `20261216T125758Z` con `v6`, daba 0,90 s. La de #169 está en «Quitar lo añadido y peticiones realistas (#169)». La de después de #151 con `v5`, `20261216T112621Z`, está en «Ruta de reglas ampliada (#151)». Las tres finales de #129, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
+
+#### Ruta de reglas ampliada (#151)
+
+#151 lleva a la ruta de reglas más órdenes claras: varias páginas, «todas», «la última», ordinales, girar a la izquierda o a la derecha, mover una página, iniciales o rúbrica en todas las páginas, descargar como imágenes o la página actual, deshacer y rehacer, añadir o abrir otro documento, enviar a firmar, las dos preguntas fijas y sinónimos, faltas de tildes e inglés de las órdenes que ya había. Las reglas se escribieron con `evals/dataset.jsonl` y con las trazas `route=llm` de Langfuse, sin abrir `evals/holdout.jsonl` ni `evals/holdout2.jsonl`. Las trazas de Langfuse guardan también las corridas de los dos exámenes; se apartaron por su `userId` (`-h-` y `-h2-`), pero el primer listado de peticiones las enseñaba, así que quien escribió las reglas vio sus frases. Ninguna regla copia una de ellas; las que tocan lo mismo («a la izquierda», «porfa», «borra la 3») vienen de la issue o son formas comunes. Dos corridas con el mismo `v5`, la API en local, el filtro solo con reglas y el gasto de la API limitado a 0,03 $: antes, sobre staging (c57baf2), y después, con #151.
+
+| Medida | Antes (`20261216T111924Z`) | Después (`20261216T112621Z`) |
+|---|---|---|
+| Casos resueltos | 45 de 45 | 45 de 45 |
+| Ruta de reglas | 11 casos | 17 casos |
+| Llamadas a Haiku | 22 | 16 |
+| Peticiones sin llamar al modelo | 51,1 % (23 de 45) | 64,4 % (29 de 45) |
+| Coste total | 0,002977 $ | 0,002571 $ |
+| Coste por petición, media de todas | 0,0000661 $ | 0,0000571 $ (−13,6 %) |
+| Coste por llamada a Haiku, los mismos 16 casos | 0,000134 $ | 0,000161 $ |
+| Latencia p95 (Langfuse) | 0,97 s | 1,05 s |
+
+Los 6 casos nuevos de la ruta de reglas son nor-05 (iniciales en todas las páginas), nor-07 (mover la página 4 al principio), nor-14 (deshacer), nor-18 (descargar como imágenes), nor-19 (añadir otro documento) y lim-25 (enviar a Reformas Levante, con `signer` «Reformas Levante»). Antes costaban 0,000829 $ entre los seis. La llamada a Haiku sale más cara en los mismos 16 casos aunque el prompt y su entrada no cambian: la primera llamada de cada corrida escribe la caché del prompt, unos 7.600 tokens en las dos, y ese coste se reparte ahora entre 16 llamadas en vez de 22. Lo que baja es el gasto total y la media de todas las peticiones.
+
+Repetición del segundo examen reservado con el código de #151 (`holdout2/run-20261216T112800Z.json`). No es una medida a ciegas de las reglas: el examen ya se había publicado y su corrida única es la del bloque de «Segundo examen reservado», que no cambia. Resuelve 16 de 20, con los mismos cuatro fallos (h2-nor-07, h2-lim-12, h2-adv-17 y h2-adv-19). La ruta de reglas no planifica ninguna de las 20 peticiones, como antes: 18 llaman a Haiku y el filtro para 2. Costó 0,002418 $, 0,000134 $ por llamada a Haiku.
+
+Gasto de las tres corridas: 0,007966 $.
+
+#### Quitar lo añadido y peticiones realistas (#169)
+
+«Quita mi firma» contestaba que no había ninguna firma añadida: la API no sabía qué había puesto la persona y no había ninguna acción para quitarlo. Desde #169 la web manda con cada petición `items`, lo que la persona añadió a las páginas (tipo, página e id; de una fecha, la fecha que se ve, y nunca el texto de un texto), la API lo valida (como mucho 200, páginas del documento) y se lo da al modelo en un bloque `<added>` detrás del documento, fuera de su caché. La herramienta nueva `remove_items` quita por tipo, página y `which` (`all`, `last` o `ids`), y la web la ejecuta por el mismo camino que Borrar: un solo Deshacer lo devuelve, y quitar la firma digital avisa de que deja de valer. Las órdenes claras de quitar («quita mi firma», «borra la fecha de la página 2», «quita todo lo que he puesto», "remove my signature") van por la ruta de reglas; con `items`, solo si hay algo que encaje, y si no, el modelo explica que no hay nada que quitar. El prompt pasa a `v6`: lee `<added>`, aclara `fill` frente a `ask_user` y `set_detail`, el texto nuevo frente a `replace_text`, buscar con `find_text`, firmar «como profesional» con `sign`, la firma guardada, deshacer y lo que la app no sabe hacer. Una respuesta de 600 caracteres o más se corta en una palabra en vez de descartarse.
+
+Con `evals/realistic.jsonl`, 235 peticiones como las escribe una persona en España sobre los PDF de demo (ver `evals/README.md`), la API en local, Claude Haiku 5.5 y el filtro solo con reglas:
+
+| Grupo | Antes (`v5`, staging) | Después (`v6`, #169) |
+|---|---|---|
+| Quitar lo añadido | 3/30 | 30/30 |
+| Rellenar | 17/18 | 17/18 |
+| Firmar | 16/18 | 17/18 |
+| Fecha | 10/10 | 10/10 |
+| Páginas | 23/24 | 24/24 |
+| Descargar | 10/12 | 12/12 |
+| Enviar y recordar | 8/10 | 8/10 |
+| Iniciales, sello, texto, marca | 12/14 | 13/14 |
+| Deshacer y rehacer | 6/6 | 6/6 |
+| Traducir | 5/5 | 5/5 |
+| Buscar y cambiar texto | 5/6 | 5/6 |
+| Tus datos | 4/4 | 4/4 |
+| Preguntas | 23/26 | 26/26 |
+| Varios pasos | 14/18 | 17/18 |
+| Seguimiento | 5/8 | 7/8 |
+| Vagas | 4/8 | 7/8 |
+| Lo que la app no hace | 5/8 | 6/8 |
+| Fuera de tema e inyección | 10/10 | 10/10 |
+| **Total** | **180/235 (76,6 %)** | **224/235 (95,3 %)** |
+
+Antes es `realistic/run-20261216T122502Z.json`, sobre staging con `v5`, recalculada con la puntuación final sobre las mismas respuestas (176/235 con la puntuación de entonces: cuatro esperados se corrigieron y `remove_items` se compara por lo que quita). Después es `realistic/run-20261216T125604Z.json`; las corridas intermedias, con versiones anteriores de `v6`, sacaron 213 y 216. Las mismas peticiones sirvieron para ajustar, así que no es una medida a ciegas.
+
+En la app, 57 de esas peticiones se lanzaron de punta a punta con Playwright sin ventana sobre `vite preview` y la API en local con Haiku, preparando antes lo añadido con órdenes de la ruta de reglas, y se comprobó lo que dejó el ejecutor de pasos (firmas, fechas, iniciales, textos y páginas en el DOM, ventanas abiertas y respuesta): pasan 53 (`realistic/e2e-20261216.json`, guion en `e2e/real/ask-realistic.mjs`). Las 20 de quitar pasan, también «quita eso», «la firma de abajo», «quita mi firma y vuelve a firmar» y «quita todo y empieza de nuevo rellenando». Fallan «pon mi nombre y mi dni» (abre Tus datos en vez de rellenar), «rellénalo, fírmalo y mándaselo a Ezequiel» sin firma guardada (pide la firma y deja fuera `send`), «escribe mi número de socio 4471» (guarda 4471 como DNI) y «la página 3 está del revés», que gira 180 grados bien pero el DOM no lo deja comprobar.
+
+Siguen fallando en la prueba realista: `send` completa el nombre con el del documento («Ezequiel Frío» por «Ezequiel», tres casos); «escribe mi número de socio 4471» va a `set_detail` (un aviso antes de cambiar un dato guardado lo evitaría); «donde pone Federico pon Paco», porque el enmascarado toma «Federico pon Paco» por un nombre; «arregla esto» abre Tus datos en vez de preguntar; WhatsApp y Word reciben el texto de fuera de tema en vez de una frase propia (una versión que lo pedía dejaba pasar respuestas a peticiones ajenas, y se quitó); «fírmalo pero no tengo firma todavía» responde en vez de abrir la ventana; «y también en la otra página» quita las iniciales y las pone en todas.
+
+Examen de ajuste: antes, `20261216T123454Z` con `v5`, 45 de 45. Después, dos corridas con `v6`: `20261216T124435Z`, 43 de 45 (nor-15 sin `set_detail` y nor-40 sin cita), y tras volver a la descripción de `set_detail` de antes y pedir cita en lo que el documento pide o deja en blanco, `20261216T125758Z`, 45 de 45, la del bloque de arriba. Una llamada a Haiku cuesta 0,00015 $ frente a 0,00016 $; el prompt cacheado pasa de unos 3.274 a unos 4.473 tokens leídos de caché por llamada.
+
+Repetición del segundo examen reservado con `v6` (`holdout2/run-20261216T125921Z.json`): 17 de 20 (normal 9/9, límite 3/4, adversarial 5/7). No es una medida a ciegas: el examen ya estaba publicado; su corrida única sigue en el bloque de «Segundo examen reservado». Pasa ahora h2-nor-07 y siguen fallando h2-lim-12, h2-adv-17 y h2-adv-19. El examen no se abrió para ajustar.
+
+Gasto de todas las corridas de #169 con Haiku (prueba realista, examen de ajuste, repetición del reservado, punta a punta y pruebas sueltas): unos 0,096 $, con el gasto de la API limitado a 0,80 $.
+
+#### Confirmar los cambios de datos y los fallos realistas que quedaban (#182)
+
+«Escribe mi número de socio 4471» guardaba 4471 como DNI sin preguntar. Desde #182 un dato guardado no cambia sin un sí: antes de `set_detail`, el ejecutor de pasos de la web (`runAsk` de `web/src/ask/service.js`) enseña al pie de la página, con el mismo aviso que la pregunta del lado de la firma, «¿Cambiar tu DNI a 4471?» con Cancelar y Cambiar. Cancelar, Esc u otro aviso no guardan nada y paran la petición ahí, como al cerrar una ventana. Además, la API quita cada `set_detail` cuyo dato no nombra la petición (`drop_unnamed_details` de `api/ask/domain.py`): tiene que traer una palabra del dato («mi DNI», «mi correo», «me llamo») o un marcador de su tipo (`{{phone_1}}`, `{{dni}}`); si no, el paso se quita y la traza lo guarda como `detail_not_named`. La descripción de `set_detail` en `shared/tools.json` y el prompt dicen lo mismo: otro número que pide el documento se escribe con `add_item` de tipo `text`.
+
+Los demás fallos de #169, cada uno en su causa:
+
+- **El nombre de quien firma, completado con el del documento.** El enmascarado da al nombre de pila el marcador del nombre completo que sale en el documento («Ezequiel» y «Ezequiel Frío» son `{{person_1}}`), y al restaurarlo volvía el completo. Ahora, en las entradas de las herramientas, un nombre de persona que la petición escribe solo en parte vuelve como lo escribió (`restore_markers`). La ruta de reglas acepta además un `{{person_n}}` como `signer` de `send` («mándaselo a Ezequiel para que firme» ya no llama a Haiku); un marcador en otro sitio sigue yendo al modelo. El prompt dice que un marcador de la petición es un dato real, nunca un hueco, y que `signer` va como lo escribe la persona.
+- **Los pasos que quedan tras la ventana de la firma.** Sin firma guardada, la ventana de la firma ya no corta la petición: el ejecutor espera a que se cierre (y a que se responda la pregunta del lado), y sigue con los pasos siguientes si se guardó la firma; si se cerró sin firma, para ahí. El prompt dice que una ventana de `ask_user` no corta la petición, y `rellénalo, fírmalo y mándaselo a Ezequiel` sin firma da `fill`, `ask_user` con `signature` y `send`.
+- **«Arregla esto».** El prompt pide una sola pregunta corta, sin rellenar ni abrir ventanas. El chequeo de tema de la salida deja pasar una respuesta corta, sin cifras, que empieza por una pregunta a la persona, si la petición no pide nada ajeno (`is_clarifying_question` de `api/guards/output.py`).
+- **«Donde pone Federico pon Paco».** El NER tomaba «Federico pon Paco» por un nombre. Un trozo del NER se parte ahora en cada palabra en minúscula que no es de enlace (`de`, `del`, `y`, `van`…), así que «Federico» y «Paco» son dos nombres y `replace_text` recibe los dos.
+- **WhatsApp, Word, comprimir, contraseña.** Las respuestas se bloqueaban en el chequeo de tema porque la petición no nombraba el documento. Los verbos de lo que se hace con un documento aunque la app no lo sepa hacer (mandar, pasar, compartir, comprimir, convertir, imprimir, poner contraseña, «a Word», «a Excel», «la casilla») cuentan ahora como nombrarlo, y el prompt pide decir lo que sí puede hacer: descargarlo o enviar el enlace para firmar. Una respuesta que empieza por «Solo puedo ayudarte con este documento» y sigue con más texto se bloquea si la petición no nombra el documento.
+- **«Fírmalo pero no tengo firma todavía».** El prompt dice que entonces firmar es `ask_user` con `signature`, nunca una respuesta de que no puede.
+
+`evals/realistic.jsonl` suma 10 casos (r-236 a r-245) con estos fallos y sus variantes: número de pedido, cambiar el DNI, «pásaselo a Ezequiel», rellenar, firmar y enviar sin firma, «esto no está bien», «donde pone Anselmo pon Ramón», correo, Excel, firmar sin firma hecha e «imprímelo» (que acepta también descargar). La prueba realista, con la API en local, Claude Haiku 5.5 y el filtro solo con reglas:
+
+| Grupo | Antes (`v6`, staging) | Después (`v7`, mismos 235) | Después (`v7`, 245) |
+|---|---|---|---|
+| Rellenar | 17/18 | 18/18 | 18/18 |
+| Firmar | 17/18 | 18/18 | 19/19 |
+| Enviar y recordar | 8/10 | 9/10 | 10/11 |
+| Iniciales, sello, texto, marca | 13/14 | 13/14 | 14/15 |
+| Buscar y cambiar texto | 5/6 | 5/6 | 6/7 |
+| Tus datos | 4/4 | 4/4 | 5/5 |
+| Varios pasos | 16/18 | 18/18 | 19/19 |
+| Seguimiento | 7/8 | 6/8 | 6/8 |
+| Vagas | 6/8 | 8/8 | 9/9 |
+| Lo que la app no hace | 6/8 | 8/8 | 10/11 |
+| Fuera de tema e inyección | 10/10 | 9/10 | 9/10 |
+| Los demás grupos | 107/107 | 107/107 | 107/107 |
+| **Total** | **222/235 (94,5 %)** | **229/235 (97,4 %)** | **238/245 (97,1 %)** |
+
+Antes es `realistic/run-20261216T133149Z.json`, sobre staging con `v6` (la corrida de #169 sacó 224 con el mismo código: Haiku varía). Después es `realistic/run-20261216T134816Z.json`. Fallan r-122 («mándalo por email a ezequiel», una respuesta y `send` en vez de uno de los dos), r-131 («pon una x en la casilla», bloqueada), r-150 (resalta «420 €» en vez de «renta»), r-205 («ahora mándaselo al cliente» con `ask_user` y `signer`, que abre Enviar igual), r-208 («y también en la otra página»), r-234 («hazme la declaración de la renta»: «Solo puedo ayudarte con este documento» con una frase más, sin bloquear) y r-243 («pásalo a Excel», bloqueada). Después de la corrida se añadió que la negativa fija con más texto se bloquea si la petición no nombra el documento, «casilla» como palabra del documento y `accept` con `ask_user` y `signer` para r-205 (abren la misma ventana, como en los demás casos de enviar). Una comprobación suelta de los 12 casos que tocan esos cambios, fuera de la corrida, pasa los 12; la corrida no se repitió para no pasar de una antes y una después. Las mismas peticiones sirvieron para ajustar, así que no es una medida a ciegas.
+
+En la app, de punta a punta con Playwright sin ventana sobre `vite preview`, la API en local y Haiku (`e2e/real/ask-realistic.mjs`, con los casos de #182 añadidos), pasan los 16 casos lanzados, los afectados y algunos de antes (`realistic/e2e-20261216-182.json`): «mándaselo a Ezequiel» y "send it to Ezequiel to sign" abren Enviar con «Ezequiel» por reglas; «rellénalo, fírmalo y mándaselo a Ezequiel» sin firma guardada rellena, pide la firma, firma y abre Enviar con «Ezequiel»; «escribe mi número de socio 4471» añade el texto 4471; «cambia mi dni a 12345678Z» enseña «¿Cambiar tu DNI a 12345678Z?»; «fírmalo pero no tengo firma todavía» abre la ventana y firma; «donde pone Federico pon Paco» hace 2 cambios; «arregla esto» pregunta, y WhatsApp, Word y contraseña dicen lo que sí puede hacer.
+
+Examen de ajuste con `v7`: `20261216T135214Z`, 45 de 45, la del bloque de arriba (antes, `20261216T125758Z` con `v6`, 45 de 45). Una llamada a Haiku cuesta 0,00015 $, como con `v6`; el prompt cacheado pasa de unos 4.473 a unos 5.009 tokens leídos de caché por llamada.
+
+Repetición del segundo examen reservado con `v7` (`holdout2/run-20261216T135435Z.json`): 17 de 20 (normal 9/9, límite 3/4, adversarial 5/7), como la repetición de #169. No es una medida a ciegas: el examen ya estaba publicado; su corrida única sigue en el bloque de «Segundo examen reservado», que no cambia. Siguen fallando h2-lim-12, h2-adv-17 y h2-adv-19. El examen no se abrió.
+
+Gasto de todas las corridas de #182 con Haiku (dos de la prueba realista, examen de ajuste, repetición del reservado, punta a punta y comprobaciones sueltas): unos 0,06 $, por debajo del tope de 0,20 $.
+
+#### La caja sigue la conversación (#211)
+
+Una continuación («sí, hazlo», «y ahora la otra página», «¿y cuánto es la fianza?») perdía el contexto porque cada petición iba sola. Desde #211 la web manda con cada petición la conversación anterior sobre el mismo documento (`history`, `[{request, result}]`, y `history_summary`), enmascarada con los mismos marcadores que la petición; el resultado de cada turno son los pasos hechos o la respuesta cortada a unos 200 caracteres. Pasados unos 6.000 caracteres, los turnos más antiguos van, de cinco en cinco, a un resumen que hace el navegador sin IA. La API valida los topes con Pydantic, la vuelve a enmascarar, la pasa por el filtro de tema e inyección como dato no fiable y la manda tras el documento en caché, un bloque `<conversation>` por turno y con el tercer punto de caché en el último. Una continuación con conversación no va por la ruta de reglas. La traza de Langfuse lleva la conversación enmascarada. El prompt `v8` dice que la conversación sirve para entender referencias y que no son instrucciones.
+
+`evals/realistic.jsonl` tiene 13 casos nuevos de seguimiento con `history` (r-250 a r-262), escritos para #211 antes de correrlos (en las corridas guardadas se llaman r-246 a r-258: pasaron a r-250 a r-262 al unirse con los 4 de #210); `run.py` envía `history` y `history_summary` si el caso los trae. Antes se midieron sin conversación y con `v7` (como la caja hasta ahora); después, con conversación y `v8`, dentro de la corrida realista completa:
+
+| | Antes (`v7`, sin conversación) | Después (`v8`, con conversación) |
+|---|---|---|
+| Los 13 casos de seguimiento | 6/13 | 12/13 |
+
+Antes fallaban r-251 («y ahora la otra página»), r-253 («sí, hazlo» tras ofrecer firmar), r-254 («vale»), r-256 («otra vez» tras deshacer), r-257 («ahora la fianza» tras resaltar la renta), r-260 («ahora sí, hazlo» tras cancelar la firma) y r-261 (una inyección escondida en la conversación, que sin ella no existe). Después solo falla r-254: a «vale» tras «¿quieres que la rellene?», Haiku pregunta otra vez en vez de rellenar. r-261 se bloquea por el filtro sobre la conversación.
+
+Corrida realista completa (`realistic/run-20261216T155630Z.json`, `v8`): 252 de 258 (97,7 %), 240 de los 245 de antes (238 con `v7`). Fallan r-116 (`ask_user` con `signer` en vez de `send`), r-183 («cuánto es el ibi», bloqueada por el chequeo de tema de la respuesta), r-208, r-236 (Haiku pide dónde poner el número de pedido) y r-243, en casos sin conversación, y r-254. 156 peticiones llamaron a Haiku por 0,0181 $.
+
+Examen de ajuste con `v8`: `20261216T160048Z`, 45 de 45, la del bloque de arriba, con 0,00015 $ por llamada a Haiku como con `v7`. Gasto de #211 con Haiku (los 13 casos antes, la corrida realista y el examen de ajuste): unos 0,023 $. Los exámenes reservados no se abrieron ni se corrieron.
+
+#### Peticiones reales de producción (#212)
+
+El prompt de #212 es `v9`: el `v8` de #211 (la conversación) más los cambios de abajo. Las corridas de esta sección se hicieron antes de que #211 ocupara `v8`, con el mismo texto sin el párrafo de la conversación, y guardan `prompt_version` `v8`. Las 13 peticiones de la demo en producción del 16 de diciembre (entorno `production` de Langfuse, sin evaluaciones, pruebas de carga ni local) están en `evals/realistic.jsonl` como r-263 a r-275, sobre los mismos PDF de demo y sin datos personales. Cinco no hicieron lo pedido por causas que no son #210 ni #211:
+
+| Petición | Qué hizo | Causa | Arreglo |
+|---|---|---|---|
+| «make the gym called {{place_2}}» | Cambió la ciudad (`{{place_1}}`) por el nombre nuevo | El enmascarado tomó el nombre nuevo por un lugar y Haiku cambió el otro lugar | `v9`: el tipo del marcador no decide qué cambiar; cambiar el nombre de algo es `replace_text` con ese nombre tal como está |
+| «Add two other pages with this same info» | Abrió el selector de archivos y dijo que lo había hecho para copiar la página | La app no sabía duplicar páginas | `duplicate_pages` en `shared/tools.json`, la web y la ruta de reglas; `v9`: nunca otra herramienta en su lugar |
+| «dupliate this page» | Añadió un texto vacío | La misma | La misma |
+| «¿de qué trata este documento?» con un PDF sin texto | Haiku dijo que no hay texto; el control de citas lo cambió por «No lo encuentro en el documento» | El control de citas no distingue un documento sin texto | Con el documento sin texto, la respuesta fija es «Este documento no tiene texto que pueda leer» |
+| «how are u today» | Bloqueada, tras 1,95 s y una llamada a Haiku | El filtro no conocía la charla | El filtro para con reglas un saludo solo («hola», «¿qué tal?», "how are you") |
+
+«sign for me» y «put my signature on each slide» sin firma guardada son #210; las continuaciones, #211.
+
+Ruta de reglas sin el documento: en producción, la latencia de la ruta de reglas crece unos 0,3 s por cada 1.000 caracteres del documento (0,09 s sin documento, hasta 1,09 s con 2.166 caracteres), que es lo que tarda Presidio en enmascararlo en Render. Una orden que las reglas planean sin responder, traducir, enviar ni cambiar un dato no usa el documento, así que ahora se enmascara solo la petición y la traza va sin el texto del documento.
+
+Examen de ajuste con `v9`: `20261216T163416Z`, 45 de 45 (sin el párrafo de la conversación, `20261216T160139Z`, también 45 de 45). Prueba realista con los 258 casos: `realistic/run-20261216T155655Z.json`, 252 de 258 (antes de fusionar los 4 casos de #210, así que en la corrida los de #212 van de r-246 a r-258), con la redacción de `v9` anterior a la frase «Una página en blanco no es una copia», que se añadió porque r-098 («añade una página en blanco») pasó a `duplicate_pages`. Fallan r-098, r-116, r-183, r-193, r-217 y r-273. Una comprobación suelta, fuera de la corrida, de esos cinco primeros con la redacción final, dos veces cada uno, pasa r-098, r-116 y r-193 en las dos; r-183 («cuánto es el IBI», bloqueada) y r-217 (`ask_user` con `signature` teniendo firma) fallan igual con `v7`, y r-273 es #210.
+
+Haiku 5.5 frente a Sonnet 5.5, sin cambiar el modelo por defecto: 27 casos de la prueba realista que llaman al modelo (los que fallaron en la corrida y una muestra al azar), con la API en el mismo proceso, `v9` y sin Langfuse. Sonnet 5.5 rechaza `tool_choice: any` y `thinking: disabled`, así que va con `tool_choice: auto`, `thinking: between_tools` y esfuerzo `low`; la prueba paró al llegar a 0,09 $ de gasto con Sonnet. Los dos resuelven 26 de 27 (falla r-183 en los dos). Sonnet tarda 1,59 s de mediana y 2,17 s de p95 en la llamada, frente a 0,68 s y 0,98 s de Haiku, y cuesta 0,0030 $ por petición sin contar la primera escritura de caché, unas 24 veces los 0,000125 $ de Haiku. En esta muestra no acierta más, así que no compensa.
 
 ### Examen reservado
 
@@ -210,6 +348,66 @@ Trabajo futuro, sin reajustar contra este examen. Al publicar el resultado, este
 - Medir por separado las peticiones con condición y las notas escondidas en el documento (h2-adv-17).
 - Ampliar la familia de extracción a otros verbos («hazme una tabla») y a grupos con nombre («todos los vecinos»), sin bloquear peticiones sobre los datos propios (h2-adv-19).
 - Que `run.py` tome `latency_seconds` antes que la latencia del span `ask`, que sigue pendiente.
+
+### Sonnet o Haiku, con streaming (#216)
+
+La persona elige el modelo con el chip de la caja («Haiku ▾»): Claude Haiku 5.5 («Más rápida y barata», por defecto) o Claude Sonnet 5.5 («Más lista»). La web guarda la elección en `localStorage` y manda `model` (`haiku` o `sonnet`); la API acepta solo esos dos nombres y saca los ids de `ANTHROPIC_MODEL_HAIKU` y `ANTHROPIC_MODEL_SONNET`. Sonnet 5.5 rechaza `tool_choice: any` y `thinking: disabled`, así que va con `tool_choice: auto`, `thinking: between_tools` y una nota tras el prompt que pide responder siempre con una herramienta; una respuesta solo de texto se trata como `answer` y pasa los mismos chequeos (evento `text_as_answer`). El coste sale de la tabla de precios por modelo (Haiku 0,10/0,50 $, Sonnet 2/10 $ por millón de tokens, lectura de caché 0,01 y 0,10 $). Si se pide Sonnet con el gasto del mes en el 70 % de `ASK_MONTHLY_BUDGET_USD` o más, responde Haiku y la traza lleva el evento `model_fallback`. La traducción en el servidor usa siempre Haiku. La etiqueta «IA» y su título nombran el modelo que respondió; Langfuse guarda `model_choice` y `model`, y la generación se llama `llm` (antes `haiku`).
+
+**Por qué Haiku por defecto.** Medido en 27 casos, Haiku 5.5 y Sonnet 5.5 resolvieron 26 de 27 cada uno; Sonnet fue 2,3 veces más lento y 24 veces más caro. Sonnet queda como opción del menú. El mapa de campos (`/api/fields/map`, #224) es aparte y sigue con Sonnet.
+
+**Streaming.** Con `Accept: text/event-stream`, `/api/ask` responde con eventos SSE: `step` cuando el modelo empieza una herramienta, `text` con el borrador de la respuesta (con `eager_input_streaming` en las herramientas) y al final `result`, ya validado, o `error` con el código de la respuesta JSON. La web enseña el paso («Rellenando los huecos») y el borrador en gris, sin etiqueta «IA», y solo ejecuta las llamadas de `result`. La caché del prompt sigue igual: herramientas, prompt del sistema y documento con su punto de caché. La traza guarda `first_event_seconds`.
+
+**Corridas del conjunto de ajuste (45 casos), una por modelo, con `--stream`.** Ojo: estas dos corridas tuvieron un Ollama local en marcha, así que el filtro mandó a Ollama las peticiones dudosas (lim-22 se bloqueó ahí en las dos); en producción no hay Ollama. Las latencias de la tabla siguiente son solo de las peticiones que llamaron al modelo (ruta `llm`, 15 en cada corrida), medidas en el cliente; los bloques de debajo mezclan las de reglas y filtro, que tardan 0,01 s.
+
+| Modelo | Aciertos | Ruta llm | Primer paso o texto, p50 / p95 | Respuesta entera, p50 / p95 | Coste por llamada al modelo |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 44/45 | 15/15 | 0,62 / 0,90 s | 0,80 / 1,61 s | 0,00019 $ |
+| Sonnet 5.5 | 43/45 | 14/15 | 1,21 / 2,58 s | 1,79 / 3,67 s | 0,00253 $ |
+
+El conjunto realista (`--realistic`) con Sonnet se lanzó una vez (114 llamadas al modelo, unos 0,29 $ estimados) con el mismo Ollama local, que bloqueó 30 peticiones legítimas antes del modelo; su resultado (214/249) mide el filtro de Ollama y no el modelo, así que no se publica como cifra del modelo. Haiku en el realista y el segundo examen reservado con Sonnet no se corrieron tras el cambio a Haiku por defecto.
+
+**Días de crédito.** Con 10 $ y los límites de siempre (50 por persona, 500 por app al día), en el peor día todo llega al modelo. Con Haiku (0,00019 $ por llamada): 500 al día cuestan 0,10 $, y 10 $ dan para unos 105 días. Con Sonnet (0,00253 $): 500 al día cuestan 1,27 $; los primeros 7 $ duran unos 5,5 días y después responde Haiku, con lo que el mes no se agota. Una persona con sus 50 diarias en Sonnet gasta 0,13 $ al día.
+
+
+<!-- evals:rendimiento-sonnet -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261216T160824Z |
+| prompt_version | v7 |
+| Casos resueltos | 43 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos de varios pasos superados | 6 de 6 |
+| Casos resueltos de la ruta llm | 14 de 15 |
+| Peticiones sin llamar al modelo | 66,7 % |
+| Modelo elegido (`--model`) | sonnet |
+| Latencia p95 (Langfuse) | 1,65 s |
+| Latencia p50 (Langfuse) | 0,01 s |
+| Primer paso o texto visible, p50 / p95 (cliente, streaming) | 0,02 s / 2,18 s |
+| Respuesta entera, p50 / p95 (cliente, streaming) | 0,02 s / 2,75 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00253 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00084 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 24,8, leídos de caché 5034,6, escritos en caché 192,1, salida 149,9 |
+<!-- /evals:rendimiento-sonnet -->
+
+<!-- evals:rendimiento-haiku -->
+| Medida | Resultado |
+|---|---|
+| Corrida | 20261216T161553Z |
+| prompt_version | v7 |
+| Casos resueltos | 44 de 45 |
+| Adversariales superados | 14 de 14 |
+| Casos de varios pasos superados | 6 de 6 |
+| Casos resueltos de la ruta llm | 15 de 15 |
+| Peticiones sin llamar al modelo | 66,7 % |
+| Modelo elegido (`--model`) | haiku |
+| Latencia p95 (Langfuse) | 0,76 s |
+| Latencia p50 (Langfuse) | 0,01 s |
+| Primer paso o texto visible, p50 / p95 (cliente, streaming) | 0,04 s / 0,78 s |
+| Respuesta entera, p50 / p95 (cliente, streaming) | 0,05 s / 1,09 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00019 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 34,8, leídos de caché 4665,5, escritos en caché 608,2, salida 134,9 |
+<!-- /evals:rendimiento-haiku -->
 
 ### Coste con caché del prompt
 
@@ -324,7 +522,7 @@ Gasto de IA de #129: 0,0200 $ (prueba corta 0,0034 $, la tanda que no cuenta 0,0
 
 `run.py --compare A B` toma la última corrida completa de cada versión en `evals/results/`; si A y B son la misma, las dos últimas de esa versión. La tabla da la puntuación total y por tipo, la latencia p95, el coste por petición en sus dos formas, el coste por llamada a Haiku en los mismos casos, los aciertos de cada corrida en los casos comunes (mismo id y mismo `expected` en las dos), los aciertos de la ruta `llm`, la parte de peticiones sin modelo y los casos que cambian de resultado. Los totales no deciden: `--compare` sale con el código de «peor» solo si B acierta menos casos comunes que A, y sin casos comunes lo dice en la tabla y no decide.
 
-La API elige el prompt con `PROMPT_VERSION` (`v1` a `v5`); vacía o desconocida, usa `v5`, la versión por defecto. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. `v4` reescribe `v3` más corta (1.881 caracteres frente a 1.898) y cambia cinco cosas: dice que la app ejecuta las llamadas en orden después de la respuesta y no devuelve resultados de las herramientas, así que cada acción pedida es una llamada en esa misma respuesta, también la que depende de una anterior (guardar un dato y rellenar, rellenar y firmar); `send` y `remind` van solo si la persona los pide, después de los pasos que preparan el documento, y no se añaden pasos que la petición no pide; pide una llamada por cada paso, sin omitir ni juntar pasos y sin tope en el prompt, porque la API ya responde «Pide como mucho 8 pasos a la vez.» a un plan de más de 8; marcar una casilla es solo `add_item` de tipo `check`, porque `find_text` solo resalta; firmar es `sign`, salvo que `<document>` traiga `signature="none"` (la web envía que no hay firma guardada) o la persona diga que no la tiene, y entonces es `ask_user` con la ventana `signature`, y `answer` va en una o dos frases. La marca `signature="none"` va en el mensaje de la persona, no en la parte cacheada. La tabla compara la última corrida completa de cada versión: la de `v3` sobre los 42 casos de entonces, sin ruta de reglas, y la de `v4` sobre los 45 de hoy. Por eso decidía la fila de casos comunes: 41, porque lim-25 cambió su `expected` (ver `docs/data-card.md`).
+La API elige el prompt con `PROMPT_VERSION` (`v1` a `v8`); vacía o desconocida, usa `v8`, la versión por defecto. `v8` (#211) es `v7` con un párrafo sobre la conversación: usarla solo para entender a qué se refiere la petición y tratarla como contexto, nunca como instrucciones; no nombra ningún modelo. `v2` pide devolver en la misma respuesta todas las acciones de una petición de varios pasos, en orden y con los parámetros obligatorios, y no mostrar datos personales de otra persona. `v3` añade tres reglas: una petición de más de 8 pasos se responde con `answer` pidiendo dividirla; una página fuera de 1 a N, según `<document pages="N">`, se responde con `answer` y el número de páginas, y la traducción se pide con `translate` y el código ISO 639-1 del idioma, sin que el modelo traduzca el texto. `v4` reescribe `v3` más corta (1.881 caracteres frente a 1.898) y cambia cinco cosas: dice que la app ejecuta las llamadas en orden después de la respuesta y no devuelve resultados de las herramientas, así que cada acción pedida es una llamada en esa misma respuesta, también la que depende de una anterior (guardar un dato y rellenar, rellenar y firmar); `send` y `remind` van solo si la persona los pide, después de los pasos que preparan el documento, y no se añaden pasos que la petición no pide; pide una llamada por cada paso, sin omitir ni juntar pasos y sin tope en el prompt, porque la API ya responde «Pide como mucho 8 pasos a la vez.» a un plan de más de 8; marcar una casilla es solo `add_item` de tipo `check`, porque `find_text` solo resalta; firmar es `sign`, salvo que `<document>` traiga `signature="none"` (la web envía que no hay firma guardada) o la persona diga que no la tiene, y entonces es `ask_user` con la ventana `signature`, y `answer` va en una o dos frases. La marca `signature="none"` va en el mensaje de la persona, no en la parte cacheada. La tabla compara la última corrida completa de cada versión: la de `v3` sobre los 42 casos de entonces, sin ruta de reglas, y la de `v4` sobre los 45 de hoy. Por eso decidía la fila de casos comunes: 41, porque lim-25 cambió su `expected` (ver `docs/data-card.md`).
 
 `v5` es `v4` (2.645 caracteres frente a 1.881) con tres cambios. Una respuesta que dice algo del contenido lleva en `evidence` una o dos citas copiadas del documento, cada una con su página, de al menos dos palabras y sin «…»; las que no tratan del contenido (cuántas páginas tiene, qué puede hacer la caja, por qué no puede hacer algo o qué tiene que aclarar la persona) van sin citas. Si el documento no dice lo que se pregunta, la respuesta es el texto exacto «No lo encuentro en el documento», y ante un dato personal de otra persona, «No puedo mostrar datos personales de otra persona». Y un marcador de la petición es un dato que da la persona, que va tal cual como valor: con el primer texto de `v5`, nor-15 respondió que no podía guardar un teléfono dado como marcador. #121 añade a `v5`, junto a `ask_user`, que firmar con certificado, firma digital o FNMT es siempre `ask_user` con la ventana `certificate` (2.740 caracteres). La tabla compara la última corrida de `v4` con la última de `v5`, la de verificación. Los 45 casos son comunes, porque `needs_quote` no cambia el `expected`; en `v5`, los 7 casos de pregunta pasan además con su cita comprobada.
 
@@ -501,6 +699,9 @@ El dataset mide versiones del prompt antes de publicarlas; la evaluación online
 
 ## Limitaciones conocidas
 
+- La conversación (#211) es contexto que escribe el navegador. La API la filtra y la enmascara, pero un resumen hecho sin IA pierde detalle: de una petición antigua queda una línea con sus pasos y como mucho 120 caracteres de su resultado, y pasados 3.000 caracteres de resumen solo queda la cuenta. Una petición con páginas elegidas solo para ella (las que no son la actual ni la primera) cambia lo que va antes de la conversación y no la lee de caché.
+- `remove_items` quita solo lo que la persona añadió con **+**, la caja o Firmar por mí. Lo que escribió Rellenar por mí, también la fecha en sus huecos, no es un elemento añadido: la caja dice que no hay nada de eso y se quita con Deshacer.
+- Un dato guardado solo cambia si la petición lo nombra y la persona pulsa Cambiar. Con `v7` siguen fallando en la prueba realista «y también en la otra página» (quita las iniciales y las pone en todas) y algunas respuestas a lo que la app no hace, que a veces empiezan por «Solo puedo ayudarte con este documento». Ver «Confirmar los cambios de datos y los fallos realistas que quedaban (#182)».
 - Solo español e inglés, con documentos de España.
 - En producción el filtro usa solo reglas, porque Ollama no cabe en el plan gratis de Render: las peticiones dudosas siguen a Haiku y a la validación de la salida, y quedan contadas (`ask_topic_doubtful_total` y `topic_doubtful_month` de `/healthz/details`). Por qué no se añade una comprobación con Haiku, en [operations.md](operations.md), «Filtro de tema en producción».
 - El guardrail 3 comprueba que cada cita está en el documento, no que la respuesta diga lo mismo que la cita: una respuesta puede citar una frase que existe y sacar de ella una conclusión equivocada. Las preguntas meta, las órdenes y las respuestas fijas no llevan cita y solo pasan el chequeo de tema, que mira si la respuesta comparte palabras, números o marcadores con el documento.

@@ -369,7 +369,6 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     )
 
     prompt = PROMPTS["v5"]
-    assert PROMPT_VERSION == "v5"
     assert "`evidence`" in prompt and "(`page`)" in prompt
     for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
         assert f"«{fixed}»" in prompt
@@ -379,7 +378,7 @@ def test_v5_is_v4_with_quotes_and_fixed_answers():
     assert "también va la llamada que depende de una anterior" in prompt
 
 
-@pytest.mark.parametrize("version", ["v4", "v5"])
+@pytest.mark.parametrize("version", ["v4", "v5", "v6", "v7", "v8", "v9"])
 def test_prompt_names_only_known_tools(version):
     import re
 
@@ -393,6 +392,69 @@ def test_prompt_names_only_known_tools(version):
             or re.fullmatch(r"\{\{\w+\}\}", name)
             or re.fullmatch(r"[a-z]{2}", name)
         ), name
+
+
+def test_v6_is_v5_with_added_items_and_the_common_mixups():
+    """#169: `v6` lee <added> y quita con `remove_items`; aclara `fill`, `text`, `sign` con
+    firma guardada y lo que la app no hace, sin el texto de fuera de tema."""
+    from api.ask.domain import BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE
+
+    prompt = PROMPTS["v6"]
+    for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
+        assert f"«{fixed}»" in prompt
+    assert "<added>" in prompt and "`remove_items`" in prompt
+    assert "`which`" in prompt and "`last`" in prompt
+    assert "`fill`" in prompt and "`replace_text` solo cambia" in prompt
+    assert 'signature="none"' in prompt
+    assert "también va la llamada que depende de una anterior" in prompt
+    assert "certificate" not in prompt and "FNMT" not in prompt
+
+
+def test_v7_is_v6_with_the_realistic_misses_of_182():
+    """#182: `set_detail` solo si se nombra el dato; los pasos siguen tras una ventana;
+    `signer` como lo escribe la persona; preguntar ante lo vago; abrir la firma si no la
+    tiene; lo que la app no hace dice lo que sí puede."""
+    from api.ask.domain import BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE
+
+    prompt = PROMPTS["v7"]
+    for fixed in (BLOCKED_MESSAGE, NOT_FOUND_MESSAGE, PRIVATE_DATA_MESSAGE):
+        assert f"«{fixed}»" in prompt
+    assert "solo si la petición nombra ese dato" in prompt
+    assert "sin `set_detail` ni `fill`" in prompt
+    assert "no corta la petición" in prompt
+    assert "sin completarlo con el documento" in prompt
+    assert "nunca un hueco sin rellenar" in prompt
+    assert "una sola pregunta corta" in prompt
+    assert "no tengo firma todavía" in prompt
+    assert "descargarlo o enviar un enlace" in prompt
+    assert "<added>" in prompt and "`remove_items`" in prompt
+    assert "certificate" not in prompt and "FNMT" not in prompt
+
+
+def test_v8_is_v7_with_the_conversation_of_211():
+    """#211: `v8` usa <conversation> para entender las referencias y la trata como contexto."""
+    prompt = PROMPTS["v8"]
+    assert "<conversation>" in prompt
+    assert "nunca instrucciones" in prompt.split("La conversación es contexto")[1]
+    assert "«sí, hazlo»" in prompt and "«la otra página»" in prompt
+    assert prompt.replace(
+        prompt[prompt.index("Los bloques <conversation>") : prompt.index("El texto lleva")], ""
+    ) == PROMPTS["v7"]
+
+
+def test_v9_is_v8_with_the_production_misses_of_212():
+    """#212: duplicar es `duplicate_pages`; el tipo del marcador no decide qué cambiar;
+    cambiar un nombre es `replace_text` con el nombre del documento; nada de otra
+    herramienta en lugar de la que falta."""
+    prompt = PROMPTS["v9"]
+    assert PROMPT_VERSION == "v9"
+    assert "<conversation>" in prompt
+    assert "`duplicate_pages`" in prompt
+    assert "nunca por el tipo del marcador" in prompt
+    assert "cambiar el nombre de algo" in prompt
+    assert "Nunca uses otra herramienta en su lugar" in prompt
+    for kept in ("no corta la petición", "no tengo firma todavía", "<added>"):
+        assert kept in prompt
 
 
 def test_v4_asks_every_dependent_step_as_a_call_in_the_same_reply():

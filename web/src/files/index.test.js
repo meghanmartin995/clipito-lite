@@ -130,6 +130,22 @@ describe('recordOf y docOf', () => {
     fills: { d_name: 'Ana' }, pdfEdits: {}, filledOnce: true, filledAt: 5, stage: 'done', mine: 'sig', signedAt: 99,
   });
 
+  test('recordOf y docOf conservan el estado de las preguntas guiadas y el lado del relleno: una recarga no las empieza otra vez', () => {
+    expect(files.docOf(files.recordOf({ ...doc(), guide: 'stopped', fieldSide: 'titular' }))).toMatchObject({ guide: 'stopped', fieldSide: 'titular' });
+    expect(files.docOf(files.recordOf({ ...doc(), guided: true })).guide).toBe('asking');
+    const fresh = files.docOf(files.recordOf(doc()));
+    expect(fresh.guide).toBeUndefined();
+    expect(fresh.fieldSide).toBeUndefined();
+  });
+
+  test('recordOf y docOf conservan el lado elegido y si el documento ya tuvo tu firma', () => {
+    const rec = files.recordOf({ ...doc(), side: 'arrendatario', signedOnce: true });
+    expect(files.docOf(rec)).toMatchObject({ side: 'arrendatario', signedOnce: true });
+    const none = files.docOf(files.recordOf(doc()));
+    expect(none.side).toBeUndefined();
+    expect(none.signedOnce).toBeUndefined();
+  });
+
   test('recordOf y docOf conservan adds, stage, mine y signedAt', () => {
     const rec = files.recordOf(doc());
     expect(rec.pages).toHaveLength(1);
@@ -223,5 +239,31 @@ describe('PDF firmado guardado', () => {
     await fresh();
     expect((await files.listFiles()).map(f => f.id)).toEqual(['v1']);
     expect(await files.findSignedCopy('v1')).toBeNull();
+  });
+});
+
+describe('conversation of the box (#211)', () => {
+  const talk = { dropped: 0, turns: [{ request: 'cuánto es la renta', steps: [], answer: { text: '420 €', evidence: [] }, at: 1 }] };
+
+  test('survives a new session and goes and comes back with its file', async () => {
+    await files.saveFile({ id: 'c1', name: 'a', pages: [], sources: [] });
+    await files.saveConversation('c1', talk);
+    await fresh();
+    expect(await files.findConversation('c1')).toEqual(talk);
+    const removed = await files.removeFile('c1');
+    expect(await files.findConversation('c1')).toBeNull();
+    await files.restoreFile(removed);
+    expect(await files.findConversation('c1')).toEqual(talk);
+  });
+
+  test('can come before the first save of its file, goes with a removal, and Olvidar deletes it', async () => {
+    await files.saveConversation('early', talk);
+    expect(await files.findConversation('early')).toEqual(talk);
+    expect(await files.removeFile('early')).toBeNull();
+    expect(await files.findConversation('early')).toBeNull();
+    await files.saveFile({ id: 'c2', name: 'a', pages: [], sources: [] });
+    await files.saveConversation('c2', talk);
+    await files.forgetFiles();
+    expect(await files.findConversation('c2')).toBeNull();
   });
 });

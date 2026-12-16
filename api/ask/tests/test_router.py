@@ -186,9 +186,9 @@ def test_names_and_addresses_go_out_masked_and_come_back_in_the_answer(setup):
     )
 
 
-def test_eleventh_request_of_a_client_is_limited(setup):
+def test_request_after_the_daily_limit_is_limited(setup):
     s = setup([tool_use("fill", {})])
-    for _ in range(10):
+    for _ in range(50):
         assert s.post().status_code == 200
     response = s.post()
     assert response.status_code == 429
@@ -202,7 +202,7 @@ def test_eleventh_request_of_a_client_is_limited(setup):
 def test_question_after_the_limit_is_answered(setup):
     evidence = [{"quote": "Renta 850 EUR", "page": 1}]
     s = setup([tool_use("answer", {"text": "Son 850 EUR", "evidence": evidence})])
-    for _ in range(10):
+    for _ in range(50):
         assert (
             s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code == 200
         )
@@ -213,7 +213,7 @@ def test_question_after_the_limit_is_answered(setup):
         "evidence": evidence,
     }
     usage = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
-    assert (usage.client, usage.client_questions, usage.app) == (10, 1, 11)
+    assert (usage.client, usage.client_questions, usage.app) == (50, 1, 51)
 
 
 def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
@@ -223,9 +223,9 @@ def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
     )
     statuses = [
         s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code
-        for _ in range(12)
+        for _ in range(52)
     ]
-    assert statuses == [200] * 12
+    assert statuses == [200] * 52
     s.anthropic.kwargs = None
     response = s.post("¿cuánto es la renta?", page_text="Renta 850 EUR")
     assert response.status_code == 429
@@ -236,10 +236,10 @@ def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
     assert s.anthropic.kwargs is None
 
 
-def test_default_limits_answer_429_on_the_eleventh(setup):
+def test_default_limits_answer_429_on_the_fifty_first(setup):
     s = setup([tool_use("fill", {})], environ={})
-    statuses = [s.post().status_code for _ in range(11)]
-    assert statuses == [200] * 10 + [429]
+    statuses = [s.post().status_code for _ in range(51)]
+    assert statuses == [200] * 50 + [429]
     assert s.post().json() == {
         "detail": ACTIONS_LIMIT_MESSAGE,
         "error": "actions_limit_reached",
@@ -248,12 +248,12 @@ def test_default_limits_answer_429_on_the_eleventh(setup):
 
 def test_rules_order_works_after_the_daily_limit(setup):
     s = setup([tool_use("fill", {})], environ={"ASK_QUESTION_LIMIT": "1"})
-    assert [s.post().status_code for _ in range(10)] == [200] * 10
-    # La once gasta la única pregunta: el modelo planea una acción.
+    assert [s.post().status_code for _ in range(50)] == [200] * 50
+    # La 51 gasta la única pregunta: el modelo planea una acción.
     assert s.post().json()["error"] == "actions_limit_reached"
     today = s.use_case._clock.today()
     spent = s.usage.find(today, "client-1", "testclient")
-    assert (spent.client, spent.client_questions, spent.app) == (10, 1, 11)
+    assert (spent.client, spent.client_questions, spent.app) == (50, 1, 51)
     s.anthropic.kwargs = None
     response = s.post("Fírmalo")
     assert response.status_code == 200
@@ -493,7 +493,8 @@ def own(monkeypatch):
         },
     )
     monkeypatch.delenv("ASK_OWN_KEY_LIMIT", raising=False)
-    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL_SONNET", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL_HAIKU", raising=False)
     wiring._own_key_usage.cache_clear()
     yield state
     wiring._own_key_usage.cache_clear()
@@ -514,10 +515,19 @@ def test_own_key_request_uses_claude_with_that_key(setup, own):
 def test_own_key_request_uses_anthropic_model_of_the_environment(
     setup, own, monkeypatch
 ):
-    monkeypatch.setenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("ANTHROPIC_MODEL_SONNET", "claude-haiku-5-5")
     s = setup()
-    assert s.post(headers=OWN_HEADERS).status_code == 200
+    assert s.post(headers=OWN_HEADERS, model="sonnet").status_code == 200
     assert own.client.kwargs["model"] == "claude-haiku-5-5"
+
+
+def test_own_key_request_uses_the_model_the_person_chose(setup, own):
+    s = setup()
+    response = s.post(headers=OWN_HEADERS, model="sonnet")
+    assert response.status_code == 200
+    assert own.client.kwargs["model"] == "claude-sonnet-5-5"
+    assert own.client.kwargs["tool_choice"] == {"type": "auto"}
+    assert response.json()["model"] == "claude-sonnet-5-5"
 
 
 def test_own_key_is_trimmed_before_use(setup, own):
@@ -539,7 +549,7 @@ def test_blank_own_key_is_treated_as_absent(setup, own, value):
 
 def test_own_key_requests_do_not_count_for_app_limits(setup, own):
     s = setup([tool_use("fill", {})])
-    for _ in range(10):
+    for _ in range(50):
         assert s.post().status_code == 200
     assert s.post().status_code == 429
     before = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
@@ -547,7 +557,7 @@ def test_own_key_requests_do_not_count_for_app_limits(setup, own):
     assert response.status_code == 200
     after = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
     assert after == before
-    assert after.client == 10
+    assert after.client == 50
 
 
 def test_own_key_limit_returns_429(setup, own, monkeypatch):
@@ -1008,6 +1018,7 @@ def test_translation_in_the_request_returns_translation_and_model(setup):
         "language": "en",
         "text": "Rent 850",
         "partial": False,
+        "model": "claude-haiku-5-5",
     }
     assert body["model"] == "claude-haiku-5-5"
     assert [c["name"] for c in body["tool_calls"]] == ["translate"]
@@ -1093,3 +1104,72 @@ def test_web_off_topic_text_is_the_blocked_message_of_the_api():
     for text in (service, app, fake):
         variants = re.findall(r"Solo puedo ayudarte con este documento[^'\"]*", text)
         assert set(variants) == {BLOCKED_MESSAGE}
+
+
+# --- Modelo elegido y streaming (#216) ---
+
+STREAM_HEADERS = {**HEADERS, "Accept": "text/event-stream"}
+
+
+def _events(text: str) -> list[tuple[str, dict]]:
+    import json
+
+    found = []
+    for chunk in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in chunk.splitlines())
+        found.append((lines["event"], json.loads(lines["data"])))
+    return found
+
+
+def test_model_outside_the_list_is_422(setup):
+    s = setup([tool_use("fill", {})])
+    assert s.post(model="opus").status_code == 422
+    assert s.anthropic.kwargs is None
+
+
+def test_stream_sends_steps_then_the_validated_result(setup):
+    evidence = [{"quote": "Renta 850", "page": 1}]
+    s = setup(
+        [
+            tool_use("fill", {}),
+            tool_use("answer", {"text": "La renta es 850", "evidence": evidence}),
+        ]
+    )
+    response = s.post(
+        "rellena y dime la renta", page_text="Renta 850", headers=STREAM_HEADERS
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = _events(response.text)
+    assert events[0] == ("step", {"type": "step", "name": "fill"})
+    assert ("text", {"type": "text", "text": "La renta es 850"}) in events
+    kind, result = events[-1]
+    assert kind == "result"
+    assert [c["name"] for c in result["tool_calls"]] == ["fill", "answer"]
+    assert result["model"] == "claude-haiku-5-5"
+    assert s.anthropic.streamed is True
+    assert s.tracer.traces[0].first_event_seconds is not None
+
+
+def test_stream_error_carries_the_json_status(setup):
+    s = setup([tool_use("fill", {})], error=_connection_error())
+    events = _events(s.post(headers=STREAM_HEADERS).text)
+    assert events == [
+        ("error", {"status": 502, "detail": "No se pudo atender la petición"})
+    ]
+
+
+def test_stream_limit_is_an_error_event_with_429(setup):
+    s = setup([tool_use("fill", {})], environ={"ASK_LIMIT_PER_CLIENT": "1"})
+    s.post(headers=STREAM_HEADERS)
+    kind, data = _events(s.post(headers=STREAM_HEADERS).text)[-1]
+    assert kind == "error"
+    assert data["status"] == 429
+    assert data["error"] == "actions_limit_reached"
+
+
+def test_without_stream_header_the_answer_is_json(setup):
+    s = setup([tool_use("fill", {})])
+    response = s.post()
+    assert response.headers["content-type"].startswith("application/json")
+    assert s.anthropic.streamed is False

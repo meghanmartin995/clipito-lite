@@ -7,6 +7,9 @@ import { inspectPdf, repairBytes, rewriteWithPdfjs } from './repair.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+/* pdf.js operator codes, to read what a page draws. */
+export const { OPS } = pdfjs;
+
 const NEEDED = pdfjs.PasswordResponses?.NEED_PASSWORD ?? 1;
 
 /* Safari on iPhone draws nothing on a canvas over this many pixels. */
@@ -28,15 +31,20 @@ async function openWithPdfjs(bytes, { askPassword, password } = {}) {
     password,
     ...pdfjsAssets(),
     cMapPacked: true,
+    fontExtraProperties: true, // the font's name, to tell bold titles (blanks.js)
   });
+  // a destroyed task does not always settle its promise: a cancelled password ends the wait itself, or the opening would hang
+  let stop;
+  const stopped = new Promise((resolve, reject) => { stop = reject; });
+  stopped.catch(() => {});
   task.onPassword = (update, reason) => {
     if (!askPassword) return task.destroy();
     askPassword(reason === NEEDED ? 'needed' : 'incorrect').then(p => {
-      if (p == null) { task.destroy(); cancelled = true; } else { used = p; update(p); }
+      if (p == null) { cancelled = true; task.destroy(); stop(new Error('Password cancelled')); } else { used = p; update(p); }
     });
   };
   try {
-    return { pdf: await task.promise, password: used };
+    return { pdf: await Promise.race([task.promise, stopped]), password: used };
   } catch (e) {
     if (cancelled) throw passwordCancelled(e);
     if (e?.name === 'PasswordException') throw damaged(e);

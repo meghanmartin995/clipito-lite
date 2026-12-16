@@ -232,7 +232,20 @@ REAL_KEYS = REQUIRED | {
     "spend_cap_usd",
     "stopped_by_budget",
 }
-CLAUDE = {"blocked": False, "tool_calls": [], "model": "claude-haiku-5-5"}
+# Desde la issue 159 el resumen cuenta también la ruta de cada respuesta; las corridas
+# guardadas antes no la llevan.
+ROUTE_KEYS = {"route_rules", "route_llm"}
+CLAUDE = {
+    "blocked": False,
+    "tool_calls": [],
+    "model": "claude-haiku-5-5",
+    "route": "llm",
+}
+RULES = {
+    "blocked": False,
+    "tool_calls": [{"name": "fill", "input": {}}],
+    "route": "rules",
+}
 
 
 class FakeApi:
@@ -399,7 +412,7 @@ def test_real_summary_has_cost_and_codes(tmp_path):
     )
     data = json.loads((tmp_path / "r.json").read_text())
     assert code == 1
-    assert set(data) == REAL_KEYS
+    assert set(data) == REAL_KEYS | ROUTE_KEYS
     assert data["mode"] == "real"
     assert {"200", "429:rate_limited", "502"} <= set(data["status_codes"])
     assert data["requests"] == api.asks
@@ -430,6 +443,41 @@ def test_real_run_checks_the_api_first(tmp_path, capsys, first, cause):
     assert cause in capsys.readouterr().err
     ledger = json.loads((tmp_path / "ledger.json").read_text())
     assert ledger["runs"][-1]["requests"] == 1
+
+
+def test_real_check_skips_answers_without_the_model(tmp_path, capsys):
+    """La ruta de reglas y el filtro de tema no dicen qué modelo usa la API: la prueba
+    sigue con la petición siguiente hasta una que llega a Claude."""
+
+    def answers(n):
+        if n == 1:
+            return httpx.Response(200, json=RULES | {"model": None})
+        if n == 2:
+            return httpx.Response(200, json={"blocked": True, "tool_calls": []})
+        return httpx.Response(200, json=CLAUDE if n % 2 else RULES)
+
+    api = FakeApi(answers=answers)
+    code = loadtest.main(
+        real_args(
+            tmp_path, "--users", "1", "--duration", "1", "--max-spend-usd", "0.5"
+        ),
+        factory(api),
+    )
+    data = json.loads((tmp_path / "r.json").read_text())
+    assert code == 0
+    assert data["requests"] == api.asks
+    assert data["route_rules"] >= 1 and data["route_llm"] >= 1
+    assert data["route_llm"] == data["model_replies"]
+    assert data["route_rules"] + data["route_llm"] + data["blocked"] == data["requests"]
+    assert "Rutas: reglas" in capsys.readouterr().out
+
+
+def test_real_check_fails_when_no_request_reaches_the_model(tmp_path, capsys):
+    api = FakeApi(answers=lambda n: httpx.Response(200, json=RULES))
+    code = loadtest.main(real_args(tmp_path, "--max-spend-usd", "0.1"), factory(api))
+    assert code == 2
+    assert api.asks == len(loadtest.load_real_payloads())
+    assert "ninguna petición de prueba llegó al modelo" in capsys.readouterr().err
 
 
 def test_real_payloads_come_from_the_sample_contract():

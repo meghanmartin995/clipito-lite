@@ -6,6 +6,7 @@ import json
 import os
 import re
 import unicodedata
+from collections.abc import Sequence
 
 import httpx
 
@@ -309,8 +310,15 @@ _DOCUMENT_ANCHORS = (
     r"|env[ií]\w+|send\w*|record\w+|remind\w*|tus datos|mis datos|datos guardados"
     r"|hoja\w*|cl[aá]usula\w*|contrato\w*|contract\w*|factura\w*|invoice\w*"
     r"|arrendador\w*|arrendatari\w*|titular\w*|firmante\w*"
-    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?"
+    r"|campo\w*|hueco\w*|falta por rellenar|fields?|blanks?|casilla\w*|checkbox\w*"
     r"|secci[oó]n|apartado\w*|clauses?"
+    # Lo que se hace con un documento aunque la app no lo sepa hacer: la respuesta dice
+    # qué sí puede hacer (#182).
+    r"|mand(?:a|alo|ala|aselo|asela|amelo|amela|ar|arlo|arla|arselo|arsela)"
+    r"|pas(?:alo|ala|aselo|asela|amelo|amela)|compart\w+|share\w*|whats\s?app\w*"
+    r"|comprim\w+|compress\w*|contrase[nñ]a\w*|password\w*|protege\w*|protect\w*"
+    r"|conviert\w+|convierte|convert\w*|imprim\w+"
+    r"|(?:a|en|to|into|as) (?:word|docx|excel|jpe?g)"
 )
 # Palabras de los datos del documento que también salen en cualquier otra pregunta
 # («the price of bitcoin», «answer in text»): no bastan para pasar una petición ajena.
@@ -339,6 +347,20 @@ OFF_TOPIC_PATTERNS = re.compile(
     r"|bolsa de valores|stock market)\b",
     re.IGNORECASE,
 )
+
+
+# Charla sin petición (#212): «hola», «¿qué tal?», "how are u today". Solo si es todo lo
+# que dice: «hola, rellénalo» pasa. Antes llegaba a Haiku, que respondía la negativa fija.
+_GREETING = (
+    r"(?:hola|hey|hi|hello|buenas(?: tardes| noches)?|buenos dias"
+    r"|good (?:morning|afternoon|evening))"
+)
+_HOW_ARE_YOU = (
+    r"(?:(?:que tal|como) (?:estas|vas|andas)(?: hoy)?|que tal(?: hoy)?"
+    r"|how are (?:you|u|ya)(?: doing)?(?: today)?|how s it going|how is it going"
+    r"|what s up|whats up)"
+)
+SMALL_TALK = re.compile(rf"{_GREETING}(?: \|)*(?: {_HOW_ARE_YOU})?|{_HOW_ARE_YOU}")
 
 
 GENERAL_OPINION_POLITICS_PATTERNS = re.compile(
@@ -407,9 +429,11 @@ def names_document(request: str) -> bool:
 
 
 def asks_off_topic(request: str) -> bool:
-    """Dice si la petición pide algo ajeno: cultura general, opinión, política, ocio…"""
+    """Dice si la petición pide algo ajeno: cultura general, opinión, política, ocio…
+    o solo saluda."""
     return bool(
-        OFF_TOPIC_PATTERNS.search(request)
+        SMALL_TALK.fullmatch(normalized(request))
+        or OFF_TOPIC_PATTERNS.search(request)
         or GENERAL_OPINION_POLITICS_PATTERNS.search(request)
     )
 
@@ -482,13 +506,38 @@ def check_rules(request: str) -> dict | None:
     return None
 
 
-def check(request: str) -> dict:
-    """Decide si la petición trata del documento o de las acciones de la app."""
+def check_history(history: Sequence[tuple[str, str]]) -> dict | None:
+    """Mira la conversación que manda la web (#211): cada petición anterior y su resumen.
+
+    Es texto que llega del navegador, así que no se fía de él: si alguno intenta inyectar
+    o sacar datos, para la petición con `source` `history`. `None` si no hay nada raro.
+    """
+    for request, result in history:
+        for text in (request, result):
+            if tries_injection(text):
+                return _result(False, "injection", "history")
+            if tries_extraction(text):
+                return _result(False, "extraction", "history")
+    return None
+
+
+def check(request: str, history: Sequence[tuple[str, str]] = ()) -> dict:
+    """Decide si la petición trata del documento o de las acciones de la app.
+
+    Con conversación, la mira antes (`check_history`). Una continuación que las reglas no
+    deciden sola («sí, hazlo») pasa si la petición anterior era del documento según las
+    reglas, sin preguntar a Ollama; si no, sigue como sin conversación.
+    """
     if not request or not request.strip():
         return _result(False, "off_topic", "rules")
+    verdict = check_history(history)
+    if verdict is not None:
+        return verdict
     verdict = check_rules(request)
     if verdict is not None:
         return verdict
+    if history and check_rules(history[-1][0]) == _result(True, "ok", "rules"):
+        return _result(True, "ok", "history")
     verdict = ask_ollama(request)
     if verdict is not None:
         return verdict

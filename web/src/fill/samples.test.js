@@ -59,6 +59,24 @@ describe('the date in the sample PDFs', () => {
     }
   });
 
+  test('the day and the month of the demo documents sit on the baseline of their underscores, not under them (#190)', async () => {
+    for (const name of ['demo/01-contrato-alquiler-habitacion.pdf', 'demo/02-autorizacion-excursion.pdf', 'demo/03-presupuesto-mural.pdf']) {
+      const pages = await read(name);
+      const { items } = pages.find(p => p.spots.some(s => s.key === 'date'));
+      const line = items.find(it => /_{3,}\s*(de|\/)\s*_{3,}/.test(it.str));
+      const spots = pages.flatMap(p => p.spots).filter(s => s.key === 'date');
+      expect(spots.map(s => s.part), name).toEqual(['day', 'month']);
+      for (const s of spots) {
+        expect(Math.abs(s.base - line.y), `${name} ${s.part}`).toBeLessThanOrEqual(0.5);
+        // the box the value is drawn in: from just under the baseline up to one size above it, so the value sits on the line
+        expect(s.y, name).toBeCloseTo(line.y - 0.2 * s.size, 1);
+        expect(s.y + s.h, name).toBeCloseTo(line.y + s.size, 1);
+        const fitted = service.fitFill({ ...s, value: service.dateValue(s, DAY) }, api.textWidth);
+        expect(service.linesBox(fitted).y, name).toBeCloseTo(s.y, 1);
+      }
+    }
+  });
+
   test('a date field gets the date and no blank of the page goes over a field', async () => {
     for (const name of ['formulario-domiciliacion.pdf', 'funny/domiciliacion-banco-siesta.pdf', 'funny/licencia-pasear-gato.pdf']) {
       const [{ spots }] = await read(name);
@@ -116,5 +134,26 @@ describe('a 146-character address in the samples with underscore blanks', () => 
         }
       });
     }
+  });
+});
+
+describe('the values of «label ____» blanks', () => {
+  const BLANKS = ['demo/01-contrato-alquiler-habitacion.pdf', 'demo/02-autorizacion-excursion.pdf', 'demo/03-presupuesto-mural.pdf', 'contrato-servicios.pdf', 'funny/alquiler-trastero-gnomos.pdf'];
+
+  test('sit on the line of their label, over the underscores, not below it', async () => {
+    let checked = 0;
+    for (const name of BLANKS) {
+      for (const { items, spots } of await read(name)) {
+        for (const s of spots.filter(s => s.kind === 'gap' && s.key !== 'check' && s.key !== 'date')) {
+          const label = items.filter(it => /_{2,}/.test(it.str) && it.x < s.x + 1 && it.x + it.w > s.x)
+            .sort((a, b) => Math.abs(a.y - s.base) - Math.abs(b.y - s.base))[0];
+          if (!label) continue;
+          const mid = s.y + s.h / 2;
+          expect(Math.abs(mid - label.y), `${name} ${s.key}`).toBeLessThanOrEqual(0.5 * s.size);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(6);
   });
 });

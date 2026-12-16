@@ -64,50 +64,113 @@ jobs:
       - name: Load test tests
         run: python -m pytest loadtest
 
-  e2e:
+  # Builds the web and API images as `docker compose up` does; nothing is pushed.
+  docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build web and api images
+        run: docker compose build web api
+      - name: Image sizes
+        run: docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E -- '-(web|api):'
+
+  # One job per Playwright project (two for chromium and webkit), so they run side
+  # by side. Each job installs only its own browser.
+  e2e-shard:
+    name: e2e-shard (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # chromium and webkit run every test and take longest, so each is split in two.
+          - { name: chromium-1, project: chromium, browser: chromium, shard: 1/2 }
+          - { name: chromium-2, project: chromium, browser: chromium, shard: 2/2 }
+          - { name: firefox, project: firefox, browser: firefox, shard: '' }
+          - { name: webkit-1, project: webkit, browser: webkit, shard: 1/2 }
+          - { name: webkit-2, project: webkit, browser: webkit, shard: 2/2 }
+          - { name: mobile, project: mobile, browser: chromium, shard: '' }
+          - { name: iphone, project: iphone, browser: webkit, shard: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            web/package-lock.json
-            e2e/package-lock.json
+      # node_modules for web and e2e, keyed by the lock files; a hit skips npm ci.
+      - name: Cache node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            web/node_modules
+            e2e/node_modules
+          key: modules-${{ runner.os }}-node24-${{ hashFiles('web/package-lock.json', 'e2e/package-lock.json') }}
       - name: Install web
+        if: steps.modules.outputs.cache-hit != 'true'
         working-directory: web
         run: npm ci
       - name: Install e2e
+        if: steps.modules.outputs.cache-hit != 'true'
         working-directory: e2e
         run: npm ci
-      # The browsers come from the GitHub cache, keyed by the Playwright version in
-      # the lock file; only a cache miss downloads them from the Playwright CDN.
-      - name: Cache browsers
+      # The browser comes from the GitHub cache, keyed by the browser and the
+      # Playwright version in the lock file.
+      - name: Cache browser
         id: browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
-      - name: Install browsers
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('e2e/package-lock.json') }}
+      # apt keeps the downloaded .deb files in a folder that is cached, so a
+      # cache hit installs the system packages without downloading them.
+      - name: Cache apt packages
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('e2e/package-lock.json') }}
+      - name: Point apt at the cached packages
+        run: |
+          mkdir -p ~/apt-archives/partial
+          printf 'Dir::Cache::Archives "%s/apt-archives";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\nAcquire::Retries "3";\nAcquire::http::Timeout "20";\n' "$HOME" | sudo tee /etc/apt/apt.conf.d/99ci-cache
+      - name: Install browser and system packages
         if: steps.browsers.outputs.cache-hit != 'true'
         working-directory: e2e
         timeout-minutes: 10
-        run: npx playwright install --with-deps
-      - name: Install browser system packages
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install system packages
         if: steps.browsers.outputs.cache-hit == 'true'
         working-directory: e2e
         timeout-minutes: 10
-        run: npx playwright install-deps
+        run: |
+          for attempt in 1 2 3; do
+            timeout 240 npx playwright install-deps ${{ matrix.browser }} && exit 0
+            echo "install-deps attempt $attempt failed"
+          done
+          exit 1
+      - name: Let the cache read the apt packages
+        run: sudo chown -R "$(id -u):$(id -g)" ~/apt-archives && rm -rf ~/apt-archives/partial ~/apt-archives/lock
       - name: Playwright tests
         working-directory: e2e
-        timeout-minutes: 20
-        run: npx playwright test
+        timeout-minutes: 15
+        run: npx playwright test --project=${{ matrix.project }} ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
       - name: Upload report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.name }}
           path: e2e/playwright-report/
           retention-days: 7
+
+  # Branch protection requires a check named `e2e`; it passes only when every shard passed.
+  e2e:
+    if: always()
+    needs: e2e-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All shards passed
+        run: |
+          echo "e2e-shard result: ${{ needs.e2e-shard.result }}"
+          test "${{ needs.e2e-shard.result }}" = success

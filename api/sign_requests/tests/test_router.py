@@ -196,6 +196,7 @@ def test_huge_base64_is_refused_before_decoding(client):
     ("path", "limit", "field"),
     [
         ("/api/sign-requests", SEND_BODY_BYTES, "document"),
+        ("/api/sign-requests/share", SEND_BODY_BYTES, "document"),
         ("/api/sign-requests/signer/sign", SIGN_BODY_BYTES, "document"),
         ("/api/sign-requests/signer/signature", SIGNATURE_BODY_BYTES, "png"),
         ("/api/sign-requests/signer/decline", DECLINE_BODY_BYTES, "reason"),

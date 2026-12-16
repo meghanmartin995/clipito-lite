@@ -1,7 +1,8 @@
-/* DOM of the ask box: waiting dots, the step bar and the help text. Texts from the API go in with textContent. */
+/* DOM of the ask box: the status line while it waits, the step bar and the help text. Texts from the API go in with textContent. */
+import { showStatus, READING_DOCUMENT, THINKING, THINKING_HINT, WAKING_HINT, LONG_HINT } from '../status/index.js';
+
 export const PLACEHOLDER = 'Di lo que necesitas';
 export const MAX_REQUEST_LENGTH = 1000;
-const LOW_REMAINING = 3;
 const UNDO_ALL_MS = 8000;
 const UNDO_ALL_AFTER_LEAVE_MS = 2500;
 const RATINGS = [
@@ -35,21 +36,25 @@ const TEXTS = {
     did: 'He hecho:',
     done: 'Hecho',
     cancelled: 'cancelado',
+    change: 'Cambiar',
+    cancel: 'Cancelar',
+    changeDetail: (field, value) => `¿Cambiar ${field} a ${value}?`,
+    details: { name: 'tu nombre', dni: 'tu DNI', address: 'tu domicilio', email: 'tu correo', phone: 'tu teléfono', iban: 'tu IBAN' },
     actions: {
-      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página',
+      open_file: 'abrir un documento', delete_pages: 'borrar páginas', rotate_pages: 'girar páginas', move_page: 'mover una página', duplicate_pages: 'duplicar páginas',
       fill: 'rellenar los huecos', set_detail: 'cambiar un dato', sign: 'firmar',
       add_item: { date: 'poner la fecha', signature: 'añadir una firma', initials: 'poner las iniciales', stamp: 'poner el sello', text: 'añadir un texto', check: 'poner una marca', other: 'añadir un elemento' },
       replace_text: 'cambiar un texto', find_text: 'buscar un texto', download: 'descargar el documento', undo: 'deshacer', redo: 'rehacer',
       ask_user: { details: 'pedirte tus datos', signature: 'pedirte la firma', signer: 'preguntar quién firma', certificate: 'pedirte el certificado', other: 'pedirte un dato' },
-      send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir',
+      send: 'preparar el envío', remind: 'copiar el recordatorio', translate: 'traducir', remove_items: 'quitar lo añadido',
     },
     doing: {
-      open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página',
+      open_file: 'Abriendo un documento', delete_pages: 'Borrando páginas', rotate_pages: 'Girando páginas', move_page: 'Moviendo una página', duplicate_pages: 'Duplicando páginas',
       fill: 'Rellenando los huecos', set_detail: 'Cambiando un dato', sign: 'Firmando',
       add_item: { date: 'Poniendo la fecha', signature: 'Añadiendo una firma', initials: 'Poniendo las iniciales', stamp: 'Poniendo el sello', text: 'Añadiendo un texto', check: 'Poniendo una marca', other: 'Añadiendo un elemento' },
       replace_text: 'Cambiando un texto', find_text: 'Buscando un texto', download: 'Descargando el documento', undo: 'Deshaciendo', redo: 'Rehaciendo',
       ask_user: { details: 'Pidiéndote tus datos', signature: 'Pidiéndote la firma', signer: 'Preguntando quién firma', certificate: 'Pidiéndote el certificado', other: 'Pidiéndote un dato' },
-      send: 'Preparando el envío', remind: 'Copiando el recordatorio', translate: 'Traduciendo',
+      send: 'Preparando el envío', remind: 'Copiando el recordatorio', translate: 'Traduciendo', remove_items: 'Quitando lo añadido',
     },
   },
   en: {
@@ -75,24 +80,40 @@ const TEXTS = {
     did: 'Done:',
     done: 'Done',
     cancelled: 'cancelled',
+    change: 'Change',
+    cancel: 'Cancel',
+    changeDetail: (field, value) => `Change ${field} to ${value}?`,
+    details: { name: 'your name', dni: 'your ID number', address: 'your address', email: 'your email', phone: 'your phone', iban: 'your IBAN' },
     actions: {
-      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page',
+      open_file: 'opened a document', delete_pages: 'deleted pages', rotate_pages: 'rotated pages', move_page: 'moved a page', duplicate_pages: 'duplicated pages',
       fill: 'filled the blanks', set_detail: 'changed a detail', sign: 'signed',
       add_item: { date: 'added the date', signature: 'added a signature', initials: 'added initials', stamp: 'added the stamp', text: 'added a text', check: 'added a mark', other: 'added an item' },
       replace_text: 'replaced a text', find_text: 'found a text', download: 'downloaded the document', undo: 'undid', redo: 'redid',
       ask_user: { details: 'asked for your details', signature: 'asked for your signature', signer: 'asked who signs', certificate: 'asked for your certificate', other: 'asked you for a detail' },
-      send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated',
+      send: 'prepared the sending', remind: 'copied the reminder', translate: 'translated', remove_items: 'removed what you added',
     },
     doing: {
-      open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page',
+      open_file: 'Opening a document', delete_pages: 'Deleting pages', rotate_pages: 'Rotating pages', move_page: 'Moving a page', duplicate_pages: 'Duplicating pages',
       fill: 'Filling the blanks', set_detail: 'Changing a detail', sign: 'Signing',
       add_item: { date: 'Adding the date', signature: 'Adding a signature', initials: 'Adding initials', stamp: 'Adding the stamp', text: 'Adding a text', check: 'Adding a mark', other: 'Adding an item' },
       replace_text: 'Replacing a text', find_text: 'Finding a text', download: 'Downloading the document', undo: 'Undoing', redo: 'Redoing',
       ask_user: { details: 'Asking for your details', signature: 'Asking for your signature', signer: 'Asking who signs', certificate: 'Asking for your certificate', other: 'Asking you for a detail' },
-      send: 'Preparing the sending', remind: 'Copying the reminder', translate: 'Translating',
+      send: 'Preparing the sending', remind: 'Copying the reminder', translate: 'Translating', remove_items: 'Removing what you added',
     },
   },
 };
+
+const DETAIL_SHOWN = 60;
+
+/* The question before set_detail saves a detail: «¿Cambiar tu DNI a 4471?». key is the schema's (id is the DNI); a long
+   value is cut with «…». Returns '' for a key that is not one of the six details. */
+export function detailQuestion(key, value, lang = 'es') {
+  const t = TEXTS[lang === 'en' ? 'en' : 'es'];
+  const field = t.details[key === 'id' ? 'dni' : key];
+  if (!field) return '';
+  const text = String(value ?? '').trim();
+  return t.changeDetail(field, text.length > DETAIL_SHOWN ? `${text.slice(0, DETAIL_SHOWN - 1).trimEnd()}…` : text);
+}
 
 /* The name shown for a model id: «Claude Haiku 5.5» for claude-haiku-5-5, `local` («modelo local») for any other id,
    none for no id (the device model has its own sentence). The id itself stays in the AI mark of the PDF. */
@@ -154,20 +175,32 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     send.disabled = !input.value.trim();
   }
 
+  let waiting = null; // the status line of the box while it waits
+
+  /* One status line in the box: kind is the class of its answer (waiting or waking). */
+  function waitLine(kind, opts) {
+    waiting?.close();
+    const line = root.createElement('div');
+    line.className = `answer glass ${kind}`;
+    out.replaceChildren(line);
+    waiting = showStatus({ ...opts, mount: line, lang, doc: root });
+  }
+
+  /* While the box reads the document; showThinking() once the request goes to the model. */
   function startWaiting() {
     hideFinished();
     send.disabled = true;
-    out.innerHTML = '<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
+    waitLine('waiting', { text: READING_DOCUMENT, hint: LONG_HINT });
   }
 
-  /* Swaps the dots for the calm «Waking up…» line while the API wakes. */
+  function showThinking() {
+    if (out.querySelector('.waiting')) waiting?.update({ text: THINKING, hint: THINKING_HINT });
+  }
+
+  /* Swaps the line for the calm «Waking up…» while the API wakes, and says why at once. */
   function showWaking() {
     if (out.querySelector('.waking')) return;
-    const line = root.createElement('div');
-    line.className = 'answer glass waking';
-    line.setAttribute('role', 'status');
-    line.textContent = texts.waking;
-    out.replaceChildren(line);
+    waitLine('waking', { text: texts.waking, hint: WAKING_HINT, hintAfterMs: 0 });
   }
 
   /* One calm line in the box, with an optional button: action is { label, onClick }. */
@@ -190,8 +223,40 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   function stopWaiting() {
-    if (out.querySelector('.dots, .waking')) out.innerHTML = '';
+    if (out.querySelector('.waiting, .waking, .pending')) out.innerHTML = '';
+    waiting?.close();
+    waiting = null;
     syncSend();
+  }
+
+  /* What the model is doing while it answers (a streamed event): a step it starts, as «Rellenando los huecos» next to the
+     dots, or the draft of its answer. Nothing runs from here: the steps run only after the API validates them, and the
+     validated answer replaces the draft. event: { type: 'step', name } or { type: 'text', text }. */
+  function showProgress(event) {
+    const bubble = out.querySelector('.answer.pending') ?? out.querySelector('.answer.waiting, .answer.waking') ?? out.querySelector('.dots')?.closest('.answer');
+    if (!bubble) return;
+    bubble.classList.add('pending');
+    if (event?.type === 'step') {
+      const doing = nameIn(texts.doing, { name: event.name });
+      if (!doing || bubble.querySelector('.anstext')) return;
+      let line = bubble.querySelector('.doing');
+      if (!line) {
+        line = root.createElement('span');
+        line.className = 'doing';
+        bubble.append(line);
+      }
+      line.textContent = doing;
+    } else if (event?.type === 'text' && typeof event.text === 'string' && event.text.trim()) {
+      let draft = bubble.querySelector('.anstext');
+      if (!draft) {
+        draft = root.createElement('span');
+        draft.className = 'anstext draft';
+        waiting?.close(); // the draft takes the place of the status line
+        waiting = null;
+        bubble.replaceChildren(draft);
+      }
+      draft.textContent = event.text;
+    }
   }
 
   /* The tooltip of the IA label: which AI answers, by the model that did. */
@@ -231,13 +296,31 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     };
     const labelled = Boolean(currentModel || currentRoute);
     for (const answer of out.querySelectorAll('.answer:not(.notice):not(.waking)')) {
-      if (answer.querySelector('.dots')) continue;
-      const tag = answer.querySelector(':scope > .ai');
-      if (!labelled) tag?.remove();
-      else if (tag) mark(tag);
-      else answer.prepend(aiTag());
+      if (answer.classList.contains('waiting') || answer.querySelector('.dots') || answer.classList.contains('pending')) continue;
+      const tag = answer.querySelector(':scope > .ansmeta > .ai');
+      if (!labelled) {
+        tag?.remove();
+        dropEmptyMeta(answer);
+      } else if (tag) mark(tag);
+      else metaRow(answer).prepend(aiTag());
     }
     bar?.querySelectorAll('.ai').forEach(mark);
+  }
+
+  /* The quiet row at the foot of an answer that holds its IA label and thumbs; made on first use. */
+  function metaRow(answer) {
+    let meta = answer.querySelector(':scope > .ansmeta');
+    if (!meta) {
+      meta = root.createElement('div');
+      meta.className = 'ansmeta';
+      answer.append(meta);
+    }
+    return meta;
+  }
+
+  function dropEmptyMeta(answer) {
+    const meta = answer.querySelector(':scope > .ansmeta');
+    if (meta && !meta.children.length) meta.remove();
   }
 
   function aiTag() {
@@ -274,15 +357,16 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     onRate = handler;
     chosen = null;
     root.querySelectorAll('.fb').forEach(group => group.remove());
+    out.querySelectorAll('.answer').forEach(dropEmptyMeta);
   }
 
-  /* The thumbs of the answer: after its IA label, or first in an answer without one (a blocked answer). */
+  /* The thumbs of the answer, in its meta row: after its IA label, or alone in an answer without one (a blocked answer). */
   function showAnswerFeedback() {
     const answer = out.querySelector('.answer:not(.notice):not(.waking)');
-    if (!onRate || !answer || answer.querySelector('.fb, .dots')) return;
-    const tag = answer.querySelector(':scope > .ai');
+    if (!onRate || !answer || answer.matches('.waiting') || answer.querySelector('.fb')) return;
+    const tag = answer.querySelector(':scope > .ansmeta > .ai');
     if (tag) tag.after(feedbackIcons());
-    else answer.prepend(feedbackIcons());
+    else metaRow(answer).prepend(feedbackIcons());
   }
 
   /* Marks the chosen thumb and disables both, in the bar and in the answer. */
@@ -392,10 +476,8 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     bar = null;
   }
 
-  function showRemaining(left) {
-    input.placeholder = left <= 0
-      ? texts.onlyQuestions
-      : left <= LOW_REMAINING ? `${PLACEHOLDER} · te quedan ${left}` : PLACEHOLDER;
+  function showLimited(limited) {
+    input.placeholder = limited ? texts.onlyQuestions : PLACEHOLDER;
   }
 
   function clearInput() {
@@ -408,5 +490,5 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     return `${texts.did} ${stepNames(steps).join(', ')}.`;
   }
 
-  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showThinking, showWaking, showNotice, stopWaiting, showProgress, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
 }

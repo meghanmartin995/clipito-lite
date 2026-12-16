@@ -1,21 +1,21 @@
 /* Finds the signature sites pdf/ does not («Firmado:», «Conforme:», «Signature:», «Signed:», a role alone on its line), chooses which site is the person's
-   (their details, the only party that still has blanks, the role words of the labels) and fits the signature to its line. Service: pure, imports nothing. */
+   (their details in the document's own text; otherwise the parties to ask about), where the text of each party is, and fits the signature to its line. Service: pure, imports nothing. */
 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = s => norm(s).replace(/[\s.\-]/g, '');
 const LABEL = /^\s*(fdo\b\.?|firma\b)/i;
-const BLANKS = /_{3,}|\.{6,}/;
-const IDENTITY = /\b[xyz]?\d{7,8}[a-z]\b|\b[a-hj-np-suvw]\d{7}[0-9a-j]\b|\b(d\.|dna?\.|sr\.|sra\.)\s+\p{Lu}/iu;
 const BELOW = 9; // % of the page height under a label that still counts as its column
 const BESIDE = 30; // % of the page width to the right of a label on its line
 
 const roleOf = label => norm(label).replace(/^(fdo\.?|firmado|firma|conforme|signature|signed)\s*,?\s*(por|de la|del|de|by|of the|of)?\s*:?\s*/, '').replace(/[:._\s]+$/, '');
 
-/* Role words as data: roots of who receives the document and of who issues it. Add words here, the logic does not change. */
-const RECIPIENT = ['arrendatario', 'inquilino', 'cliente', 'comprador', 'alumno', 'titular', 'solicitante', 'deudor', 'consumidor', 'usuario', 'padre', 'madre', 'tutor',
-  'tenant', 'lessee', 'client', 'customer', 'buyer', 'purchaser', 'student', 'holder', 'applicant', 'debtor', 'borrower', 'parent', 'guardian'];
-const ISSUER = ['arrendador', 'propietario', 'profesional', 'empresa', 'vendedor', 'proveedor', 'prestador', 'colegio', 'banco', 'acreedor', 'entidad',
-  'landlord', 'lessor', 'owner', 'provider', 'supplier', 'seller', 'vendor', 'company', 'contractor', 'school', 'bank', 'creditor', 'lender'];
+/* Role words as data: the roots of the parties a label can name. Add words here, the logic does not change. */
+const ROLES = ['arrendatario', 'inquilino', 'cliente', 'comprador', 'alumno', 'titular', 'solicitante', 'deudor', 'consumidor', 'usuario', 'padre', 'madre', 'tutor',
+  'arrendador', 'propietario', 'profesional', 'empresa', 'vendedor', 'proveedor', 'prestador', 'colegio', 'banco', 'acreedor', 'entidad',
+  'firmante', 'interesado', 'representante', 'avalista', 'fiador', 'cedente', 'cesionario', 'testigo', 'socio',
+  'tenant', 'lessee', 'client', 'customer', 'buyer', 'purchaser', 'student', 'holder', 'applicant', 'debtor', 'borrower', 'parent', 'guardian',
+  'landlord', 'lessor', 'owner', 'provider', 'supplier', 'seller', 'vendor', 'company', 'contractor', 'school', 'bank', 'creditor', 'lender',
+  'signer', 'signatory', 'witness', 'guarantor', 'representative', 'partner'];
 
 /* Every written form of a root: plural and, for -o and -or words, the feminine. */
 function forms(root) {
@@ -23,18 +23,18 @@ function forms(root) {
   const fem = /o$/.test(root) ? [`${stem}a`] : /or$/.test(root) ? [`${root}a`] : [];
   return [root, ...fem].flatMap(w => [w, `${w}s`, `${w}es`]);
 }
-const SIDE = new Map([...RECIPIENT.map(r => [r, 'recipient']), ...ISSUER.map(r => [r, 'issuer'])].flatMap(([r, side]) => forms(r).map(f => [f, side])));
-/* Who else can sign, with no side: they make a role line a site, but do not decide which site is the person's. */
-const NEUTRAL = ['firmante', 'interesado', 'representante', 'avalista', 'fiador', 'cedente', 'cesionario', 'testigo', 'socio', 'signer', 'signatory', 'witness', 'guarantor', 'representative', 'partner'];
-const ROLE_WORDS = new Set([...SIDE.keys(), ...NEUTRAL.flatMap(forms)]);
+const ROLE_WORDS = new Set(ROLES.flatMap(forms));
 /* Words that can go with a role on its line: articles, joins, «persona», «legal»… and the «a» of «arrendatario/a». */
 const ROLE_GLUE = new Set(['el', 'la', 'los', 'las', 'lo', 'the', 'a', 'y', 'e', 'o', 'u', 'and', 'or', 'de', 'del', 'of', 'persona', 'person', 'parte', 'party', 'legal', 'su', 'sus', 'his', 'her', 'its']);
 
-/* 'recipient', 'issuer' or null: whole words only, so "clientela" is no role, and null when a label names both sides. */
-export function roleSide(label) {
-  const words = norm(String(label || '').replace(/([a-z])([A-Z])/g, '$1 $2')).split(/[^a-z]+/);
-  const sides = new Set(words.map(w => SIDE.get(w)).filter(Boolean));
-  return sides.size === 1 ? [...sides][0] : null;
+const SIGN_WORD = /^(fdo\b\.?|firmado\b|firma\b|conforme\b|signature\b|signed\b)\s*,?\s*(?:(?:por|de la|del|de|by|of the|of)\b)?\s*:?\s*/;
+
+/* The role a label or a signature field names, as the document writes it, in lower case and without its article: «Fdo. El Arrendador:» is «arrendador»,
+   «sellerSignature» is «seller». '' when it names no role («Firma:», «Fdo.: Juan Pérez»). */
+export function roleName(label) {
+  const text = String(label || '').replace(/[_.…]{3,}/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const rest = text.replace(SIGN_WORD, '').replace(/\s+(firma|signature)$/, '').replace(/[\s:.,;]+$/, '').replace(/^(el|la|los|las|lo|the)\s+/, '').trim();
+  return isRoleLine(rest) ? rest : '';
 }
 
 /* Text under a label, in its column, or next to it on the same line. */
@@ -56,68 +56,104 @@ function defines(line, role) {
   return plain.includes(role.toUpperCase()) || /en adelante|\(\s*(el|la)\s|«|"/.test(n);
 }
 
-/* From the line that defines each role to the next line that defines another, a label, a page break or a larger gap.
-   The text of each party joins only the lines that keep allows; all lines still decide where a party ends. */
-function parties(roles, lines, isLabel, keep = () => true) {
+/* The stretches of text of each role: from the line that defines it to the next line that defines another, a label, a page break or a larger gap.
+   [{ role, lines }], lines in reading order. A line that defines two roles starts a stretch for each. */
+function stretches(roles, lines, isLabel) {
   const sorted = [...lines].sort((p, q) => p.page - q.page || p.y - q.y);
   const gaps = sorted.slice(1).map((l, i) => (l.page === sorted[i].page ? l.y - sorted[i].y : 0)).filter(g => g > 0.2).sort((a, b) => a - b);
   const pitch = gaps.length ? gaps[Math.floor((gaps.length - 1) / 4)] : 3;
   const defined = sorted.map(l => (isLabel(l) ? [] : roles.filter(r => defines(l, r))));
-  const out = new Map();
+  const out = [];
   sorted.forEach((l, i) => {
     for (const role of defined[i]) {
-      let text = keep(l) ? l.text : '';
+      const own = [l];
       for (let j = i + 1; j < sorted.length; j++) {
         const m = sorted[j];
         if (m.page !== l.page || isLabel(m) || defined[j].some(r => r !== role) || m.y - sorted[j - 1].y > 1.6 * pitch) break;
-        if (keep(m)) text += `\n${m.text}`;
+        own.push(m);
       }
-      out.set(role, `${out.get(role) || ''}\n${text}`);
+      out.push({ role, lines: own });
     }
   });
   return out;
 }
 
-const pick = list => (list.length === 1 ? { spot: list[0] } : { ask: list });
+/* The text of each party: role -> its stretches joined. */
+function parties(roles, lines, isLabel) {
+  const out = new Map();
+  for (const { role, lines: own } of stretches(roles, lines, isLabel)) out.set(role, `${out.get(role) || ''}\n${own.map(l => l.text).join('\n')}`);
+  return out;
+}
+
+/* The parties the sites name, in reading order: [{ role, name, spots }], role the key and name as the document writes it.
+   Empty unless every site names a role and there are two or more. */
+function rolesOf(spots) {
+  const order = [...spots].sort((p, q) => p.page - q.page || (Math.abs(p.y - q.y) > 2 ? p.y - q.y : p.x - q.x));
+  const out = [];
+  for (const s of order) {
+    const name = roleName(s.label);
+    if (!name) return [];
+    const role = norm(name);
+    const known = out.find(r => r.role === role);
+    if (known) known.spots.push(s);
+    else out.push({ role, name, spots: [s] });
+  }
+  return out.length >= 2 ? out : [];
+}
+
+/* One site: that one. Several: ask, with the parties they name when rolesOf finds them. */
+function pick(list) {
+  if (list.length === 1) return { spot: list[0] };
+  const roles = rolesOf(list);
+  return roles.length ? { ask: list, roles } : { ask: list };
+}
 
 /* data: { spots, lines } from findSignSpots plus the added texts and what Rellenar por mí wrote (marked added: true); details: { name, dni } from "Tus datos".
-   Order: details in what was written over the blanks of a party, details in the document's own text or next to the label, the only party with blanks,
-   role words. The blanks the person filled decide even when their DNI is also written for the other party.
-   Returns { spot }, { ask: [spots] } or { none: true }. */
+   Only the person's details in the document's own text decide: next to a label, or in the text of a party. What was added (what Rellenar por mí wrote,
+   the texts the person added) never decides: the app may have put it there without knowing the side. Otherwise the person chooses.
+   Returns { spot }, { ask: [spots], roles } or { none: true }; roles, when every site names a party and there are two or more,
+   is [{ role, name, spots }] in reading order, to ask «¿Firmas como arrendador o como arrendatario?». */
 export function chooseSpot({ spots, lines }, details = {}) {
   if (!spots.length) return { none: true };
-  if (spots.length === 1) return { spot: spots[0] };
+  if (spots.length === 1) return pick(spots);
   const nameTerm = norm(details.name).length >= 3 ? norm(details.name) : '';
   const dniTerm = compact(details.dni).length >= 7 ? compact(details.dni) : '';
   const has = text => Boolean((nameTerm && norm(text).includes(nameTerm)) || (dniTerm && compact(text).includes(dniTerm)));
-  const isLabel = l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
-  const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
-  const own = parties(roles, lines.filter(l => !l.added), isLabel);
-  const written = parties(roles, lines, isLabel, l => l.added);
-  const all = parties(roles, lines, isLabel);
-  const partyOf = (map, s) => (s.kind === 'label' ? map.get(roleOf(s.label)) || '' : '');
+  const isLabel = labelTest(spots);
 
   if (nameTerm || dniTerm) {
-    const filledByMe = spots.filter(s => has(partyOf(written, s)));
-    if (filledByMe.length) return pick(filledByMe);
-    const mine = spots.filter(s => has(`${s.label}\n${around(s, lines, isLabel)}`) || has(partyOf(own, s)));
+    const original = lines.filter(l => !l.added);
+    const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
+    const own = parties(roles, original, isLabel);
+    const partyOf = s => (s.kind === 'label' ? own.get(roleOf(s.label)) || '' : '');
+    const mine = spots.filter(s => has(`${s.label}\n${around(s, original, isLabel)}`) || has(partyOf(s)));
     if (mine.length) return pick(mine);
   }
 
-  const known = roles.filter(r => all.has(r));
-  if (known.length >= 2 && known.length === roles.length) {
-    const open = known.filter(r => BLANKS.test(all.get(r)));
-    const filled = known.filter(r => !BLANKS.test(all.get(r)) && IDENTITY.test(all.get(r)));
-    if (open.length === 1 && filled.length === known.length - 1) {
-      const mine = spots.filter(s => s.kind === 'label' && roleOf(s.label) === open[0]);
-      if (mine.length) return pick(mine);
-    }
-  }
-
-  const sides = spots.map(s => roleSide(s.label));
-  if (sides.includes('recipient') && sides.includes('issuer') && sides.every(Boolean)) return pick(spots.filter((s, i) => sides[i] === 'recipient'));
-  return { ask: spots };
+  return pick(spots);
 }
+
+const labelTest = spots => l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
+
+/* The parties of the sites, when they name two or more: [{ role, name, spots }] in reading order (see rolesOf); [] otherwise. */
+export const partiesOf = spots => rolesOf(spots);
+
+/* The party a choice of chooseSpot settles: the role of its site among roles, '' when it settles none. */
+export const roleOfChoice = (choice, roles) => (choice?.spot && roles.find(r => r.spots.includes(choice.spot))?.role) || '';
+
+/* Where the text of each party is, as the document's own text defines it (the line that names it in capitals, between quotes or after «en adelante»,
+   down to the next party, label, page break or larger gap): [{ role, page, y0, y1 }] in % of the page, role as partiesOf gives it.
+   The blanks of a party are the ones inside its area. Empty when the sites name fewer than two parties. */
+export function partyAreas({ spots, lines }) {
+  const roles = rolesOf(spots);
+  if (!roles.length) return [];
+  const own = stretches(roles.map(r => r.role), lines.filter(l => !l.added), labelTest(spots));
+  return own.filter(({ lines: list }) => !own.some(o => o.lines[0] === list[0] && o.lines !== list)) // a line that defines two parties belongs to neither
+    .map(({ role, lines: list }) => ({ role, page: list[0].page, y0: list[0].y0 ?? list[0].y, y1: list.at(-1).y1 ?? list.at(-1).y }));
+}
+
+/* The party whose area holds the point { page, y } (y in % of the page), or '' when it is in none. */
+export const partyAt = (areas, { page, y }) => areas.find(a => a.page === page && y >= a.y0 - 0.5 && y <= a.y1 + 0.5)?.role ?? '';
 
 const MARGIN = 0.4; // % of the page height kept free around the signature
 const MIN_FIT = 0.3; // smallest scale the signature is shrunk to so it does not touch text
@@ -129,6 +165,10 @@ const onBox = box => l => Math.abs(l.x - box.x0) < 0.3 && Math.abs(l.x1 - box.x1
 const floor2 = v => Math.floor(v * 100 + 1e-9) / 100;
 /* Scales from top down to floor in steps of 0.05, rounded down to the hundredth. */
 const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(floor2(s)); return out.length ? out : [floor2(floor)]; };
+/* The scales with floor itself last, so a floor between two steps is tried too (rounded up to the hundredth, never below it). */
+const withFloor = (list, floor) => { const f = Math.ceil(floor * 100 - 1e-9) / 100; return list.at(-1) > f + 1e-9 ? [...list, f] : list; };
+/* box grown by gap on every side (% of the page). */
+const grow = (b, gap) => (gap ? { x0: b.x0 - gap, x1: b.x1 + gap, y0: b.y0 - gap, y1: b.y1 + gap } : b);
 
 const ABOVE = 4; // % of the page height between a line of underscores and the role named under it
 const NEXT = 9; // % of the page height between a role and the line of underscores under it, the room to sign between them
@@ -288,23 +328,24 @@ const RULE = /^[\s_.…-]+$/; // a line of underscores or dots: the place to sig
    at: { page, x, y } the click; natural: { w, h } of the signature at scale 1 in % of the page width and height; lines: as for fitToLine.
    Its left edge goes on the click and its middle on the click's height, as large as it can be up to scale 1 without touching a line read on the page
    (lines of underscores or dots do not count: it is signed on them). When no scale down to MIN_FIT is free there, it goes just after the lines it touches
-   on its row, then just above or below the lines it touches, then moved left inside the page. With no free place it stays on the click at MIN_FIT. */
-export function fitAtPoint(at, lines, natural) {
-  const pg = lines.filter(l => l.page === at.page && !RULE.test(l.text || ''));
+   on its row, then just above or below the lines it touches, then moved left inside the page. With no free place it stays on the click at MIN_FIT.
+   opts: { min } another smallest scale (MIN_FIT), { rules: true } lines of underscores count too, { gap } % of the page kept free around it. */
+export function fitAtPoint(at, lines, natural, { min = MIN_FIT, rules = false, gap = 0 } = {}) {
+  const pg = lines.filter(l => l.page === at.page && (rules || !RULE.test(l.text || '')));
   const w1 = Math.max(natural.w, 1);
   const h1 = Math.max(natural.h, 1);
   const box = (x0, y, s) => ({ x0, x1: x0 + w1 * s, y0: y - h1 * s / 2, y1: y + h1 * s / 2 });
-  const free = b => b.x0 >= 1 - 1e-9 && b.x1 <= 99 + 1e-9 && b.y0 >= 1 - 1e-9 && b.y1 <= 99 + 1e-9 && !pg.some(l => hits(b, l));
+  const free = b => b.x0 >= 1 - 1e-9 && b.x1 <= 99 + 1e-9 && b.y0 >= 1 - 1e-9 && b.y1 <= 99 + 1e-9 && !pg.some(l => hits(grow(b, gap), l));
   const out = (b, s) => ({ page: at.page, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s });
-  const top = floor2(clamp(98 / w1, MIN_FIT, 1));
-  const scales = steps(top, MIN_FIT);
+  const top = floor2(clamp(98 / w1, min, 1));
+  const scales = withFloor(steps(top, min), min);
   const onClick = s => box(at.x, at.y, s);
   const inside = s => box(clamp(at.x, 1, 99 - w1 * s), at.y, s);
   // beside: after the lines the box on the click touches on its row (their middle inside its height)
   const after = s => {
     const b = onClick(s);
     const row = pg.filter(l => hits(b, l) && l.y >= b.y0 && l.y <= b.y1);
-    return row.length ? box(Math.max(...row.map(l => l.x1 ?? l.x)) + 1.5, at.y, s) : null;
+    return row.length ? box(Math.max(...row.map(l => l.x1 ?? l.x)) + 1.5 + gap, at.y, s) : null;
   };
   // above or below: off the lines the box on the click touches, the nearer side first
   const offRows = s => {
@@ -312,8 +353,8 @@ export function fitAtPoint(at, lines, natural) {
     const touched = pg.filter(l => hits(b, l));
     if (!touched.length) return [];
     const h = h1 * s;
-    const up = box(b.x0, Math.min(...touched.map(l => l.y0)) - MARGIN - h / 2, s);
-    const down = box(b.x0, Math.max(...touched.map(l => l.y1)) + MARGIN + h / 2, s);
+    const up = box(b.x0, Math.min(...touched.map(l => l.y0)) - MARGIN - gap - h / 2, s);
+    const down = box(b.x0, Math.max(...touched.map(l => l.y1)) + MARGIN + gap + h / 2, s);
     return Math.abs(up.y1 - b.y1) <= Math.abs(down.y0 - b.y0) ? [up, down] : [down, up];
   };
   for (const s of scales) {
@@ -332,5 +373,120 @@ export function fitAtPoint(at, lines, natural) {
     const b = inside(s);
     if (free(b)) return out(b, s);
   }
-  return out(inside(MIN_FIT), MIN_FIT);
+  return out(inside(min), min);
+}
+
+/* The certificate stamp. It never grows, shrinks only down to the scale that keeps its Courier legible, and its rectangle,
+   with STAMP_GAP around it, touches no line read on the page: lines of underscores and dots count too, they are characters of the document. */
+const STAMP_GAP = 0.6; // % of the page kept free between the stamp's rectangle and the text around it
+const EDGE = 2; // % of the page kept free between the stamp and the page's edge
+const GRID = 0.5; // % of the page between two places tried when looking for room
+
+/* size: { w, h, min } of the stamp at scale 1 (sign/items.js certStampSize). The box of the stamp centred on x, y at scale s. */
+const stampBox = (x, y, s, size) => ({ x0: x - size.w * s / 2, x1: x + size.w * s / 2, y0: y - size.h * s / 2, y1: y + size.h * s / 2 });
+const stampScales = size => withFloor(steps(1, size.min), size.min);
+const inPage = b => b.x0 >= EDGE - 1e-9 && b.x1 <= 100 - EDGE + 1e-9 && b.y0 >= EDGE - 1e-9 && b.y1 <= 100 - EDGE + 1e-9;
+
+/* True when the stamp's box is inside the page and touches none of the lines pg (those of its page). */
+export const stampFits = (b, pg) => inPage(b) && !pg.some(l => hits(grow(b, STAMP_GAP), l));
+
+/* The free place nearest to anchor { x, y } on a page: { x, y, s } with the largest scale that has one, or null when no scale has.
+   Places 0.5 % apart; among the free ones, the one whose centre is nearest to the anchor. */
+export function nearestFree(pg, size, anchor) {
+  for (const s of stampScales(size)) {
+    const w = size.w * s;
+    const h = size.h * s;
+    let best = null;
+    let far = Infinity;
+    for (let x0 = EDGE; x0 + w <= 100 - EDGE + 1e-9; x0 += GRID) {
+      for (let y0 = EDGE; y0 + h <= 100 - EDGE + 1e-9; y0 += GRID) {
+        const d = (x0 + w / 2 - anchor.x) ** 2 + (y0 + h / 2 - anchor.y) ** 2;
+        if (d >= far) continue;
+        const b = { x0, x1: x0 + w, y0, y1: y0 + h };
+        if (pg.some(l => hits(grow(b, STAMP_GAP), l))) continue;
+        best = b;
+        far = d;
+      }
+    }
+    if (best) return { x: (best.x0 + best.x1) / 2, y: (best.y0 + best.y1) / 2, s };
+  }
+  return null;
+}
+
+const firstFree = (candidates, pg) => candidates.find(c => stampFits(stampBox(c.x, c.y, c.s, c.size), pg));
+
+/* Where the stamp goes at a signature site: { page, x, y, s }, x and y the centre of its box in % of the page; null when the site's page has no room.
+   spot: as for fitToLine; size: { w, h, min } of the stamp on that page.
+   A signature field: centred in it, as large as fits up to scale 1. A line: centred on it, its lower edge just above it.
+   A label with no line: where the signature would go (after a label ending in a colon, its left edge on the site; else centred, above it).
+   Each one from scale 1 down to size.min; when none is free, the free place nearest to the site on its page. */
+export function fitStamp(spot, lines, size) {
+  const pg = lines.filter(l => l.page === spot.page);
+  const scales = stampScales(size);
+  const centred = (x, y) => s => ({ x: clamp(x, EDGE + size.w * s / 2, 100 - EDGE - size.w * s / 2), y, s, size });
+  let make = null;
+  if (spot.kind === 'field' && spot.box) {
+    const b = spot.box;
+    make = centred((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+  } else if (spot.kind === 'label' && spot.box) {
+    const rule = findRule(spot, lines);
+    if (rule) make = s => centred((rule.x + rule.x1) / 2, rule.y0 - STAMP_GAP - 0.1 - size.h * s / 2)(s);
+    else if (spot.align === 'start') make = s => ({ x: spot.x + size.w * s / 2, y: spot.y, s, size });
+    else make = s => centred(spot.x, spot.y + (spot.h || 0) / 2 - size.h * s / 2)(s);
+  }
+  const near = make && firstFree(scales.map(make), pg);
+  if (near) return { page: spot.page, x: near.x, y: near.y, s: near.s };
+  const room = nearestFree(pg, size, { x: spot.align === 'start' ? spot.x + size.w / 2 : spot.x, y: spot.y });
+  return room && { page: spot.page, ...room };
+}
+
+/* Where the stamp goes on a click: { page, x, y, s }, as fitAtPoint places a signature (its left edge on the click), never below size.min
+   and clear of every line; when that finds no free place, the free place nearest to the click on its page; with none, on the click at size.min. */
+export function fitStampAtPoint(at, lines, size) {
+  const pg = lines.filter(l => l.page === at.page);
+  const g = fitAtPoint(at, lines, size, { min: size.min, rules: true, gap: STAMP_GAP });
+  if (stampFits(stampBox(g.x, g.y, g.s, size), pg)) return g;
+  const room = nearestFree(pg, size, { x: at.x + size.w / 2, y: at.y });
+  return room ? { page: at.page, ...room } : g;
+}
+
+/* Where the stamp goes when the document has no signature site: { page, x, y, s } or null when no page has room.
+   pages: the number of pages; sizeOf(k): { w, h, min } of the stamp on page k. From the last page back, the free place nearest to
+   just under the page's last line, at its left margin (the top of an empty page); the first page with room is the one. */
+export function freeStamp(pages, lines, sizeOf) {
+  for (let k = pages - 1; k >= 0; k--) {
+    const pg = lines.filter(l => l.page === k);
+    const size = sizeOf(k);
+    const left = pg.length ? Math.max(EDGE, Math.min(...pg.map(l => l.x))) : 10;
+    const below = pg.length ? Math.max(...pg.map(l => l.y1)) : 8;
+    const room = nearestFree(pg, size, { x: left + size.w / 2, y: below + STAMP_GAP + size.h / 2 });
+    if (room) return { page: k, ...room };
+  }
+  return null;
+}
+
+/* The area of a signature site, in % of the page: { x0, x1, y0, y1 }. The box where pdf/ would put the signature, its label,
+   its line (findRule) and, for a role named over or under its line, the room between them; a signature field is its own box. */
+export function spotArea(spot, lines) {
+  if (spot.kind === 'field' && spot.box) return { ...spot.box };
+  const w = spot.w || NOMINAL.w;
+  const h = spot.h || NOMINAL.h;
+  const x0 = spot.align === 'start' ? spot.x : spot.x - w / 2;
+  const parts = [{ x0, x1: x0 + w, y0: spot.y - h / 2, y1: spot.y + h / 2 }];
+  if (spot.box) parts.push(spot.box);
+  const rule = spot.box && findRule(spot, lines);
+  if (rule) parts.push({ x0: rule.x, x1: rule.x1, y0: rule.y0, y1: rule.y1 });
+  return {
+    x0: Math.min(...parts.map(b => b.x0)), x1: Math.max(...parts.map(b => b.x1)),
+    y0: Math.min(...parts.map(b => b.y0)), y1: Math.max(...parts.map(b => b.y1)),
+  };
+}
+
+/* The site under a click: the one whose area (spotArea), grown by pad ({ x, y } in % of the page), holds at ({ page, x, y } in %);
+   the nearest centre when the grown areas of two sites overlap; null when there is none. */
+export function spotUnder(spots, lines, at, pad = { x: 0, y: 0 }) {
+  const near = spots.filter(s => s.page === at.page).map(s => ({ s, b: spotArea(s, lines) }))
+    .filter(({ b }) => at.x >= b.x0 - pad.x && at.x <= b.x1 + pad.x && at.y >= b.y0 - pad.y && at.y <= b.y1 + pad.y);
+  const far = ({ b }) => ((b.x0 + b.x1) / 2 - at.x) ** 2 + ((b.y0 + b.y1) / 2 - at.y) ** 2;
+  return near.sort((p, q) => far(p) - far(q))[0]?.s ?? null;
 }
