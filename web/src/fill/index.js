@@ -336,7 +336,7 @@ export function startFill(host) {
     const doc = host.doc();
     const side = doc.fieldSide || '';
     const map = withSide(info.map, side);
-    const roles = needsSide(map) && !side ? (map.parties.length >= 2 ? map.parties.map(p => p.role) : openParties(map)) : [];
+    const roles = needsSide(map) && !side ? (map.parties.filter(p => p.role !== 'otra parte').length >= 2 ? map.parties.map(p => p.role).filter(r => r !== 'otra parte') : openParties(map)) : [];
     guided = info;
     guidedDoc = doc;
     doc.guide = 'asking';

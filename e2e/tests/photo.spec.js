@@ -29,7 +29,7 @@ test.describe('phone photo of a paper form', () => {
     await expect(page.locator('#fname')).toHaveText('formulario-foto');
     await expect(page.getByText('Texto leído. Ya se puede rellenar.')).toBeVisible({ timeout: 90_000 });
 
-    await pressMain(page, 'Rellenar por mí', () => expect(detailAsk(page)).toContainText('Voy a usar:', { timeout: 2000 }));
+    await pressMain(page, 'Rellenar por mí', () => expect(detailAsk(page)).toContainText('Voy a usar', { timeout: 2000 }));
     await expect(page.locator('#pages .fillspot[data-k="name"]')).toHaveCount(0); // nothing before Usar
     await answerInChat(page);
     await expect(page.getByRole('dialog')).toHaveCount(0);

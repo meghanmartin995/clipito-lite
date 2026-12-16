@@ -65,32 +65,44 @@ export async function fillDetails(page, details = DETAILS) {
 /* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
 export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
-/* The question of the box that asks for one of the person's details (no window): «¿Tu nombre completo?», or «Voy a usar: …» with the
-   saved ones. */
+/* The question of the box that asks for one of the person's details (no window): «¿Cómo te llamas? (nombre y apellidos)» with none
+   saved, «Falta tu teléfono. ¿Cuál es?» when others are, «Voy a usar …. ¿Vale?» with the saved ones, the list «Para rellenarlo
+   necesito: …» for four or more (answered with Uno a uno here) and «¿Lo guardo para la próxima vez?» at the end (Guardar). */
 const QUESTION_OF = {
-  Nombre: '¿Tu nombre completo?', 'DNI / NIE': '¿Tu DNI o NIE?', Domicilio: '¿Tu domicilio?', Correo: '¿Tu correo?', Teléfono: '¿Tu teléfono?', IBAN: '¿Tu IBAN?',
+  Nombre: ['¿Cómo te llamas? (nombre y apellidos)', 'Falta tu nombre completo. ¿Cuál es?'],
+  'DNI / NIE': ['¿Tu DNI o NIE?', 'Falta tu DNI o NIE. ¿Cuál es?'],
+  Domicilio: ['¿Tu dirección? (calle, número y ciudad)', 'Falta tu dirección. ¿Cuál es?'],
+  Correo: ['¿Tu correo electrónico?', 'Falta tu correo. ¿Cuál es?'],
+  Teléfono: ['¿Tu teléfono?', 'Falta tu teléfono. ¿Cuál es?'],
+  IBAN: ['¿Tu IBAN? (la cuenta para los pagos)', 'Falta tu IBAN. ¿Cuál es?'],
 };
-const LABEL_OF = Object.fromEntries(Object.entries(QUESTION_OF).map(([label, question]) => [question, label]));
+const LABEL_OF = Object.fromEntries(Object.entries(QUESTION_OF).flatMap(([label, questions]) => questions.map(q => [q, label])));
+const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
+const bare = t => t.replace(/^.*Si está bien, escríbelo otra vez\. /, '').replace(/^Ya tengo .*?\. (?=Falta)/, '').replace(/ \(También puedes pegar todos los datos juntos y los relleno\.\)$/, '');
+const isList = t => /^(Para rellenarlo necesito:|Me falta )/.test(t);
 export const detailAsk = page => page.locator('#askOut .guide');
 
-/* Answers in the box every detail it asks for, one at a time, with details by label; one not given is skipped with Saltar, and
-   «Voy a usar: …» is answered with Usar. Returns the labels asked, in order. */
+/* Answers in the box every detail it asks for, one at a time, with details by label; one not given is skipped with Saltar,
+   «Voy a usar …» is answered with Usar and «¿Lo guardo…?» with Guardar. Returns the labels asked, in order. */
 export async function answerInChat(page, details = DETAILS) {
   const asked = [];
   const text = () => detailAsk(page).locator('.anstext').textContent({ timeout: 1000 }).catch(() => '');
-  const isStep = t => Boolean(LABEL_OF[t]) || t.startsWith('Voy a usar:');
+  const chip = name => detailAsk(page).getByRole('button', { name, exact: true });
+  const isStep = t => Boolean(LABEL_OF[bare(t)]) || t.startsWith('Voy a usar') || t === SAVE_QUESTION || isList(t);
   await expect.poll(async () => isStep(await text()), { timeout: 8000 }).toBe(true);
   for (let step = 0; step < 20; step++) {
     const now = await text();
     if (!isStep(now)) break;
-    if (now.startsWith('Voy a usar:')) await detailAsk(page).getByRole('button', { name: 'Usar', exact: true }).click();
+    if (isList(now)) await chip('Uno a uno').click();
+    else if (now.startsWith('Voy a usar')) await chip('Usar').click();
+    else if (now === SAVE_QUESTION) await chip('Guardar').click();
     else {
-      const label = LABEL_OF[now];
+      const label = LABEL_OF[bare(now)];
       asked.push(label);
       if (details[label]) {
         await page.locator('#askIn').fill(details[label]);
         await page.locator('#askIn').press('Enter');
-      } else await detailAsk(page).getByRole('button', { name: 'Saltar', exact: true }).click();
+      } else await chip('Saltar').click();
     }
     await expect.poll(text, { timeout: 8000 }).not.toBe(now);
   }

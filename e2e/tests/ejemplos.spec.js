@@ -95,7 +95,7 @@ test('trastero: the side question, the details on their lines, the signature on 
   await shot(page, 'trastero-pregunta-lado');
   await question.getByRole('button', { name: 'arrendatario', exact: true }).click();
   // no window: once the side is known the box asks for each detail, and nothing is written before
-  await expect(page.locator('#askOut .guide')).toContainText('¿Tu nombre completo?');
+  await expect(page.locator('#askOut .guide')).toContainText('Para rellenarlo necesito:');
   await expect(page.locator('#pages .fillspot', { hasText: DETAILS.Nombre })).toHaveCount(0);
   expect(await answerInChat(page)).toEqual(['Nombre', 'DNI / NIE', 'Domicilio', 'Correo', 'Teléfono', 'IBAN']);
   await expectOnLines(page, [['Nombre:', DETAILS.Nombre], ['DNI/NIE:', DETAILS['DNI / NIE']], ['Domicilio:', DETAILS.Domicilio],
