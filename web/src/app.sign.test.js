@@ -94,6 +94,13 @@ describe('signing a real pdf in the app', () => {
     await actions.run('sign', {});
     await vi.waitFor(() => expect(document.body.classList.contains('placing')).toBe(true), { timeout: 4000 });
     expect(placed(0)).toHaveLength(0);
+    // the click goes at 30 % × 40 % of the first page: the signature's left edge is there, not its centre
+    const content = document.querySelectorAll('#pages .sheet')[0].querySelector('.content');
+    content.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 1000, width: 1000, height: 1000, x: 0, y: 0 });
+    content.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 300, clientY: 400, detail: 1 }));
+    await vi.waitFor(() => expect(parseFloat(placed(0)[0]?.style.left)).toBeGreaterThan(30), { timeout: 4000 });
+    expect(parseFloat(placed(0)[0].style.top)).toBeCloseTo(40, 1);
+    expect(toastText()).toContain('Firmado');
   });
 
   test('plus adds a date and a check that undo takes away', async () => {

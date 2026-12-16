@@ -17,7 +17,7 @@ test.describe('phone photo of a paper form', () => {
     test.setTimeout(120_000);
   });
 
-  test('a phone photo of a paper form is read and filled with one press', async ({ page }) => {
+  test('a phone photo of a paper form is read, filled with one press and signed beside «Firma:»', async ({ page }) => {
     // The second time: the details are already saved in this browser, so one press fills (PRD «Done when»).
     await page.addInitScript(saved => { if (!localStorage.getItem('clipito.details')) localStorage.setItem('clipito.details', saved); }, JSON.stringify(SAVED));
     const sent = [];
@@ -50,6 +50,21 @@ test.describe('phone photo of a paper form', () => {
       if (i) expect(box.y, `${FORM_ORDER[i]} below ${FORM_ORDER[i - 1]}`).toBeGreaterThan(boxes[i - 1].y + boxes[i - 1].height / 2);
     });
     await expect(page.getByRole('button', { name: 'Firmar por mí' })).toBeVisible();
+
+    // «Firma:» was read with the same OCR: Firmar por mí signs to its right, below the date, without asking for a click
+    const dialog = page.getByRole('dialog');
+    await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+    await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+    const sig = page.locator('#pages .pl-sig');
+    await expect(sig).toHaveCount(1);
+    await expect(page.locator('body')).not.toHaveClass(/placing/);
+    await expect(page.getByText(/(Haz clic|Toca) donde va tu firma/)).toHaveCount(0);
+    // measured together, after signing: the page may have scrolled
+    const placedBoxes = () => Promise.all([sig, page.locator('#pages .fillspot[data-k="date"]'), page.locator('#pages .sheet').first()].map(l => l.boundingBox()));
+    await expect.poll(async () => { const [s, d, p] = await placedBoxes(); return s.x - (d.x - p.width * 0.05); }).toBeGreaterThan(0);
+    const [signed, date, shown] = await placedBoxes();
+    expect(signed.y).toBeGreaterThan(date.y + date.height / 2);
+    expect(signed.x + signed.width).toBeLessThan(shown.x + shown.width);
     expect(sent).toEqual([]); // the photo and what was read from it never leave the browser
   });
 });

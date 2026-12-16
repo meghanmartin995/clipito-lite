@@ -4,7 +4,7 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { allSpots, chooseSpot, fitToLine } from './spots.js';
+import { allSpots, chooseSpot, fitToLine, fitAtPoint } from './spots.js';
 import { textFormat, toDrawable, signatureWidth } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
@@ -185,6 +185,17 @@ export async function signForMe() {
   } finally {
     signing -= 1;
   }
+}
+
+/* A signature placed with a click on a real page: { page, x, y, s }, its left edge on the click, smaller or moved so it touches no line read on the page
+   (the text layer or, on a photo or a scan, what OCR read; the texts added and what Rellenar por mí wrote). at: { page, x, y } in % of the page. */
+export async function fitPlaced(at) {
+  await choose();
+  const page = host.state().pages[at.page];
+  const { w: W, h: H, rot } = pageGeometry(page);
+  const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+  const natural = await naturalSize({ s: 1, w: 20, h: 9 * sw / sh });
+  return fitAtPoint(at, cache?.lines ?? [], natural);
 }
 
 /* True while Firmar por mí is finding the site and placing the signature: the window closes before the signature is on the page. */
