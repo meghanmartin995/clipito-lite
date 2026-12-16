@@ -1,4 +1,6 @@
-/* DOM of the ask box: waiting dots, the step bar and the help text. Texts from the API go in with textContent. */
+/* DOM of the ask box: the status line while it waits, the step bar and the help text. Texts from the API go in with textContent. */
+import { showStatus, READING_DOCUMENT, THINKING, THINKING_HINT, WAKING_HINT, LONG_HINT } from '../status/index.js';
+
 export const PLACEHOLDER = 'Di lo que necesitas';
 export const MAX_REQUEST_LENGTH = 1000;
 const UNDO_ALL_MS = 8000;
@@ -173,20 +175,32 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     send.disabled = !input.value.trim();
   }
 
+  let waiting = null; // the status line of the box while it waits
+
+  /* One status line in the box: kind is the class of its answer (waiting or waking). */
+  function waitLine(kind, opts) {
+    waiting?.close();
+    const line = root.createElement('div');
+    line.className = `answer glass ${kind}`;
+    out.replaceChildren(line);
+    waiting = showStatus({ ...opts, mount: line, lang, doc: root });
+  }
+
+  /* While the box reads the document; showThinking() once the request goes to the model. */
   function startWaiting() {
     hideFinished();
     send.disabled = true;
-    out.innerHTML = '<div class="answer glass"><span class="dots"><i></i><i></i><i></i></span></div>';
+    waitLine('waiting', { text: READING_DOCUMENT, hint: LONG_HINT });
   }
 
-  /* Swaps the dots for the calm «Waking up…» line while the API wakes. */
+  function showThinking() {
+    if (out.querySelector('.waiting')) waiting?.update({ text: THINKING, hint: THINKING_HINT });
+  }
+
+  /* Swaps the line for the calm «Waking up…» while the API wakes, and says why at once. */
   function showWaking() {
     if (out.querySelector('.waking')) return;
-    const line = root.createElement('div');
-    line.className = 'answer glass waking';
-    line.setAttribute('role', 'status');
-    line.textContent = texts.waking;
-    out.replaceChildren(line);
+    waitLine('waking', { text: texts.waking, hint: WAKING_HINT, hintAfterMs: 0 });
   }
 
   /* One calm line in the box, with an optional button: action is { label, onClick }. */
@@ -209,7 +223,9 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   function stopWaiting() {
-    if (out.querySelector('.dots, .waking')) out.innerHTML = '';
+    if (out.querySelector('.waiting, .waking')) out.innerHTML = '';
+    waiting?.close();
+    waiting = null;
     syncSend();
   }
 
@@ -250,7 +266,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     };
     const labelled = Boolean(currentModel || currentRoute);
     for (const answer of out.querySelectorAll('.answer:not(.notice):not(.waking)')) {
-      if (answer.querySelector('.dots')) continue;
+      if (answer.classList.contains('waiting')) continue;
       const tag = answer.querySelector(':scope > .ansmeta > .ai');
       if (!labelled) {
         tag?.remove();
@@ -317,7 +333,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   /* The thumbs of the answer, in its meta row: after its IA label, or alone in an answer without one (a blocked answer). */
   function showAnswerFeedback() {
     const answer = out.querySelector('.answer:not(.notice):not(.waking)');
-    if (!onRate || !answer || answer.querySelector('.fb, .dots')) return;
+    if (!onRate || !answer || answer.matches('.waiting') || answer.querySelector('.fb')) return;
     const tag = answer.querySelector(':scope > .ansmeta > .ai');
     if (tag) tag.after(feedbackIcons());
     else metaRow(answer).prepend(feedbackIcons());
@@ -444,5 +460,5 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     return `${texts.did} ${stepNames(steps).join(', ')}.`;
   }
 
-  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showThinking, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
 }

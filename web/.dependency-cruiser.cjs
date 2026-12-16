@@ -73,6 +73,13 @@ module.exports = {
       to: { path: ['/view\\.js$', '/service\\.js$', '^src/[^/]+/index\\.js$'] },
     },
     {
+      name: 'status-imports-nothing',
+      comment: 'status/ (the status line of every wait) imports nothing from web/src/: any module can show it.',
+      severity: 'error',
+      from: { path: '^src/status/' },
+      to: { path: '^src/', pathNot: '^src/status/' },
+    },
+    {
       name: 'api-wake-imports-nothing',
       comment: 'api-wake.js (whether the API answered on this page, and the /healthz that wakes it) imports nothing: the landing loads it too.',
       severity: 'error',

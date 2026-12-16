@@ -2,6 +2,7 @@
 import '../styles.css';
 import '../pdf/pdf.css';
 import './send.css';
+import '../status/status.css';
 import { initSentry, captureError } from '../sentry.js';
 import { openPdf, buildPdfBytes, downloadPdfBytes, findSignSpots, pageSize, pageGeometry, textWidth } from '../pdf/index.js';
 import { removeUnusedSources } from '../files/index.js';

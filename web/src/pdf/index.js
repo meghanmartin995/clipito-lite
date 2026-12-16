@@ -24,15 +24,16 @@ const DOCUMENT = /\.(docx?|odt|rtf|txt|pages|xlsx?|ods|csv|pptx?|odp|key|numbers
 export const isDocument = file => DOCUMENT.test(file?.name || '');
 
 /* Converts a document to a PDF File named after it. Over 20 MB it fails without touching the network.
-   onSlow runs once if the converter takes more than 8 seconds, or 4 while the API has not answered on this page (it may be waking up). */
-export async function convertDocument(file, { onSlow } = {}) {
+   onSlow runs once if the converter takes more than 8 seconds, or 4 while the API has not answered on this page (it may be waking up).
+   signal (an AbortSignal) stops the call: it then throws as if the converter did not answer. */
+export async function convertDocument(file, { onSlow, signal } = {}) {
   if (file.size > MAX_CONVERT_BYTES) throw convertError(FILE_TOO_LARGE);
   const client = createConvertClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
     fetch: async (...args) => { const response = await globalThis.fetch(...args); markApiAwake(); return response; }, // a PDF or an HTTP error: it is awake
     clientId: getClientId,
   });
-  const bytes = await client.convert(file, { onSlow, slowMs: isApiAwake() ? undefined : WAKING_AFTER_MS });
+  const bytes = await client.convert(file, { onSlow, signal, slowMs: isApiAwake() ? undefined : WAKING_AFTER_MS });
   return new File([bytes], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' });
 }
 

@@ -13,3 +13,4 @@
 .dl-size{align-self:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .dl-variant{margin-top:2px}
 .dl-note{margin:-4px 0 0;font-size:12px;color:var(--muted)}
+.dl-status:empty{display:none}

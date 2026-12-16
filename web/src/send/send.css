@@ -90,3 +90,6 @@
 
 /* the state of the send on the card of a file */
 .fcard .fst { font-size: 11px; color: var(--muted); }
+
+/* the status line while the document comes (status/index.js) */
+.sg-status{width:min(280px,100%)}

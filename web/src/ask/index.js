@@ -88,12 +88,13 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     feedbackClient.record({ traceId: next.traceId, value });
   }
 
-  // Counts the answer and drops the waiting dots as soon as the API replies.
+  // Counts the answer and drops the waiting line as soon as the API replies.
   // The API is taken as awake once /healthz or any request got an answer from it.
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const countingClient = {
     async ask(args) {
       const usedOwnKey = ownKeys.find() !== '';
+      view.showThinking();
       const wakingTimer = isApiAwake() ? null : setTimeout(() => view.showWaking(), WAKING_AFTER_MS);
       let result;
       try {

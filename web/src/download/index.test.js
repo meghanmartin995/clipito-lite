@@ -205,6 +205,30 @@ describe('size', () => {
 });
 
 describe('download and notice', () => {
+  test('while it prepares, the window shows what it prepares, and the line goes when it is done or fails', async () => {
+    const pending = deferred();
+    const closes = [];
+    const preparing = vi.fn((choice, slot) => { if (slot) slot.textContent = `preparando ${choice.variant}`; return { close: () => { closes.push(choice.variant); if (slot) slot.textContent = ''; } }; });
+    start({ preparing, prepare: vi.fn(() => pending.promise) }).openDownload('pdf');
+    variant('small').click();
+    go().click();
+    expect(preparing).toHaveBeenCalledTimes(1);
+    expect(preparing.mock.calls[0][0]).toMatchObject({ format: 'pdf', variant: 'small' });
+    expect(q('.dl-status').textContent).toBe('preparando small');
+    pending.resolve({ blob: blobOf(10), filename: 'a.pdf', skipped: 0 });
+    await flush();
+    expect(closes).toEqual(['small']);
+    expect(saved).toHaveLength(1);
+
+    const failing = deferred();
+    start({ preparing, prepare: vi.fn(() => failing.promise) }).downloadNow({ format: 'png', pages: 'all' });
+    expect(preparing).toHaveBeenLastCalledWith({ format: 'png', pages: 'all' });
+    failing.reject(new Error('x'));
+    await flush();
+    expect(closes).toEqual(['small', undefined]);
+    expect(errors).toHaveLength(1);
+  });
+
   test('two clicks on download save once', async () => {
     start().openDownload('pdf');
     go().click();

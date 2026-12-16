@@ -9,7 +9,8 @@ const keyOf = choice => (choice.format === 'record' ? 'record' : choice.format =
 
 /* host: { pageCount(), currentPage() (1-based), selectedCount(), prepare(choice) -> Promise<{ blob, filename, skipped, before?, after?, smaller? }> (no blob for a demo document),
    save(blob, filename), modal(html) -> element, close(), toast(text, canUndo, action), lang(), onError(error), waiting() (optional: name of who has not signed),
-   hasRecord() (optional: the document has a signed send with its record), certified() (optional: it carries a digital signature that a rewritten PDF breaks) }.
+   hasRecord() (optional: the document has a signed send with its record), certified() (optional: it carries a digital signature that a rewritten PDF breaks),
+   preparing(choice, slot) (optional: shows in slot what is being prepared; returns { close() }) }.
    choice: { format: 'pdf' | 'png' | 'record', variant: 'plain' | 'small' | 'locked' (PDF only), pages: 'all' | 'current' | 'selected' }. */
 export function startDownload(host) {
   let lastFormat = 'pdf';
@@ -39,7 +40,8 @@ export function startDownload(host) {
   };
 
   const downloadNow = async choice => {
-    try { finish(await host.prepare(choice)); } catch (error) { host.onError(error); }
+    const status = host.preparing?.(choice);
+    try { const result = await host.prepare(choice); status?.close(); finish(result); } catch (error) { status?.close(); host.onError(error); }
   };
 
   const openDownload = format => {
@@ -61,7 +63,7 @@ export function startDownload(host) {
         <div class="dl-seg dl-variant" role="radiogroup" aria-label="Tipo de PDF">${variants.map(([v, label]) => `<button type="button" role="radio" data-variant="${v}"><span>${label}</span></button>`).join('')}</div></div>
       <div class="dl-row dl-pages"><span class="dl-label">Páginas</span>
         <div class="dl-seg" role="radiogroup" aria-label="Páginas">${pagesRow.map(p => `<button type="button" role="radio" data-pages="${p}"><span>${labels[p]}</span><small class="a-noi18n">${esc(count[p])}</small></button>`).join('')}</div></div>
-      <p class="dl-note" hidden></p>
+      <p class="dl-note" hidden></p><div class="dl-status"></div>
       <div class="actions"><button class="linkbtn dl-cancel" type="button" data-dl="cancel">Cancelar</button><span class="dl-size a-noi18n" hidden></span><button class="btn primary" type="button" data-dl="go">Descargar</button></div>`);
     const size = root.querySelector('.dl-size');
     const note = root.querySelector('.dl-note');
@@ -137,13 +139,17 @@ export function startDownload(host) {
       if (choice.format === 'pdf') lastVariant = choice.variant;
       const picked = { ...choice };
       const cached = cache.has(keyOf(picked));
+      // what is being prepared, in the window, while it takes longer than a moment
+      const status = host.preparing?.(picked, root.querySelector('.dl-status'));
       try {
         let result;
         try { result = await (cache.get(keyOf(picked)) ?? begin(picked)); }
         catch (error) { if (!cached) throw error; result = await host.prepare(picked); }
+        status?.close();
         host.close();
         finish(result);
       } catch (error) {
+        status?.close();
         host.close();
         host.onError(error);
       }

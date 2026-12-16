@@ -3,6 +3,7 @@ import { mountPage } from '../pdf/view.js';
 import { prefersReducedMotion, scrollBehavior } from '../motion/index.js';
 import { placeBlank, firstEmptyBlank, cleanReason, MAX_REASON } from './service.js';
 import { createDeskSignature } from './desk-signature-view.js';
+import { showStatus, OPENING, SENDING_SIGNATURE, WAKING_HINT, SLOW_HINT } from '../status/index.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TICK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>';
@@ -148,8 +149,11 @@ export function createSignerView(host) {
   };
   const frame = (info, body) => { root.classList.remove('sg-desk'); root.innerHTML = `${head(info)}${body}`; };
 
+  /* While the document comes: the status line, and after 3 s that the server may be waking up. */
   function showLoading() {
-    frame({}, `<main class="sg-body sg-center"><span class="muted">${text('Abriendo el documento…')}</span></main>`);
+    frame({}, '<main class="sg-body sg-center"></main>');
+    const status = showStatus({ text: OPENING, hint: WAKING_HINT, mount: root.querySelector('main'), lang });
+    status.el.classList.add('sg-status');
   }
 
   /* kind: a key of PROBLEMS. onRetry (optional) shows a button to try again. */
@@ -356,8 +360,11 @@ export function createSignerView(host) {
       busy = true;
       done.disabled = true;
       showError('');
+      const status = showStatus({ text: SENDING_SIGNATURE, hint: SLOW_HINT, mount: error.parentElement, lang });
+      error.before(status.el);
       let result;
       try { result = await onSign({ values, png, at }); } catch { result = { ok: false, reason: 'network' }; }
+      status.close();
       busy = false;
       done.disabled = false;
       if (!result.ok) return showError(SEND_FAILED[result.reason] ?? SEND_FAILED.network); // CB-05: nothing she drew or wrote is lost
