@@ -1,7 +1,7 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
-import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -323,7 +323,7 @@ function openDetails(){ // the sample document: ask for what it needs, then fill
   const missing=needNow().filter(([k])=>!S.fields[k]);
   if(!missing.length){ fillOnce=true; return fill(); }
   /* asked in the box, never a window: the saved ones first («Voy a usar: …», Usar / Cambiar), then each missing one; nothing goes in before */
-  return new Promise(res=>fx.confirmDetails(missing.map(([k])=>k), { saved:()=>({...ME}), onDone:()=>{ fillOnce=true; fill(); res(done()); }, onCancel:()=>res({ok:false,reason:'cancelled'}) }));
+  return new Promise(res=>fx.confirmDetails(missing.map(([k])=>k), { saved:()=>({...ME}), onDone:()=>{ fillOnce=true; fill(); sayInBox('Listo. Revisa los huecos.'); res(done()); }, onCancel:()=>res({ok:false,reason:'cancelled'}) }));
 }
 // the sample document updates its own blanks when Tus datos changes
 function sampleDetailsChanged(old){
@@ -868,7 +868,10 @@ function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='
   o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); g.querySelector('.anstext').textContent=txt;
   const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>b.fn(); row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
-function sayInBox(txt){ answer(txt); }
+function sayInBox(txt){ answer(txt); if(txt.startsWith('Listo. Revisa los huecos.')) setTimeout(doneChips,0); }
+/* the end of a fill in the box: «Listo» carries the chips of the next step (Firmar, Enviar…), the same the box offers */
+function doneChips(){ const body=$('#askOut .answer .ansbody'), from=[...document.querySelectorAll('#nextStep button')]; if(!body||!from.length||body.querySelector('.guidebtns')) return;
+  const row=document.createElement('div'); row.className='guidebtns'; from.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.textContent; x.onclick=()=>b.click(); row.append(x); }); body.append(row); }
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
 let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
@@ -1154,7 +1157,7 @@ show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
-  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); forgetConversations(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx?.hasSavedData(); }, askUserOther, askInBox, sayInBox, clearAskInBox:()=>$('#askOut .guide')?.remove(), placeholder:askPlaceholder, claimSide, reading:readingDoc, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); forgetConversations(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx?.hasSavedData(); }, askUserOther, askInBox, sayInBox, clearAskInBox:()=>$('#askOut .guide')?.remove(), openChat, placeholder:askPlaceholder, claimSide, reading:readingDoc, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 /* a tab left open across a deploy runs the older code: say so, and reload only when the person presses it (#198) */
 watchVersion({ onNew:()=>toast('Hay una versión nueva',false,{label:'Recargar',fn:()=>location.reload(),stay:true}) });

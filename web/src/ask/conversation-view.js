@@ -70,7 +70,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     const card = [...(out?.querySelectorAll(':scope > .answer') ?? [])].reverse().find(a => a.querySelector(':scope > .ansx'));
     let host = null;
     if (!wrap.hidden) host = wrap;
-    else if (!hasTurns()) host = null;
+    else if (!hasTurns() && !wide) host = null;
     else if (card) host = card;
     else host = form;
     toggle.hidden = !host;
@@ -95,8 +95,9 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     layout();
   }
 
-  function open() {
-    if (!hasTurns() && !asking) return;
+  /* Expands the box. force: also without turns yet, for a fill that runs as a conversation in it. */
+  function open({ force = false } = {}) {
+    if (!force && !hasTurns() && !asking) return;
     wide = true;
     render();
     layout();

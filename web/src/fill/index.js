@@ -6,7 +6,7 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_USE, DETAILS_WILL_USE, ID_WRONG, CHANGED_ALSO, DATE_PUT, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_USE, DETAILS_WILL_USE, ID_WRONG, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
@@ -395,6 +395,7 @@ export function startFill(host) {
     guide.reset(); // «rellénalo» starts the questions again from the start, whatever was asked before
     const info = await fieldMap(doc);
     if (!allSpots(doc).length && !info?.entries.length) { host.toast(NOTHING_TO_FILL); return done(); }
+    host.openChat?.(); // the fill runs as a conversation in the box
     if (info && needsSide(info.map) && !doc.fieldSide) {
       // The map does not know whose spots are the person's: the box asks first, and fills after the answer.
       startGuide(info, { fillFirst: true });
@@ -428,7 +429,9 @@ export function startFill(host) {
         onEach: next => finish(next, { quiet: true }),
         onDone: next => {
           finish(next);
+          // the guide asks what is left of the document and ends with «Listo»; without one, «Listo» comes here
           if (info && ask && !guide.active()) setTimeout(() => startGuide(info), 600);
+          else if (!guide.active()) host.sayInBox?.(GUIDE_DONE);
           resolve(done());
         },
         onCancel: () => resolve(cancelled()),
@@ -448,6 +451,7 @@ export function startFill(host) {
     if (detailAsk) stopDetails(); // a new request for details ends the one before, which answers cancelled
     const saved = read();
     const known = keys.filter(key => !isBlank(saved[key]) && !given.includes(key));
+    host.openChat?.();
     detailAsk = { read, keys, known, phase: known.length ? 'confirm' : 'missing', at: 0, skipped: new Set(), onEach, onDone, onCancel, wrong: false };
     askDetail();
   }
@@ -516,7 +520,10 @@ export function startFill(host) {
     if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500);
     if (a.phase === 'change' && current in values) a.at += 1;
     if (a.phase === 'confirm') { a.known = a.known.filter(key => !(key in values)); if (!a.known.length) a.phase = 'missing'; }
-    if (a.phase === 'missing') a.onEach(next);
+    if (a.phase === 'missing') {
+      a.onEach(next);
+      setTimeout(() => view.glowSpots(Object.keys(values), { scroll: true }), 50); // each answer shows on its line at once
+    }
     askDetail();
     return true;
   }

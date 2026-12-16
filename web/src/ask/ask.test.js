@@ -78,10 +78,15 @@ describe('ask box with the real actions', () => {
     await vi.waitFor(() => expect(guideText()).toBe('¿Tu nombre completo?'));
     expect($('#layer .modal')).toBeNull();
     expect($('#askIn').placeholder).toBe('Tu nombre completo');
+    expect($('.ask').classList.contains('convo-wide')).toBe(true); // the fill runs as a conversation in the expanded box
     expect(mainLabel()).toBe('Rellenar por mí');
     // several details in one message
     send('Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid, ana@example.com');
     await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
+    // it ends with «Listo» and the chips of the next step
+    await vi.waitFor(() => expect($('#askOut .answer .anstext').textContent).toBe('Listo. Revisa los huecos.'));
+    await vi.waitFor(() => expect($$('#askOut .answer .guidebtns button').map(b => b.textContent)).toContain('Firmar'));
+    expect($('#askIn').placeholder).not.toBe('Tu nombre completo');
     // nothing saved: the preview is the empty spot with «Firma aquí», never the name in a script font (#196)
     expect($('#pages .sig.ghost').textContent).toBe('Firma aquí');
     expect($('#pages .sigrow').textContent).not.toContain('Ana Pérez Ruiz');
@@ -514,6 +519,7 @@ describe('ask box in the app', () => {
     expect(second.history.map(turn => turn.request)).not.toContain('y la fianza');
     // the conversation: folded by default, «Ampliar» next to the × of the answer expands the box with every turn, Esc folds it
     const toggle = () => $('.convo-expand');
+    if ($('.ask.convo-wide')) toggle().click(); // a fill of an earlier test left it expanded
     await vi.waitFor(() => expect(toggle().closest('.answer')).toBeTruthy());
     expect($('.convo-handle')).toBeNull();
     expect(toggle().getAttribute('aria-label')).toBe('Ampliar');
