@@ -64,6 +64,17 @@ jobs:
       - name: Load test tests
         run: python -m pytest loadtest
 
+  # Builds the web and API images as `docker compose up` does; nothing is pushed.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build web and api images
+        run: docker compose build web api
+      - name: Image sizes
+        run: docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E -- '-(web|api):'
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
