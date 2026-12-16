@@ -2,7 +2,7 @@ import { copyFileSync, readFileSync } from 'node:fs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, openApp, openPdf, sideQuestion } from '../fixtures/app.js';
 // Test helpers of the web app: a self-signed .p12, a test time-stamping authority and the signature check. Nothing here is a real certificate.
 import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 import { makeTestTsa } from '../../web/src/test-support/test-tsa.js';
@@ -28,7 +28,7 @@ async function serveTimestamps(page) {
 }
 
 async function answerSide(page) {
-  const question = page.locator('.toast');
+  const question = sideQuestion(page);
   await expect(question).toContainText('¿Firmas como cliente o como profesional?');
   await question.getByRole('button', { name: 'profesional', exact: true }).click();
 }

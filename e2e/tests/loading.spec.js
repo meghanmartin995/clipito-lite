@@ -1,6 +1,6 @@
 import { test, expect, actions, answer } from '../fixtures/fake-api.js';
 import { CONTRACT, DOCX } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf, thumbnails } from '../fixtures/app.js';
+import { askBox, openApp, openPdf, sideQuestion, thumbnails } from '../fixtures/app.js';
 // Test helper of the web app: a self-signed .p12. Not a real certificate.
 import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 
@@ -75,7 +75,7 @@ test('signing with a certificate says each step: checking it, then the timestamp
   api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
   await askBox(page).fill('Fírmalo con mi certificado');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
-  await page.locator('.toast').filter({ hasText: '¿Firmas como' }).getByRole('button', { name: 'profesional', exact: true }).click();
+  await sideQuestion(page).getByRole('button', { name: 'profesional', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('#p12').setInputFiles({ name: 'prueba.p12', mimeType: 'application/x-pkcs12', buffer: Buffer.from(made.bytes) });
   await dialog.getByLabel('Contraseña del certificado').fill(made.password);

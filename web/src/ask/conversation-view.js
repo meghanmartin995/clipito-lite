@@ -85,7 +85,8 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   root.addEventListener('keydown', event => {
     if (event.key === 'Escape' && isOpen()) {
       close();
-      handle.focus();
+      // after a question of the app, the focus goes back to where it was when it came (#237)
+      (asking && askedFrom?.isConnected && askedFrom.offsetParent !== null ? askedFrom : handle).focus();
     }
   });
   root.addEventListener('pointerdown', event => {
@@ -191,13 +192,17 @@ export function createConversationView(root = document, { lang = 'es', stepNames
 
   /* A question of the app inside the conversation (the side to fill or sign as): the list opens with it last, under the request
      that led to it (request, while it runs), and one chip per answer, options [{ label, fn }]. endAsk takes it away. */
+  let askedFrom = null; // what had the focus when the question came
   function ask(text, options, request = '') {
+    const active = root.activeElement;
+    askedFrom = active && active !== root.body && !list.contains(active) ? active : askedFrom;
     asking = { text, options, request };
     wrap.hidden = false;
     handle.textContent = texts.label(turns.length + dropped);
     handle.hidden = turns.length + dropped === 0;
     open();
     list.scrollTop = list.scrollHeight;
+    list.querySelector('.convo-ask .convo-chips button')?.focus({ preventScroll: true }); // a question takes the focus on its first answer (#237)
   }
 
   function endAsk() {

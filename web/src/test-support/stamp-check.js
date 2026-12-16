@@ -1,6 +1,6 @@
 /* Test helper: where the certificate stamp landed in a downloaded PDF and which characters of the original document it covers.
    Everything is in points of the page as it is seen (top-left origin), read with pdf.js. Nothing here runs in the app. */
-import './test-env.js';
+import '../pdf/compat.js'; // the app's polyfills only: test-env.js registers vitest hooks, and Playwright imports this file too
 import { fileURLToPath } from 'node:url';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 

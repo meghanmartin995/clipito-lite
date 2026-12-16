@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, openApp, openPdf, sideQuestion } from '../fixtures/app.js';
 // A self-signed test .p12: nothing here is a real certificate.
 import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 
@@ -12,7 +12,7 @@ async function openWindow(page, api) {
   api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
   await askBox(page).fill('Fírmalo con mi certificado');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
-  const question = page.locator('.toast');
+  const question = sideQuestion(page);
   await expect(question).toContainText('¿Firmas como cliente o como profesional?');
   await question.getByRole('button', { name: 'profesional', exact: true }).click();
   const dialog = page.getByRole('dialog');

@@ -332,6 +332,7 @@ test('without a saved signature, a click on the site opens the signature window 
   }).toPass({ timeout: 10_000 });
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
   await expect(page.locator('#pages .pltext')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Escribir', exact: true }).click(); // it opens on Dibujar (#196)
   await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();

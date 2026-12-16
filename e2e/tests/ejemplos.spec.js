@@ -60,7 +60,7 @@ test('in English the row is «Examples»', async ({ page }) => {
   await expect(page.locator('.excard')).toHaveText(['Storage unit contract', 'Ham school trip', 'Churro shop website']);
 });
 
-test('trastero: the side question, the details on their lines, the signature on «Fdo. El arrendatario», the phone signs, the record, the download', async ({ page, context, api }) => {
+test('trastero: the side question, the details on their lines, the signature on «Fdo. El arrendatario», the phone signs, the record, the download', async ({ page, browser, api }) => {
   await openApp(page);
   await openExample(page, 'Contrato del trastero', 3);
 
@@ -98,8 +98,9 @@ test('trastero: the side question, the details on their lines, the signature on 
   await dialog.getByRole('button', { name: /Cancelar|Cerrar|Listo/ }).first().click();
   await expect(page.getByRole('button', { name: 'Esperando a Remedios Ordóñez Gil' })).toBeVisible();
 
-  const phone = await context.newPage();
-  await phone.setViewportSize({ width: 390, height: 844 });
+  // a phone (touch, no fine pointer): on a computer the link opens the app instead (#250)
+  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-ES', reducedMotion: 'reduce' });
+  const phone = await phoneContext.newPage();
   await api.serve(phone);
   await phone.goto(link);
   await expect(phone.getByText('te pide que firmes')).toBeVisible();
@@ -112,7 +113,7 @@ test('trastero: the side question, the details on their lines, the signature on 
   await phone.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(phone.getByText('¡Firmado!')).toBeVisible();
   await shot(phone, 'movil-firmado');
-  await phone.close();
+  await phoneContext.close();
 
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Remedios Ordóñez Gil ha firmado. Ya están las dos firmas.')).toBeVisible();

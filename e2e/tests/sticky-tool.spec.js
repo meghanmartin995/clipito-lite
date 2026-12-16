@@ -47,6 +47,8 @@ test('one pick of Firma places three signatures with three clicks; each is its o
 
 test.describe('with a keyboard', () => {
   test.skip(({ isMobile }) => isMobile, 'letters and Esc need a keyboard');
+  // the letters work with the + menu open or the focus on + (#240), and while a row stays on (#213)
+  test.beforeEach(async ({ page }) => { await page.getByRole('button', { name: 'Añadir a la página' }).focus(); });
 
   test('the letter of a row turns it on and, pressed again, off', async ({ page }) => {
     await page.keyboard.press('h');

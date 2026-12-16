@@ -563,7 +563,7 @@ document.addEventListener('click',e=>{ if(!e.target.closest?.('#fab,#addMenu')) 
 addMenu.onclick=e=>{ const b=e.target.closest?.('[data-add]'); if(!b) return; const back=addMenu.contains(document.activeElement); setAddMenu(false); if(back) fab.focus(); cancelPlace(true); addKind(b.dataset.add); };
 /* a letter for each row (plus-keys.js): it does what choosing the row does, only with the menu open or the focus on + (#240) */
 addMenu.querySelectorAll('[data-add]').forEach(b=>{ const k=plusLetter(b.dataset.add); if(!k) return; b.setAttribute('aria-keyshortcuts',k); b.insertAdjacentHTML('beforeend',`<kbd aria-hidden="true">${k}</kbd>`); });
-document.addEventListener('keydown',e=>{ if(e.defaultPrevented) return; const k=plusKey(e,{doc:$('#doc').classList.contains('on'),dialog:Boolean($('#layer .modal')),menu:!addMenu.hidden||document.activeElement===fab}); if(!k) return;
+document.addEventListener('keydown',e=>{ if(e.defaultPrevented) return; const k=plusKey(e,{doc:$('#doc').classList.contains('on'),dialog:Boolean($('#layer .modal')),menu:!addMenu.hidden||document.activeElement===fab||Boolean(placing?.sticky)}); if(!k) return;
   const b=addMenu.querySelector(`[data-add="${k}"]`); if(!b||b.hidden||b.disabled) return; e.preventDefault(); if(addMenu.hidden){ if(pickTool(placing?.sticky&&placing.t,k)==='end') return cancelPlace(); endEditText(); } b.click(); }); // the letter of a row that is on ends it (#213)
 function addKind(t){
   if(t==='edit') return startEditText();

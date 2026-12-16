@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { askWhenFree, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { askWhenFree, drawSignature, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
 
 /* #220: an open window stays open when the person goes to another tab or app and comes back, with what she typed in it.
    Coming back can mean a click on the page to bring it to the front: that click lands on the dark backdrop and must not close the window. */
@@ -33,6 +33,7 @@ async function awayAndBack(page) {
 async function sentToLaura(page) {
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page); // Tu firma opens on Dibujar (#196)
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
   await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
@@ -55,6 +56,7 @@ const WINDOWS = {
     open: async (page, api) => {
       api.replyAsk(actions({ name: 'ask_user', input: { window: 'signature' } }));
       await askWhenFree(page, api, 'cambia mi firma');
+      await page.getByRole('dialog').getByRole('button', { name: 'Escribir', exact: true }).click(); // it opens on Dibujar (#196)
     },
     field: 'Tu nombre',
   },
@@ -88,6 +90,7 @@ for (const pending of [false, true]) {
       else if (name === 'Enviar') { // Enviar is offered once I have signed
         const dialog = page.getByRole('dialog');
         await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+        await drawSignature(page);
         await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
         await expect(dialog).toBeHidden();
       }

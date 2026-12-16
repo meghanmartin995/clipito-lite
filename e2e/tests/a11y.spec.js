@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { askBox, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, openApp, openPdf, sideQuestion } from '../fixtures/app.js';
 // A self-signed test .p12: nothing here is a real certificate.
 import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 
@@ -133,11 +133,11 @@ test('the side question takes the focus on its first button and gives it back on
   api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
   await askBox(page).fill('Fírmalo con mi certificado');
   await askBox(page).press('Enter');
-  const question = page.locator('#toastSlot .toast');
+  const question = sideQuestion(page); // in the conversation above the box since #257
   await expect(question).toContainText('¿Firmas como cliente o como profesional?');
   await expect(question.getByRole('button').first()).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(question).toHaveCount(0);
+  await expect(question).toBeHidden();
   await expect(askBox(page)).toBeFocused();
 });
 
@@ -150,7 +150,7 @@ test('the certificate window keeps the focus inside and goes back to the passwor
   api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
   await askBox(page).fill('Fírmalo con mi certificado');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
-  await page.locator('.toast').getByRole('button', { name: 'profesional', exact: true }).click();
+  await sideQuestion(page).getByRole('button', { name: 'profesional', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect.poll(() => dialog.evaluate(d => d.contains(document.activeElement))).toBe(true);
