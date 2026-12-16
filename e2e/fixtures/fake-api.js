@@ -30,7 +30,7 @@ const sha = text => `sha-${Buffer.from(text).toString('hex').slice(0, 24)}`;
 /* In-memory fake of /api/sign-requests with the same codes and bodies as the real one (api/sign_requests/router.py).
    It keeps the sends in the test, so the page of who sends and the page of who signs see the same state.
    Tokens are the sender's and the signer's, as the API gives them; an unknown or expired token is 404 not_found. */
-function createSignRequests() {
+export function createSignRequests() {
   const requests = [];
   let next = 1;
   const byToken = (token, field) => requests.find(item => item[field] === token && !item.expired);
