@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { PLUS_KEYS, plusKey, plusLetter, isTyping } from './plus-keys.js';
+import { PLUS_KEYS, plusKey, plusLetter, isTyping, isSticky, pickTool, toolStatus } from './plus-keys.js';
 
 const on = { doc: true, dialog: false };
 const key = (k, more = {}) => ({ key: k, target: document.body, ...more });
@@ -58,5 +58,25 @@ describe('plusLetter', () => {
 
   it('uses one letter per row', () => {
     expect(new Set(Object.values(PLUS_KEYS)).size).toBe(Object.keys(PLUS_KEYS).length);
+  });
+});
+
+describe('sticky tools (issue #213)', () => {
+  it('keeps Firma, Iniciales, Sello, Fecha and Marca on; Firma digital and Texto end after one click', () => {
+    expect(['sig', 'ini', 'stamp', 'date', 'check'].every(isSticky)).toBe(true);
+    expect(isSticky('cert')).toBe(false);
+    expect(isSticky('text')).toBe(false);
+  });
+
+  it('the same row again ends it; another row or none arms the chosen one', () => {
+    expect(pickTool('sig', 'sig')).toBe('end');
+    expect(pickTool('sig', 'date')).toBe('arm');
+    expect(pickTool(null, 'sig')).toBe('arm');
+    expect(pickTool('text', 'text')).toBe('arm');
+  });
+
+  it('says what is on and how to end it', () => {
+    expect(toolStatus('Firma', 'tu firma')).toBe('Firma · Esc para terminar');
+    expect(toolStatus('Firma', 'tu firma', true)).toBe('Toca donde va tu firma');
   });
 });

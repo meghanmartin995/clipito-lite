@@ -92,11 +92,12 @@ test('the + menu adds a date to the page where the person clicks', async ({ page
   expect(await page.getByRole('menu').getByRole('menuitem').evaluateAll(items => items.map(item => [...item.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim())))
     .toEqual(['Firma', 'Iniciales', 'Firma digital', 'Sello de empresa', 'Texto', 'Fecha', 'Marca']);
   await page.getByRole('menuitem', { name: 'Fecha' }).click();
-  await expect(page.getByText(/(Haz clic|Toca) donde va la fecha/)).toBeVisible();
+  await expect(page.getByText(/^(Fecha · Esc para terminar|Toca donde va la fecha)$/)).toBeVisible();
   await clickOnPage(page, 0, { x: 0.3, y: 0.5 });
 
   await expect(page.locator('#pages .pl-date')).toHaveText(/^\d{1,2} de \p{L}+ de \d{4}$/u);
-  await expect(page.getByText('Añadido')).toBeVisible();
+  // the row stays on for another date (#213)
+  await expect(page.getByText(/^(Fecha · Esc para terminar|Toca donde va la fecha)$/)).toBeVisible();
 });
 
 test('the + menu adds a mark to the page', async ({ page }) => {
