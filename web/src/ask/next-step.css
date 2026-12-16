@@ -25,3 +25,8 @@
   .ask .nextstep .nsline{display:none}
   #doc:has(.ask .nextstep:not([hidden])) .pages{padding-bottom:150px}
 }
+/* The next step is a message of the chat: the same card as an answer, the line as its text and the chips under it */
+.ask .nextstep:not([hidden]){flex-direction:column;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55);animation:up2 .25s var(--ease-out)}
+.ask .nextstep .nsline{font-size:14px;color:var(--text);margin:0}
+.ask .nextstep .nschips{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:720px){ .ask .nextstep .nsline{display:block} }
