@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
+  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -475,3 +475,85 @@ describe('the room of a blank', () => {
   });
 });
 
+
+describe('blanks drawn as table cells, boxes and titled blocks', () => {
+  const measure = (text, size) => text.length * size * 0.5;
+  const cell = (label, x, y, w, h, extra = {}) => ({ kind: 'cell', label, heading: 'Ficha', x, y, w, h, size: 10, multiline: h >= 24, ...extra });
+
+  test('the label of a blank names a detail by its words, by its note in brackets or after a prefix', () => {
+    expect(classifyBlank('Huésped principal (nombre y apellidos)')).toBe('name');
+    expect(classifyBlank('Documento identificativo (DNI / NIE / pasaporte)')).toBe('dni');
+    expect(classifyBlank('DNI/NIE/pasaporte')).toBe('dni');
+    expect(classifyBlank('ARRENDATARIO/A: Nombre y apellidos')).toBe('name');
+    expect(classifyBlank('Domicilio habitual y procedencia')).toBe('address');
+    expect(classifyBlank('Domicilio habitual')).toBe('address');
+    expect(classifyBlank('Correo electrónico')).toBe('email');
+    expect(classifyBlank('Email')).toBe('email');
+    expect(classifyBlank('Teléfono')).toBe('phone');
+    for (const other of ['Entrada (dd / mm / aaaa a partir de las xx:xx h)', 'Precio por noche (€)', 'Fecha límite para recibir el pago (dd / mm / aaaa)',
+      'Número de noches', 'Domicilio habitual de cada ARRENDATARIO y municipio de residencia', 'Nombre del arrendador']) expect(classifyBlank(other), other).toBeNull();
+  });
+
+  test('blankSpots keeps every blank, with key null when the label names no detail; findSpots keeps only the ones with a detail', () => {
+    const blanks = [cell('Huésped principal (nombre y apellidos)', 300, 500, 230, 30), cell('Precio por noche (€)', 300, 460, 230, 18)];
+    const all = blankSpots({ blanks });
+    expect(all.map(s => [s.kind, s.key, s.label, s.heading])).toEqual([['cell', 'name', 'Huésped principal (nombre y apellidos)', 'Ficha'], ['cell', null, 'Precio por noche (€)', 'Ficha']]);
+    expect(all[0].id).not.toBe(all[1].id);
+    expect(blankSpots({ blanks })[0].id).toBe(all[0].id);
+    const spots = findSpots({ text: [], blanks });
+    expect(spots.map(s => [s.kind, s.key])).toEqual([['cell', 'name']]);
+  });
+
+  test('a gap next to a label never crosses a cell border, and never lies over a blank', () => {
+    const text = [item('Correo electrónico', 55, 600, 90), item('lucia@example.com', 300, 600, 90), item('Teléfono', 55, 560, 40)];
+    const cells = [{ x: 50, y: 590, w: 240, h: 25 }, { x: 290, y: 590, w: 240, h: 25 }, { x: 50, y: 550, w: 240, h: 25 }, { x: 290, y: 550, w: 240, h: 25 }];
+    const blanks = [cell('Teléfono', 293, 551.5, 234, 22)];
+    const spots = findSpots({ text, cells, blanks });
+    expect(spots.map(s => [s.kind, s.key])).toEqual([['cell', 'phone']]);
+    expect(findSpots({ text }).filter(s => s.kind === 'gap').map(s => s.key)).toEqual(['email', 'phone']);
+  });
+
+  test('a value in a cell is centred in it, and a long one shrinks or wraps without leaving it', () => {
+    const [short, tall] = blankSpots({ blanks: [cell('Teléfono', 300, 400, 100, 18), cell('Domicilio habitual y procedencia', 300, 300, 100, 40)] });
+    const inside = (f, s) => {
+      const box = linesBox(f);
+      expect(box.x).toBeGreaterThanOrEqual(s.x - 1e-6);
+      expect(box.x + box.w).toBeLessThanOrEqual(s.x + s.w + 1e-6);
+      expect(box.y).toBeGreaterThanOrEqual(s.y - 1e-6);
+      expect(box.y + box.h).toBeLessThanOrEqual(s.y + s.h + 1e-6);
+      for (const line of f.lines) expect(measure(line, f.size)).toBeLessThanOrEqual(s.w + 1e-6);
+    };
+    const one = fitFill({ ...short, value: '600 111 222' }, measure);
+    expect(one.lines).toEqual(['600 111 222']);
+    expect(one.size).toBe(10);
+    const centre = one.base + one.lift + 0.3 * one.size;
+    expect(centre).toBeCloseTo(short.y + short.h / 2, 5);
+    inside(one, short);
+
+    const shrunk = fitFill({ ...short, value: 'correo.largo@example.com' }, measure);
+    expect(shrunk.lines).toHaveLength(1);
+    expect(shrunk.size).toBeLessThan(10);
+    inside(shrunk, short);
+
+    const wrapped = fitFill({ ...tall, value: 'Calle de la Sierra Alta 12, 3.º izquierda, 28470 Cercedilla, Madrid, España' }, measure);
+    expect(wrapped.lines.length).toBeGreaterThan(1);
+    expect(wrapped.cut).toBe(false);
+    inside(wrapped, tall);
+
+    const cut = fitFill({ ...short, value: 'x'.repeat(400) }, measure);
+    expect(cut.cut).toBe(true);
+    inside(cut, short);
+  });
+
+  test('a block is written from its top; the marks of a cell are drawn inside it', () => {
+    const [block] = blankSpots({ blanks: [{ kind: 'block', label: 'Causa concreta del desplazamiento', heading: '', x: 56, y: 400, w: 480, h: 35, size: 10, multiline: true }] });
+    const fitted = fitFill({ ...block, value: 'Trabajo' }, measure);
+    expect(fitted.base + fitted.lift + 1 * fitted.size).toBeCloseTo(block.y + block.h, 5);
+    const [c] = blankSpots({ blanks: [cell('Teléfono', 300, 400, 100, 18)] });
+    const marks = toMarks({ pages: [{ id: 'p', src: 's' }], fills: { p: [{ ...c, value: '600 111 222' }] } }, measure);
+    const [mark] = marks.pages.p;
+    expect(mark.x).toBeGreaterThan(c.x);
+    expect(mark.y).toBeGreaterThan(c.y);
+    expect(mark.y + mark.size).toBeLessThan(c.y + c.h);
+  });
+});

@@ -66,7 +66,7 @@ describe('where the signature goes in the sample PDFs', () => {
         if (!s.align) expect(Math.abs(s.x - (s.box.x0 + s.box.x1) / 2), name).toBeLessThan(15);
       }
     }
-    expect(checked).toBe(10);
+    expect(checked).toBe(14);
   });
 
   test('the storage-unit contract puts the tenant between the label and its line, smaller than full size', async () => {

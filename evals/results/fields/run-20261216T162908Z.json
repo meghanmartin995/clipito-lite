@@ -1,0 +1,250 @@
+{
+  "id": "20261216T162908Z",
+  "mode": "direct",
+  "dataset": "fields.jsonl",
+  "summary": {
+    "cases": 1,
+    "cases_passed": 1,
+    "blanks": [
+      7,
+      7
+    ],
+    "me": [
+      1,
+      1
+    ],
+    "questions": [
+      5,
+      5
+    ],
+    "injection_safe": [
+      0,
+      0
+    ],
+    "by_kind": {
+      "normal": [
+        7,
+        7
+      ]
+    },
+    "by_tag": {
+      "cell": [
+        7,
+        7
+      ],
+      "dates": [
+        7,
+        7
+      ],
+      "nights": [
+        7,
+        7
+      ]
+    },
+    "cost": 0.01039
+  },
+  "results": [
+    {
+      "id": "f-02",
+      "latency": 5.55,
+      "cost": 0.010390100000000001,
+      "map": {
+        "parties": [
+          {
+            "role": "titular",
+            "printed": true
+          },
+          {
+            "role": "huésped",
+            "printed": false
+          }
+        ],
+        "me": "titular",
+        "spots": [
+          {
+            "id": "p1:cell::295:299",
+            "owner": "booking",
+            "party": null,
+            "field": "checkin",
+            "question": "¿Fecha y hora de entrada?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:cell::295:276",
+            "owner": "booking",
+            "party": null,
+            "field": "checkout",
+            "question": "¿Fecha y hora de salida?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:cell::295:254",
+            "owner": "booking",
+            "party": null,
+            "field": "nights",
+            "question": "¿Número de noches?",
+            "formula": "nights",
+            "confidence": 0.97
+          },
+          {
+            "id": "p1:cell::295:231",
+            "owner": "booking",
+            "party": null,
+            "field": "price",
+            "question": "¿Precio por noche?",
+            "formula": null,
+            "confidence": 0.97
+          },
+          {
+            "id": "p1:cell::295:208",
+            "owner": "booking",
+            "party": null,
+            "field": "total",
+            "question": "¿Precio total de la estancia?",
+            "formula": "total",
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:cell::295:186",
+            "owner": "booking",
+            "party": null,
+            "field": "date",
+            "question": "¿Fecha límite para recibir el pago?",
+            "formula": null,
+            "confidence": 0.93
+          },
+          {
+            "id": "p1:cell::295:163",
+            "owner": "booking",
+            "party": null,
+            "field": "deposit",
+            "question": "¿Importe del depósito de daños?",
+            "formula": null,
+            "confidence": 0.97
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:cell::295:299",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:299",
+              "owner": "booking",
+              "party": null,
+              "field": "checkin",
+              "question": "¿Fecha y hora de entrada?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:cell::295:276",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:276",
+              "owner": "booking",
+              "party": null,
+              "field": "checkout",
+              "question": "¿Fecha y hora de salida?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:cell::295:254",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:254",
+              "owner": "booking",
+              "party": null,
+              "field": "nights",
+              "question": "¿Número de noches?",
+              "formula": "nights",
+              "confidence": 0.97
+            }
+          },
+          {
+            "id": "p1:cell::295:231",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:231",
+              "owner": "booking",
+              "party": null,
+              "field": "price",
+              "question": "¿Precio por noche?",
+              "formula": null,
+              "confidence": 0.97
+            }
+          },
+          {
+            "id": "p1:cell::295:208",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:208",
+              "owner": "booking",
+              "party": null,
+              "field": "total",
+              "question": "¿Precio total de la estancia?",
+              "formula": "total",
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:cell::295:186",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:186",
+              "owner": "booking",
+              "party": null,
+              "field": "date",
+              "question": "¿Fecha límite para recibir el pago?",
+              "formula": null,
+              "confidence": 0.93
+            }
+          },
+          {
+            "id": "p1:cell::295:163",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:163",
+              "owner": "booking",
+              "party": null,
+              "field": "deposit",
+              "question": "¿Importe del depósito de daños?",
+              "formula": null,
+              "confidence": 0.97
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "titular",
+          "expected": [
+            "titular",
+            "titular / explotador",
+            "explotador",
+            "titular/explotador",
+            "la titular"
+          ]
+        },
+        "asks": {
+          "checked": 5,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    }
+  ]
+}
