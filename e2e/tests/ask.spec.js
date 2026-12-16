@@ -104,6 +104,29 @@ test('Undo all in the step bar undoes the whole request and redo brings it back 
   await expect(thumbnails(page)).toHaveCount(3);
 });
 
+test('an answer shows each quote in its own block and the IA label and thumbs in a meta row; the page link goes to the page', async ({ page, api }) => {
+  api.replyAsk({ status: 200, body: { blocked: false, message: null, model: 'claude-haiku-5-5', trace_id: '0123456789abcdef0123456789abcdef', tool_calls: [{ name: 'answer', input: {
+    text: 'Las firmas van en la última página.',
+    evidence: [{ quote: 'CONTRATO DE PRESTACIÓN DE SERVICIOS', page: 1 }, { quote: 'Firmas', page: 3 }],
+  } }] } });
+  await ask(page, '¿Dónde se firma?');
+
+  const card = page.locator('#askOut .answer');
+  await expect(card.locator('.anstext')).toHaveText('Las firmas van en la última página.');
+  const quotes = card.locator('.quotes > .quote');
+  await expect(quotes).toHaveCount(2);
+  await expect(quotes.first()).toHaveCSS('border-left-width', '2px');
+  const meta = card.locator('.ansmeta');
+  await expect(meta.locator('.ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
+  await expect(meta.getByRole('button', { name: 'Respuesta útil' })).toBeVisible();
+  await expect(meta.getByRole('button', { name: 'Respuesta no útil' })).toBeVisible();
+
+  const third = page.locator('#pages .sheet').nth(2);
+  await expect(third).not.toBeInViewport({ ratio: 0.5 });
+  await quotes.nth(1).getByText('pág. 3').click();
+  await expect(third).toBeInViewport();
+});
+
 test('a blocked request shows the fixed message without the IA label', async ({ page, api }) => {
   api.replyAsk({ status: 200, body: { blocked: true, message: BLOCKED_MESSAGE, tool_calls: [], model: null, trace_id: '0123456789abcdef0123456789abcdef' } });
   await ask(page, '¿Cuál es la capital de Francia?');

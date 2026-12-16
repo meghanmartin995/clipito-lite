@@ -351,13 +351,23 @@ svg{flex:none}
 .answer{position:relative;padding-right:34px}
 .ansx{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ansx:hover{color:var(--text);background:var(--fill)}
-.quotes{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:6px}
-.quote{padding:0;border:0;background:none;text-align:left;font-size:12px;line-height:1.45;color:var(--muted);cursor:pointer}
-.quote small{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.quote:hover{color:var(--text)}
-.quote:focus-visible{border-radius:4px}
-.quote.status{margin:0;cursor:default}
-.quote.status:hover{color:var(--muted)}
+/* An answer of the box: its text at reading size, each quote in its own block with a hairline on the left and the page as a small
+   link, and a quiet meta row at the foot with the IA label and the thumbs. A long answer scrolls inside; the × and the meta row stay. */
+.answer:has(> .ansbody){display:flex;flex-direction:column;max-height:min(56vh,460px);padding:14px 40px 12px 16px}
+.answer > .ansbody{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.answer .anstext{display:block;max-width:64ch;font-size:14px;line-height:1.6;color:var(--text)}
+.answer .quotes{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:12px}
+.answer .quote{display:block;margin:0;padding:1px 0 1px 12px;border:0;border-left:2px solid rgba(138,131,255,.32);border-radius:0;background:none;text-align:left;font-size:13px;line-height:1.55;color:var(--muted);cursor:pointer}
+.answer .quote small{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+.answer .quote:hover{color:var(--text)}
+.answer .quote:hover small{text-decoration:underline;text-underline-offset:2px}
+.answer .quote:focus-visible{border-radius:2px}
+.answer .quote.status{cursor:default}
+.answer .quote.status:hover{color:var(--muted)}
+.answer .quote.status small{color:var(--faint)}
+.answer .ansmeta{display:flex;align-items:center;gap:6px;margin-top:12px}
+.answer .ansmeta .ai,.answer .ansmeta .fb{margin:0}
+.answer .ansmeta > .fb:first-child{margin-left:-3px}
 .ai{display:inline-block;margin-right:8px;padding:0 6px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.04em;line-height:16px;color:var(--muted);text-decoration:none;box-shadow:0 0 0 1px var(--line-strong);vertical-align:1px;cursor:help}
 .fb{display:inline-flex;gap:2px;margin-right:8px;vertical-align:middle}
 .fbb{display:grid;place-items:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
