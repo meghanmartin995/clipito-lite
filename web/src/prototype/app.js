@@ -314,7 +314,9 @@ function openDoc(key){
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc'); showConversation(); /* the list above the box shows this document's conversation (#211) */
-  const top=()=>{ const ps=$('#pages'); if(ps) ps.scrollTop=0; window.scrollTo?.(0,0); }; top(); requestAnimationFrame?.(top); setTimeout(top,300); /* a document always opens on its first page */
+  { let mine=true; const stop=()=>{ mine=false; }; ['wheel','touchstart','keydown','pointerdown'].forEach(e=>addEventListener(e,stop,{once:true,capture:true}));
+    const top=()=>{ if(!mine) return; const ps=$('#pages'); if(ps) ps.scrollTop=0; window.scrollTo?.(0,0); };
+    top(); requestAnimationFrame?.(top); [300,800,1500,2500,4000].forEach(t=>setTimeout(top,t)); } /* a document always opens on its first page, even when reading it later moves the view; her own scroll or click wins */
   if(isReal()) fx?.scan(S.pages).then(moved=>{ if(isReal()){ if(moved) render(); setMain(); fx.prepare(); } });
 }
 let fillOnce=false;
