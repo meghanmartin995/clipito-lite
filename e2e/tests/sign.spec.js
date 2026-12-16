@@ -388,6 +388,9 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   // the side question: a flag on each preview
   await expect(page.locator('#pages .signprev')).toHaveCount(2);
   await expect(page.locator('#pages .signprev .signtab')).toHaveText(['Firma aquí', 'Firma aquí']);
+  // each preview is named by its side (#242)
+  const names = await page.locator('#pages .signprev').evaluateAll(bs => bs.map(b => b.getAttribute('aria-label')).sort());
+  expect(names).toEqual(['Firma aquí: arrendadora', 'Firma aquí: arrendatario']);
   await page.locator('#pages .signprev .signtab').last().click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(page.locator('.signtab')).toHaveCount(0);

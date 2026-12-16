@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { PLUS_KEYS, plusKey, plusLetter, isTyping, isSticky, pickTool, toolStatus } from './plus-keys.js';
 
-const on = { doc: true, dialog: false };
+const on = { doc: true, dialog: false, menu: true };
 const key = (k, more = {}) => ({ key: k, target: document.body, ...more });
 
 describe('plusKey', () => {
@@ -31,7 +31,8 @@ describe('plusKey', () => {
   it('never fires with no document open or with a dialog open', () => {
     expect(plusKey(key('f'), { doc: false })).toBeNull();
     expect(plusKey(key('f'), {})).toBeNull();
-    expect(plusKey(key('f'), { doc: true, dialog: true })).toBeNull();
+    expect(plusKey(key('f'), { doc: true, dialog: true, menu: true })).toBeNull();
+    expect(plusKey(key('f'), { doc: true })).toBeNull(); // the + menu closed and + not focused (#240)
   });
 
   it('never fires while typing', () => {

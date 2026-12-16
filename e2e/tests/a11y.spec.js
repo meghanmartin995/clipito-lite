@@ -91,3 +91,33 @@ test.fixme('sin issue: Documento has no serious or critical accessibility failur
   await openPdf(page, CONTRACT);
   expect(await seriousViolations(page)).toEqual([]);
 });
+
+/* #235: every window is named by its title, passes axe's aria-dialog-name, and gives the focus back to what opened it. */
+async function dialogNameViolations(page) {
+  const { violations } = await new AxeBuilder({ page }).include('#layer').withRules(['aria-dialog-name']).analyze();
+  return violations.map(v => v.id);
+}
+
+test('Descargar and Firmar con certificado are named windows that give the focus back when they close', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+
+  const download = page.getByRole('button', { name: 'Descargar', exact: true }).first();
+  await download.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Descargar' })).toBeVisible();
+  expect(await dialogNameViolations(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(download).toBeFocused();
+
+  const plus = page.getByRole('button', { name: 'Añadir a la página' });
+  await plus.focus();
+  await page.keyboard.press('d');
+  await expect.poll(() => page.evaluate(() => document.body.classList.contains('placing'))).toBe(true);
+  const sheet = page.locator('#pages .sheet').first();
+  const box = await sheet.boundingBox();
+  await sheet.click({ position: { x: box.width * 0.5, y: box.height * 0.7 } });
+  await expect(page.getByRole('dialog', { name: 'Firmar con certificado' })).toBeVisible();
+  expect(await dialogNameViolations(page)).toEqual([]);
+});
