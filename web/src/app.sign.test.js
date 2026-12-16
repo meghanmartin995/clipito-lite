@@ -59,21 +59,96 @@ const openPdfFile = async (bytes, name, pages) => {
 const placed = page => [...document.querySelectorAll('#pages .sheet')[page].querySelectorAll('.pl')];
 const key = (k, extra = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, ...extra }));
 const toastText = () => document.querySelector('.toast')?.textContent ?? '';
+const sideButton = label => [...document.querySelectorAll('.toast button')].find(b => b.textContent === label);
+const sideButtons = () => [...document.querySelectorAll('.toast button')].map(b => b.textContent);
+/* Firmar por mí on a document whose details do not decide the side: it waits for the question and answers it with role */
+const signAs = async role => {
+  const out = actions.run('sign', {});
+  await vi.waitFor(() => expect(sideButton(role)).toBeTruthy(), { timeout: 4000 });
+  sideButton(role).click();
+  return out;
+};
 
 describe('signing a real pdf in the app', () => {
-  test('sign for me signs the sample contract above Fdo. El profesional', async () => {
+  test('sign for me asks the side on the sample contract and signs on the one chosen', async () => {
     await openPdfFile(contract, 'contrato-servicios.pdf', 3);
     expect(placed(2)).toHaveLength(0);
-    expect(await actions.run('sign', {})).toEqual({ ok: true });
+    const out = actions.run('sign', {});
+    await vi.waitFor(() => expect(toastText()).toContain('¿Firmas como cliente o como profesional?'), { timeout: 4000 });
+    expect(sideButtons()).toEqual(['cliente', 'profesional']);
+    expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2); // the signature shows at each side
+    expect(placed(2)).toHaveLength(0); // nothing is signed before the answer
+    sideButton('profesional').click();
+    expect(await out).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+    expect(parseFloat(placed(2)[0].style.left)).toBeGreaterThan(50); // «Fdo. El profesional» is the right column
+    expect(document.querySelectorAll('#pages .signprev')).toHaveLength(0);
     expect(placed(0)).toHaveLength(0);
     expect(placed(1)).toHaveLength(0);
     expect(document.querySelector('#main').textContent).toContain('Descargar');
   });
 
+  test('the side chosen stays for the document: after undo, Firmar por mí and the ask box sign there without asking', async () => {
+    await openPdfFile(contract, 'contrato-lado.pdf', 3);
+    expect(await signAs('cliente')).toEqual({ ok: true });
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+    expect(parseFloat(placed(2)[0].style.left)).toBeLessThan(50);
+    key('z');
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(0));
+    expect(await actions.run('sign', {})).toEqual({ ok: true });
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+    expect(parseFloat(placed(2)[0].style.left)).toBeLessThan(50);
+    expect(toastText()).not.toContain('¿Firmas');
+  });
+
+  test('pressing the signature shown at a side answers the question too, and the side stays', async () => {
+    await openPdfFile(contract, 'contrato-vista.pdf', 3);
+    const out = actions.run('sign', {});
+    await vi.waitFor(() => expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2), { timeout: 4000 });
+    const right = [...document.querySelectorAll('#pages .signprev')].find(b => parseFloat(b.style.left) > 50);
+    right.click();
+    expect(await out).toEqual({ ok: true });
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+    expect(toastText()).not.toContain('¿Firmas');
+    key('z');
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(0));
+    expect(await actions.run('sign', {})).toEqual({ ok: true });
+    await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+    expect(parseFloat(placed(2)[0].style.left)).toBeGreaterThan(50);
+  });
+
+  test('Esc closes the question: nothing is signed and the step answers cancelled', async () => {
+    await openPdfFile(contract, 'contrato-esc.pdf', 3);
+    const out = actions.run('sign', {});
+    await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await out).toEqual({ ok: false, reason: 'cancelled' });
+    expect(document.querySelector('.toast')).toBeNull();
+    expect(document.querySelectorAll('#pages .signprev')).toHaveLength(0);
+    expect(placed(2)).toHaveLength(0);
+    // nothing was chosen: the next Firmar por mí asks again
+    const again = actions.run('sign', {});
+    await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
+    sideButton('cliente').click();
+    expect(await again).toEqual({ ok: true });
+  });
+
+  test('your details next to a side decide it: it signs there without asking', async () => {
+    expect(await actions.run('set_detail', { key: 'id', value: '12345678Z' })).toEqual({ ok: true }); // the client's DNI in the contract
+    try {
+      await openPdfFile(contract, 'contrato-datos.pdf', 3);
+      expect(await actions.run('sign', {})).toEqual({ ok: true });
+      await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
+      expect(parseFloat(placed(2)[0].style.left)).toBeLessThan(50);
+      expect(toastText()).not.toContain('¿Firmas');
+    } finally {
+      await actions.run('set_detail', { key: 'id', value: '00000000T' }); // a DNI the contract does not have: it decides nothing
+    }
+  });
+
   test('clicking a selected signature changes every placed signature', async () => {
     await openPdfFile(contract, 'contrato-cambio.pdf', 3);
-    await actions.run('sign', {});
+    await signAs('profesional');
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
     const click = () => {
       const el = placed(2)[0];
@@ -159,13 +234,15 @@ describe('guardar lo añadido', () => {
     await new Promise(r => setTimeout(r, 600));
     localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
     await openPdfFile(contract, 'contrato-guardado.pdf', 3);
-    await actions.run('sign', {});
+    actions.run('sign', {});
     await new Promise(r => setTimeout(r, 300));
     if (document.querySelector('#sigTxt')) { // an earlier test forgot the signature: draw it again
       document.querySelector('#sigTxt').value = 'Ana Pérez';
       document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
       document.querySelector('#ps').click();
     }
+    await vi.waitFor(() => expect(sideButton('profesional')).toBeTruthy(), { timeout: 4000 });
+    sideButton('profesional').click();
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
     await actions.run('add_item', { type: 'text', text: 'Nota guardada', page: 1 });
     await vi.waitFor(async () => {

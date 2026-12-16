@@ -1,21 +1,21 @@
 /* Finds the signature sites pdf/ does not («Firmado:», «Conforme:», «Signature:», «Signed:», a role alone on its line), chooses which site is the person's
-   (their details, the only party that still has blanks, the role words of the labels) and fits the signature to its line. Service: pure, imports nothing. */
+   (their details; otherwise the parties to ask about) and fits the signature to its line. Service: pure, imports nothing. */
 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = s => norm(s).replace(/[\s.\-]/g, '');
 const LABEL = /^\s*(fdo\b\.?|firma\b)/i;
-const BLANKS = /_{3,}|\.{6,}/;
-const IDENTITY = /\b[xyz]?\d{7,8}[a-z]\b|\b[a-hj-np-suvw]\d{7}[0-9a-j]\b|\b(d\.|dna?\.|sr\.|sra\.)\s+\p{Lu}/iu;
 const BELOW = 9; // % of the page height under a label that still counts as its column
 const BESIDE = 30; // % of the page width to the right of a label on its line
 
 const roleOf = label => norm(label).replace(/^(fdo\.?|firmado|firma|conforme|signature|signed)\s*,?\s*(por|de la|del|de|by|of the|of)?\s*:?\s*/, '').replace(/[:._\s]+$/, '');
 
-/* Role words as data: roots of who receives the document and of who issues it. Add words here, the logic does not change. */
-const RECIPIENT = ['arrendatario', 'inquilino', 'cliente', 'comprador', 'alumno', 'titular', 'solicitante', 'deudor', 'consumidor', 'usuario', 'padre', 'madre', 'tutor',
-  'tenant', 'lessee', 'client', 'customer', 'buyer', 'purchaser', 'student', 'holder', 'applicant', 'debtor', 'borrower', 'parent', 'guardian'];
-const ISSUER = ['arrendador', 'propietario', 'profesional', 'empresa', 'vendedor', 'proveedor', 'prestador', 'colegio', 'banco', 'acreedor', 'entidad',
-  'landlord', 'lessor', 'owner', 'provider', 'supplier', 'seller', 'vendor', 'company', 'contractor', 'school', 'bank', 'creditor', 'lender'];
+/* Role words as data: the roots of the parties a label can name. Add words here, the logic does not change. */
+const ROLES = ['arrendatario', 'inquilino', 'cliente', 'comprador', 'alumno', 'titular', 'solicitante', 'deudor', 'consumidor', 'usuario', 'padre', 'madre', 'tutor',
+  'arrendador', 'propietario', 'profesional', 'empresa', 'vendedor', 'proveedor', 'prestador', 'colegio', 'banco', 'acreedor', 'entidad',
+  'firmante', 'interesado', 'representante', 'avalista', 'fiador', 'cedente', 'cesionario', 'testigo', 'socio',
+  'tenant', 'lessee', 'client', 'customer', 'buyer', 'purchaser', 'student', 'holder', 'applicant', 'debtor', 'borrower', 'parent', 'guardian',
+  'landlord', 'lessor', 'owner', 'provider', 'supplier', 'seller', 'vendor', 'company', 'contractor', 'school', 'bank', 'creditor', 'lender',
+  'signer', 'signatory', 'witness', 'guarantor', 'representative', 'partner'];
 
 /* Every written form of a root: plural and, for -o and -or words, the feminine. */
 function forms(root) {
@@ -23,18 +23,18 @@ function forms(root) {
   const fem = /o$/.test(root) ? [`${stem}a`] : /or$/.test(root) ? [`${root}a`] : [];
   return [root, ...fem].flatMap(w => [w, `${w}s`, `${w}es`]);
 }
-const SIDE = new Map([...RECIPIENT.map(r => [r, 'recipient']), ...ISSUER.map(r => [r, 'issuer'])].flatMap(([r, side]) => forms(r).map(f => [f, side])));
-/* Who else can sign, with no side: they make a role line a site, but do not decide which site is the person's. */
-const NEUTRAL = ['firmante', 'interesado', 'representante', 'avalista', 'fiador', 'cedente', 'cesionario', 'testigo', 'socio', 'signer', 'signatory', 'witness', 'guarantor', 'representative', 'partner'];
-const ROLE_WORDS = new Set([...SIDE.keys(), ...NEUTRAL.flatMap(forms)]);
+const ROLE_WORDS = new Set(ROLES.flatMap(forms));
 /* Words that can go with a role on its line: articles, joins, «persona», «legal»… and the «a» of «arrendatario/a». */
 const ROLE_GLUE = new Set(['el', 'la', 'los', 'las', 'lo', 'the', 'a', 'y', 'e', 'o', 'u', 'and', 'or', 'de', 'del', 'of', 'persona', 'person', 'parte', 'party', 'legal', 'su', 'sus', 'his', 'her', 'its']);
 
-/* 'recipient', 'issuer' or null: whole words only, so "clientela" is no role, and null when a label names both sides. */
-export function roleSide(label) {
-  const words = norm(String(label || '').replace(/([a-z])([A-Z])/g, '$1 $2')).split(/[^a-z]+/);
-  const sides = new Set(words.map(w => SIDE.get(w)).filter(Boolean));
-  return sides.size === 1 ? [...sides][0] : null;
+const SIGN_WORD = /^(fdo\b\.?|firmado\b|firma\b|conforme\b|signature\b|signed\b)\s*,?\s*(?:(?:por|de la|del|de|by|of the|of)\b)?\s*:?\s*/;
+
+/* The role a label or a signature field names, as the document writes it, in lower case and without its article: «Fdo. El Arrendador:» is «arrendador»,
+   «sellerSignature» is «seller». '' when it names no role («Firma:», «Fdo.: Juan Pérez»). */
+export function roleName(label) {
+  const text = String(label || '').replace(/[_.…]{3,}/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  const rest = text.replace(SIGN_WORD, '').replace(/\s+(firma|signature)$/, '').replace(/[\s:.,;]+$/, '').replace(/^(el|la|los|las|lo|the)\s+/, '').trim();
+  return isRoleLine(rest) ? rest : '';
 }
 
 /* Text under a label, in its column, or next to it on the same line. */
@@ -78,45 +78,55 @@ function parties(roles, lines, isLabel, keep = () => true) {
   return out;
 }
 
-const pick = list => (list.length === 1 ? { spot: list[0] } : { ask: list });
+
+/* The parties the sites name, in reading order: [{ role, name, spots }], role the key and name as the document writes it.
+   Empty unless every site names a role and there are two or more. */
+function rolesOf(spots) {
+  const order = [...spots].sort((p, q) => p.page - q.page || (Math.abs(p.y - q.y) > 2 ? p.y - q.y : p.x - q.x));
+  const out = [];
+  for (const s of order) {
+    const name = roleName(s.label);
+    if (!name) return [];
+    const role = norm(name);
+    const known = out.find(r => r.role === role);
+    if (known) known.spots.push(s);
+    else out.push({ role, name, spots: [s] });
+  }
+  return out.length >= 2 ? out : [];
+}
+
+/* One site: that one. Several: ask, with the parties they name when rolesOf finds them. */
+function pick(list) {
+  if (list.length === 1) return { spot: list[0] };
+  const roles = rolesOf(list);
+  return roles.length ? { ask: list, roles } : { ask: list };
+}
 
 /* data: { spots, lines } from findSignSpots plus the added texts and what Rellenar por mí wrote (marked added: true); details: { name, dni } from "Tus datos".
-   Order: details in what was written over the blanks of a party, details in the document's own text or next to the label, the only party with blanks,
-   role words. The blanks the person filled decide even when their DNI is also written for the other party.
-   Returns { spot }, { ask: [spots] } or { none: true }. */
+   Only the person's details decide: first in what was written over the blanks of a party, then in the document's own text or next to the label.
+   The blanks the person filled decide even when their DNI is also written for the other party. Otherwise the person chooses.
+   Returns { spot }, { ask: [spots], roles } or { none: true }; roles, when every site names a party and there are two or more,
+   is [{ role, name, spots }] in reading order, to ask «¿Firmas como arrendador o como arrendatario?». */
 export function chooseSpot({ spots, lines }, details = {}) {
   if (!spots.length) return { none: true };
-  if (spots.length === 1) return { spot: spots[0] };
+  if (spots.length === 1) return pick(spots);
   const nameTerm = norm(details.name).length >= 3 ? norm(details.name) : '';
   const dniTerm = compact(details.dni).length >= 7 ? compact(details.dni) : '';
   const has = text => Boolean((nameTerm && norm(text).includes(nameTerm)) || (dniTerm && compact(text).includes(dniTerm)));
   const isLabel = l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
-  const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
-  const own = parties(roles, lines.filter(l => !l.added), isLabel);
-  const written = parties(roles, lines, isLabel, l => l.added);
-  const all = parties(roles, lines, isLabel);
-  const partyOf = (map, s) => (s.kind === 'label' ? map.get(roleOf(s.label)) || '' : '');
 
   if (nameTerm || dniTerm) {
+    const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
+    const own = parties(roles, lines.filter(l => !l.added), isLabel);
+    const written = parties(roles, lines, isLabel, l => l.added);
+    const partyOf = (map, s) => (s.kind === 'label' ? map.get(roleOf(s.label)) || '' : '');
     const filledByMe = spots.filter(s => has(partyOf(written, s)));
     if (filledByMe.length) return pick(filledByMe);
     const mine = spots.filter(s => has(`${s.label}\n${around(s, lines, isLabel)}`) || has(partyOf(own, s)));
     if (mine.length) return pick(mine);
   }
 
-  const known = roles.filter(r => all.has(r));
-  if (known.length >= 2 && known.length === roles.length) {
-    const open = known.filter(r => BLANKS.test(all.get(r)));
-    const filled = known.filter(r => !BLANKS.test(all.get(r)) && IDENTITY.test(all.get(r)));
-    if (open.length === 1 && filled.length === known.length - 1) {
-      const mine = spots.filter(s => s.kind === 'label' && roleOf(s.label) === open[0]);
-      if (mine.length) return pick(mine);
-    }
-  }
-
-  const sides = spots.map(s => roleSide(s.label));
-  if (sides.includes('recipient') && sides.includes('issuer') && sides.every(Boolean)) return pick(spots.filter((s, i) => sides[i] === 'recipient'));
-  return { ask: spots };
+  return pick(spots);
 }
 
 const MARGIN = 0.4; // % of the page height kept free around the signature
