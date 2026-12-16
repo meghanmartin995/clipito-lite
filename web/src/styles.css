@@ -600,3 +600,6 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .ask.has-thread .askgrip::before{left:calc(50% - 14px);right:auto;width:28px}
 .ask.has-thread .convo-top{position:relative;z-index:3;pointer-events:none}
 .ask.has-thread .convo-top button{pointer-events:auto}
+
+/* Borrar conversación only shows with the chat expanded */
+.ask:not(.convo-wide) .convo-top .convo-clear{visibility:hidden}
