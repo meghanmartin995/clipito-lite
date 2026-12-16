@@ -570,7 +570,7 @@ describe('real pdf in the app', () => {
       localStorage.removeItem('clipito.details');
     }
   });
-  test('Firmar por mí firma en la columna del profesional del contrato de ejemplo, cuyos huecos rellena', async () => {
+  test('Rellenar por mí pregunta el lado del contrato de ejemplo y Firmar por mí firma en ese lado sin volver a preguntar', async () => {
     const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
     const pdf = await import('./pdf/index.js');
     const { pages } = await pdf.openPdf(asFile(contract, 'contrato-referencia.pdf'));
@@ -578,7 +578,7 @@ describe('real pdf in the app', () => {
     const client = spots.find(s => s.label === 'Fdo. El cliente');
     const pro = spots.find(s => s.label === 'Fdo. El profesional');
     expect(pro.x).toBeGreaterThan(client.x);
-    // the client is already written in the contract and Rellenar por mí fills the professional's blanks: the signature goes on the professional's line, centred on it
+    // the professional's blanks are in the contract: Rellenar por mí asks the side first; after «profesional», the signature goes on the professional's line, centred on it
     const rule = lines.find(l => l.page === pro.page && /^_{3,}$/.test(l.text) && l.x < pro.x && l.x1 > pro.x && l.y0 > pro.box.y1);
     expect(pro.y).toBeGreaterThan(pro.box.y1);
     expect(pro.y).toBeLessThan(rule.y0);
@@ -590,12 +590,18 @@ describe('real pdf in the app', () => {
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Rellenar por mí'));
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
+      const sideButtons = () => [...document.querySelectorAll('.toast button')];
+      await vi.waitFor(() => expect(sideButtons().map(b => b.textContent)).toEqual(['cliente', 'profesional']), { timeout: 4000 });
+      expect(document.querySelector('.toast').textContent).toContain('¿Rellenas como cliente o como profesional?');
+      expect(document.querySelectorAll('#pages .fillspot')).toHaveLength(0);
+      sideButtons()[1].click();
       await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });
       expect(document.querySelector('#layer .modal')).toBeNull();
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
       await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull(), { timeout: 4000 });
+      expect(document.querySelector('.toast')?.textContent ?? '').not.toContain('¿Firmas');
       document.querySelector('#sigTxt').value = 'Ana García López';
       document.querySelector('#sigTxt').dispatchEvent(new Event('input'));
       document.querySelector('#ps').click();
@@ -615,8 +621,8 @@ describe('real pdf in the app', () => {
       document.querySelector('#layer').innerHTML = '';
     }
   }, 20000);
-  test('con el DNI de la otra parte en el contrato, Firmar por mí sigue en los huecos que rellenó', async () => {
-    // 12345678Z is the client's DNI in the sample; the person has the same one and Rellenar por mí writes it over the professional's blanks
+  test('con tu DNI impreso para el cliente, Rellenar por mí no escribe en los huecos del profesional y Firmar por mí firma como cliente', async () => {
+    // 12345678Z is the client's DNI in the sample's own text: the person with that DNI is the client, so nothing is asked
     const contract = new Uint8Array(readFileSync(resolve(__dirname, '../../docs/samples/contrato-servicios.pdf')));
     const pdf = await import('./pdf/index.js');
     const { spots } = await pdf.findSignSpots((await pdf.openPdf(asFile(contract, 'contrato-dni.pdf'))).pages);
@@ -631,6 +637,11 @@ describe('real pdf in the app', () => {
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
       await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });
+      expect(document.querySelector('.toast')?.textContent ?? '').not.toContain('¿Rellenas');
+      // the professional's blanks stay empty, and are not missing: the date is the only thing written
+      const written = [...document.querySelectorAll('#pages .fillspot')].filter(b => b.textContent.trim());
+      expect(written.every(b => b.dataset.k === 'date')).toBe(true);
+      expect(document.querySelectorAll('#pages .fillspot.missing')).toHaveLength(0);
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Firmar por mí'), { timeout: 4000 });
       await new Promise(r => setTimeout(r, 500));
       const sheet = () => document.querySelectorAll('#pages .sheet')[2];
@@ -644,7 +655,7 @@ describe('real pdf in the app', () => {
       }
       await vi.waitFor(() => expect(sheet().querySelectorAll('.pl')).toHaveLength(1), { timeout: 4000 });
       const left = parseFloat(sheet().querySelector('.pl').style.left);
-      expect(Math.abs(left - pro.x)).toBeLessThan(Math.abs(left - client.x));
+      expect(Math.abs(left - client.x)).toBeLessThan(Math.abs(left - pro.x));
     } finally {
       localStorage.removeItem('clipito.details');
       document.querySelector('#layer').innerHTML = '';

@@ -1,5 +1,5 @@
 /* Finds the signature sites pdf/ does not («Firmado:», «Conforme:», «Signature:», «Signed:», a role alone on its line), chooses which site is the person's
-   (their details; otherwise the parties to ask about) and fits the signature to its line. Service: pure, imports nothing. */
+   (their details in the document's own text; otherwise the parties to ask about), where the text of each party is, and fits the signature to its line. Service: pure, imports nothing. */
 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = s => norm(s).replace(/[\s.\-]/g, '');
@@ -56,28 +56,34 @@ function defines(line, role) {
   return plain.includes(role.toUpperCase()) || /en adelante|\(\s*(el|la)\s|«|"/.test(n);
 }
 
-/* From the line that defines each role to the next line that defines another, a label, a page break or a larger gap.
-   The text of each party joins only the lines that keep allows; all lines still decide where a party ends. */
-function parties(roles, lines, isLabel, keep = () => true) {
+/* The stretches of text of each role: from the line that defines it to the next line that defines another, a label, a page break or a larger gap.
+   [{ role, lines }], lines in reading order. A line that defines two roles starts a stretch for each. */
+function stretches(roles, lines, isLabel) {
   const sorted = [...lines].sort((p, q) => p.page - q.page || p.y - q.y);
   const gaps = sorted.slice(1).map((l, i) => (l.page === sorted[i].page ? l.y - sorted[i].y : 0)).filter(g => g > 0.2).sort((a, b) => a - b);
   const pitch = gaps.length ? gaps[Math.floor((gaps.length - 1) / 4)] : 3;
   const defined = sorted.map(l => (isLabel(l) ? [] : roles.filter(r => defines(l, r))));
-  const out = new Map();
+  const out = [];
   sorted.forEach((l, i) => {
     for (const role of defined[i]) {
-      let text = keep(l) ? l.text : '';
+      const own = [l];
       for (let j = i + 1; j < sorted.length; j++) {
         const m = sorted[j];
         if (m.page !== l.page || isLabel(m) || defined[j].some(r => r !== role) || m.y - sorted[j - 1].y > 1.6 * pitch) break;
-        if (keep(m)) text += `\n${m.text}`;
+        own.push(m);
       }
-      out.set(role, `${out.get(role) || ''}\n${text}`);
+      out.push({ role, lines: own });
     }
   });
   return out;
 }
 
+/* The text of each party: role -> its stretches joined. */
+function parties(roles, lines, isLabel) {
+  const out = new Map();
+  for (const { role, lines: own } of stretches(roles, lines, isLabel)) out.set(role, `${out.get(role) || ''}\n${own.map(l => l.text).join('\n')}`);
+  return out;
+}
 
 /* The parties the sites name, in reading order: [{ role, name, spots }], role the key and name as the document writes it.
    Empty unless every site names a role and there are two or more. */
@@ -103,8 +109,8 @@ function pick(list) {
 }
 
 /* data: { spots, lines } from findSignSpots plus the added texts and what Rellenar por mí wrote (marked added: true); details: { name, dni } from "Tus datos".
-   Only the person's details decide: first in what was written over the blanks of a party, then in the document's own text or next to the label.
-   The blanks the person filled decide even when their DNI is also written for the other party. Otherwise the person chooses.
+   Only the person's details in the document's own text decide: next to a label, or in the text of a party. What was added (what Rellenar por mí wrote,
+   the texts the person added) never decides: the app may have put it there without knowing the side. Otherwise the person chooses.
    Returns { spot }, { ask: [spots], roles } or { none: true }; roles, when every site names a party and there are two or more,
    is [{ role, name, spots }] in reading order, to ask «¿Firmas como arrendador o como arrendatario?». */
 export function chooseSpot({ spots, lines }, details = {}) {
@@ -113,21 +119,41 @@ export function chooseSpot({ spots, lines }, details = {}) {
   const nameTerm = norm(details.name).length >= 3 ? norm(details.name) : '';
   const dniTerm = compact(details.dni).length >= 7 ? compact(details.dni) : '';
   const has = text => Boolean((nameTerm && norm(text).includes(nameTerm)) || (dniTerm && compact(text).includes(dniTerm)));
-  const isLabel = l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
+  const isLabel = labelTest(spots);
 
   if (nameTerm || dniTerm) {
+    const original = lines.filter(l => !l.added);
     const roles = [...new Set(spots.map(s => (s.kind === 'label' ? roleOf(s.label) : '')).filter(Boolean))];
-    const own = parties(roles, lines.filter(l => !l.added), isLabel);
-    const written = parties(roles, lines, isLabel, l => l.added);
-    const partyOf = (map, s) => (s.kind === 'label' ? map.get(roleOf(s.label)) || '' : '');
-    const filledByMe = spots.filter(s => has(partyOf(written, s)));
-    if (filledByMe.length) return pick(filledByMe);
-    const mine = spots.filter(s => has(`${s.label}\n${around(s, lines, isLabel)}`) || has(partyOf(own, s)));
+    const own = parties(roles, original, isLabel);
+    const partyOf = s => (s.kind === 'label' ? own.get(roleOf(s.label)) || '' : '');
+    const mine = spots.filter(s => has(`${s.label}\n${around(s, original, isLabel)}`) || has(partyOf(s)));
     if (mine.length) return pick(mine);
   }
 
   return pick(spots);
 }
+
+const labelTest = spots => l => LABEL.test(l.text) || spots.some(s => s.kind === 'label' && s.box && s.page === l.page && onBox(s.box)(l));
+
+/* The parties of the sites, when they name two or more: [{ role, name, spots }] in reading order (see rolesOf); [] otherwise. */
+export const partiesOf = spots => rolesOf(spots);
+
+/* The party a choice of chooseSpot settles: the role of its site among roles, '' when it settles none. */
+export const roleOfChoice = (choice, roles) => (choice?.spot && roles.find(r => r.spots.includes(choice.spot))?.role) || '';
+
+/* Where the text of each party is, as the document's own text defines it (the line that names it in capitals, between quotes or after «en adelante»,
+   down to the next party, label, page break or larger gap): [{ role, page, y0, y1 }] in % of the page, role as partiesOf gives it.
+   The blanks of a party are the ones inside its area. Empty when the sites name fewer than two parties. */
+export function partyAreas({ spots, lines }) {
+  const roles = rolesOf(spots);
+  if (!roles.length) return [];
+  const own = stretches(roles.map(r => r.role), lines.filter(l => !l.added), labelTest(spots));
+  return own.filter(({ lines: list }) => !own.some(o => o.lines[0] === list[0] && o.lines !== list)) // a line that defines two parties belongs to neither
+    .map(({ role, lines: list }) => ({ role, page: list[0].page, y0: list[0].y0 ?? list[0].y, y1: list.at(-1).y1 ?? list.at(-1).y }));
+}
+
+/* The party whose area holds the point { page, y } (y in % of the page), or '' when it is in none. */
+export const partyAt = (areas, { page, y }) => areas.find(a => a.page === page && y >= a.y0 - 0.5 && y <= a.y1 + 0.5)?.role ?? '';
 
 const MARGIN = 0.4; // % of the page height kept free around the signature
 const MIN_FIT = 0.3; // smallest scale the signature is shrunk to so it does not touch text

@@ -1,6 +1,7 @@
+import { PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, askWhenFree, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { DETAILS, askBox, askWhenFree, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
 
 /* Clicks the page at a fraction of its size, so the same test works on a desktop and on a phone. */
 async function clickOnPage(page, index, at) {
@@ -108,14 +109,120 @@ test('without details that decide the side, Firmar por mí asks it with the role
   expect(await signatureLeft(page)).toBeLessThan(50);
 });
 
-test('with the details filled on the tenant\'s side, Firmar por mí signs there without asking', async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, STORAGE);
-  await fillFirstTime(page);
+/* Firmar por mí with the signature window the first time; returns once the signature is on the page or the question shows. */
+async function signFirstTime(page) {
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test('Rellenar por mí asks the side before writing, and Firmar por mí signs on that side without asking again', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  const fillQuestion = sideQuestion(page, 'Rellenas');
+  await pressMain(page, 'Rellenar por mí', () => expect(fillQuestion).toBeVisible({ timeout: 2000 }));
+  await expect(fillQuestion).toContainText('¿Rellenas como arrendadora o como arrendatario?');
+  await expect(fillQuestion.getByRole('button')).toHaveText(['arrendadora', 'arrendatario']);
+  await expect(page.locator('#pages .fillspot')).toHaveCount(0); // nothing is written before the answer
+  await fillQuestion.getByRole('button', { name: 'arrendatario', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await fillDetails(page);
+  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await expect(page.locator('#pages .fillspot', { hasText: DETAILS.Nombre })).toHaveCount(1);
+
+  await signFirstTime(page);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(page.locator('.toast button', { hasText: 'arrendadora' })).toHaveCount(0);
+  await expect(sideQuestion(page)).toHaveCount(0);
   expect(await signatureLeft(page)).toBeGreaterThan(50); // «Fdo. El arrendatario» is the right column
+});
+
+test('answering the other side leaves that party\'s blanks empty, not missing, and signs on its line', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  const fillQuestion = sideQuestion(page, 'Rellenas');
+  await pressMain(page, 'Rellenar por mí', () => expect(fillQuestion).toBeVisible({ timeout: 2000 }));
+  await fillQuestion.getByRole('button', { name: 'arrendadora', exact: true }).click();
+  // the landlord has no blanks of hers: no details are asked, only the date is written
+  await expect(page.getByRole('button', { name: 'Firmar por mí', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('#pages .fillspot.missing')).toHaveCount(0);
+  await expect(page.locator('#pages .fillspot', { hasText: DETAILS.Nombre })).toHaveCount(0);
+
+  const dialog = page.getByRole('dialog');
+  await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await dialog.getByLabel('Tu nombre').fill('Remedios Ordóñez Gil'); // no details were asked: the name is typed here
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(sideQuestion(page)).toHaveCount(0);
+  expect(await signatureLeft(page)).toBeLessThan(50); // «Fdo. La arrendadora»
+});
+
+/* Every way the side question ends takes its previews away; a preview is never an element of the page. */
+const CLOSINGS = {
+  Esc: page => page.keyboard.press('Escape'),
+  'a click outside it': async page => {
+    // on the page, above the previews (they scrolled into view), where nothing else is
+    const sheet = await page.locator('#pages .sheet').last().boundingBox();
+    const preview = await page.locator('#pages .signprev').first().boundingBox();
+    await page.mouse.click(sheet.x + sheet.width * 0.5, preview.y - 0.12 * sheet.height);
+  },
+  'Deshacer': page => page.keyboard.press('ControlOrMeta+z'),
+  'a request from the ask box': async (page, api) => {
+    api.replyAsk({ status: 200, body: { blocked: false, message: null, tool_calls: [{ name: 'answer', input: { text: 'Es un contrato.' } }], route: 'rules' } });
+    await askBox(page).fill('¿Qué es esto?');
+    await askBox(page).press('Enter');
+  },
+  'going back to Archivos': page => page.getByRole('button', { name: 'Archivos' }).click(),
+};
+for (const [how, close] of Object.entries(CLOSINGS)) {
+  test(`${how} closes the side question and leaves no preview behind`, async ({ page, api }) => {
+    await openApp(page);
+    await openPdf(page, STORAGE);
+    await askToSign(page, api);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+    await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+    await expect(sideQuestion(page)).toHaveCount(1);
+    await expect(page.locator('#pages .signprev')).toHaveCount(2);
+    await close(page, api);
+    await expect(sideQuestion(page)).toHaveCount(0);
+    await expect(page.locator('.signprev')).toHaveCount(0);
+    await expect(page.locator('#pages .pl')).toHaveCount(0); // the click outside added no text either
+    if (how === 'going back to Archivos') {
+      await page.locator('[data-open]').first().click(); // the document again: still nothing
+      await expect(page.locator('#pages .sheet')).toHaveCount(3);
+      await expect(page.locator('.signprev')).toHaveCount(0);
+      await expect(sideQuestion(page)).toHaveCount(0);
+    }
+  });
+}
+
+test('a deleted signature leaves no lighter copy on the page, and a preview never reaches the download', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  // one clear site and a saved signature to come: the preview shows only before the first signature
+  await signFirstTime(page);
+  const signature = page.locator('#pages .pl-sig');
+  await expect(signature).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect(signature).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.locator('#pages .signprev')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(signature).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(signature).toHaveCount(0);
+  await page.waitForTimeout(1000); // also lets the document be saved in this browser
+  await expect(page.locator('#pages .signprev')).toHaveCount(0);
+  // after a reload the document comes back from Archivos, and the preview stays away
+  await page.reload();
+  await page.locator('[data-open]').first().click();
+  await expect(page.locator('#pages .sheet')).toHaveCount(3);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#pages .signprev')).toHaveCount(0);
+  const { pdf } = await downloadPdf(page);
+  const images = pdf.getPages().flatMap(p => p.node.Resources()?.lookup?.(PDFName.of('XObject'))?.keys?.() ?? []);
+  expect(images).toHaveLength(0); // no signature, not even the preview's
 });

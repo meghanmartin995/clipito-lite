@@ -32,7 +32,8 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 /* host: { doc(), change(mutate, message, action?): action is the notice's button ({ label, fn }) instead of Deshacer, push(), save(), toast(text), modal(html), close(), idle(), toMissing(),
    onDetails(details), certificate(), savedSigning(), savedOther(): files, sends or an own key kept, forgotten(), savedChanged(),
    sample: { fill(), replaceText(a, b), findText(t), detailsChanged(old, next) },
-   askUserOther(input) } */
+   askUserOther(input), side(candidates): before filling, which blanks are the person's (see sideForFill in sign/): keep(page, spot), or null when the person
+   closes the question } */
 export function startFill(host) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const store = createDetailsStore();
@@ -90,7 +91,8 @@ export function startFill(host) {
     for (const page of realPages(doc)) {
       if (!scanned.has(pageKey(page))) lacking.add('scan');
       for (const spot of spotsOf(page)) {
-        if (isBlank(doc.fills?.[page.id]?.find(f => f.id === spot.id)?.value)) lacking.add(spot.key);
+        const fill = doc.fills?.[page.id]?.find(f => f.id === spot.id);
+        if (!fill?.theirs && isBlank(fill?.value)) lacking.add(spot.key);
       }
     }
     return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...[DATE_KEY, 'scan'].filter(key => lacking.has(key))];
@@ -104,15 +106,18 @@ export function startFill(host) {
     return result.ok;
   }
 
-  /* Puts the details in every spot of the document; a value the person typed in a spot stays. */
-  function apply(next) {
+  /* Puts the details in every spot of the person's (keep, see side in the host); a value the person typed in a spot stays.
+     The blanks of another party stay empty, marked theirs: they are not missing, and whoever signs for that party fills them. */
+  function apply(next, keep = () => true) {
     const doc = host.doc();
     const fills = { ...(doc.fills ?? {}) };
     for (const page of realPages(doc)) {
       const spots = spotsOf(page);
-      if (spots.length) fills[page.id] = fillSpots(spots, next, doc.fills?.[page.id]);
+      if (!spots.length) continue;
+      const theirs = spots.filter(spot => !keep(page, spot)).map(spot => ({ ...spot, value: '', theirs: true }));
+      fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, doc.fills?.[page.id]), ...theirs];
     }
-    const lacking = Object.values(fills).flat().some(f => isBlank(f.value));
+    const lacking = Object.values(fills).flat().some(f => !f.theirs && isBlank(f.value));
     const cut = lacking ? null : firstCut(fills, textWidth);
     host.change(S => {
       S.fills = fills;
@@ -132,13 +137,16 @@ export function startFill(host) {
       return outcome?.ok === false ? outcome : done();
     }
     await scan(host.doc().pages);
-    const spots = allSpots(host.doc());
-    if (!spots.length) { host.toast(NOTHING_TO_FILL); return done(); }
+    const doc = host.doc();
+    if (!allSpots(doc).length) { host.toast(NOTHING_TO_FILL); return done(); }
+    const keep = host.side ? await host.side(realPages(doc).flatMap(page => spotsOf(page).map(spot => ({ page, spot })))) : () => true;
+    if (!keep) return cancelled();
+    const spots = realPages(doc).flatMap(page => spotsOf(page).filter(spot => keep(page, spot)));
     const saved = details();
     const lacking = missingKeys(spots, saved);
-    if (!lacking.length) { apply(saved); return done(); }
+    if (!lacking.length) { apply(saved, keep); return done(); }
     return new Promise(resolve => {
-      openDetails({ keys: lacking, edit: false, then: next => { apply(next); resolve(done()); }, onCancel: () => resolve(cancelled()) });
+      openDetails({ keys: lacking, edit: false, then: next => { apply(next, keep); resolve(done()); }, onCancel: () => resolve(cancelled()) });
     });
   }
 

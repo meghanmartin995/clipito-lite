@@ -8,7 +8,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import { plusKey, plusLetter } from './plus-keys.js';
 import '../sign/sign.css';
@@ -49,7 +49,9 @@ const push=()=>{ past.push(entry()); future=[]; depth++; if(past.length>MAX_UNDO
    Each document counts in its own range, so Deshacer todo of a request made in another document undoes nothing here. */
 const undoDepth=()=>(DOCNUM[curDoc]??=++docNums)*1e6+depth;
 const EXT=['theirs','theirSig','theirAt','sentAt','declineReason','news','who','theirFields','record'];
-const restoreS=h=>{ const keep={}; if(S.theirs&&S.theirs!=='none') EXT.forEach(k=>keep[k]=S[k]); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h,keep); if(S.theirFields) S.fields={...S.fields,...S.theirFields}; WHO=S.who||'Juan'; render(); };
+/* KEPT: what no undo takes back, the side the person chose and whether the document has had their signature (see sign/). */
+const KEPT=['side','signedOnce'];
+const restoreS=h=>{ const keep={}; if(S.theirs&&S.theirs!=='none') EXT.forEach(k=>keep[k]=S[k]); KEPT.forEach(k=>{ if(S[k]!==undefined) keep[k]=S[k]; }); Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,h,keep); if(S.theirFields) S.fields={...S.fields,...S.theirFields}; WHO=S.who||'Juan'; render(); };
 /* An entry back on screen: its name too, in the title, the card and Archivos. */
 const restore=h=>{ if(h.name!==undefined&&h.name!==NAMES[curDoc]){ NAMES[curDoc]=h.name; $('#fname').textContent=h.name; renameReal(curDoc); } restoreS(h.s); };
 const undo=()=>{ const h=past.pop(); if(!h) return toast('Nada que deshacer'); depth--; future.push(entry()); restore(h); toast(S.theirs==='signed'?`Deshecho · ${WHO} no ha visto este cambio`:'Deshecho',false,{label:'Rehacer',fn:redo}); };
@@ -722,7 +724,7 @@ register('download',({format}={})=>{ if(format==='page') dl.downloadNow({format:
 register('undo',()=>{ undo(); return done(); });
 register('redo',()=>{ redo(); return done(); });
 setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
-  state:()=>S, docId:()=>curDoc, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
+  state:()=>S, docId:()=>curDoc, side:()=>S.side||'', setSide:r=>{ S.side=r; saveReal(); }, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
   hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign'||mainMode==='missing', signatureHtml:()=>sigInner('ghost'), fillDate:p=>fx?fx.putDate(p):false,
   openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false),
   placeSignature:({page,x,y,align})=>putSignature(page,x,y,align), startPlace,
@@ -733,7 +735,7 @@ setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it n
   push, removeSelected:()=>removePl(selPl), removeItems:keys=>removeKeys(keys),
   ownItems:()=>{ const p=pageOf(3); return p&&S.mine==='sig'?[{type:'signature',page:p,id:'mine',key:'mine'}]:p&&S.mine==='cert'&&!hasPlacedCert()?[{type:'cert',page:p,id:'mine',key:'mine'}]:[]; }, refreshItem:(el,a)=>{ el.style.setProperty('--s',a.s||1); el.setAttribute('data-align',a.align||'left'); el.setAttribute('data-color',a.color||'blue'); el.toggleAttribute('data-bold',!!a.bold); },
   signing:()=>({png:mySig,text:SIGTXT,ink:INK,initials:initials(),today}),
-  toast, clearSigning:()=>{ mySig=null; SIGTXT=''; INK='#1f2a6b'; sigSaved=false; INI=''; STAMP={name:'',cif:'',city:''}; render(); } });
+  toast, clearSigning:()=>{ mySig=null; SIGTXT=''; INK='#1f2a6b'; sigSaved=false; INI=''; STAMP={name:'',cif:'',city:''}; [S,...Object.values(DOCS)].forEach(d=>delete d.side); render(); } });
 // ask_user: fill registers it last and takes 'details'; the rest comes here. The signature window behaves as sign/ wants.
 const askUserOther=({window})=>{
   if(window==='signature') openSigPad(S.stage==='done'?{}:{then:()=>signForMe()});
@@ -905,7 +907,9 @@ $('#drop').onclick=()=>{ $('#fileIn').value=''; $('#fileIn').click(); };
 ['dragover','dragenter'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.add('over')}));
 ['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault();$('#drop').classList.remove('over'); if(ev==='drop'){ openFiles(e.dataTransfer.files); }}));
 const views=['start','doc'];
-function go(v){ show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
+/* Another screen or document: what belonged to the one on screen goes, so its buttons cannot act on the next one (the side question, a notice with Deshacer or Rehacer, a finished request's bar). */
+function leaveScreen(){ endQuestion(); const t=$('.toast'); if(t){ t.remove(); t._gone?.(); } document.querySelectorAll('.agent').forEach(b=>{ if(b.querySelector('.did')) b.remove(); }); }
+function go(v){ leaveScreen(); show(v); try{ if(location.hash!=='#'+v) window.history.replaceState(null,'','#'+v); }catch(e){} }
 const sweepFirst=()=>sweepPage(document.querySelector('#pages .sheet'));
 function show(v){
   if(!views.includes(v)||(v==='doc'&&!isReal())){ v='start'; try{ if(location.hash!=='#start') window.history.replaceState(null,'','#start'); }catch(e){} } // the sample is never shown: no real PDF, no #doc
@@ -926,7 +930,7 @@ show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
-  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, signed:()=>S.stage==='done', docName:()=>NAMES[curDoc], senderName:()=>ME.name||'', lang:()=>LANG,
   sentPdf:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return bytes; },

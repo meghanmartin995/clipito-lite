@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { expect } from './fake-api.js';
 
-/* What the details window asks for, by its labels. */
+/* What the details window asks for, by its labels. The DNI is none the samples print: 12345678Z is the other party's in two of them, and a DNI
+   printed for a party makes the person that party. */
 export const DETAILS = {
   Nombre: 'Laura Martín Ruiz',
-  'DNI / NIE': '12345678Z',
+  'DNI / NIE': '00000000T',
   Domicilio: 'Calle del Pez 14, 28004 Madrid',
   Correo: 'laura@correo.es',
   Teléfono: '600 000 000',
@@ -61,10 +62,20 @@ export async function fillDetails(page, details = DETAILS) {
   for (const [label, value] of Object.entries(details)) await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
 }
 
-/* Fills the details window that Rellenar por mí opens and confirms it. */
-export async function fillFirstTime(page, details = DETAILS) {
+/* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties. */
+export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.toast').filter({ hasText: new RegExp(`¿(${verb}) como`) });
+
+/* Fills the details window that Rellenar por mí opens and confirms it. On a document with two parties it first answers «¿Rellenas como…?»
+   with side, or with the last party: in the samples, the one whose blanks are open. */
+export async function fillFirstTime(page, details = DETAILS, { side } = {}) {
   const dialog = page.getByRole('dialog');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  const question = sideQuestion(page, 'Rellenas');
+  await pressMain(page, 'Rellenar por mí', () => expect(dialog.or(question)).toBeVisible({ timeout: 2000 }));
+  if (await question.isVisible()) {
+    const buttons = question.getByRole('button');
+    await (side ? buttons.filter({ hasText: new RegExp(`^${side}$`) }) : buttons.last()).click();
+    await expect(dialog).toBeVisible();
+  }
   await fillDetails(page, details);
   await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
   await expect(dialog).toBeHidden();

@@ -1,7 +1,7 @@
 import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
-import { askBox, askWhenFree, downloadPdf, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails } from '../fixtures/app.js';
 
 /* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
 const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
@@ -172,6 +172,7 @@ test('cancelling the details window shows the fill step as cancelled and stops t
     body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
   });
   await ask(page, 'Rellénalo y fírmalo');
+  await page.locator('.toast').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
@@ -288,4 +289,22 @@ test('closing the side question with Esc signs nothing and the request stops the
   await expect(page.locator('.agent', { hasText: 'cancelado' })).toHaveCount(1);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
   await expect(first).toHaveCSS('aspect-ratio', '595 / 842');
+});
+
+test('«rellénalo y fírmalo» asks the side once, at the fill step, and the sign step uses the answer', async ({ page, api }) => {
+  api.replyAsk(actions({ name: 'fill', input: {} }, { name: 'sign', input: {} }));
+  await ask(page, 'Rellénalo y fírmalo');
+  const question = sideQuestion(page);
+  await expect(question).toContainText('¿Rellenas como cliente o como profesional?');
+  await question.getByRole('button', { name: 'profesional', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await fillDetails(page);
+  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(sideQuestion(page)).toHaveCount(0);
+  const left = parseFloat(await page.locator('#pages .pl-sig').evaluate(el => el.style.left));
+  expect(left).toBeGreaterThan(50); // «Fdo. El profesional»
+  await expect(page.locator('.agent')).toContainText('Hecho');
 });

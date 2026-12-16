@@ -14,10 +14,13 @@ let api;
 let chooseSpot;
 let findRule;
 let fitToLine;
+let partyAreas;
+let partyAt;
+let partiesOf;
 beforeEach(async () => {
   vi.resetModules();
   api = await import('../pdf/index.js');
-  ({ chooseSpot, findRule, fitToLine } = await import('./spots.js'));
+  ({ chooseSpot, findRule, fitToLine, partyAreas, partyAt, partiesOf } = await import('./spots.js'));
 });
 
 const open = async name => (await api.openPdf(asFile(new Uint8Array(readFileSync(`../docs/samples/${name}`)), name))).pages;
@@ -119,22 +122,36 @@ describe('the side of the person who signs', () => {
     }
   });
 
-  test('after filling, the two-party samples sign on the side whose blanks were filled', async () => {
+  test('after filling, the two-party samples still ask: what Rellenar por mí wrote does not decide', async () => {
     const details = { name: 'Ana García López', dni: '00000000T' };
-    for (const name of Object.keys(TWO_PARTIES)) {
+    for (const [name, roles] of Object.entries(ROLES)) {
       const f = await found(name);
       const added = filledIn(f, details);
       expect(added, name).toHaveLength(2);
-      expect(chooseSpot({ spots: f.spots, lines: [...f.lines, ...added] }, details).spot?.label, name).toBe(TWO_PARTIES[name]);
+      expect(chooseSpot({ spots: f.spots, lines: [...f.lines, ...added] }, details).roles?.map(r => r.name), name).toEqual(roles);
     }
   });
 
-  test('a DNI of the other party does not turn the side once the blanks are filled', async () => {
+  test('a DNI printed for the other party decides that party, even after its blanks were filled on this side', async () => {
     for (const name of Object.keys(TWO_PARTIES)) {
       const f = await found(name);
       const details = { name: 'Laura Martín Ruiz', dni: OTHER_DNI[name] };
       expect(f.lines.some(l => !l.added && l.text.includes(OTHER_DNI[name])), name).toBe(true);
-      expect(chooseSpot({ spots: f.spots, lines: [...f.lines, ...filledIn(f, details)] }, details).spot?.label, name).toBe(TWO_PARTIES[name]);
+      expect(chooseSpot({ spots: f.spots, lines: [...f.lines, ...filledIn(f, details)] }, details).spot?.label, name).not.toBe(TWO_PARTIES[name]);
+    }
+  });
+
+  test('the blanks of each two-party sample are in the area of the party whose blanks are still open', async () => {
+    for (const [name, label] of Object.entries(TWO_PARTIES)) {
+      const f = await found(name);
+      const areas = partyAreas(f);
+      const open = f.spots.find(s => s.label === label);
+      const role = partiesOf(f.spots).find(r => r.spots.includes(open)).role;
+      const blanks = f.lines.filter(l => /^(Nombre|DNI\/NIE):\s*_{3,}/.test(l.text));
+      expect(blanks.length, name).toBeGreaterThan(0);
+      for (const l of blanks) expect(partyAt(areas, l), `${name}: ${l.text}`).toBe(role);
+      const date = f.lines.find(l => /a _+ de _+ de/.test(l.text));
+      if (date) expect(partyAt(areas, date), name).toBe('');
     }
   });
 
