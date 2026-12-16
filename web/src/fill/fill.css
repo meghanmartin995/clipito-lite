@@ -14,3 +14,6 @@
 .pdftext span.editing::selection, .filllayer .edited.editing::selection { background: rgba(108, 99, 230, .3); color: #111; }
 .forgetask { display: grid; gap: 10px; }
 .forgetask p { margin: 0; font-size: 13px; line-height: 1.45; }
+/* Tus datos: the saved certificate, a full-width row above the buttons, two lines at most */
+.modal .dcert { margin: 0; display: grid; font-size: 12px; line-height: 1.45; }
+.modal .dcert span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
