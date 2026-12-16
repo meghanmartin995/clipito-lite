@@ -128,7 +128,7 @@ test.describe('with a Touch ID authenticator with PRF', () => {
     await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await openPdf(page, secondCopy());
-
+    await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
     await ask(page, api);
     const field = quickField(page);
     await expect(field.getByRole('button', { name: 'Firmar con Touch ID' })).toBeVisible();
@@ -182,6 +182,7 @@ test('without PRF there is no Recordar con Touch ID, and signing asks for the pa
   expect((await storedRecords(page)).map(r => r.id)).toEqual(['current']);
 
   await openPdf(page, secondCopy());
+  await expect(page.locator('#pages .pl-cert')).toHaveCount(0); // the second document is on screen
   await ask(page, api);
   await expect(quickField(page).getByLabel('Contraseña del certificado')).toBeVisible();
   await expect(quickField(page).getByRole('button', { name: 'Firmar con Touch ID' })).toHaveCount(0);
