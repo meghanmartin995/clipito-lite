@@ -189,7 +189,10 @@ svg{flex:none}
 .toast{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--toast-bg);color:var(--toast-fg);border-radius:999px;padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:20;max-width:calc(100% - 32px);box-shadow:var(--glass-edge),0 8px 24px rgba(0,0,0,.4);animation:dn .25s cubic-bezier(.16,1,.3,1)}
 .toast.has-btn{padding-right:8px}
 .toast button{color:inherit;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.1)}
-#toastSlot{display:grid;justify-items:center}
+/* the ask bar and its notice slot lie over the page: only the box, the answers and the notice take taps, so a tap beside or between them still reaches the page */
+.ask{pointer-events:none}
+.ask>*,#toastSlot>*{pointer-events:auto}
+#toastSlot{display:grid;justify-items:center;pointer-events:none}
 #toastSlot:empty{position:absolute} /* stays in the page as a live region, out of the grid so it adds no gap */
 #toastSlot .toast{position:static;transform:none;animation:up2 .25s cubic-bezier(.16,1,.3,1)}
 @keyframes up2{from{transform:translateY(8px);opacity:0}}

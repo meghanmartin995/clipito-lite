@@ -366,11 +366,14 @@ test('a click on the line of underscores signs too, and settles the side: the ot
   await expect(page.locator('#pages .pltext')).toHaveCount(0);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
 
-  // with a text open, one click on your own site signs at once
-  const box = await page.locator('#pages .sheet').nth(1).boundingBox();
-  await page.mouse.click(box.x + box.width * 0.2, landlord.y + landlord.height + 60);
+  // with a text open, one click on your own site signs at once; on a phone the note sits over the room under the line, so the page moves up first
+  await sheet.evaluate(el => { let p = el.parentElement; while (p && p.scrollHeight <= p.clientHeight) p = p.parentElement; (p || document.scrollingElement).scrollBy(0, 160); });
+  await page.waitForTimeout(100);
+  const line = await sheet.locator('.pdftext span').filter({ hasText: /^_{10,}$/ }).first().boundingBox();
+  const box = await sheet.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.2, line.y + line.height + 60);
   await expect(page.locator('#pages .pltext')).toHaveCount(1);
-  await page.mouse.click(landlord.x + landlord.width / 2, landlord.y + landlord.height / 2);
+  await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(page.locator('#pages .pltext')).toHaveCount(0);
 });
