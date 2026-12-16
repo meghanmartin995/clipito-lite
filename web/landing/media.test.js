@@ -20,7 +20,9 @@ describe('la landing no usa vídeo ni capturas', () => {
   });
 
   it('el HTML y el CSS no apuntan a medios que ya no existen', () => {
-    expect(html).not.toMatch(/<video|<source|poster=|\/landing\/media\/|\.mp4|\.webm|shot-(?:fill|sign|ask)|hero-poster/);
+    expect(html).not.toMatch(/<video|<source|poster=|\/landing\/media\/|\.webm|shot-(?:fill|sign|ask)|hero-poster/);
+    // El único .mp4 es el enlace al vídeo de la demo publicado en /demo/, en la hoja Proyecto.
+    expect([...html.matchAll(/[^"]*\.mp4/g)].map((m) => m[0])).toEqual(['https://lite.clipito.app/demo/clipito-demo.mp4']);
     expect(css).not.toMatch(/\/landing\/media\/|\.mp4|\.webm|shot-(?:fill|sign|ask)|hero-poster|\.hero-video|\.shot\b/);
     // Las imágenes del HTML son el logo; todo lo demás se dibuja con elementos.
     const srcs = [...html.matchAll(/<img\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);

@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { DEMO, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, askBox, fillDetails, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { DETAILS, askBox, fillDetails, fillFirstTime, openApp, openPdf, pressMain, drawSignature } from '../fixtures/app.js';
 
 const TRIP = FUNNY.find(path => path.endsWith('autorizacion-excursion-jamon.pdf'));
 const boxOf = async locator => locator.boundingBox();
@@ -24,6 +24,7 @@ test('«rellénalo, fírmalo y pon la fecha» leaves the details, the signature 
   await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
   // Step 2 asks once for the signature.
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
 
@@ -66,6 +67,7 @@ test('with details missing, Firmar por mí stays next to «Faltan N datos» and 
 
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
 });

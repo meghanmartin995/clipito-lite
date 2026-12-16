@@ -1,7 +1,7 @@
 import { PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, DEMO, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, askBox, askWhenFree, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion } from '../fixtures/app.js';
+import { DETAILS, askBox, askWhenFree, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion, drawSignature } from '../fixtures/app.js';
 
 /* Clicks the page at a fraction of its size, so the same test works on a desktop and on a phone. */
 async function clickOnPage(page, index, at) {
@@ -10,24 +10,62 @@ async function clickOnPage(page, index, at) {
   await sheet.click({ position: { x: box.width * at.x, y: box.height * at.y } });
 }
 
-test('Firmar por mí puts the signature on the page', async ({ page }) => {
+/* The tabs of «Tu firma»: Dibujar first and open, then Escribir (#196). */
+async function expectDrawFirst(dialog) {
+  await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  const tabs = dialog.getByRole('tablist').getByRole('button');
+  await expect(tabs.nth(0)).toHaveText('Dibujar');
+  await expect(tabs.nth(1)).toHaveText('Escribir');
+  await expect(dialog.locator('.seg3 .on')).toHaveText('Dibujar');
+  await expect(dialog.getByLabel('Tu nombre')).toHaveCount(0); // nothing typed for the person
+}
+
+test('a fresh Firmar por mí opens Tu firma on Dibujar and places the drawn signature', async ({ page }) => {
   await openApp(page);
   await openPdf(page, CONTRACT);
   await fillFirstTime(page);
+  await expect(page.locator('#pages .signprev')).toHaveCount(0); // nothing saved: no preview with a typed name
 
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
-  await expect(dialog.getByLabel('Tu nombre')).toHaveValue(DETAILS.Nombre);
+  await expectDrawFirst(dialog);
+  await expect(dialog.getByRole('button', { name: 'Firmar', exact: true })).toBeDisabled(); // nothing drawn yet
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Quitar' })).toBeVisible();
-  await expect(page.locator('#pages .pl-sig').getByText(DETAILS.Nombre)).toBeVisible();
+  await expect(page.locator('#pages .pl-sig img')).toBeVisible();
+  await expect(page.locator('#pages .pl-sig')).not.toContainText(DETAILS.Nombre);
   await expect(page.getByText('Firmado', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('clipito.signing')).signature.png)).toMatch(/^data:image\/png;base64,/);
 });
 
-test('the typed signature is drawn with Allura served from the own origin', async ({ page }) => {
+test('the + menu Firma opens Tu firma on Dibujar, and Guardar lets the drawn signature be placed', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  await page.getByRole('button', { name: 'Añadir a la página' }).click();
+  await page.getByRole('menuitem', { name: 'Firma', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expectDrawFirst(dialog);
+  await drawSignature(page);
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await clickOnPage(page, 0, { x: 0.4, y: 0.5 });
+  await expect(page.locator('#pages .pl-sig img')).toBeVisible();
+});
+
+test('a typed signature saved before #196 is still used, without the window', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('clipito.signing')) localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Laura Martín', png: null, ink: '#1f2a6b' } })); });
+  await openApp(page);
+  await openPdf(page, CONTRACT);
+  await fillFirstTime(page);
+  await pressMain(page, 'Firmar por mí', () => expect(page.locator('#pages .pl-sig')).toHaveCount(1, { timeout: 2000 }));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('#pages .pl-sig').getByText('Laura Martín', { exact: true })).toBeVisible();
+});
+
+test('the typed signature, chosen in Escribir, is drawn with Allura served from the own origin', async ({ page }) => {
   const hosts = new Set();
   page.on('request', request => { hosts.add(new URL(request.url()).hostname); });
   await openApp(page);
@@ -35,6 +73,8 @@ test('the typed signature is drawn with Allura served from the own origin', asyn
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
+  await expect(dialog.getByLabel('Tu nombre')).toHaveValue(DETAILS.Nombre);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(page.locator('#pages .pl-sig').getByText(DETAILS.Nombre)).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.fonts.load('16px Allura').then(faces => faces.length > 0))).toBe(true);
@@ -87,7 +127,7 @@ test('without details that decide the side, Firmar por mí asks it with the role
   await askToSign(page, api);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
-  await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
 
   await expect(page.locator('.toast')).toContainText('¿Firmas como arrendadora o como arrendatario?');
@@ -113,6 +153,7 @@ test('without details that decide the side, Firmar por mí asks it with the role
 async function signFirstTime(page) {
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden();
 }
@@ -151,7 +192,7 @@ test('answering the other side leaves that party\'s blanks empty, not missing, a
 
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await dialog.getByLabel('Tu nombre').fill('Remedios Ordóñez Gil'); // no details were asked: the name is typed here
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(sideQuestion(page)).toHaveCount(0);
@@ -181,7 +222,7 @@ for (const [how, close] of Object.entries(CLOSINGS)) {
     await openPdf(page, STORAGE);
     await askToSign(page, api);
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+    await drawSignature(page);
     await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
     await expect(sideQuestion(page)).toHaveCount(1);
     await expect(page.locator('#pages .signprev')).toHaveCount(2);
@@ -341,7 +382,7 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   await openPdf(page, STORAGE);
   await askToSign(page, api);
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   // the side question: a flag on each preview
   await expect(page.locator('#pages .signprev')).toHaveCount(2);

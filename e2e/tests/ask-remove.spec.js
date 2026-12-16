@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { FORM } from '../fixtures/samples.js';
-import { DETAILS, askBox, askWhenFree, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, askWhenFree, openApp, openPdf, drawSignature } from '../fixtures/app.js';
 
 const ask = async (page, text) => {
   await askBox(page).fill(text);
@@ -18,7 +18,7 @@ test('«quita mi firma» sends what was added and removes the signature in one u
   await ask(page, 'fírmalo');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
-  await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(signatures).toHaveCount(1);
 
