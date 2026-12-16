@@ -66,7 +66,7 @@ npx playwright test
 
 El corpus de PDF difíciles (AcroForm, XFA, escaneado, foto, con contraseña, dañado, PDF/A, largo, girado, no latino, firmado y con actualizaciones incrementales) está en `docs/samples/corpus/`; lo genera `docs/samples/corpus/make_corpus.py`, que dice en su cabecera cómo lanzarlo. Lo prueban `web/src/corpus.test.js`, un test por tipo, y `e2e/tests/corpus.spec.js`, solo en Chromium.
 
-El CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada pull request y en cada push a `staging` y `main`, con tres jobs: `web` (`npm test`, `npm run deps` y el build), `api` (`ruff check api evals scripts loadtest`, `lint-imports`, `python -m pytest api`, `python -m pytest evals`, `python -m pytest scripts` y `python -m pytest loadtest`) y `e2e` (las pruebas de punta a punta; si fallan, sube el informe). El job `e2e` guarda los navegadores en la caché de GitHub según `e2e/package-lock.json`; solo los descarga cuando cambia la versión de Playwright. Una pull request pasa el CI antes de fusionarse. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) abre cada semana pull requests de actualización contra `staging` para npm, pip y GitHub Actions.
+El CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada pull request y en cada push a `staging` y `main`, con cuatro jobs: `web` (`npm test`, `npm run deps` y el build), `api` (`ruff check api evals scripts loadtest`, `lint-imports`, `python -m pytest api`, `python -m pytest evals`, `python -m pytest scripts` y `python -m pytest loadtest`), `e2e` (las pruebas de punta a punta; si fallan, sube el informe) y `docker` (`docker compose build web api`, sin publicar las imágenes; no es obligatorio para fusionar). El job `e2e` guarda los navegadores en la caché de GitHub según `e2e/package-lock.json`; solo los descarga cuando cambia la versión de Playwright. Una pull request pasa el CI antes de fusionarse. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) abre cada semana pull requests de actualización contra `staging` para npm, pip y GitHub Actions.
 
 El informe de uso de IA (`docs/ai-usage.md`), desde la raíz y en el mismo entorno; lee las claves de Langfuse del `.env`:
 
@@ -95,7 +95,7 @@ Team mode. Rama base `staging`. Una rama y una pull request por issue contra `st
 - Una acción principal cada vez; sin cuadrícula de herramientas.
 - La interfaz sigue el prototipo: oscura, sencilla, con poco texto.
 - Los archivos se editan en el navegador; solo se suben al enviarlos a firmar o, una vez y sin guardarlos, para convertir a PDF los que no lo son.
-- La caja de peticiones no puede gastar más de 10 $ en total: 10 peticiones por persona y 500 por app al día.
+- La caja de peticiones no puede gastar más de 10 $ en total: lo acotan las 500 peticiones al día de la app, el presupuesto de 10 $ al mes y el saldo prepago de 10 $. Por persona son 50 al día, el límite de esta demo; en un producto real, más uso vendría de una suscripción (Clipito Plus) o de la clave de Anthropic propia.
 
 ## Idioma
 

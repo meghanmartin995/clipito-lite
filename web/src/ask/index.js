@@ -10,7 +10,7 @@ import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
-import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, isLimited, maskDetails, rate, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 export { quoteList } from './view.js';
@@ -60,17 +60,17 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     onSave: key => {
       ownKeys.save(key);
       toast(keyView.texts.saved);
-      showRemaining();
+      showLimited();
     },
     onRemove: () => {
       ownKeys.remove();
       toast(keyView.texts.removed);
-      showRemaining();
+      showLimited();
     },
     onTip: toast,
   });
-  // With an own key the free daily requests are not spent, so there is nothing to warn about.
-  const showRemaining = () => view.showRemaining(ownKeys.find() ? Infinity : remaining(store.load(), utcDay()));
+  // Only a 429 of the API turns the field to «only questions»; with an own key the free requests are not spent.
+  const showLimited = () => view.showLimited(!ownKeys.find() && isLimited(store.load(), utcDay()));
 
   let feedback = null;
 
@@ -105,7 +105,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
       view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
-      showRemaining();
+      showLimited();
       view.stopWaiting();
       return result;
     },
@@ -156,7 +156,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
   function forgetOwnKey() {
     ownKeys.remove();
     keyView.refresh();
-    showRemaining();
+    showLimited();
   }
   active = { translateDocument, forgetOwnKey };
 
@@ -213,6 +213,6 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
   }
 
   view.form.addEventListener('submit', submit);
-  showRemaining();
+  showLimited();
   healthClient.wake().then(ok => { if (ok) markApiAwake(); });
 }

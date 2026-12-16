@@ -1,7 +1,6 @@
 /* DOM of the ask box: waiting dots, the step bar and the help text. Texts from the API go in with textContent. */
 export const PLACEHOLDER = 'Di lo que necesitas';
 export const MAX_REQUEST_LENGTH = 1000;
-const LOW_REMAINING = 3;
 const UNDO_ALL_MS = 8000;
 const UNDO_ALL_AFTER_LEAVE_MS = 2500;
 const RATINGS = [
@@ -232,12 +231,30 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     const labelled = Boolean(currentModel || currentRoute);
     for (const answer of out.querySelectorAll('.answer:not(.notice):not(.waking)')) {
       if (answer.querySelector('.dots')) continue;
-      const tag = answer.querySelector(':scope > .ai');
-      if (!labelled) tag?.remove();
-      else if (tag) mark(tag);
-      else answer.prepend(aiTag());
+      const tag = answer.querySelector(':scope > .ansmeta > .ai');
+      if (!labelled) {
+        tag?.remove();
+        dropEmptyMeta(answer);
+      } else if (tag) mark(tag);
+      else metaRow(answer).prepend(aiTag());
     }
     bar?.querySelectorAll('.ai').forEach(mark);
+  }
+
+  /* The quiet row at the foot of an answer that holds its IA label and thumbs; made on first use. */
+  function metaRow(answer) {
+    let meta = answer.querySelector(':scope > .ansmeta');
+    if (!meta) {
+      meta = root.createElement('div');
+      meta.className = 'ansmeta';
+      answer.append(meta);
+    }
+    return meta;
+  }
+
+  function dropEmptyMeta(answer) {
+    const meta = answer.querySelector(':scope > .ansmeta');
+    if (meta && !meta.children.length) meta.remove();
   }
 
   function aiTag() {
@@ -274,15 +291,16 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     onRate = handler;
     chosen = null;
     root.querySelectorAll('.fb').forEach(group => group.remove());
+    out.querySelectorAll('.answer').forEach(dropEmptyMeta);
   }
 
-  /* The thumbs of the answer: after its IA label, or first in an answer without one (a blocked answer). */
+  /* The thumbs of the answer, in its meta row: after its IA label, or alone in an answer without one (a blocked answer). */
   function showAnswerFeedback() {
     const answer = out.querySelector('.answer:not(.notice):not(.waking)');
     if (!onRate || !answer || answer.querySelector('.fb, .dots')) return;
-    const tag = answer.querySelector(':scope > .ai');
+    const tag = answer.querySelector(':scope > .ansmeta > .ai');
     if (tag) tag.after(feedbackIcons());
-    else answer.prepend(feedbackIcons());
+    else metaRow(answer).prepend(feedbackIcons());
   }
 
   /* Marks the chosen thumb and disables both, in the bar and in the answer. */
@@ -392,10 +410,8 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     bar = null;
   }
 
-  function showRemaining(left) {
-    input.placeholder = left <= 0
-      ? texts.onlyQuestions
-      : left <= LOW_REMAINING ? `${PLACEHOLDER} · te quedan ${left}` : PLACEHOLDER;
+  function showLimited(limited) {
+    input.placeholder = limited ? texts.onlyQuestions : PLACEHOLDER;
   }
 
   function clearInput() {
@@ -408,5 +424,5 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     return `${texts.did} ${stepNames(steps).join(', ')}.`;
   }
 
-  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showRemaining, clearInput };
+  return { input, texts, summary, stepNames, aiTitle, showModel, translationLabels, translationFailure, form: root.querySelector('#askForm'), startWaiting, showWaking, showNotice, stopWaiting, showSteps, finishSteps, setFeedback, showAnswerFeedback, markFeedback, hideSteps, showLimited, clearInput };
 }

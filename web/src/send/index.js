@@ -6,16 +6,18 @@ import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
 import { addRecordPage } from './record-page.js';
 import { createSendView } from './send-view.js';
+import { copyLink } from './copy-link.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
 import {
-  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, signLink,
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const POLL_MS = 20_000;
+const STAGGER_MS = 1000; // between two requests of one round in Archivos
 
 /* The client, marking the API awake on any answer from it, even an error; a network failure says nothing. */
 const markingAwake = client => Object.fromEntries(Object.entries(client).map(([name, call]) => [name, async (...args) => {
@@ -34,9 +36,9 @@ export const hasSends = () => createSendStore().count() > 0;
    fileId() the id of the file in Archivos, isReal(), hasCert(), signed() true when I signed, docName(), senderName(), lang(),
    sentPdf() -> Promise<Uint8Array> the bytes as Descargar PDF gives them, signSites() -> Promise<{ spots, mine }>, blanks() -> { pages, fills },
    pagesKey() a key of the pages, contentKey() a key of the content,
-   applySigned({ bytes, name, record, changed }) -> Promise: the file becomes the signed copy, setTheirs(patch | null): patch { status, name, sentAt, reason, record },
+   applySigned({ fileId, bytes, name, record, changed }) -> Promise: the file fileId becomes the signed copy, open or not (false when it was not applied), setTheirs(patch | null): patch { status, name, sentAt, reason, record },
    toast(text, canUndo, action), modal(html) -> element, close(), onError(error).
-   deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs, phonePollMs. */
+   deps (tests): client, store, origin(), copy(text) -> Promise<boolean>, pollMs, phonePollMs, staggerMs. */
 export function startSend(host, deps = {}) {
   const client = markingAwake(deps.client ?? createSignRequestsClient({
     baseUrl: import.meta.env.VITE_API_URL || DEFAULT_API_URL,
@@ -47,15 +49,9 @@ export function startSend(host, deps = {}) {
   const origin = deps.origin ?? (() => globalThis.location.origin);
   const pollMs = deps.pollMs ?? POLL_MS;
   const phonePollMs = deps.phonePollMs ?? PHONE_POLL_MS;
-  const copy = deps.copy ?? (async text => {
-    try {
-      await globalThis.navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  const view = createSendView({ modal: host.modal, close: host.close, lang: host.lang });
+  const staggerMs = deps.staggerMs ?? STAGGER_MS;
+  const copy = deps.copy ?? copyLink;
+  const view = createSendView({ modal: host.modal, close: host.close, lang: host.lang, copy });
   const phoneView = createPhoneView();
 
   const sentKeys = new Map(); // the content of the file at the moment it was sent: memory only
@@ -63,6 +59,8 @@ export function startSend(host, deps = {}) {
   let watched = null;
   let timer = null;
   let checking = false;
+  let cards = null; // what Archivos watches: { fileIds, onChange, busy, timer }
+  const looking = new Set(); // the files whose send is being looked at
 
   const entryOf = fileId => (fileId ? store.find(fileId) : null);
   const current = () => entryOf(host.fileId());
@@ -71,13 +69,31 @@ export function startSend(host, deps = {}) {
   /* Puts the state of the open file's send in the prototype; called when a file opens. */
   const sync = () => host.setTheirs(patchOf(current()));
 
+  /* The link again, copied inside the click that asked for it; if the clipboard does not take it, a window with Copiar enlace. */
   async function copyAgain(entry) {
     const link = signLink(origin(), entry.signerToken);
     if (await copy(link)) host.toast('Enlace copiado');
-    else view.showLink(link);
+    else view.showLink(link, { onCopied: () => host.toast('Enlace copiado') });
   }
 
+  /* Copiar enlace in the window Enviar. The copy starts here, inside the click, before the first await: the browser
+     only lets a page write to the clipboard right after a click, and the send can take seconds (the API may be waking up).
+     It gets the link once the request answers. */
   async function submit(rawName) {
+    let deliver;
+    const linkReady = new Promise(resolve => { deliver = resolve; });
+    const copied = copy(linkReady);
+    let result;
+    try {
+      result = await upload(rawName);
+    } finally {
+      deliver(result?.ok ? result.link : null);
+    }
+    return result.ok ? { ...result, copied: await copied } : result;
+  }
+
+  /* Uploads the document; { ok: true, link } or { ok: false, reason }. */
+  async function upload(rawName) {
     const fileId = host.fileId();
     const signer = cleanName(rawName);
     let bytes;
@@ -102,7 +118,7 @@ export function startSend(host, deps = {}) {
     sync();
     watch(fileId, { now: false });
     const link = signLink(origin(), result.signerToken);
-    return { ok: true, link, copied: await copy(link) };
+    return { ok: true, link };
   }
 
   /* Enviar: the record if she signed, the link again if it is waiting, the window otherwise. */
@@ -114,52 +130,65 @@ export function startSend(host, deps = {}) {
     return view.showSend({ name: cleanName(prefWho) || entry?.signer || '', onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS });
   }
 
-  /* One look at the state of the send of the open file. */
-  async function check() {
-    if (checking || !watched) return;
-    checking = true;
-    const fileId = watched;
+  /* One look at the state of one file's send: it is forgotten when it no longer exists, saved when it was refused, and when it was signed
+     the signed copy with the record page becomes the file (host.applySigned). onScreen: the file is the one on screen, which hears it in a toast;
+     a signed copy then waits until the open document is that file.
+     Returns the state it leaves: waiting, signed, declined, gone, or rate_limited when the API asks to wait. */
+  async function lookAt(fileId, { onScreen = false } = {}) {
+    const entry = entryOf(fileId);
+    if (!entry || entry.status !== 'waiting') return entry?.status ?? 'gone';
+    if (looking.has(fileId)) return 'waiting'; // the open document and Archivos never ask for the same send at once
+    looking.add(fileId);
     try {
-      const entry = entryOf(fileId);
-      if (!entry || entry.status !== 'waiting') return stop();
       const answer = await client.findForSender(entry.senderToken);
       if (!answer.ok) {
         if (answer.reason === 'not_found') { // it expired or was deleted: nothing is waiting any more
           store.drop(fileId);
           if (host.fileId() === fileId) host.setTheirs(null);
-          stop();
+          return 'gone';
         }
-        return;
+        return answer.reason === 'rate_limited' ? 'rate_limited' : 'waiting';
       }
       if (answer.status === 'declined') {
         store.save(fileId, { ...entry, status: 'declined', reason: answer.reason });
-        if (host.fileId() === fileId) {
-          sync();
-          host.toast(`${entry.signer} no va a firmar${answer.reason ? `: «${answer.reason}»` : ''}`, false, { label: 'Enviar de nuevo', fn: () => open() });
-        }
-        return stop();
+        if (host.fileId() === fileId) sync();
+        if (onScreen && host.fileId() === fileId) host.toast(`${entry.signer} no va a firmar${answer.reason ? `: «${answer.reason}»` : ''}`, false, { label: 'Enviar de nuevo', fn: () => open() });
+        return 'declined';
       }
-      if (answer.status !== 'signed' || host.fileId() !== fileId) return;
+      if (answer.status !== 'signed' || (onScreen && host.fileId() !== fileId)) return 'waiting';
       const signed = await client.findSignedDocument(entry.senderToken);
-      if (!signed.ok) return;
+      if (!signed.ok) return signed.reason === 'rate_limited' ? 'rate_limited' : 'waiting';
       const bytes = await addRecordPage(signed.bytes, answer.record, { lang: host.lang() });
-      const changed = sentKeys.has(fileId) && sentKeys.get(fileId) !== host.contentKey();
+      const changed = sentKeys.has(fileId) && host.fileId() === fileId && sentKeys.get(fileId) !== host.contentKey();
       // saved as signed first, so the page that applySigned paints already says «Firmado por …»; back to waiting if it is not applied
       // (unless the file and its send were dropped meanwhile)
       store.save(fileId, { ...entry, status: 'signed', reason: '', record: answer.record });
       const backToWaiting = () => { if (entryOf(fileId)?.status === 'signed') store.save(fileId, entry); };
       let applied;
       try {
-        applied = await host.applySigned({ bytes, name: entry.signer, record: answer.record, changed });
+        applied = await host.applySigned({ fileId, bytes, name: entry.signer, record: answer.record, changed });
       } catch (error) {
         backToWaiting();
         throw error;
       }
       if (applied === false) {
         backToWaiting();
-        return;
+        return 'waiting';
       }
-      stop();
+      return 'signed';
+    } finally {
+      looking.delete(fileId);
+    }
+  }
+
+  /* One look at the state of the send of the open file. */
+  async function check() {
+    if (checking || !watched) return;
+    checking = true;
+    const fileId = watched;
+    try {
+      const state = await lookAt(fileId, { onScreen: true });
+      if (state !== 'waiting' && state !== 'rate_limited' && watched === fileId) stop();
     } catch (error) {
       host.onError(error);
     } finally {
@@ -184,6 +213,48 @@ export function startSend(host, deps = {}) {
     globalThis.document?.addEventListener('visibilitychange', onVisible);
     timer = setInterval(check, pollMs);
     if (now) check();
+  }
+
+  /* One round over the sends that wait in Archivos: one request at a time, a pause between them, and none more in the round
+     once the API asks to wait. A round that is still going skips the next one. */
+  async function lookAtFiles() {
+    const mine = cards;
+    if (!mine || mine.busy || globalThis.document?.visibilityState === 'hidden') return;
+    mine.busy = true;
+    try {
+      const ids = pendingSends(mine.fileIds(), entryOf);
+      if (!ids.length) return stopFiles();
+      for (const [i, fileId] of ids.entries()) {
+        if (i) await new Promise(done => { setTimeout(done, staggerMs); });
+        if (cards !== mine) return;
+        let state = 'waiting';
+        try { state = await lookAt(fileId); } catch (error) { host.onError(error); }
+        if (state !== 'waiting' && state !== 'rate_limited') mine.onChange(fileId);
+        if (state === 'rate_limited' || cards !== mine) return;
+      }
+      if (!pendingSends(mine.fileIds(), entryOf).length) stopFiles();
+    } finally {
+      mine.busy = false;
+    }
+  }
+
+  const onFilesVisible = () => { if (globalThis.document?.visibilityState === 'visible') lookAtFiles(); };
+
+  function stopFiles() {
+    if (!cards) return;
+    clearInterval(cards.timer);
+    cards = null;
+    globalThis.document?.removeEventListener('visibilitychange', onFilesVisible);
+  }
+
+  /* Archivos: looks at every send that waits now, every 20 s and when the tab comes back, until none waits; watchFiles(null) stops.
+     fileIds() the files on the cards; onChange(fileId) after a send was signed, refused or gone, so its card says so. */
+  function watchFiles(fileIds, onChange = () => {}) {
+    stopFiles();
+    if (!fileIds || !pendingSends(fileIds(), entryOf).length) return;
+    cards = { fileIds, onChange, busy: false, timer: setInterval(lookAtFiles, pollMs) };
+    globalThis.document?.addEventListener('visibilitychange', onFilesVisible);
+    lookAtFiles();
   }
 
   /* Whether there is a site where the other person signs, for the document that is open. Returns true when the answer changed. */
@@ -257,6 +328,7 @@ export function startSend(host, deps = {}) {
     /* remind: the link again when it is waiting, the window otherwise. */
     remind: () => open(),
     watch,
+    watchFiles,
     sync,
     refresh,
     statusOf: fileId => cardText(entryOf(fileId)),

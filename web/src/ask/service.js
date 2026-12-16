@@ -1,6 +1,6 @@
 import { NOT_AVAILABLE_MESSAGE } from '../actions.js';
 
-export const DAILY_LIMIT = 10;
+export const DAILY_LIMIT = 50;
 export const WAKE_DELAYS_MS = [2000, 4000, 8000, 16000];
 export const WAKE_WINDOW_MS = 60000;
 export const ATTEMPT_TIMEOUT_MS = 40000;
@@ -193,18 +193,20 @@ export function splitPages(text) {
   return [...pages].sort((a, b) => a[0] - b[0]).map(([n, body]) => ({ n, text: body }));
 }
 
-export function remaining(usage, today) {
-  return usage.day === today ? Math.max(0, DAILY_LIMIT - usage.used) : DAILY_LIMIT;
+/* Whether the API answered 429 today: only then does the box say that only questions are left. */
+export function isLimited(usage, today) {
+  return usage.day === today && usage.limited === true;
 }
 
 /* New usage after an answer, as the API counts it: only what reaches the model. A 200 with route «llm» counts, blocked
    or not (the output check), and so does a 502; route «rules» and the topic filter (no route) do not; 429 fills the day.
-   A 200 without a route, from an API older than routes, counts unless it is blocked. */
+   A 200 without a route, from an API older than routes, counts unless it is blocked. A 429 also marks the day as limited. */
 export function countAnswer(usage, today, result) {
   const used = usage.day === today ? usage.used : 0;
-  if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT };
+  if (result.reason === 'limited' || result.reason === 'actions_limited') return { day: today, used: DAILY_LIMIT, limited: true };
   const counts = result.ok ? (result.route ? result.route === 'llm' : !result.blocked) : result.counted === true;
-  return { day: today, used: counts ? used + 1 : used };
+  const next = { day: today, used: counts ? used + 1 : used };
+  return isLimited(usage, today) ? { ...next, limited: true } : next;
 }
 
 /* One rating per request: the first value sticks, later ones and a missing feedback change nothing. */

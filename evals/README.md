@@ -86,7 +86,7 @@ Se cargan de `.env` con `set -a; . ./.env; set +a`.
 
 ### Corrida real
 
-La API cuenta el uso en memoria con límites diarios de 10 peticiones por persona y por IP y 500 por app, que cambian `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP`. `docker-compose.eval.yml` los sube a 1000, así que la corrida completa entra en una sola tanda:
+La API cuenta el uso en memoria con límites diarios de 50 peticiones por persona y por IP y 500 por app, que cambian `ASK_LIMIT_PER_CLIENT`, `ASK_LIMIT_PER_IP` y `ASK_LIMIT_APP`. `docker-compose.eval.yml` los sube a 1000, así que la corrida completa entra en una sola tanda:
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.eval.yml up

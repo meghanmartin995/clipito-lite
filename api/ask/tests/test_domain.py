@@ -38,8 +38,8 @@ def test_limit_reached(usage, expected):
     assert is_limit_reached(usage, DailyLimits()) is expected
 
 
-def test_default_limits_are_ten_ten_and_five_hundred():
-    assert DailyLimits() == DailyLimits(client=10, ip=10, app=500)
+def test_default_limits_are_fifty_fifty_and_five_hundred():
+    assert DailyLimits() == DailyLimits(client=50, ip=50, app=500)
 
 
 def test_limit_reached_uses_the_given_limits():

@@ -1,4 +1,4 @@
-"""El límite diario por IP de `/api/ask` se sube por entorno; el de persona sigue en 10 (#90)."""
+"""El límite diario por IP de `/api/ask` se sube por entorno; el de persona es 50, el límite de la demo (#90, #177)."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -43,36 +43,38 @@ def classroom(environ):
     return post
 
 
-def test_defaults_are_ten_per_person_and_ten_per_ip():
-    assert (DAILY_LIMIT_PER_CLIENT, DAILY_LIMIT_PER_IP) == (10, 10)
+def test_defaults_are_fifty_per_person_and_fifty_per_ip():
+    assert (DAILY_LIMIT_PER_CLIENT, DAILY_LIMIT_PER_IP) == (50, 50)
     limits = daily_limits_from_env({})
-    assert (limits.client, limits.ip) == (10, 10)
+    assert (limits.client, limits.ip) == (50, 50)
 
 
-def test_default_ip_limit_stops_a_classroom_at_ten():
+def test_default_ip_limit_is_not_below_one_person():
     post = classroom({})
-    assert [post(f"alumno-{n}") for n in range(10)] == [200] * 10
-    assert post("alumno-10") == 429
+    assert [post("alumno-0") for _ in range(50)] == [200] * 50
+    assert post("alumno-1") == 429
 
 
-def test_raised_ip_limit_serves_a_classroom_but_keeps_ten_per_person():
-    post = classroom({"ASK_LIMIT_PER_IP": "30"})
+def test_raised_ip_limit_serves_a_classroom_but_keeps_fifty_per_person():
+    post = classroom({"ASK_LIMIT_PER_IP": "150"})
     for n in range(3):
-        assert [post(f"alumno-{n}") for _ in range(10)] == [200] * 10
-    assert post("alumno-0") == 429  # cada persona sigue con 10
-    assert post("alumno-3") == 429  # la IP llega a 30
+        assert [post(f"alumno-{n}") for _ in range(50)] == [200] * 50
+    assert post("alumno-0") == 429  # cada persona sigue con 50
+    assert post("alumno-3") == 429  # la IP llega a 150
 
 
 def test_ip_limit_env_leaves_the_person_limit_alone():
     limits = daily_limits_from_env({"ASK_LIMIT_PER_IP": "300"})
-    assert (limits.client, limits.ip) == (10, 300)
+    assert (limits.client, limits.ip) == (50, 300)
 
 
-def test_blueprint_raises_the_ip_limit_for_a_class_and_keeps_the_rest():
+def test_blueprint_declares_the_demo_limits_and_keeps_the_rest():
     api = _env_vars("clipito-lite-api")
     # Una clase en la misma wifi sale por una sola IP: la demo admite 300 por IP.
     assert _value(api["ASK_LIMIT_PER_IP"]) == "300"
     assert int(_value(api["ASK_LIMIT_PER_IP"])) > DAILY_LIMIT_PER_IP
-    # Por persona, de la app y el presupuesto del mes siguen en sus valores por defecto.
-    for name in ("ASK_LIMIT_PER_CLIENT", "ASK_LIMIT_APP", "ASK_MONTHLY_BUDGET_USD"):
+    # Por persona, 50: el límite de la demo, igual que el valor por defecto.
+    assert int(_value(api["ASK_LIMIT_PER_CLIENT"])) == DAILY_LIMIT_PER_CLIENT == 50
+    # La app y el presupuesto del mes siguen en sus valores por defecto.
+    for name in ("ASK_LIMIT_APP", "ASK_MONTHLY_BUDGET_USD"):
         assert name not in api

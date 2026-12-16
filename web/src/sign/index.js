@@ -4,9 +4,9 @@ import { register } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
-import { allSpots, chooseSpot, fitToLine, fitAtPoint } from './spots.js';
+import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint, freeStamp } from './spots.js';
 import { askSide } from './strings.js';
-import { textFormat, toDrawable, signatureWidth } from './items.js';
+import { textFormat, toDrawable, signatureWidth, certStampSize } from './items.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
@@ -265,26 +265,50 @@ export async function fitPlaced(at) {
   return fitAtPoint(at, cache?.lines ?? [], natural);
 }
 
+/* Where the certificate stamp with these lines goes: { page, x, y, s }, x and y its centre in % of the page and s its scale; null when the document
+   has no room for it (the person then clicks where it goes). Decided before signing, so the signature covers it.
+   at: { page, x, y, spot } a signature site (as findSignSite gives it), { page, x, y, click: true } a click, or null/anything else: no site.
+   The stamp keeps clear of every line read on the page (as fitPlaced reads them) and shrinks no further than legible Courier (CERT_MIN_PT). */
+export async function fitCertificateStamp(at, lines) {
+  await choose();
+  const pages = host.state().pages;
+  const read = cache?.lines ?? [];
+  const sizeOf = k => {
+    const { w: W, h: H, rot } = pageGeometry(pages[k]);
+    const [sw, sh] = rot % 180 ? [H, W] : [W, H];
+    return certStampSize(lines, sw, sh);
+  };
+  if (at?.click) return fitStampAtPoint(at, read, sizeOf(at.page));
+  if (at?.spot) {
+    const fitted = fitStamp(at.spot, read, sizeOf(at.spot.page));
+    if (fitted) return fitted;
+  }
+  return freeStamp(pages.length, read, sizeOf);
+}
+
 /* True while Firmar por mí is finding the site, asking the side or placing the signature: the window closes before the signature is on the page,
    and after the signature window the question can still be open. */
 export const isSigning = () => signing > 0 || asking !== null;
 
-/* The site of Firmar por mí when the document has one clear site: { page, x, y }; null otherwise (none, or the person chooses). */
+/* The site of Firmar por mí when the document has one clear site: { page, x, y, spot }; null otherwise (none, or the person chooses). */
 export async function findSignSite() {
   const choice = await decide();
-  return choice.spot ? { page: choice.spot.page, x: choice.spot.x, y: choice.spot.y } : null;
+  return choice.spot ? siteOf(choice.spot) : null;
 }
 
-/* The site of the person's signature for the certificate: { page, x, y }. When the parties are named and the details do not decide,
-   the same question as Firmar por mí first, without previews; false when the person closes it. null when there is no clear site: it is placed by hand. */
+/* A site as the certificate takes it: where it is and the site itself, to fit the stamp to it. */
+const siteOf = spot => ({ page: spot.page, x: spot.x, y: spot.y, spot });
+
+/* The site of the person's signature for the certificate: { page, x, y, spot }. When the parties are named and the details do not decide,
+   the same question as Firmar por mí first, without previews; false when the person closes it. null when there is no clear site: the stamp goes where there is room (fitCertificateStamp). */
 export async function askSignSite() {
   const choice = await decide();
-  if (!choice.roles) return choice.spot ? { page: choice.spot.page, x: choice.spot.x, y: choice.spot.y } : null;
+  if (!choice.roles) return choice.spot ? siteOf(choice.spot) : null;
   const answer = await question(choice, false);
   if (!answer) return false;
   sides.set(docId(), answer.party.role);
   const next = among(answer.party.spots);
-  return next.spot ? { page: next.spot.page, x: next.spot.x, y: next.spot.y } : null;
+  return next.spot ? siteOf(next.spot) : null;
 }
 
 /* After each render: with a saved signature and one clear site, the site shows the signature as a preview; pressing it signs there. */

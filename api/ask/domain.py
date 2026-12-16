@@ -9,8 +9,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Protocol
 
-DAILY_LIMIT_PER_CLIENT = 10
-DAILY_LIMIT_PER_IP = 10
+DAILY_LIMIT_PER_CLIENT = 50
+DAILY_LIMIT_PER_IP = 50
 DAILY_LIMIT_APP = 500
 DAILY_QUESTION_LIMIT = 20
 MAX_TRANSLATION_CHARS = 8_000

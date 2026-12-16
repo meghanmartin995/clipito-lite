@@ -51,7 +51,7 @@ Un monitor en GitHub Actions comprueba cada 5 minutos, salvo de 03:00 a 04:59 UT
 | Chequeo determinista de cada respuesta | Respuestas ajenas al documento (cultura general, opinión) |
 | Comprobación de cada cita en el texto del documento (`check_quotes` en `api/guards/output.py`); sin cita o con una cita que no está, «No lo encuentro en el documento» | Respuestas sobre el contenido que el documento no dice |
 | Enviar siempre espera a que la persona pulse. Firmar con certificado desde la caja abre un campo de contraseña en el sitio de firma (o la ventana del certificado si no hay uno guardado) y solo firma cuando la persona escribe la contraseña y pulsa | Que la IA actúe por su cuenta |
-| 10 peticiones por persona y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
+| 50 peticiones por persona (el límite de esta demo; en un producto real, una suscripción como Clipito Plus o la clave propia) y 500 por app al día, 10 $ de saldo sin recarga; con clave propia, 100 por persona y por IP al día, aparte | Abuso y gasto |
 | Cada paso se deshace por separado y *Deshacer todo* quita la petición entera | Errores de la IA |
 | Cabeceras de seguridad en la web: CSP que solo admite los orígenes que carga, HSTS, `nosniff`, `Referrer-Policy` y `Permissions-Policy` | Scripts inyectados, carga de orígenes ajenos, meter la web en un marco, uso de cámara, micrófono o ubicación |
 
