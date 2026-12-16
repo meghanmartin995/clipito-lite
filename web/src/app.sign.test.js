@@ -61,9 +61,10 @@ const openPdfFile = async (bytes, name, pages) => {
 const placed = page => [...document.querySelectorAll('#pages .sheet')[page].querySelectorAll('.pl')];
 const key = (k, extra = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, ...extra }));
 const ANA = { name: 'Ana García López', dni: '00000000T', address: 'Calle Mayor 1, Madrid', email: 'ana@example.com', phone: '600123123', iban: 'ES9121000418450200051332' };
+const sideText = () => document.querySelector('.convo-ask')?.textContent ?? ''; // the side question, in the conversation of the box
 const toastText = () => document.querySelector('.toast')?.textContent ?? '';
-const sideButton = label => [...document.querySelectorAll('.toast button')].find(b => b.textContent === label);
-const sideButtons = () => [...document.querySelectorAll('.toast button')].map(b => b.textContent);
+const sideButton = label => [...document.querySelectorAll('.convo-chips button')].find(b => b.textContent === label);
+const sideButtons = () => [...document.querySelectorAll('.convo-chips button')].map(b => b.textContent);
 /* Firmar por mí on a document whose details do not decide the side: it waits for the question and answers it with role */
 const signAs = async role => {
   const out = actions.run('sign', {});
@@ -77,7 +78,7 @@ describe('signing a real pdf in the app', () => {
     await openPdfFile(contract, 'contrato-servicios.pdf', 3);
     expect(placed(2)).toHaveLength(0);
     const out = actions.run('sign', {});
-    await vi.waitFor(() => expect(toastText()).toContain('¿Firmas como cliente o como profesional?'), { timeout: 4000 });
+    await vi.waitFor(() => expect(sideText()).toContain('¿Firmas como cliente o como profesional?'), { timeout: 4000 });
     expect(sideButtons()).toEqual(['cliente', 'profesional']);
     expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2); // the signature shows at each side
     expect(placed(2)).toHaveLength(0); // nothing is signed before the answer
@@ -101,7 +102,7 @@ describe('signing a real pdf in the app', () => {
     expect(await actions.run('sign', {})).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
     expect(parseFloat(placed(2)[0].style.left)).toBeLessThan(50);
-    expect(toastText()).not.toContain('¿Firmas');
+    expect(sideText()).not.toContain('¿Firmas');
   });
 
   test('pressing the signature shown at a side answers the question too, and the side stays', async () => {
@@ -115,7 +116,7 @@ describe('signing a real pdf in the app', () => {
     right.querySelector('.signtab').click();
     expect(await out).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
-    expect(toastText()).not.toContain('¿Firmas');
+    expect(sideText()).not.toContain('¿Firmas');
     key('z');
     await vi.waitFor(() => expect(placed(2)).toHaveLength(0));
     expect(await actions.run('sign', {})).toEqual({ ok: true });
@@ -146,7 +147,7 @@ describe('signing a real pdf in the app', () => {
       expect(await actions.run('sign', {})).toEqual({ ok: true });
       await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
       expect(parseFloat(placed(2)[0].style.left)).toBeLessThan(50);
-      expect(toastText()).not.toContain('¿Firmas');
+      expect(sideText()).not.toContain('¿Firmas');
     } finally {
       await actions.run('set_detail', { key: 'id', value: '00000000T' }); // a DNI the contract does not have: it decides nothing
     }
@@ -156,7 +157,7 @@ describe('signing a real pdf in the app', () => {
     for (const [k, v] of Object.entries(ANA)) await actions.run('set_detail', { key: k, value: v });
     await openPdfFile(contract, 'contrato-rellenar.pdf', 3);
     const filling = actions.run('fill', {});
-    await vi.waitFor(() => expect(toastText()).toContain('¿Rellenas como cliente o como profesional?'), { timeout: 4000 });
+    await vi.waitFor(() => expect(sideText()).toContain('¿Rellenas como cliente o como profesional?'), { timeout: 4000 });
     expect(sideButtons()).toEqual(['cliente', 'profesional']);
     expect(document.querySelectorAll('#pages .fillspot')).toHaveLength(0); // nothing is written before the answer
     expect(document.querySelectorAll('#pages .signprev')).toHaveLength(0); // filling shows no signature
@@ -166,7 +167,7 @@ describe('signing a real pdf in the app', () => {
     expect(await actions.run('sign', {})).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
     expect(parseFloat(placed(2)[0].style.left)).toBeGreaterThan(50); // «Fdo. El profesional»
-    expect(toastText()).not.toContain('¿Firmas');
+    expect(sideText()).not.toContain('¿Firmas');
   }, 20000);
 
   test('Firmar por mí first: its answer stays for Rellenar por mí, which leaves the other party\'s blanks empty and not missing', async () => {
@@ -175,7 +176,7 @@ describe('signing a real pdf in the app', () => {
     expect(await signAs('cliente')).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
     expect(await actions.run('fill', {})).toEqual({ ok: true });
-    expect(toastText()).not.toContain('¿Rellenas');
+    expect(sideText()).not.toContain('¿Rellenas');
     await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0));
     const values = [...document.querySelectorAll('#pages .fillspot')].filter(b => b.dataset.k !== 'date').map(b => b.textContent);
     expect(values.every(v => v === '')).toBe(true); // the professional's blanks are someone else's
@@ -211,7 +212,7 @@ describe('signing a real pdf in the app', () => {
       expect(await out).toEqual({ ok: false, reason: 'cancelled' });
       await new Promise(r => setTimeout(r, 50));
       expect(document.querySelectorAll('.signprev')).toHaveLength(0);
-      expect(toastText()).not.toContain('¿Firmas');
+      expect(sideText()).not.toContain('¿Firmas');
       expect(placed(2)).toHaveLength(0);
       document.querySelector('[data-go="doc"]')?.click();
     });

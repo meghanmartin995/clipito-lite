@@ -62,8 +62,8 @@ export async function fillDetails(page, details = DETAILS) {
   for (const [label, value] of Object.entries(details)) await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
 }
 
-/* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties. */
-export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.toast').filter({ hasText: new RegExp(`¿(${verb}) como`) });
+/* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
+export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
 /* Fills the details window that Rellenar por mí opens and confirms it. On a document with two parties it first answers «¿Rellenas como…?»
    with side, or with the last party: in the samples, the one whose blanks are open. */

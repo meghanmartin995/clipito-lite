@@ -45,7 +45,7 @@ let captureError;
 // The sample contract names two parties and the details here decide neither, so signing asks «¿Firmas como cliente o como profesional?».
 // This file tests the certificate, so the person answers «profesional» as soon as it shows, except where a test sets autoSide to null.
 let autoSide = 'profesional';
-const sideButton = label => [...document.querySelectorAll('.toast button')].find(b => b.textContent === label);
+const sideButton = label => [...document.querySelectorAll('.convo-chips button')].find(b => b.textContent === label);
 
 beforeAll(async () => {
   const doc = new DOMParser().parseFromString(indexHtml, 'text/html');
@@ -92,6 +92,7 @@ const openPdfFile = async (bytes, name, pages) => {
 };
 const placed = page => [...document.querySelectorAll('#pages .sheet')[page].querySelectorAll('.pl')];
 const key = (k, extra = {}) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, metaKey: true, bubbles: true, ...extra }));
+const sideText = () => document.querySelector('.convo-ask')?.textContent ?? ''; // the side question, in the conversation of the box
 const toastText = () => document.querySelector('.toast')?.textContent ?? '';
 const panel = () => document.querySelector('#layer .certbody');
 const p12File = (c = made, name = 'ada.p12') => new File([c.bytes], name);
@@ -228,7 +229,7 @@ describe('signing with a certificate in the app', () => {
     await openPdfFile(contract, 'contrato-lado-b.pdf', 3);
     expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
     await vi.waitFor(() => expect(sideButton('cliente')).toBeTruthy(), { timeout: 4000 });
-    expect(toastText()).toContain('¿Firmas como cliente o como profesional?');
+    expect(sideText()).toContain('¿Firmas como cliente o como profesional?');
     expect(quick()).toBeNull(); // no password field before the answer
     sideButton('cliente').click();
     await vi.waitFor(() => expect(quick()).toBeTruthy());
@@ -238,7 +239,7 @@ describe('signing with a certificate in the app', () => {
     // the side stays for this document: the next time the password field shows at once
     expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
     await vi.waitFor(() => expect(quick()).toBeTruthy());
-    expect(toastText()).not.toContain('¿Firmas');
+    expect(sideText()).not.toContain('¿Firmas');
     quick().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await vi.waitFor(() => expect(quick()).toBeNull());
   });

@@ -67,7 +67,7 @@ async function signWithCertificate(page, api, { remember = false } = {}) {
   await askBox(page).fill('Fírmalo con mi certificado');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
   const dialog = page.getByRole('dialog');
-  const side = page.locator('.toast', { hasText: '¿Firmas como' });
+  const side = page.locator('.convo-ask', { hasText: '¿Firmas como' });
   await expect(dialog.or(side)).toBeVisible();
   if (await side.isVisible()) await side.getByRole('button').first().click();
   await expect(dialog.getByText('Elige tu certificado')).toBeVisible();
@@ -205,7 +205,7 @@ for (const path of [PHOTO, SCAN]) {
     api.replyAsk(actions({ name: 'ask_user', input: { window: 'certificate' } }));
     await askBox(page).fill('Fírmalo con mi certificado');
     await page.getByRole('button', { name: 'Enviar petición' }).click();
-    const side = page.locator('.toast', { hasText: '¿Firmas como' });
+    const side = page.locator('.convo-ask', { hasText: '¿Firmas como' });
     const field = page.locator('#pages .certquick');
     await expect(field.or(side)).toBeVisible();
     if (await side.isVisible()) await side.getByRole('button').first().click();

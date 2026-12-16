@@ -53,7 +53,7 @@ export function setupSigning(given) {
   // a click outside the question and its previews closes it; so does a request sent from the ask box. Capture: before the click does anything else.
   // On the pages the click only closes it: it does not also start a text there
   document.addEventListener('click', e => {
-    if (!asking || e.target.closest?.('.toast, .signprev, #layer')) return;
+    if (!asking || e.target.closest?.('.toast, .signprev, #layer, .ask')) return;
     if (e.target.closest?.('#pages')) { e.stopPropagation(); e.preventDefault(); }
     endQuestion();
   }, true);
@@ -324,11 +324,13 @@ function question(choice, preview, ask = askSide) {
   previewRun += 1; // a preview of one clear site still on its way is not drawn over the question
   clearPreview();
   return new Promise(resolve => {
+    let stopChat = null;
     const end = answer => {
       if (asking !== end) return;
       asking = null;
       asked = null;
       clearPreview();
+      stopChat?.();
       resolve(answer);
     };
     asking = end;
@@ -340,7 +342,11 @@ function question(choice, preview, ask = askSide) {
     }
     if (!choice.roles) return host.toast('Elige dónde firmar', false, { label: 'Cancelar', fn: close, stay: true, gone: close });
     const buttons = choice.roles.map(party => ({ label: party.name, fn: () => end({ party }) }));
-    return host.toast(ask(choice.roles.map(r => r.name)), false, { buttons, stay: true, gone: close });
+    const text = ask(choice.roles.map(r => r.name));
+    // In the conversation of the box when the app has it: one chip per party, or the party typed in the box.
+    stopChat = host.chatQuestion?.(text, buttons, close) ?? null;
+    if (stopChat) return undefined;
+    return host.toast(text, false, { buttons, stay: true, gone: close });
   });
 }
 

@@ -138,7 +138,7 @@ describe('web app', () => {
       expect($('#sendBtn').textContent).toContain('Enviar');
       // the details do not decide the side: Firmar por mí asks, and the answer signs
       const signed = actions.run('sign', {});
-      const side = () => [...document.querySelectorAll('.toast button')].find(b => b.textContent === 'profesional');
+      const side = () => [...document.querySelectorAll('.convo-chips button')].find(b => b.textContent === 'profesional');
       await vi.waitFor(() => expect(side()).toBeTruthy(), { timeout: 4000 });
       side().click();
       expect(await signed).toEqual({ ok: true });

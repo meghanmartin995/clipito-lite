@@ -19,6 +19,8 @@ export { quoteList } from './view.js';
 import { createAskView, detailQuestion } from './view.js';
 import { addTurn, conversationPayload, emptyConversation, readConversation, turnOf } from './conversation.js';
 import { createConversationView } from './conversation-view.js';
+import { createNextStep, nextFor } from './next-step.js';
+export { NEXT_EN } from './next-step.js';
 import { noteAiChange } from '../pdf/index.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
@@ -46,6 +48,26 @@ export function forgetConversations() {
 export function showConversation() {
   active?.refreshConversation();
 }
+
+/* The next step in the box: the placeholder, one short line and its chips for the state of the main button
+   (fill, missing, sign, send or download; opts: { canSend, photo }). */
+export function showNext(mode, opts) {
+  active?.next.show(nextFor(mode, opts));
+}
+
+/* Sends request through the box, as if typed: a chip or the main button. action is the step the API's rules plan for it
+   («rellénalo» is fill), so the box runs that step here, without the API, and keeps the turn in the conversation the same way. */
+export function askNow(request, action) {
+  active?.askNow(request, action);
+}
+
+/* A question of the app inside the conversation, answered with a chip or by typing: options [{ label, fn }]; close runs when
+   it ends without an answer. Returns the function that ends it, or null when the box is not there. */
+export function chatQuestion(text, options, close) {
+  return active ? active.next.ask(text, options, close) : null;
+}
+
+export const isChatAsking = () => Boolean(active?.next.isAsking());
 
 /* Forget: removes the saved own key and leaves its panel empty. */
 export function forgetOwnKey() {
@@ -228,7 +250,26 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
     talks.clear();
     convoView.show([]);
   }
-  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation };
+  // A chip or the main button: its request goes through submit like a typed one; quick is the step it stands for.
+  let quick = null;
+  let running = ''; // the request the box is running
+  const next = createNextStep(document, { form: view.form, input: view.input, convo: convoView, send: (request, action) => askNow(request, action), pending: () => (sending ? running : '') });
+  function askNow(request, action) {
+    if (sending) return;
+    quick = { request, action };
+    view.input.value = request;
+    view.form.requestSubmit();
+  }
+  const QUICK_INPUT = { download: { format: 'pdf' } };
+  // The step of a chip run here, without the API: the same action the rules of the API plan for its request.
+  async function runHere(action) {
+    view.stopWaiting();
+    const input = QUICK_INPUT[action] ?? {};
+    const result = await run(action, input);
+    if (result?.ok === false && result.reason === 'cancelled') return { kind: 'stopped', ran: [], cancelled: { name: action, input }, result: { toolCalls: [] } };
+    return { kind: 'done', steps: 1, ran: [{ name: action, input }], result: { toolCalls: [] } };
+  }
+  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next };
 
   // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {
@@ -242,20 +283,27 @@ export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, p
   async function submit(event) {
     event.preventDefault();
     const request = view.input.value.trim();
+    const action = quick?.request === request ? quick.action : null;
+    quick = null;
     if (!request || sending) return;
     sending = true;
+    running = request;
     remember(request);
     view.clearInput();
     view.startWaiting();
     const start = undoDepth();
     const key = documentKey();
     try {
+      if (action) { // the API plans these requests by rules into this same step: run it here, at once and offline too
+        await keepTurn(key, request, await runHere(action));
+        return;
+      }
       if (intercept && await intercept(request)) {
         view.stopWaiting();
         return;
       }
       const features = await device.features();
-      const local = await runOnDevice(request, { device, features, pageText: askText, lang });
+      const local = action ? null : await runOnDevice(request, { device, features, pageText: askText, lang });
       if (local) {
         await answerOnDevice(local);
         await keepTurn(key, request, local);

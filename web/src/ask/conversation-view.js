@@ -33,6 +33,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
 
   let turns = [];
   let dropped = 0;
+  let asking = null; // a question of the app waiting in the conversation: { text, options: [{ label, fn }] }
 
   const isOpen = () => !list.hidden;
 
@@ -43,7 +44,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   }
 
   function open() {
-    if (!turns.length) return;
+    if (!turns.length && !asking) return;
     render();
     list.hidden = false;
     handle.setAttribute('aria-expanded', 'true');
@@ -88,7 +89,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     }
   });
   root.addEventListener('pointerdown', event => {
-    if (isOpen() && !wrap.contains(event.target)) close();
+    if (isOpen() && !asking && !wrap.contains(event.target)) close();
   });
 
   function turnItem(turn) {
@@ -136,8 +137,35 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     return item;
   }
 
+  // The question waiting for an answer, last in the list: its text and one chip per answer.
+  function askItem() {
+    const item = root.createElement('article');
+    item.className = 'convo-turn convo-ask';
+    if (asking.request) {
+      const asked = root.createElement('p');
+      asked.className = 'convo-req';
+      asked.textContent = asking.request;
+      item.append(asked);
+    }
+    const text = root.createElement('p');
+    text.className = 'convo-ans';
+    text.textContent = asking.text;
+    const chips = root.createElement('div');
+    chips.className = 'convo-chips';
+    for (const option of asking.options) {
+      const chip = root.createElement('button');
+      chip.type = 'button';
+      chip.textContent = option.label;
+      chip.onclick = () => option.fn();
+      chips.append(chip);
+    }
+    item.append(text, chips);
+    return item;
+  }
+
   function render() {
     const items = turns.map(turnItem);
+    if (asking) items.push(askItem());
     if (dropped) {
       const older = root.createElement('p');
       older.className = 'convo-older';
@@ -152,14 +180,36 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     turns = Array.isArray(next) ? next : [];
     dropped = droppedCount > 0 ? droppedCount : 0;
     const count = turns.length + dropped;
-    wrap.hidden = count === 0;
+    wrap.hidden = count === 0 && !asking;
     handle.textContent = texts.label(count);
-    if (!turns.length) close();
+    if (!turns.length && !asking) close();
     else if (isOpen()) {
       render();
       list.scrollTop = list.scrollHeight;
     }
   }
 
-  return { show, open, close, isOpen, handle, list };
+  /* A question of the app inside the conversation (the side to fill or sign as): the list opens with it last, under the request
+     that led to it (request, while it runs), and one chip per answer, options [{ label, fn }]. endAsk takes it away. */
+  function ask(text, options, request = '') {
+    asking = { text, options, request };
+    wrap.hidden = false;
+    handle.textContent = texts.label(turns.length + dropped);
+    handle.hidden = turns.length + dropped === 0;
+    open();
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function endAsk() {
+    if (!asking) return;
+    asking = null;
+    handle.hidden = false;
+    render();
+    if (!turns.length) {
+      close();
+      wrap.hidden = dropped === 0;
+    }
+  }
+
+  return { show, open, close, isOpen, handle, list, ask, endAsk };
 }

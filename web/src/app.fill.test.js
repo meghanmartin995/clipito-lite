@@ -81,8 +81,8 @@ const press = async () => {
 };
 /* Answers the side question of a two-party document with the party named. */
 const chooseSide = async name => {
-  await vi.waitFor(() => expect($$('.toast button').map(b => b.textContent)).toContain(name));
-  $$('.toast button').find(b => b.textContent === name).click();
+  await vi.waitFor(() => expect($$('.convo-chips button').map(b => b.textContent)).toContain(name));
+  $$('.convo-chips button').find(b => b.textContent === name).click();
 };
 
 describe('the sample document keeps working', () => {
