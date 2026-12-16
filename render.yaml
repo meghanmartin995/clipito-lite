@@ -72,7 +72,7 @@ services:
       # Token de /metrics (Authorization: Bearer): lo genera Render. Nadie llama a /metrics en producción; el monitor usa /healthz.
       - key: METRICS_TOKEN
         generateValue: true
-      # Código para firmar (opcional, en Enviar): sin claves, el canal no aparece en la web. Solo nombres; los valores van en el panel.
+      # Código para firmar (opcional, en Enviar): sin claves, la opción se ve en Enviar pero no se puede marcar. Solo nombres; los valores van en el panel.
       # Correo por Resend. MAIL_FROM vacía: «Clipito <firmas@clipito.app>» (el dominio tiene que estar verificado en Resend).
       - key: RESEND_API_KEY
         sync: false
