@@ -25,6 +25,21 @@ export const TOO_LONG_TITLE = 'No cabe entero';
 /* Olvidar asks this before deleting. */
 export const FORGET_QUESTION = '¿Borrar tus datos, archivos y envíos de este navegador y del servidor?';
 
+/* The guided fill (#224): buttons and lines of the ask box. */
+export const GUIDE_FILLED = 'Rellenado';
+export const GUIDE_SKIP = 'Saltar';
+export const GUIDE_STOP = 'Parar';
+export const GUIDE_YES = 'Sí';
+export const GUIDE_OTHER = 'Otra persona';
+export const GUIDE_DONE = 'Listo. Revisa los huecos.';
+export const GUIDE_STOPPED = 'Vale, lo dejo aquí.';
+export const GUIDE_NOT_UNDERSTOOD = 'No lo he entendido.';
+export const guideFor = name => `¿Es para ${name}?`;
+export const GUIDE_CONTACT_SAVED = name => `${name} queda en Contactos.`;
+export const CONTACTS_TITLE = 'Contactos';
+export const CONTACTS_EMPTY = 'Sin contactos';
+export const CONTACT_FORGET = 'Quitar';
+
 /* New messages: Spanish text -> English text, merged into the prototype dictionary. */
 export const FILL_EN = {
   [NOT_SAVED]: 'They were not saved in this browser',
@@ -39,4 +54,14 @@ export const FILL_EN = {
   [TOO_LONG_TITLE]: "Doesn't fit",
   [FORGET_QUESTION]: 'Delete your details, files and sends from this browser and the server?',
   Privacidad: 'Privacy',
+  'Leyendo el documento…': 'Reading the document…',
+  [GUIDE_SKIP]: 'Skip',
+  [GUIDE_STOP]: 'Stop',
+  [GUIDE_OTHER]: 'Someone else',
+  [GUIDE_DONE]: 'Done. Check the blanks.',
+  [GUIDE_STOPPED]: "OK, I'll stop here.",
+  [GUIDE_NOT_UNDERSTOOD]: "I didn't get that.",
+  [CONTACTS_TITLE]: 'Contacts',
+  [CONTACTS_EMPTY]: 'No contacts',
+  [CONTACT_FORGET]: 'Remove',
 };
