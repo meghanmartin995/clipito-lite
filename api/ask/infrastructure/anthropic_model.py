@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from api.ask.infrastructure.prompts import (
     PROMPT_TRANSLATE,
     PROMPT_VERSION,
     PROMPTS,
+    added_block,
     document_block,
     document_parts,
 )
@@ -134,6 +136,7 @@ class HaikuModel:
         page_count: int,
         has_signature: bool | None = None,
         extra_text: str = "",
+        items: Sequence[Any] | None = None,
     ) -> ModelReply:
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         document: dict[str, Any] = {"type": "text", "text": head}
@@ -144,6 +147,10 @@ class HaikuModel:
         content = [document]
         if tail:
             content.append({"type": "text", "text": tail})
+        added = added_block(items)
+        if added:
+            # Fuera de la caché del documento: cambia con cada elemento que se añade o quita.
+            content.append({"type": "text", "text": added})
         content.append({"type": "text", "text": request})
         response = self._create(
             max_tokens=MAX_OUTPUT_TOKENS,

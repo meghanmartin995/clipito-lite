@@ -85,8 +85,8 @@ def test_unknown_prompt_version_warns(caplog):
     assert "PROMPT_VERSION" in caplog.text
 
 
-def test_default_prompt_version_is_v5():
-    assert PROMPT_VERSION == "v5"
+def test_default_prompt_version_is_v6():
+    assert PROMPT_VERSION == "v6"
 
 
 def test_memory_usage_counts_questions_apart():
@@ -118,7 +118,7 @@ def test_use_case_uses_the_model_as_translator(monkeypatch):
 
 def test_limits_default_without_variables(caplog):
     with caplog.at_level(logging.WARNING):
-        assert wiring.daily_limits_from_env({}) == DailyLimits(10, 10, 500)
+        assert wiring.daily_limits_from_env({}) == DailyLimits(50, 50, 500)
     assert caplog.records == []
 
 

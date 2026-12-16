@@ -9,7 +9,18 @@ export const DOWNLOAD_EN = {
   'Descargar': 'Download',
   'Cancelar': 'Cancel',
   'Abrir': 'Open',
+  'Tipo de PDF': 'PDF type',
+  'Normal': 'Standard',
+  'Más pequeño': 'Smaller',
+  'Bloqueado': 'Locked',
+  'Registro de firma': 'Signature record',
+  'Rompe la firma digital': 'Breaks the digital signature',
+  'No se reduce: se descarga el normal': 'It doesn\'t get smaller: the standard one downloads',
 };
+
+/* Notes of the window under the choices. */
+export const BREAKS_SIGNATURE = 'Rompe la firma digital';
+export const NOT_SMALLER = 'No se reduce: se descarga el normal';
 
 const EXTRA = [
   [/^falta la firma de (.+)$/, '$1 hasn\'t signed yet'],

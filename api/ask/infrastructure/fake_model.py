@@ -5,6 +5,7 @@ Solo sirve para la prueba de carga (`ASK_MODEL=fake`): mide la API sin el tiempo
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from api.ask.application import ModelReply, TranslationReply
@@ -32,6 +33,7 @@ class FakeModel:
         page_count: int,
         has_signature: bool | None = None,
         extra_text: str = "",
+        items: Sequence[Any] | None = None,
     ) -> ModelReply:
         # Una copia nueva en cada llamada: nadie muta la constante.
         return ModelReply(

@@ -70,19 +70,19 @@ def test_allowed_request_counts_once_before_model(harness):
 
 def test_client_limit(harness):
     h = harness()
-    for _ in range(10):
+    for _ in range(50):
         h.use_case.answer(command())
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.kind == "RATE_LIMITED"
     assert error.value.code == "ACTIONS_LIMIT_REACHED"
     assert "preguntas siguen funcionando" in error.value.message
-    assert len(h.model.calls) == 11
+    assert len(h.model.calls) == 51
 
 
 def test_ip_limit(harness):
     h = harness()
-    for n in range(10):
+    for n in range(50):
         h.use_case.answer(command(client_id=f"client-{n}", ip="9.9.9.9"))
     with pytest.raises(AskError):
         h.use_case.answer(command(client_id="otro", ip="9.9.9.9"))
@@ -105,14 +105,14 @@ def test_limit_resets_on_a_new_day(harness):
     from datetime import date
 
     h = harness()
-    for _ in range(10):
+    for _ in range(50):
         h.use_case.answer(command())
     h.clock._today = date(2026, 12, 15)
     assert h.use_case.answer(command()).blocked is False
 
 
 def test_limited_request_skips_masking_and_trace(harness):
-    h = harness(usage=FixedUsage(DailyUsage(10, 0, 0, 20, 0)))
+    h = harness(usage=FixedUsage(DailyUsage(50, 0, 0, 20, 0)))
     with pytest.raises(AskError):
         h.use_case.answer(command(f"mi dni es {DNI}", page_text=f"DNI {DNI}"))
     assert h.guards.masked_inputs == []
@@ -261,7 +261,7 @@ def test_every_trace_has_prompt_version(harness, result, version):
     if result == "blocked":
         overrides["guards"] = FakeGuards(verdict=BLOCK)
     if result == "limited":
-        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0, 20, 0))
+        overrides["usage"] = FixedUsage(DailyUsage(50, 0, 0, 20, 0))
     h = harness(**overrides)
     if result in ("ok", "blocked"):
         h.use_case.answer(command())
@@ -306,7 +306,7 @@ def test_blocked_request_counts_no_tokens(harness, result):
     if result == "blocked":
         overrides["guards"] = FakeGuards(verdict=BLOCK)
     if result == "limited":
-        overrides["usage"] = FixedUsage(DailyUsage(10, 0, 0, 20, 0))
+        overrides["usage"] = FixedUsage(DailyUsage(50, 0, 0, 20, 0))
     if result == "error":
         overrides["model"] = FakeModel(error=True)
     h = harness(**overrides)
@@ -503,14 +503,14 @@ def test_daily_limit_is_checked_before_budget(harness):
     h = harness(
         spend=spend,
         budget=10.0,
-        usage=FixedUsage(DailyUsage(10, 0, 0, 20, 0)),
+        usage=FixedUsage(DailyUsage(50, 0, 0, 20, 0)),
     )
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.code == "LIMIT_REACHED"
 
 
-SPENT_ACTIONS = DailyUsage(10, 0, 10)
+SPENT_ACTIONS = DailyUsage(50, 0, 10)
 
 
 def test_plan_receives_the_page_count(harness):
@@ -542,7 +542,7 @@ def test_action_after_the_limit_is_actions_limit_reached(harness):
 
 
 def test_limit_with_no_questions_left_does_not_call_the_model(harness):
-    h = harness(usage=FixedUsage(DailyUsage(10, 0, 10, 20, 0)))
+    h = harness(usage=FixedUsage(DailyUsage(50, 0, 10, 20, 0)))
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.code == "LIMIT_REACHED"
@@ -550,7 +550,7 @@ def test_limit_with_no_questions_left_does_not_call_the_model(harness):
 
 
 def test_ip_questions_quota_is_checked_too(harness):
-    h = harness(usage=FixedUsage(DailyUsage(0, 10, 10, 0, 20)))
+    h = harness(usage=FixedUsage(DailyUsage(0, 50, 10, 0, 20)))
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.code == "LIMIT_REACHED"
@@ -558,7 +558,7 @@ def test_ip_questions_quota_is_checked_too(harness):
 
 def test_question_limit_is_configurable(harness):
     h = harness(
-        usage=FixedUsage(DailyUsage(10, 0, 10, 3, 0)),
+        usage=FixedUsage(DailyUsage(50, 0, 10, 3, 0)),
         limits=DailyLimits(questions=3),
     )
     with pytest.raises(AskError):
@@ -566,7 +566,7 @@ def test_question_limit_is_configurable(harness):
 
 
 def test_app_limit_blocks_questions_too(harness):
-    h = harness(usage=FixedUsage(DailyUsage(10, 0, 500, 0, 0)))
+    h = harness(usage=FixedUsage(DailyUsage(50, 0, 500, 0, 0)))
     with pytest.raises(AskError) as error:
         h.use_case.answer(command())
     assert error.value.code == "LIMIT_REACHED"

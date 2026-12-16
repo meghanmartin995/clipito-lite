@@ -14,7 +14,7 @@ from .conftest import FakeModel, FixedUsage, command
 
 
 def test_limited_request_has_no_mask_no_trace_and_counts_limited(harness):
-    h = harness(usage=FixedUsage(DailyUsage(10, 0, 0, 20, 0)))
+    h = harness(usage=FixedUsage(DailyUsage(50, 0, 0, 20, 0)))
     with pytest.raises(AskError):
         h.use_case.answer(command())
     assert h.guards.masked_inputs == []
@@ -34,7 +34,7 @@ class _FillsUp(FixedUsage):
         self.reads += 1
         if self.reads == 1:
             return DailyUsage(0, 0, 0, 0, 0)
-        return DailyUsage(10, 10, 10, 20, 20)
+        return DailyUsage(50, 50, 50, 20, 20)
 
 
 def test_second_check_rejects_with_limited_trace(harness):

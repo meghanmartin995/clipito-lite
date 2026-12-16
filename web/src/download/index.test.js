@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from './index.js';
+import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS, BREAKS_SIGNATURE, NOT_SMALLER } from './index.js';
 
 const blobOf = size => new Blob([new Uint8Array(size)]);
 const flush = () => new Promise(r => setTimeout(r, 0));
@@ -34,6 +34,7 @@ const q = sel => layer.querySelector(sel);
 const go = () => q('[data-dl="go"]');
 const chip = f => q(`[data-format="${f}"]`);
 const seg = p => q(`[data-pages="${p}"]`);
+const variant = v => q(`[data-variant="${v}"]`);
 
 beforeEach(() => {
   layer = document.createElement('div');
@@ -44,17 +45,20 @@ beforeEach(() => {
 });
 
 describe('download window', () => {
-  test('shows two format chips, page counts and one button', () => {
+  test('shows two format chips, the kinds of PDF, page counts and one button', () => {
     start().openDownload('pdf');
-    expect(layer.querySelectorAll('[role="radiogroup"]')).toHaveLength(2);
+    expect(layer.querySelectorAll('[role="radiogroup"]')).toHaveLength(3);
     expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'Imágenes']);
+    expect([...layer.querySelectorAll('[data-variant]')].map(b => b.textContent)).toEqual(['Normal', 'Más pequeño', 'Bloqueado']);
+    expect(variant('plain').getAttribute('aria-checked')).toBe('true');
     expect([...layer.querySelectorAll('[data-pages]')].map(b => b.dataset.pages)).toEqual(['all', 'current']);
     expect(seg('all').textContent).toBe('Todas3');
     expect(seg('current').textContent).toBe('Esta página2');
     expect(q('.dl-cancel').textContent).toBe('Cancelar');
     expect(layer.querySelectorAll('.btn.primary')).toHaveLength(1);
     expect(go().textContent).toBe('Descargar');
-    expect(layer.textContent).not.toMatch(/pequeño|bloqueado|Registro/i);
+    expect(layer.textContent).not.toMatch(/Registro/i);
+    expect(q('.dl-note').hidden).toBe(true);
   });
 
   test('all is checked by default and selected is checked with two or more pages picked', () => {
@@ -104,7 +108,7 @@ describe('download window', () => {
       seg(pages).click();
       go().click();
       await flush();
-      expect(host.prepare).toHaveBeenLastCalledWith({ format, pages });
+      expect(host.prepare).toHaveBeenLastCalledWith({ format, pages, variant: 'plain' });
     }
     expect(saved.map(s => s.filename)).toEqual(['doc pdf-all.pdf', 'doc pdf-current.pdf', 'doc png-current.png', 'doc png-all.png']);
   });
@@ -325,5 +329,98 @@ describe('english', () => {
     expect(t('Descargado · Contrato (imágenes).zip')).toBe('Downloaded · Contrato (imágenes).zip');
     expect(t('Descargado · a.pdf · falta la firma de Juan')).toBe('Downloaded · a.pdf · Juan hasn\'t signed yet');
     expect(t('Descargado · a.pdf · Algunos caracteres no se han podido escribir en el PDF')).toBe('Downloaded · a.pdf · Some characters could not be written to the PDF');
+  });
+});
+
+describe('smaller, locked and the signature record', () => {
+  const prepareImpl = async ({ format, variant: v = 'plain', pages }) => {
+    if (format === 'record') return { blob: blobOf(1500), filename: 'doc (registro de firma).pdf', skipped: 0 };
+    if (v === 'small') return { blob: blobOf(300 * 1024), filename: 'doc (reducido).pdf', skipped: 0, before: 2.4 * 1024 * 1024, after: 300 * 1024, smaller: true };
+    if (v === 'locked') return { blob: blobOf(4096), filename: 'doc (bloqueado).pdf', skipped: 0 };
+    return { blob: blobOf(2048), filename: `doc ${format}-${pages}.pdf`, skipped: 0 };
+  };
+  let prepare;
+  beforeEach(() => { prepare = vi.fn(prepareImpl); });
+
+  test('the kinds of PDF show only for PDF', () => {
+    start().openDownload('pdf');
+    expect(q('.dl-variant').hidden).toBe(false);
+    chip('png').click();
+    expect(q('.dl-variant').hidden).toBe(true);
+    expect(q('.dl-pages').hidden).toBe(false);
+  });
+
+  test('smaller shows the real size before and after, and downloads the smaller file', async () => {
+    start({ prepare }).openDownload('pdf');
+    variant('small').click();
+    seg('current').click();
+    await flush();
+    expect(prepare).toHaveBeenLastCalledWith({ format: 'pdf', variant: 'small', pages: 'current' });
+    expect(q('.dl-size').textContent).toBe('2,4 MB → 300,0 KB');
+    expect(q('.dl-note').hidden).toBe(true);
+    go().click();
+    await flush();
+    expect(saved.map(s => s.filename)).toEqual(['doc (reducido).pdf']);
+    expect(toasts[0].text).toBe('Descargado · doc (reducido).pdf');
+  });
+
+  test('when it does not get smaller, it says so and the normal file is downloaded', async () => {
+    const same = vi.fn(async () => ({ blob: blobOf(2048), filename: 'doc.pdf', skipped: 0, before: 2048, after: 2048, smaller: false }));
+    start({ prepare: same, certified: () => true }).openDownload('pdf');
+    variant('small').click();
+    await flush();
+    expect(q('.dl-size').textContent).toBe('2,0 KB');
+    expect(q('.dl-note').hidden).toBe(false);
+    expect(q('.dl-note').textContent).toBe(NOT_SMALLER);
+    go().click();
+    await flush();
+    expect(saved.map(s => s.filename)).toEqual(['doc.pdf']);
+  });
+
+  test('locked downloads the locked file and remembers the kind for the next time', async () => {
+    start({ prepare }).openDownload('pdf');
+    variant('locked').click();
+    await flush();
+    expect(q('.dl-size').textContent).toBe('4,0 KB');
+    go().click();
+    await flush();
+    expect(saved.map(s => s.filename)).toEqual(['doc (bloqueado).pdf']);
+    mod.openDownload('pdf');
+    expect(variant('locked').getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('with a digital signature, smaller and locked say they break it; the normal PDF does not', () => {
+    start({ prepare, certified: () => true }).openDownload('pdf');
+    expect(q('.dl-note').hidden).toBe(true);
+    variant('locked').click();
+    expect(q('.dl-note').hidden).toBe(false);
+    expect(q('.dl-note').textContent).toBe(BREAKS_SIGNATURE);
+    variant('small').click();
+    expect(q('.dl-note').textContent).toBe(BREAKS_SIGNATURE);
+    variant('plain').click();
+    expect(q('.dl-note').hidden).toBe(true);
+  });
+
+  test('the signature record shows only with a signed send, hides the pages and downloads one page', async () => {
+    start({ prepare }).openDownload('pdf');
+    expect(chip('record')).toBeNull();
+    start({ prepare, hasRecord: () => true }).openDownload('pdf');
+    expect(chip('record').textContent).toBe('Registro de firma');
+    chip('record').click();
+    expect(q('.dl-pages').hidden).toBe(true);
+    expect(q('.dl-variant').hidden).toBe(true);
+    await flush();
+    expect(prepare).toHaveBeenLastCalledWith({ format: 'record', variant: 'plain', pages: 'all' });
+    expect(q('.dl-size').textContent).toBe('1,5 KB');
+    go().click();
+    await flush();
+    expect(saved.map(s => s.filename)).toEqual(['doc (registro de firma).pdf']);
+    // the record is not remembered as the format: the next window opens on PDF
+    mod.openDownload();
+    expect(chip('pdf').getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('the new labels have English', () => {
+    for (const label of ['Normal', 'Más pequeño', 'Bloqueado', 'Registro de firma', 'Tipo de PDF', BREAKS_SIGNATURE, NOT_SMALLER]) expect(DOWNLOAD_EN[label]).toBeTruthy();
   });
 });

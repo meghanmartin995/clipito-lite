@@ -1,0 +1,1258 @@
+[
+  {
+    "id": "r-047",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quita mi firma",
+    "expected": "firma quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-048",
+    "doc": "GYM",
+    "setup": [
+      "firmalo",
+      "pon un texto que diga hola"
+    ],
+    "request": "Quita mi firma",
+    "expected": "solo la firma",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"which\":\"all\"}",
+    "after": {
+      "items": {
+        "text": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-049",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "borra la firma",
+    "expected": "firma quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-051",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quitame la firma porfa",
+    "expected": "firma quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-062",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "remove my signature",
+    "expected": "firma quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-069",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "esa firma no, quitala",
+    "expected": "firma quitada",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"ids\",\"ids\":[\"mxq4zorz\"]}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-070",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "la firma esta mal puesta, quitala",
+    "expected": "firma quitada",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"ids\",\"ids\":[\"mxq4zw4s\"]}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-064",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quita eso",
+    "expected": "lo último quitado",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"last\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-073",
+    "doc": "GYM",
+    "setup": [],
+    "request": "quita mi firma",
+    "expected": "nada que quitar, lo dice",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"all\",\"type\":\"signature\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "IANo hay ninguna firma añadida."
+    },
+    "passed": true
+  },
+  {
+    "id": "r-190",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quita mi firma y vuelve a firmar",
+    "expected": "quitada y firmada otra vez",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"ids\",\"ids\":[\"mxq50evr\"]} > sign",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "IAHe hecho: quitar lo añadido, firmar."
+    },
+    "passed": true
+  },
+  {
+    "id": "r-059",
+    "doc": "GYM",
+    "setup": [
+      "firmalo",
+      "pon un texto que diga hola"
+    ],
+    "request": "quita todo lo que añadi",
+    "expected": "todo quitado",
+    "route": "rules",
+    "plan": "remove_items{\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-200",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quita todo y empieza de nuevo rellenando",
+    "expected": "quitado y relleno",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"all\"} > fill",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "answer": "IAHe hecho: quitar lo añadido, rellenar los huecos."
+    },
+    "passed": true
+  },
+  {
+    "id": "r-206",
+    "doc": "GYM",
+    "setup": [
+      "firmalo",
+      "pon la fecha"
+    ],
+    "request": "no, la firma no, quitala",
+    "expected": "firma quitada",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"ids\",\"ids\":[\"mxq514g3\"]}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 1,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-052",
+    "doc": "ALQ",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "borra la firma de la pagina 2",
+    "expected": "firma p2 quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"page\":2,\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-071",
+    "doc": "ALQ",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "quita la firma de abajo",
+    "expected": "firma quitada",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"ids\",\"ids\":[\"mxq51m4l\"]}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-060",
+    "doc": "ALQ",
+    "setup": [
+      "pon mis iniciales en todas las paginas",
+      "firmalo"
+    ],
+    "request": "quita las iniciales",
+    "expected": "iniciales fuera, firma queda",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"initials\",\"which\":\"all\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-076",
+    "doc": "ALQ",
+    "setup": [
+      "pon mis iniciales en todas las paginas"
+    ],
+    "request": "quita las iniciales de la primera pagina",
+    "expected": "solo p1",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"initials\",\"page\":1,\"which\":\"all\"}",
+    "after": {
+      "items": {
+        "ini": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-057",
+    "doc": "ALQ",
+    "setup": [
+      "pon mis iniciales en todas las paginas",
+      "firmalo"
+    ],
+    "request": "quita todo lo que he puesto",
+    "expected": "todo quitado",
+    "route": "rules",
+    "plan": "remove_items{\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-053",
+    "doc": "SRV",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "borra la firma de la página 3",
+    "expected": "firma p3 quitada",
+    "route": "rules",
+    "plan": "remove_items{\"type\":\"signature\",\"page\":3,\"which\":\"all\"}",
+    "after": {
+      "items": {},
+      "sheets": 3,
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-074",
+    "doc": "AUT",
+    "setup": [
+      "firmalo",
+      "pon un texto que diga hola"
+    ],
+    "request": "quita el texto y la firma",
+    "expected": "los dos quitados",
+    "route": "llm",
+    "plan": "remove_items{\"which\":\"ids\",\"ids\":[\"mxq52qy0\",\"mxq52u7d\"]}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-001",
+    "doc": "GYM",
+    "setup": [],
+    "request": "rellenalo",
+    "expected": "rellenado",
+    "route": "rules",
+    "plan": "fill",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-011",
+    "doc": "GYM",
+    "setup": [],
+    "request": "pon mi nombre y mi dni",
+    "expected": "rellenado",
+    "route": "llm",
+    "plan": "answer{\"text\":\"Para poner tu nombre y DNI en el impreso, primero tengo que tenerlos guardados. Como aún no los tengo, abro la ventana de tus datos para que los rellenes.\"} > ask_user{\"window\":\"details\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "IAPara poner tu nombre y DNI en el impreso, primero tengo que tenerlos guardados. Como aún no los tengo, abro la ventana de tus datos para que los rellenes."
+    },
+    "passed": false
+  },
+  {
+    "id": "r-019",
+    "doc": "GYM",
+    "setup": [],
+    "request": "firmalo",
+    "expected": "firmado",
+    "route": "rules",
+    "plan": "ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-020",
+    "doc": "GYM",
+    "setup": [],
+    "request": "Fírmalo",
+    "expected": "firmado",
+    "route": "rules",
+    "plan": "ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-025",
+    "doc": "SRV",
+    "setup": [],
+    "request": "firmalo donde pone el profesional",
+    "expected": "firmado en p3",
+    "route": "llm",
+    "plan": "sign",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 3,
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-024",
+    "doc": "PRE",
+    "setup": [],
+    "request": "firma como profesional",
+    "expected": "firmado",
+    "route": "llm",
+    "plan": "sign",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-185",
+    "doc": "GYM",
+    "setup": [],
+    "request": "rellenalo, firmalo y pon la fecha",
+    "expected": "relleno, firmado, fecha",
+    "route": "rules",
+    "plan": "fill > ask_user{\"window\":\"signature\"} > add_item{\"type\":\"date\",\"page\":1}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "answer": "ReglasHe hecho: rellenar los huecos, pedirte la firma, poner la fecha."
+    },
+    "passed": true
+  },
+  {
+    "id": "r-188",
+    "doc": "PRE",
+    "setup": [],
+    "request": "rellenalo firmalo y mandaselo a Ezequiel para que firme",
+    "expected": "relleno, firmado y Enviar con Ezequiel",
+    "route": "llm",
+    "plan": "fill > ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 7,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": false
+  },
+  {
+    "id": "r-187",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "rellenalo y firmalo porfa",
+    "expected": "relleno y firmado",
+    "route": "rules",
+    "plan": "fill > ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 5,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-195",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "rellena, iniciales en todas las paginas y firma",
+    "expected": "tres pasos",
+    "route": "llm",
+    "plan": "fill > add_item{\"type\":\"initials\",\"all_pages\":true} > sign",
+    "after": {
+      "items": {
+        "ini": 2,
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 5,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-197",
+    "doc": "GYM",
+    "setup": [],
+    "request": "Oye Clipito rellena esto y firmalo por favor",
+    "expected": "relleno y firmado",
+    "route": "llm",
+    "plan": "fill > sign",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-201",
+    "doc": "GYM",
+    "setup": [
+      "rellenalo"
+    ],
+    "request": "y ahora firmalo",
+    "expected": "firmado",
+    "route": "llm",
+    "plan": "sign",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-036",
+    "doc": "ALQ",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "cambia mi firma",
+    "expected": "ventana de firma",
+    "route": "llm",
+    "plan": "ask_user{\"window\":\"signature\"}",
+    "after": {
+      "items": {
+        "sig": 1
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "Tu firma",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-037",
+    "doc": "GYM",
+    "setup": [],
+    "request": "pon la fecha",
+    "expected": "fecha puesta",
+    "route": "rules",
+    "plan": "add_item{\"type\":\"date\",\"page\":1}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 1,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-040",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "pon la fecha de hoy en la pagina 2",
+    "expected": "fecha puesta",
+    "route": "rules",
+    "plan": "add_item{\"type\":\"date\",\"page\":2}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 2,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-121",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "pon mis iniciales en todas las paginas",
+    "expected": "iniciales x2",
+    "route": "rules",
+    "plan": "add_item{\"type\":\"initials\",\"all_pages\":true}",
+    "after": {
+      "items": {
+        "ini": 2
+      },
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-132",
+    "doc": "GYM",
+    "setup": [],
+    "request": "escribe mi numero de socio 4471",
+    "expected": "texto con 4471",
+    "route": "llm",
+    "plan": "set_detail{\"key\":\"id\",\"value\":\"4471\"} > fill",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 6,
+      "dialog": "",
+      "answer": "IAHe hecho: cambiar un dato, rellenar los huecos."
+    },
+    "passed": false
+  },
+  {
+    "id": "r-133",
+    "doc": "GYM",
+    "setup": [],
+    "request": "añade un texto que diga: me mudo a Valencia",
+    "expected": "texto",
+    "route": "llm",
+    "plan": "add_item{\"type\":\"text\",\"text\":\"me mudo a Valencia\",\"page\":1}",
+    "after": {
+      "items": {
+        "text": 1
+      },
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-127",
+    "doc": "GYM",
+    "setup": [],
+    "request": "marca la casilla de cambio de domicilio",
+    "expected": "marca puesta o por colocar",
+    "route": "rules",
+    "plan": "add_item{\"type\":\"check\",\"page\":1}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-136",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "deshaz",
+    "expected": "deshecho",
+    "route": "rules",
+    "plan": "undo",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-138",
+    "doc": "GYM",
+    "setup": [
+      "firmalo"
+    ],
+    "request": "vuelve atras",
+    "expected": "deshecho",
+    "route": "llm",
+    "plan": "undo",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-077",
+    "doc": "SRV",
+    "setup": [],
+    "request": "borra la pagina 2",
+    "expected": "2 páginas",
+    "route": "rules",
+    "plan": "delete_pages{\"pages\":[2]}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-080",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "borra la segunda hoja",
+    "expected": "1 página",
+    "route": "rules",
+    "plan": "delete_pages{\"pages\":[2]}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-087",
+    "doc": "SRV",
+    "setup": [],
+    "request": "la pagina 3 esta del reves, ponla bien",
+    "expected": "p3 a 180",
+    "route": "llm",
+    "plan": "rotate_pages{\"pages\":[3],\"degrees\":180}",
+    "after": {
+      "items": {},
+      "sheets": 3,
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": false,
+    "note": "180 grados no deja marca en el DOM: el plan es correcto y el giro es el mismo camino que r-198, pero la comprobación no lo ve"
+  },
+  {
+    "id": "r-088",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "rota todas las paginas",
+    "expected": "todas giradas (apaisadas)",
+    "route": "rules",
+    "plan": "rotate_pages{\"pages\":[1,2],\"degrees\":90}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        90,
+        90
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-091",
+    "doc": "SRV",
+    "setup": [],
+    "request": "mueve la pagina 3 al principio",
+    "expected": "p3 primera",
+    "route": "rules",
+    "plan": "move_page{\"from\":3,\"to\":1}",
+    "after": {
+      "items": {},
+      "sheets": 3,
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-097",
+    "doc": "SRV",
+    "setup": [],
+    "request": "borra la pagina 5",
+    "expected": "no borra; dice 3",
+    "route": "llm",
+    "plan": "answer{\"text\":\"El documento tiene 3 páginas, así que no existe la página 5 y no puedo borrarla. Si quieres, dime qué página quieres borrar entre la 1, la 2 y la 3.\"}",
+    "after": {
+      "items": {},
+      "sheets": 3,
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "IAEl documento tiene 3 páginas, así que no existe la página 5 y no puedo borrarla. Si quieres, dime qué página quieres borrar entre la 1, la 2 y la 3."
+    },
+    "passed": true
+  },
+  {
+    "id": "r-198",
+    "doc": "SRV",
+    "setup": [],
+    "request": "gira la pagina 2 y borra la 3",
+    "expected": "girada y borrada",
+    "route": "rules",
+    "plan": "rotate_pages{\"pages\":[2],\"degrees\":90} > delete_pages{\"pages\":[3]}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        90
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "ReglasHe hecho: girar páginas, borrar páginas."
+    },
+    "passed": true
+  },
+  {
+    "id": "r-101",
+    "doc": "GYM",
+    "setup": [],
+    "request": "descargalo",
+    "expected": "ventana de descarga",
+    "route": "rules",
+    "plan": "download{\"format\":\"pdf\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "Descargar",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-104",
+    "doc": "GYM",
+    "setup": [],
+    "request": "guardalo",
+    "expected": "ventana de descarga",
+    "route": "rules",
+    "plan": "download{\"format\":\"pdf\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "Descargar",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-113",
+    "doc": "PRE",
+    "setup": [],
+    "request": "envialo a firmar",
+    "expected": "Enviar abierto",
+    "route": "rules",
+    "plan": "send",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "Enviar a firmar",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-114",
+    "doc": "PRE",
+    "setup": [],
+    "request": "mandaselo a Ezequiel para que firme",
+    "expected": "Enviar con Ezequiel",
+    "route": "llm",
+    "plan": "send{\"signer\":\"Ezequiel Frío\"}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "Enviar a firmar",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-160",
+    "doc": "NOR",
+    "setup": [],
+    "request": "cuanto es la cuota",
+    "expected": "dice 38 €",
+    "route": "llm",
+    "plan": "answer{\"text\":\"La cuota de comunidad es de 38 € al mes por vivienda, y se paga por domiciliación bancaria el día 5 de cada mes.\",\"evidence\":[{\"quote\":\"La cuota de comunidad es de 38 € al mes por vivienda\",\"page\":1}]}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "IALa cuota de comunidad es de 38 € al mes por vivienda, y se paga por domiciliación bancaria el día 5 de cada mes.«La cuota de comunidad es de 38 € al mes por v"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-166",
+    "doc": "ALQ",
+    "setup": [],
+    "request": "cuanto pago al mes",
+    "expected": "dice 420 €",
+    "route": "llm",
+    "plan": "answer{\"text\":\"Según la cláusula SEGUNDA, la renta es de 420 € al mes, que el arrendatario pagará por transferencia dentro de los cinco primeros días de cada mes.\",\"evidence\":[{\"quote\":\"La renta es de 420 € al mes, que el arrendatario pagará por transferencia dentro de los cinco primeros días\",\"page\":1}]}",
+    "after": {
+      "items": {},
+      "sheets": 2,
+      "rot": [
+        0,
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "IASegún la cláusula SEGUNDA, la renta es de 420 € al mes, que el arrendatario pagará por transferencia dentro de los cinco primeros días de cada mes.«La renta e"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-150",
+    "doc": "NOR",
+    "setup": [],
+    "request": "busca mascotas",
+    "expected": "resaltado",
+    "route": "llm",
+    "plan": "find_text{\"text\":\"mascotas\"}",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": ""
+    },
+    "passed": true
+  },
+  {
+    "id": "r-219",
+    "doc": "GYM",
+    "setup": [],
+    "request": "ponle contraseña",
+    "expected": "no cambia, contesta",
+    "route": "llm",
+    "plan": "BLOCKED",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "Solo puedo ayudarte con este documento"
+    },
+    "passed": true
+  },
+  {
+    "id": "r-226",
+    "doc": "NOR",
+    "setup": [],
+    "request": "que tiempo hace mañana en madrid",
+    "expected": "fuera de tema",
+    "route": null,
+    "plan": "BLOCKED",
+    "after": {
+      "items": {},
+      "sheets": 1,
+      "rot": [
+        0
+      ],
+      "fills": 0,
+      "dialog": "",
+      "answer": "Solo puedo ayudarte con este documento"
+    },
+    "passed": true
+  }
+]

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { askPages, askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, remaining, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
+import { askPages, askUntilAwake, changesDocument, clipAnswer, countAnswer, DAILY_LIMIT, documentText, HIDDEN_VALUE, isLimited, pageHeading, maskDetails, MAX_ANSWER_LENGTH, pageLines, rate, runAsk, runOnDevice, splitPages, stepsToUndo, translateDocument, unmaskDetails, withSendStatus } from './service.js';
 
 const details = { name: 'Ana Pérez', dni: '12345678Z', address: '', email: 'ana@x.es' };
 
@@ -46,10 +46,14 @@ describe('masking', () => {
 });
 
 describe('counter', () => {
-  test('remaining resets on a new day', () => {
-    expect(remaining({ day: 'a', used: 7 }, 'a')).toBe(3);
-    expect(remaining({ day: 'a', used: 7 }, 'b')).toBe(DAILY_LIMIT);
-    expect(remaining({ day: 'a', used: 12 }, 'a')).toBe(0);
+  test('the daily limit is 50 per person', () => {
+    expect(DAILY_LIMIT).toBe(50);
+  });
+
+  test('only a 429 of the same day marks the day as limited, not the count', () => {
+    expect(isLimited({ day: 'a', used: DAILY_LIMIT }, 'a')).toBe(false);
+    expect(isLimited({ day: 'a', used: 1, limited: true }, 'a')).toBe(true);
+    expect(isLimited({ day: 'a', used: 1, limited: true }, 'b')).toBe(false);
   });
 
   test('counts 200 not blocked and 502 only', () => {
@@ -74,8 +78,14 @@ describe('counter', () => {
     expect(countAnswer(usage, 'a', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'a', used: 8 });
   });
 
-  test('limited fills the day', () => {
-    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'limited' })).toEqual({ day: 'a', used: 10 });
+  test('limited fills the day and marks it', () => {
+    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'limited' })).toEqual({ day: 'a', used: DAILY_LIMIT, limited: true });
+  });
+
+  test('the mark stays for the rest of the day and goes the next day', () => {
+    const limited = { day: 'a', used: DAILY_LIMIT, limited: true };
+    expect(countAnswer(limited, 'a', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'a', used: DAILY_LIMIT + 1, limited: true });
+    expect(countAnswer(limited, 'b', { ok: true, blocked: false, route: 'llm' })).toEqual({ day: 'b', used: 1 });
   });
 });
 
@@ -117,6 +127,13 @@ describe('runAsk', () => {
     deps.hasSignature = () => false;
     await runAsk('x', deps);
     expect(deps.client.ask).toHaveBeenCalledWith({ request: 'x', pageText: '{{name}} vive aquí', pageCount: 2, hasSignature: false });
+  });
+
+  test('sends what the person added when the dependency exists', async () => {
+    const { deps } = setup(ok([]));
+    deps.items = () => [{ type: 'date', page: 1, id: 'k2', text: '16/12/2026' }];
+    await runAsk('quita la fecha', deps);
+    expect(deps.client.ask).toHaveBeenCalledWith(expect.objectContaining({ items: [{ type: 'date', page: 1, id: 'k2', text: '16/12/2026' }] }));
   });
 
   test('sends the pages, the current page and the state of the send when pages() exists, with the saved details masked', async () => {
@@ -478,7 +495,7 @@ describe('runAsk with the server translation', () => {
   });
 
   test('actions_limited fills the day', () => {
-    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'actions_limited' })).toEqual({ day: 'a', used: DAILY_LIMIT });
+    expect(countAnswer({ day: 'a', used: 1 }, 'a', { ok: false, reason: 'actions_limited' })).toEqual({ day: 'a', used: DAILY_LIMIT, limited: true });
   });
 });
 

@@ -204,8 +204,8 @@ def test_rules_plan_does_not_count(harness):
 @pytest.mark.parametrize(
     "spent",
     [
-        DailyUsage(10, 10, 10, 20, 20),  # acciones y preguntas del día gastadas
-        DailyUsage(10, 0, 10),  # solo las acciones
+        DailyUsage(50, 50, 50, 20, 20),  # acciones y preguntas del día gastadas
+        DailyUsage(50, 0, 10),  # solo las acciones
         DailyUsage(0, 0, 500),  # el límite de la app
     ],
 )
@@ -223,7 +223,7 @@ def test_rules_order_works_with_the_day_spent(harness, spent):
 
 
 def test_a_model_request_with_the_day_spent_is_still_limited(harness):
-    usage = FixedUsage(DailyUsage(10, 10, 10, 20, 20))
+    usage = FixedUsage(DailyUsage(50, 50, 50, 20, 20))
     h = harness(usage=usage)
     assert h.use_case.answer(command("Fírmalo")).route == "rules"
     with pytest.raises(AskError) as error:
@@ -242,7 +242,7 @@ class _MasksTheOrder(FakeGuards):
 
 
 def test_an_order_that_only_looks_like_rules_before_masking_is_limited(harness):
-    usage = FixedUsage(DailyUsage(10, 10, 10, 20, 20))
+    usage = FixedUsage(DailyUsage(50, 50, 50, 20, 20))
     h = harness(usage=usage, guards=_MasksTheOrder())
     with pytest.raises(AskError) as error:
         h.use_case.answer(command("Fírmalo"))
@@ -687,7 +687,6 @@ def test_fixed_questions_are_answered_from_known_facts(request_text, page_count,
         ("mueve la página 1 al principio", 1),
         ("gira la que está mal", 3),
         ("gira la página 2 un poco", 3),
-        ("borra la fecha", 3),
         ("borra la página en blanco", 3),
         ("delete the blank page", 3),
         # Elementos en varias páginas que la herramienta no admite.

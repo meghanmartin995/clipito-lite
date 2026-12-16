@@ -126,6 +126,43 @@ describe('ask box with the real actions', () => {
     await undoTimes(3);
   });
 
+  test('sends what was added and remove_items takes it away in one undo step (#169)', async () => {
+    const fetchFake = stubApi(
+      ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date', page: 1 } }]),
+      ok([{ name: 'remove_items', input: { type: 'signature', which: 'all' } }]),
+      ok([{ name: 'remove_items', input: { type: 'date', which: 'all' } }]),
+      ok([{ name: 'remove_items', input: { type: 'stamp', which: 'all' } }]),
+    );
+    send('rellénalo, fírmalo y pon la fecha');
+    await vi.waitFor(() => expect(mainLabel()).toBe(SIGNED_LABEL), { timeout: 3000 });
+    await idle();
+    const dates = () => document.querySelectorAll('#pages .pl-date').length;
+    expect(dates()).toBe(1);
+    send('quita mi firma');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(2));
+    const sent = sentBody(fetchFake, 1).items;
+    expect(sent.map(i => i.type).sort()).toEqual(['date', 'signature']);
+    expect(sent.find(i => i.type === 'date').text).toBeTruthy();
+    expect(sent.every(i => typeof i.id === 'string' && i.page >= 1 && !('key' in i))).toBe(true);
+    await vi.waitFor(() => expect(mainLabel()).not.toBe(SIGNED_LABEL), { timeout: 3000 });
+    await idle();
+    expect(dates()).toBe(1);
+    await actions.run('undo', {});
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    send('quita la fecha');
+    await vi.waitFor(() => expect(dates()).toBe(0), { timeout: 3000 });
+    await idle();
+    expect(mainLabel()).toBe(SIGNED_LABEL);
+    await actions.run('undo', {});
+    expect(dates()).toBe(1);
+    send('quita el sello');
+    await vi.waitFor(() => expect(answerText()).toBe('No hay ningún sello añadido.'), { timeout: 3000 });
+    await idle();
+    expect(dates()).toBe(1);
+    await undoTimes(3);
+    for (const bar of $$('.agent')) bar.remove();
+  });
+
   const threeSteps = () => ok([{ name: 'fill', input: {} }, { name: 'sign', input: {} }, { name: 'add_item', input: { type: 'date' } }]);
   const undoAllButton = () => $('.agent button.undoall');
   const undoTimes = async n => { for (let i = 0; i < n; i++) await actions.run('undo', {}); };
@@ -356,12 +393,14 @@ describe('ask box in the app', () => {
     expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
   });
 
-  test('counts accepted requests and tells how many are left', async () => {
+  test('counts accepted requests without a countdown in the field', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 7 }));
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 47 }));
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(48);
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
 
   test('shows the generic warning when the API fails and the box stays usable', async () => {
@@ -404,7 +443,9 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'page_count', 'pages', 'request', 'translate_on_server']);
+    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'items', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // what was added to the pages, without the text of a text
+    expect(Array.isArray(sentBody(fetchFake).items)).toBe(true);
     // every page with its number, and the current one; no note, since the document was not sent
     expect(sentBody(fetchFake).pages.map(p => p.page)).toEqual(Array.from({ length: sentBody(fetchFake).page_count }, (_, i) => i + 1));
     expect(sentBody(fetchFake).current_page).toBeGreaterThanOrEqual(1);
@@ -537,8 +578,8 @@ describe('ask box with an own key', () => {
     removeKey();
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toContain('2'));
-    expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8);
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.ask-usage')).used).toBe(8));
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
   });
 
   test('a 401 shows the rejected-key warning, not the generic one, and keeps the key', async () => {
@@ -802,12 +843,22 @@ describe('ask box with the AI of the browser and the new answers', () => {
     $('#layer #tx').click();
   });
 
-  test('placeholder says only questions are left at zero', async () => {
+  test('the client count alone does not change the placeholder', async () => {
     const today = new Date().toISOString().slice(0, 10);
-    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 10 }));
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 50 }));
     stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
     send('hola');
-    await vi.waitFor(() => expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas'));
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect($('#askIn').placeholder).toBe('Di lo que necesitas');
+  });
+
+  test('placeholder says only questions are left after a 429, for the rest of the day', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    localStorage.setItem('clipito.ask-usage', JSON.stringify({ day: today, used: 50, limited: true }));
+    stubApi(ok([{ name: 'answer', input: { text: 'ok' } }]));
+    send('hola');
+    await vi.waitFor(() => expect(answerText()).toBe('ok'));
+    expect($('#askIn').placeholder).toBe('Hoy ya solo preguntas');
     await idle();
     $('#askIn').value = 'otra pregunta';
     $('#askIn').dispatchEvent(new Event('input'));

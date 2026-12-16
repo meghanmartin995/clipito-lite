@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
 
 from api.ask.application import (
+    AddedItem,
     AnswerAsk,
     AskCommand,
     AskError,
@@ -51,6 +52,17 @@ class PageIn(BaseModel):
     text: str = Field(default="", max_length=MAX_TEXT_CHARS)
 
 
+# Lo que la persona añadió a las páginas (#169): tipo, página e id; de una fecha, la fecha.
+MAX_ITEMS = 200
+
+
+class ItemIn(BaseModel):
+    type: Literal["signature", "initials", "stamp", "text", "date", "check", "cert"]
+    page: int = Field(ge=1)
+    id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9:_-]+$")
+    text: str | None = Field(default=None, max_length=40, pattern=r"^[\w ./,-]*$")
+
+
 class AskBody(BaseModel):
     request: str = Field(min_length=1, max_length=1000)
     page_text: str = Field(default="", max_length=MAX_TEXT_CHARS)
@@ -61,6 +73,7 @@ class AskBody(BaseModel):
     has_signature: StrictBool | None = None
     # Lo que no es una página del documento: hoy, el estado del envío a firmar (#129).
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
+    items: list[ItemIn] | None = Field(default=None, max_length=MAX_ITEMS)
 
 
 class ToolCall(BaseModel):
@@ -108,6 +121,19 @@ def ask(
             translate_on_server=body.translate_on_server,
             has_signature=body.has_signature,
             note=body.note,
+            items=(
+                None
+                if body.items is None
+                else [
+                    AddedItem(
+                        item.type,
+                        item.page,
+                        item.id,
+                        (item.text or "") if item.type == "date" else "",
+                    )
+                    for item in body.items
+                ]
+            ),
         )
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:

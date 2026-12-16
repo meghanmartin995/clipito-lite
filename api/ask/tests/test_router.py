@@ -186,9 +186,9 @@ def test_names_and_addresses_go_out_masked_and_come_back_in_the_answer(setup):
     )
 
 
-def test_eleventh_request_of_a_client_is_limited(setup):
+def test_request_after_the_daily_limit_is_limited(setup):
     s = setup([tool_use("fill", {})])
-    for _ in range(10):
+    for _ in range(50):
         assert s.post().status_code == 200
     response = s.post()
     assert response.status_code == 429
@@ -202,7 +202,7 @@ def test_eleventh_request_of_a_client_is_limited(setup):
 def test_question_after_the_limit_is_answered(setup):
     evidence = [{"quote": "Renta 850 EUR", "page": 1}]
     s = setup([tool_use("answer", {"text": "Son 850 EUR", "evidence": evidence})])
-    for _ in range(10):
+    for _ in range(50):
         assert (
             s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code == 200
         )
@@ -213,7 +213,7 @@ def test_question_after_the_limit_is_answered(setup):
         "evidence": evidence,
     }
     usage = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
-    assert (usage.client, usage.client_questions, usage.app) == (10, 1, 11)
+    assert (usage.client, usage.client_questions, usage.app) == (50, 1, 51)
 
 
 def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
@@ -223,9 +223,9 @@ def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
     )
     statuses = [
         s.post("¿cuánto es la renta?", page_text="Renta 850 EUR").status_code
-        for _ in range(12)
+        for _ in range(52)
     ]
-    assert statuses == [200] * 12
+    assert statuses == [200] * 52
     s.anthropic.kwargs = None
     response = s.post("¿cuánto es la renta?", page_text="Renta 850 EUR")
     assert response.status_code == 429
@@ -236,10 +236,10 @@ def test_questions_quota_exhausted_answers_limit_reached_without_model(setup):
     assert s.anthropic.kwargs is None
 
 
-def test_default_limits_answer_429_on_the_eleventh(setup):
+def test_default_limits_answer_429_on_the_fifty_first(setup):
     s = setup([tool_use("fill", {})], environ={})
-    statuses = [s.post().status_code for _ in range(11)]
-    assert statuses == [200] * 10 + [429]
+    statuses = [s.post().status_code for _ in range(51)]
+    assert statuses == [200] * 50 + [429]
     assert s.post().json() == {
         "detail": ACTIONS_LIMIT_MESSAGE,
         "error": "actions_limit_reached",
@@ -248,12 +248,12 @@ def test_default_limits_answer_429_on_the_eleventh(setup):
 
 def test_rules_order_works_after_the_daily_limit(setup):
     s = setup([tool_use("fill", {})], environ={"ASK_QUESTION_LIMIT": "1"})
-    assert [s.post().status_code for _ in range(10)] == [200] * 10
-    # La once gasta la única pregunta: el modelo planea una acción.
+    assert [s.post().status_code for _ in range(50)] == [200] * 50
+    # La 51 gasta la única pregunta: el modelo planea una acción.
     assert s.post().json()["error"] == "actions_limit_reached"
     today = s.use_case._clock.today()
     spent = s.usage.find(today, "client-1", "testclient")
-    assert (spent.client, spent.client_questions, spent.app) == (10, 1, 11)
+    assert (spent.client, spent.client_questions, spent.app) == (50, 1, 51)
     s.anthropic.kwargs = None
     response = s.post("Fírmalo")
     assert response.status_code == 200
@@ -539,7 +539,7 @@ def test_blank_own_key_is_treated_as_absent(setup, own, value):
 
 def test_own_key_requests_do_not_count_for_app_limits(setup, own):
     s = setup([tool_use("fill", {})])
-    for _ in range(10):
+    for _ in range(50):
         assert s.post().status_code == 200
     assert s.post().status_code == 429
     before = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
@@ -547,7 +547,7 @@ def test_own_key_requests_do_not_count_for_app_limits(setup, own):
     assert response.status_code == 200
     after = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
     assert after == before
-    assert after.client == 10
+    assert after.client == 50
 
 
 def test_own_key_limit_returns_429(setup, own, monkeypatch):

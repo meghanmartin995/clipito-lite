@@ -10,7 +10,7 @@ import { createOwnKeyView } from './own-key-view.js';
 import { createFeedbackClient } from './feedback-client.js';
 import { createOnDeviceClient } from './on-device-client.js';
 import { createUsageStore } from './usage-store.js';
-import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, maskDetails, rate, remaining, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
+import { OFF_TOPIC_MESSAGE, WAKING_AFTER_MS, askPages, askUntilAwake, countAnswer, isLimited, maskDetails, rate, runAsk, runOnDevice, stepsToUndo, translateDocument as makeTranslation, unmaskDetails, withSendStatus } from './service.js';
 
 export { pageLines, documentText } from './service.js';
 export { quoteList } from './view.js';
@@ -43,8 +43,9 @@ const utcDay = () => new Date().toISOString().slice(0, 10);
 const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
 /* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
-   (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent. */
-export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, isIdle, toast, remember }) {
+   (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent;
+   items(): what the person added to the pages, [{ type, page, id, text? }] (optional). */
+export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -59,17 +60,17 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     onSave: key => {
       ownKeys.save(key);
       toast(keyView.texts.saved);
-      showRemaining();
+      showLimited();
     },
     onRemove: () => {
       ownKeys.remove();
       toast(keyView.texts.removed);
-      showRemaining();
+      showLimited();
     },
     onTip: toast,
   });
-  // With an own key the free daily requests are not spent, so there is nothing to warn about.
-  const showRemaining = () => view.showRemaining(ownKeys.find() ? Infinity : remaining(store.load(), utcDay()));
+  // Only a 429 of the API turns the field to «only questions»; with an own key the free requests are not spent.
+  const showLimited = () => view.showLimited(!ownKeys.find() && isLimited(store.load(), utcDay()));
 
   let feedback = null;
 
@@ -104,7 +105,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
       if (!usedOwnKey) store.save(countAnswer(store.load(), utcDay(), result));
       armFeedback(result.ok ? result.traceId : null);
       view.showModel(result.ok ? result.model : null, result.ok ? result.route : null);
-      showRemaining();
+      showLimited();
       view.stopWaiting();
       return result;
     },
@@ -120,7 +121,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
       }
     : undefined;
   // A step that changes the document marks the PDF written from it as changed with AI (AI Act art. 50.2).
-  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
+  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
@@ -155,7 +156,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
   function forgetOwnKey() {
     ownKeys.remove();
     keyView.refresh();
-    showRemaining();
+    showLimited();
   }
   active = { translateDocument, forgetOwnKey };
 
@@ -212,6 +213,6 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
   }
 
   view.form.addEventListener('submit', submit);
-  showRemaining();
+  showLimited();
   healthClient.wake().then(ok => { if (ok) markApiAwake(); });
 }
