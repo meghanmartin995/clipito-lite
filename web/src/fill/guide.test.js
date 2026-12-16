@@ -1,0 +1,167 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, test, vi } from 'vitest';
+import { createGuide } from './guide.js';
+import { createContactsStore } from './contacts-store.js';
+import { createFieldsClient } from './fields-client.js';
+
+const E = (id, field, owner, label = '', party = null, extra = {}) => ({ id, field, owner, label, party, confidence: 0.9, question: '', ...extra });
+const entries = () => [
+  E('n', 'name', 'other_party', 'Huésped principal (nombre y apellidos)', 'huésped'),
+  E('d', 'dni', 'other_party', 'Documento identificativo', 'huésped'),
+  E('i', 'checkin', 'booking', 'Entrada'),
+  E('o', 'checkout', 'booking', 'Salida'),
+  E('ni', 'nights', 'booking', 'Número de noches'),
+  E('p', 'price', 'booking', 'Precio por noche (€)'),
+  E('t', 'total', 'booking', 'Precio total de la estancia (€)'),
+];
+
+function setup(extra = {}) {
+  const asked = [];
+  const said = [];
+  const applied = {};
+  const remembered = [];
+  const host = {
+    ask: vi.fn((text, buttons) => asked.push({ text, buttons })),
+    say: vi.fn(text => said.push(text)),
+    apply: vi.fn(values => Object.assign(applied, values)),
+    remember: vi.fn((contact, template) => remembered.push({ contact, template })),
+    today: () => new Date(2026, 11, 16),
+    ...extra,
+  };
+  return { guide: createGuide(host), host, asked, said, applied, remembered, last: () => asked.at(-1) };
+}
+
+describe('guided questions', () => {
+  test('asks one short question at a time, fills each answer at once with the derived fields, and saves the contact', async () => {
+    const { guide, asked, applied, said, remembered, last } = setup();
+    expect(guide.start({ entries: entries() })).toBe(true);
+    expect(last().text).toBe('¿Quién es el huésped? (nombre y DNI)');
+    expect(last().buttons.map(b => b.label)).toEqual(['Saltar', 'Parar']);
+    expect(await guide.take('Ana López, 12345678Z')).toBe(true);
+    expect(applied).toEqual({ n: 'Ana López', d: '12345678Z' });
+    expect(last().text).toBe('¿Fechas de entrada y salida?');
+    await guide.take('del 23 al 27 de diciembre');
+    expect(applied).toMatchObject({ i: '23/12/2026', o: '27/12/2026', ni: '4' });
+    expect(last().text).toBe('¿Precio por noche?');
+    await guide.take('90 € la noche');
+    expect(applied).toMatchObject({ p: '90,00', t: '360,00' });
+    expect(guide.active()).toBe(false);
+    expect(said.at(-1)).toBe('Listo. Revisa los huecos. Ana López queda en Contactos.');
+    expect(remembered).toEqual([{ contact: { name: 'Ana López', dni: '12345678Z' }, template: { price: '90,00' } }]);
+    expect(asked).toHaveLength(3);
+  });
+
+  test('one answer in one go fills everything it says', async () => {
+    const { guide, applied, said } = setup();
+    guide.start({ entries: entries() });
+    await guide.take('es para Ana López, 12345678Z, del 23 al 27 de diciembre a 90 la noche');
+    expect(applied).toEqual({ n: 'Ana López', d: '12345678Z', i: '23/12/2026', o: '27/12/2026', ni: '4', p: '90,00', t: '360,00' });
+    expect(said.at(-1)).toMatch(/^Listo/);
+  });
+
+  test('Saltar skips a question, Parar stops, and the box takes nothing after that', async () => {
+    const { guide, last, said } = setup();
+    guide.start({ entries: entries() });
+    await guide.take('saltar');
+    expect(last().text).toBe('¿Fechas de entrada y salida?');
+    last().buttons.find(b => b.label === 'Parar').fn();
+    expect(said.at(-1)).toBe('Vale, lo dejo aquí.');
+    expect(await guide.take('Ana López')).toBe(false);
+  });
+
+  test('an answer the rules cannot read goes to the API; nothing found asks again', async () => {
+    const answer = vi.fn(async () => ({ ok: true, values: { n: 'Ana López', d: 'bad', p: 'Ana' } }));
+    const { guide, applied, last } = setup({ answer });
+    guide.start({ entries: entries() });
+    await guide.take('la de siempre, la de Bilbao');
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer.mock.calls[0][1].map(f => f.id)).toEqual(['n', 'd', 'i', 'o', 'p']);
+    expect(applied).toEqual({ n: 'Ana López' });
+    const failing = setup({ answer: async () => ({ ok: false }) });
+    failing.guide.start({ entries: entries() });
+    await failing.guide.take('mmm');
+    expect(failing.last().text).toBe('No lo he entendido. ¿Quién es el huésped? (nombre y DNI)');
+    expect(last().text).toBe('¿DNI del huésped?');
+  });
+
+  test('a saved contact is offered first; «sí» or «rellénalo para Juan» fills from it', async () => {
+    const contacts = [{ id: '1', name: 'Ana López', dni: '12345678Z', savedAt: 2 }, { id: '2', name: 'Juan Pérez', dni: 'X1234567L', savedAt: 1 }];
+    const { guide, last, applied } = setup();
+    guide.start({ entries: entries(), contacts });
+    expect(last().text).toBe('¿Es para Ana López?');
+    expect(last().buttons.map(b => b.label)).toEqual(['Sí', 'Juan Pérez', 'Otra persona', 'Parar']);
+    await guide.take('rellénalo para Juan');
+    expect(applied).toEqual({ n: 'Juan Pérez', d: 'X1234567L' });
+    expect(last().text).toBe('¿Fechas de entrada y salida?');
+    const yes = setup();
+    yes.guide.start({ entries: entries(), contacts });
+    await yes.guide.take('sí');
+    expect(yes.applied).toEqual({ n: 'Ana López', d: '12345678Z' });
+  });
+
+  test('the side question comes first when the map does not know whose spots are the person\'s', async () => {
+    const onSide = vi.fn(() => entries().slice(2));
+    const { guide, last } = setup();
+    guide.start({ entries: entries(), roles: ['titular', 'huésped'], onSide });
+    expect(last().text).toBe('¿Eres el titular o el huésped?');
+    await guide.take('soy el titular');
+    expect(onSide).toHaveBeenCalledWith('titular');
+    expect(last().text).toBe('¿Fechas de entrada y salida?');
+  });
+
+  test('a template\'s price is filled before asking', () => {
+    const { guide, applied, asked } = setup();
+    guide.start({ entries: entries(), template: { price: '90,00' } });
+    expect(applied).toEqual({ p: '90,00' });
+    expect(asked.map(a => a.text)).toEqual(['¿Quién es el huésped? (nombre y DNI)']);
+  });
+});
+
+describe('contacts in this browser', () => {
+  test('saved in IndexedDB, updated by DNI, listed latest first and cleared by Olvidar', async () => {
+    let now = 1;
+    const store = createContactsStore({ idb: indexedDB, now: () => ++now });
+    await store.saveContact({ name: 'Ana López', dni: '12345678Z' });
+    await store.saveContact({ name: 'Juan Pérez' });
+    await store.saveContact({ name: 'Ana López', dni: '12345678z', email: 'ana@example.com' });
+    const again = createContactsStore({ idb: indexedDB });
+    expect((await again.contacts()).map(c => [c.name, c.email])).toEqual([['Ana López', 'ana@example.com'], ['Juan Pérez', undefined]]);
+    await again.saveTemplate('h1', { price: '90,00' });
+    await again.saveMap('h1', 1, { spots: [] });
+    expect(await again.template('h1')).toEqual({ price: '90,00' });
+    expect(await again.map('h1', 1)).toEqual({ spots: [] });
+    expect(await again.map('h1', 2)).toBeNull();
+    await again.forget();
+    expect(await store.contacts()).toEqual([]);
+    expect(await store.template('h1')).toBeNull();
+  });
+
+  test('without IndexedDB they last for the visit', async () => {
+    const store = createContactsStore({ idb: undefined });
+    await store.saveContact({ name: 'Ana López' });
+    expect((await store.contacts()).map(c => c.name)).toEqual(['Ana López']);
+    expect(await store.saveContact({ email: 'x@y.z' })).toBeNull();
+  });
+});
+
+describe('fields client', () => {
+  const ok = body => ({ status: 200, json: async () => body });
+  test('posts the map request and reads the map; failures are results', async () => {
+    const fetch = vi.fn(async () => ok({ map: { parties: [], me: null, spots: [{ id: 'a' }] }, model: 'claude-sonnet-5-5' }));
+    const client = createFieldsClient({ baseUrl: 'http://api/', fetch, clientId: () => 'c1' });
+    const result = await client.map({ pageCount: 1, pages: [], spots: [{ id: 'a' }] });
+    expect(result).toEqual({ ok: true, map: { parties: [], me: null, spots: [{ id: 'a' }] }, model: 'claude-sonnet-5-5' });
+    expect(fetch.mock.calls[0][0]).toBe('http://api/api/fields/map');
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ page_count: 1, pages: [], spots: [{ id: 'a' }] });
+    expect(fetch.mock.calls[0][1].headers['X-Client-Id']).toBe('c1');
+    const limited = createFieldsClient({ baseUrl: 'x', fetch: async () => ({ status: 429, json: async () => ({ error: 'limit_reached' }) }), clientId: () => 'c' });
+    expect(await limited.map({ pageCount: 1, pages: [], spots: [] })).toEqual({ ok: false, reason: 'limited' });
+    const down = createFieldsClient({ baseUrl: 'x', fetch: async () => { throw new Error('down'); }, clientId: () => 'c' });
+    expect(await down.answer({ answer: 'x', fields: [] })).toEqual({ ok: false, reason: 'unavailable' });
+  });
+
+  test('reads the values of an answer', async () => {
+    const client = createFieldsClient({ baseUrl: 'x', fetch: async () => ok({ values: [{ id: 'a', value: '1' }, { id: 2 }] }), clientId: () => 'c' });
+    expect(await client.answer({ answer: 'x', fields: [{ id: 'a' }] })).toEqual({ ok: true, values: { a: '1' }, model: null });
+  });
+});

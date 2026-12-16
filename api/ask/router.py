@@ -17,9 +17,11 @@ from api.ask.application import (
     ModelUnavailable,
     PageText,
 )
+from api.ask.fields_router import router as fields_router
 from api.ask.wiring import get_answer_ask, own_key_answer_ask
 
 router = APIRouter()
+router.include_router(fields_router)
 
 _STATUS_BY_KIND = {
     "VALIDATION": 422,

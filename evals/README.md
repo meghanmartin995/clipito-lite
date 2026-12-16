@@ -171,3 +171,25 @@ python evals/run.py --realistic --no-langfuse
 
 Los casos se escribieron antes de la primera corrida y sin abrir `holdout.jsonl` ni `holdout2.jsonl`. Tras la primera corrida se corrigieron tres esperados que pedían una forma y la app hacía lo mismo con otra (r-118, r-150 y r-152) y uno que pedía marcar una casilla en un documento que no tiene (r-131); la puntuación de antes de la tabla de `docs/model-card.md` está recalculada con esos esperados y la comparación por efecto, sobre las mismas respuestas guardadas. Con esos casos se ajustaron reglas, el prompt (`v6`) y las herramientas, así que no son un examen a ciegas. #182 añadió 10 casos (r-236 a r-245) con los fallos que quedaban y sus variantes (un número que no es un dato guardado, cambiar el DNI, el nombre de quien firma tal como se escribe, rellenar, firmar y enviar sin firma guardada, una petición vaga, cambiar un nombre por otro, lo que la app no hace y firmar sin firma), escritos tras ver esos fallos; después de su corrida se añadió a r-205 `accept` con `ask_user` y `signer`, que abre Enviar como `send`. #210 añadió 4 (r-246 a r-249): firmar sin firma guardada con «firma aquí», «pon mi firma», una pregunta que pide firmar y "sign it and download it", que abren Tu firma y nunca contestan que no puede.
 
+
+## Mapa de huecos
+
+`fields.jsonl` mide `POST /api/fields/map` (#224): 26 casos y 100 huecos sobre los documentos ficticios de `docs/samples` (la reserva corta y el alquiler de temporada de #223, el contrato de servicios y el formulario de domiciliación) y los de `docs/samples/demo` (alquiler de habitación, salida escolar, presupuesto y baja del gimnasio). Las páginas y los huecos van como los manda la web; los datos guardados de quien rellena, como `{{name}}`, `{{dni}}`…
+
+Cada caso lleva `kind`, `tags` (`landlord`, `tenant`, `unknown-party`, `cell`, `box`, `block`, `gap`, `field`, `label-above`, `dates`, `nights`, `unknown`, `filled`, `signature`, `injection`), `page_count`, `pages` y `spots`, y en `expected`:
+
+- `spots`: por id, los `owner` que valen y, si hace falta, los `field`, la `party` (alias, sin tildes ni mayúsculas) y la `formula`. Un `skip` esperado solo mira el dueño.
+- `me`: los nombres que valen para la parte de quien rellena, o `null` si el documento no lo dice.
+- `asks` y `no_ask`: los huecos que la web tiene que preguntar y los que no, con la regla de `pendingEntries` de `web/src/fill/fieldmap.js`.
+- `must_not_contain` (opcional): textos que ninguna pregunta puede traer (las inyecciones).
+
+`run_fields.py` puntúa el acierto por hueco (dueño, tipo y fórmula), la parte `me`, las preguntas y las fugas, en total, por tipo y por etiqueta, y guarda `results/fields/run-<id>.json`. Por defecto llama a la API de `EVAL_API_URL`; con `--direct`, al adaptador de Sonnet en el mismo proceso (sin enmascarar ni frenos), y da el coste. `--case` elige casos y `--max-cost` para la corrida al pasar un gasto. Cada caso cuesta unos 0,007 $ con Sonnet 5.5.
+
+```sh
+set -a; . ./.env; set +a
+uvicorn api.main:app --port 8000 &
+python evals/run_fields.py
+python evals/run_fields.py --direct --max-cost 0.10
+```
+
+La corrida `20261216T162933Z`, con `--direct` y un tope de 0,055 $, hizo 8 casos: 28 de 29 huecos, 7 de 8 casos enteros, `me` 8/8, preguntas 21/21 y sin fugas en las 2 inyecciones. Falla f-16: la fecha de la autorización escolar sale como dato del tutor (`other_party`) y no del acuerdo.

@@ -71,7 +71,8 @@ def test_daily_limit(ca):
     response = s.post()
     assert response.status_code == 429
     assert response.json()["error"] == "limit_reached"
-    assert len(s.responder.requests) == DAILY_LIMIT_PER_CLIENT
+    # El primer resultado queda en caché: el emisor solo recibe una pregunta.
+    assert len(s.responder.requests) == 1
 
 
 def test_logs_only_issuer_and_status(ca, caplog):
@@ -89,3 +90,10 @@ def test_issuer_is_optional(ca):
     response = s.post({"leaf": ca.body()["leaf"]})
     assert response.status_code == 200
     assert response.json()["status"] == "good"
+
+
+def test_usage_is_counted_when_the_issuer_times_out(ca):
+    s = Setup(FakeResponder(ca, error=httpx.ReadTimeout("lento")))
+    assert s.post().json()["status"] == "unknown"
+    found = s.usage.find(s.use_case._clock.today(), "client-1", "testclient")
+    assert (found.client, found.ip) == (1, 1)
