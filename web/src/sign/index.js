@@ -8,6 +8,7 @@ import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint,
 import { askSide, askFillSide, SIGN_EN } from './strings.js';
 import { textFormat, toDrawable, signatureWidth, certStampSize, stampSpec, STAMP_INKS, STAMP_PAGE_PT } from './items.js';
 import { stampArt } from './stamp-art.js';
+import { isMark, markDrawable } from './marks.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
@@ -644,7 +645,7 @@ export async function pdfItems(pages, { withCertificate = false } = {}) {
   for (const page of pages) {
     const list = [];
     for (const a of page.adds || []) {
-      const d = toDrawable(a, saved);
+      const d = isMark(a.t) ? markDrawable(a) : toDrawable(a, saved);
       if (d) list.push(await resolve(d));
     }
     out.push(list);
@@ -668,3 +669,7 @@ export function textAttrs(item) {
 
 /* Several added elements chosen together: the dragged box, the move and the removal of the group (see group.js). */
 export { keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany } from './group.js';
+
+/* Dibujar, Resaltar, Tapar and Tachar: what the page shows of a mark and the drawing of a new one (marks.js, draw.js). */
+export { isMark, markHTML, markStyle, MARK_KINDS } from './marks.js';
+export { drawMark } from './draw.js';

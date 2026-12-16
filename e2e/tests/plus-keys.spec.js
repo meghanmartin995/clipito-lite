@@ -12,6 +12,10 @@ const ROWS = [
   { name: 'Texto', key: 't', placing: 'el texto' },
   { name: 'Fecha', key: 'h', placing: 'la fecha', status: 'Fecha' },
   { name: 'Marca', key: 'm', placing: 'la marca', status: 'Marca' },
+  { name: 'Dibujar', key: 'p', placing: 'el dibujo', status: 'Dibujar' },
+  { name: 'Resaltar', key: 's', placing: 'el resaltado', status: 'Resaltar' },
+  { name: 'Tapar', key: 'b', placing: 'lo tapado', status: 'Tapar' },
+  { name: 'Tachar', key: 'x', placing: 'lo tachado', status: 'Tachar' },
 ];
 
 /* what the person sees after choosing: place mode and its hint, the dialog, the menu */

@@ -1,8 +1,8 @@
 /* Real PDFs: public API. Opens, adds, reopens and downloads; keeps each opened document in memory for the visit. */
 import { StandardFontEmbedder } from '@cantoo/pdf-lib';
-import { loadPdf, drawPage, readText, readFields, hasImages, OPS } from './reader.js';
+import { loadPdf, drawPage, drawFlat, readText, readFields, hasImages, OPS } from './reader.js';
 import { readBlanks } from './blanks.js';
-import { buildPdf } from './writer.js';
+import { buildPdf, flattenPages } from './writer.js';
 import { compressPdf } from './compress.js';
 import { lockPdf } from './lock.js';
 import { exportFile, compressAt, drawCloseUp, plainName, MIN_GAIN } from './export.js';
@@ -231,7 +231,31 @@ async function build(pages, marks) {
   const report = {};
   const ai = aiMarkFor(pages);
   const bytes = await buildPdf(pages, sourcesFor(pages), marks, report, ai ? { ai } : {});
-  return { bytes, skipped: report.skipped ?? 0 };
+  return { bytes: await redacted(bytes, marks), skipped: report.skipped ?? 0 };
+}
+
+/* Pixels per inch of a page with a Tachar box, downloaded as a picture so the text under the box is gone. */
+export const REDACT_DPI = 200;
+const JPEG_QUALITY = 0.92;
+
+/* The built PDF with every page that has a redaction (an item with redact, see sign/marks.js) turned into its picture. */
+async function redacted(bytes, marks) {
+  const pages = (marks?.items ?? []).map((list, k) => (list?.some(d => d?.redact) ? k : -1)).filter(k => k >= 0);
+  if (!pages.length) return bytes;
+  const { pdf } = await loadPdf(bytes.slice());
+  const pictures = {};
+  try {
+    for (const k of pages) {
+      const canvas = await drawFlat(pdf, k, REDACT_DPI);
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY));
+      if (!blob) throw new Error('the redacted page could not be drawn');
+      pictures[k] = { jpg: new Uint8Array(await blob.arrayBuffer()) };
+      canvas.width = canvas.height = 0;
+    }
+  } finally {
+    pdf.loadingTask?.destroy().catch(() => {});
+  }
+  return flattenPages(bytes, pictures);
 }
 
 /* The PDF of these pages and marks as bytes, without saving it: { bytes, skipped }. */

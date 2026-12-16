@@ -9,6 +9,7 @@ import { shrinkToFit, findPageText, findPageReading, findSignSpots, isDocument, 
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
+import { isMark, markHTML, markStyle, drawMark } from '../sign/index.js';
 import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, stampSpec, stampArt, stampWidth, STAMP_INKS, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion, signSpotAt, signAtSpot, theirSpotAt, claimSide, revealSite, revealEl } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import { plusKey, plusLetter, isSticky, pickTool, toolStatus } from './plus-keys.js';
@@ -563,7 +564,8 @@ function addsHTML(p,i){
     if(a.t==='date') inner=today;
     if(a.t==='check') inner=a.cross?CROSS:CHECK;
     if(a.t==='stamp') inner=stampHTML(a);
-    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%;--s:${a.s||1}"${a.t==='text'?textAttrs(a):''}>${inner}<span class="plsize" title="Cambiar tamaño"></span><button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
+    if(isMark(a.t)) inner=markHTML(a);
+    return `<div class="pl pl-${a.t}${a.k===JUSTADD?' new':''}" data-p="${i}" data-j="${j}" style="left:${a.x}%;top:${a.y}%;--s:${a.s||1}${isMark(a.t)?markStyle(a):''}"${a.t==='text'?textAttrs(a):''}>${inner}<span class="plsize" title="Cambiar tamaño"></span><button class="pldel" type="button" aria-label="Quitar"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>`;
   }).join('');
 }
 let JUSTADD=null;
@@ -637,15 +639,15 @@ function openStamp(edit){
 /* the stamp's picture; in the window (inWindow) an empty one shows the example, faint */
 function stampHTML(a,inWindow){ const sp=stampSpec(a), empty=!sp.name; const art=stampArt(empty&&inWindow?{...sp,name:'Estudio López, S.L.',cif:'B12345678',city:'Madrid'}:sp);
   return `<img class="stamp-art${empty?' empty':''}" src="${art.src}" alt="${esc(sp.name||'Sello de empresa')}" draggable="false" style="--w:${stampWidth(art).toFixed(2)}">`; }
-const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la firma digital',text:'el texto',date:'la fecha',check:'la marca'};
-const placeLabel={stamp:'Sello',sig:'Firma',ini:'Iniciales',cert:'Firma digital',text:'Texto',date:'Fecha',check:'Marca'};
+const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la firma digital',text:'el texto',date:'la fecha',check:'la marca',ink:'el dibujo',hl:'el resaltado',white:'lo tapado',redact:'lo tachado'};
+const placeLabel={stamp:'Sello',sig:'Firma',ini:'Iniciales',cert:'Firma digital',text:'Texto',date:'Fecha',check:'Marca',ink:'Dibujar',hl:'Resaltar',white:'Tapar',redact:'Tachar'};
 document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){ g.hidden=true; return; } g.hidden=!e.target.closest?.('#pages .sheet'); g.style.transform=`translate(${e.clientX+14}px,${e.clientY+14}px)`; });
 const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
-function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); placeHint(); }
+function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); document.body.classList.toggle('marking',isMark(t)); placeHint(); }
 /* the hint while placing; a row that stays on (issue #213) says so until it ends: «Firma · Esc para terminar», on a phone with Listo */
 function placeHint(){ const t=placing.t; if(!placing.sticky) return toast(`${TAPW} donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()});
-  toast(toolStatus(placeLabel[t],placeName[t],TAPW==='Toca'),false,TAPW==='Toca'?{label:'Listo',fn:()=>cancelPlace(),stay:true}:{buttons:[],stay:true}); $('.toast')._tool=true; }
-function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing'); const t=$('.toast'); if(!silent||(sticky&&t?._tool)) t?.remove(); }
+  toast(toolStatus(placeLabel[t],placeName[t],TAPW==='Toca',t),false,TAPW==='Toca'?{label:'Listo',fn:()=>cancelPlace(),stay:true}:{buttons:[],stay:true}); $('.toast')._tool=true; }
+function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing','marking'); const t=$('.toast'); if(!silent||(sticky&&t?._tool)) t?.remove(); }
 /* a dialog or another document ends a row that stays on */
 function endTool(){ if(placing?.sticky) cancelPlace(); }
 let BUSY=false, SIGNDOWN=null;
@@ -655,7 +657,14 @@ $('#pages').addEventListener('pointerdown',e=>{ BUSY=editingText||!!selPl||GROUP
   // with a text open, this press closes it and the page is drawn again, so no click follows: a press on your own site signs when it is let go
   SIGNDOWN=null; if(BUSY&&!editingText&&!GROUP.size&&!placing&&e.button===0&&siteTarget(e.target)){ const spot=spotClicked(e); if(spot) SIGNDOWN={spot,x:e.clientX,y:e.clientY}; } },true);
 document.addEventListener('pointerup',e=>{ const d=SIGNDOWN; SIGNDOWN=null; if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<4) signAtSpot(d.spot).catch(captureError); },true);
+/* Dibujar, Resaltar, Tapar and Tachar (sign/marks.js): with the row on, a press on a page draws the line or the box, over what is there too;
+   each mark is its own Deshacer step and the row stays on. A click without a drag ends the row, as in Clipito for Mac. */
+$('#pages').addEventListener('pointerdown',e=>{ if(!placing||!isMark(placing.t)||(e.pointerType==='mouse'&&e.button!==0)) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
+  e.preventDefault(); e.stopPropagation(); select(null); const kind=placing.t, i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement);
+  drawMark(e,{content:c,kind,toPct:(X,Y)=>localPct(c,X,Y)}).then(m=>{ if(placing?.t!==kind) return; if(!m) return cancelPlace();
+    push(); const a={...m,k:Date.now()}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null; if(!$('.toast')?._tool) placeHint(); }); },true);
 $('#pages').addEventListener('click',e=>{
+  if(placing&&isMark(placing.t)){ e.stopPropagation(); return; } // the press drew; its click places nothing
   // a click on a signature site (the room by its label, its line of underscores, a signature field) signs there; elsewhere on an empty spot it starts a text
   const empty=isEmptySpot(e.target), onRule=!empty&&Boolean(e.target.closest?.('#pages .pdftext span[data-item]'))&&/^[\s_.…-]+$/.test(e.target.textContent||'');
   // your own site signs at once, even with a text open (the pointerdown has just closed it); the other party's site says whose it is and offers to send it, never an empty text

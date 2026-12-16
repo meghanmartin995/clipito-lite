@@ -34,3 +34,17 @@ body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: non
   box-shadow: 0 0 0 2px var(--accent); background: var(--accent-ring); animation: signspot 1.6s var(--ease-out, ease) both; }
 @keyframes signspot { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .signspot { animation: none; } }
+/* Dibujar, Resaltar, Tapar and Tachar (marks.js): sized in % of the page, no padding; the pen's line, a translucent yellow multiplied
+   over the page like a highlighter, white and black. The same while being drawn (.marklive). The pen's width follows the page (cqw). */
+.pl.pl-ink, .pl.pl-hl, .pl.pl-white, .pl.pl-redact { padding: 0; border-radius: 0; }
+.pl-ink svg, .marklive.mark-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pl-ink path, .marklive.mark-ink path { fill: none; stroke: #1d2138; stroke-width: .3cqw; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pl-hl, .marklive.mark-hl { background: rgba(255, 224, 0, .55); mix-blend-mode: multiply; }
+.pl-white, .marklive.mark-white { background: #fff; }
+.pl-redact, .marklive.mark-redact { background: #000; }
+.marklive { position: absolute; z-index: 3; pointer-events: none; }
+/* while a mark tool is on, a finger or a pencil draws instead of scrolling (Listo or Esc ends the tool) */
+body.marking #pages .sheet .content, body.marking #pages .sheet .content * { touch-action: none; }
+body.marking #pages .sheet { cursor: crosshair; }
+/* the + menu has more rows than a short phone screen: it scrolls inside */
+.addmenu { max-height: calc(100dvh - 96px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
