@@ -1082,8 +1082,10 @@ describe('a signing link opened in the app on a computer', () => {
   test('signs with the bytes and declines with the reason cleaned', async () => {
     const c = client();
     const signing = startSigning('TOK', { client: c });
+    await signing.sign(new Uint8Array([9]), { consent: true });
+    expect(c.signDocument).toHaveBeenCalledWith('TOK', new Uint8Array([9]), { consent: true });
     await signing.sign(new Uint8Array([9]));
-    expect(c.signDocument).toHaveBeenCalledWith('TOK', new Uint8Array([9]));
+    expect(c.signDocument).toHaveBeenLastCalledWith('TOK', new Uint8Array([9]), { consent: false });
     await signing.decline('  No me cuadra  ');
     expect(c.declineToSign).toHaveBeenCalledWith('TOK', 'No me cuadra');
   });

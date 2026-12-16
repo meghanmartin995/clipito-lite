@@ -49,10 +49,12 @@ _SCHEMA = (
         blanks bytea,
         reason bytea,
         png bytea,
-        stamp bytea
+        stamp bytea,
+        events bytea
     )
     """,
     "ALTER TABLE sign_requests ADD COLUMN IF NOT EXISTS stamp bytea",
+    "ALTER TABLE sign_requests ADD COLUMN IF NOT EXISTS events bytea",
     "CREATE INDEX IF NOT EXISTS sign_requests_delete_after ON sign_requests (delete_after)",
     "CREATE INDEX IF NOT EXISTS sign_requests_client_hash ON sign_requests (client_hash)",
 )

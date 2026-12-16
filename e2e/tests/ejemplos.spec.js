@@ -134,6 +134,7 @@ test('trastero: the side question, the details on their lines, the signature on 
   await phone.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await phone.mouse.move(pad.x + 60, pad.y + 30, { steps: 6 });
   await phone.mouse.up();
+  await phone.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await phone.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(phone.getByText('¡Firmado!')).toBeVisible();
   await shot(phone, 'movil-firmado');

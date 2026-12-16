@@ -75,7 +75,7 @@ def test_a_share_is_not_signable_and_a_send_is_not_a_share(cases):
     sent = cases.use_cases.send.send(make_command())
     assert code_of(lambda: cases.use_cases.find_for_signer.find(shared.signer_token)) == "NOT_FOUND"
     assert code_of(lambda: cases.use_cases.find_for_signer.find_document(shared.signer_token)) == "NOT_FOUND"
-    assert code_of(lambda: cases.use_cases.sign.sign(shared.signer_token, SIGNED_PDF)) == "NOT_FOUND"
+    assert code_of(lambda: cases.use_cases.sign.sign(shared.signer_token, SIGNED_PDF, consent=True)) == "NOT_FOUND"
     assert code_of(lambda: cases.use_cases.decline.decline(shared.signer_token, "no")) == "NOT_FOUND"
     assert code_of(lambda: cases.use_cases.find_shared.find(sent.signer_token)) == "NOT_FOUND"
     assert code_of(lambda: cases.use_cases.find_shared.find(shared.sender_token)) == "NOT_FOUND"

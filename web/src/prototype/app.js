@@ -963,7 +963,7 @@ async function openToSign(token){
   let r; try{ r=await openPdf(new File([got.bytes],`${stemOf(got.info.documentName)}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); }catch(e){ captureError(e); return problem('bad_document'); }
   removeUnusedSources([r.srcId]).catch(e=>captureError(e)); // she reads and signs: nothing of the document stays in this browser
   const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages};
-  SIGNER={key,signing,info:got.info,done:false,busy:false,src:r.srcId};
+  SIGNER={key,signing,info:got.info,done:false,busy:false,src:r.srcId,consent:false};
   openDoc(key);
   setTimeout(()=>document.querySelector('#pages .signersite')?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),600);
   toast(`${senderOf()==='Quien te lo envió'?'Te piden que firmes':`${senderOf()} te pide que firmes`}`);
@@ -986,10 +986,20 @@ function setSignerMain(){
   $('#main').innerHTML=IC.pen+'<span>Firmar y devolver</span>'; $('#main').title=`Firmar y devolver a ${senderOf()}`;
   lastLabel='Firmar y devolver'; paintSend(); $('#dlSplit').hidden=false;
 }
+/* Before the first Firmar y devolver she ticks that she agrees to sign electronically, as on /firmar/; the API records it with her IP and browser. */
+function askConsent(then){
+  const m=modal(`<h2>Firmar y devolver</h2><label class="sg-consent"><input type="checkbox" id="consentIn">Acepto firmar este documento de forma electrónica</label><div class="actions"><button class="btn g" type="button" id="consentX">Volver</button><button class="btn primary" type="button" id="consentGo" disabled>Firmar y devolver</button></div>`);
+  const box=m.querySelector('#consentIn'), go=m.querySelector('#consentGo');
+  box.onchange=()=>{ go.disabled=!box.checked; };
+  m.querySelector('#consentX').onclick=close;
+  go.onclick=()=>{ if(!box.checked) return; close(); then(); };
+  box.focus();
+}
 /* Her signature (Tu firma opens on Dibujar if she has none), at her site, and the document back to who sent it, as /firmar/ sends it. */
 async function returnSigned(){
   if(!signingHere()||SIGNER.busy) return;
   if(!sigSaved) return openSigPad({then:()=>returnSigned(),mode:'draw',label:'Firmar y devolver'});
+  if(!SIGNER.consent) return askConsent(()=>{ if(SIGNER) SIGNER.consent=true; returnSigned(); });
   const sg=SIGNER, all=S.pages.filter(p=>p.src);
   sg.busy=true; $('#main').disabled=true; toast('Enviando…');
   let result;
@@ -1005,7 +1015,7 @@ async function returnSigned(){
       else if(!at){ sg.busy=false; $('#main').disabled=false; $('.toast')?.remove(); act('sign',{}); return; } // no site from the sender: she places it, then presses again
     }
     const {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items});
-    result=await sg.signing.sign(bytes);
+    result=await sg.signing.sign(bytes,{consent:sg.consent===true});
     if(result.ok) result.bytes=bytes;
   }catch(e){ captureError(e); result={ok:false,reason:'bad_document'}; }
   sg.busy=false; $('#main').disabled=false;

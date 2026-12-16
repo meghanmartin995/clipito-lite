@@ -257,6 +257,7 @@ async function takePhone(m, href, raw) {
   const inset = { x: pad.x + pad.width * 0.06, y: pad.y + pad.height * 0.08, width: pad.width * 0.88, height: pad.height * 0.84 };
   await r.draw(signaturePath(inset), { ms: 2200 });
   await r.wait(700);
+  await r.click(q.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }), { after: 300 });
   await r.click(q.getByRole('button', { name: 'Firmar', exact: true }), { after: 300 });
   await q.getByText('¡Firmado!').waitFor();
   await r.wait(1800);
