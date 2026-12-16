@@ -41,3 +41,8 @@
 body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: none; }
 .toast.bare { padding: 6px; }
 .pl { -webkit-touch-callout: none; }
+/* the site where Firmar por mí is about to sign: a brief ring, gone with the signature in place */
+.signspot { position: absolute; transform: translate(-50%, -50%); width: 26%; height: 7cqw; border-radius: 6px; pointer-events: none; z-index: 1;
+  box-shadow: 0 0 0 2px var(--accent); background: var(--accent-ring); animation: signspot 1.6s var(--ease-out, ease) both; }
+@keyframes signspot { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .signspot { animation: none; } }

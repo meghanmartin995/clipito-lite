@@ -202,6 +202,7 @@ async function signWith({ file, password, at, placeByHand, remember, touch, say 
   // the stamp's place and size are decided here, before signing: the signature covers the page as it is drawn
   const place = (await host.fitStamp(site, lines)) ?? (await fitAtClick(lines));
   if (!place) return false;
+  await host.reveal?.(place); // the page shows the site before the stamp goes there
   const item = host.addStamp({ page: place.page, x: place.x, y: place.y, s: place.s, lines });
   let timestamped = false;
   try {

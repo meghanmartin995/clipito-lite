@@ -1,61 +1,88 @@
-/* The conversation of this document inside the box (#211). One icon, «Ampliar», expands the box into a taller panel with every
-   past turn (what the person asked, the steps done and the answer with its quotes), newest last, next to the field; «Reducir»
-   folds it back. Folded, the icon sits next to the × of the last answer, or in the field when there is no answer on screen.
-   A question of the app (the side to fill or sign as) shows in the same panel, expanded or not, with one chip per answer.
-   Texts go in with textContent; the turns come with the saved details already shown as they are. */
+/* The chat of the ask box (#211): one container, like a chatbot. The thread sits above the field, inside the same rounded box:
+   what the person asked or answered on the right in small bubbles, what the app says on the left as plain text, the chips of a
+   question under it, and the field at the foot. With no conversation yet the box is only the field. The thread scrolls, newest
+   last; «Ampliar» makes it taller and × folds it until the next message.
+   The thread is: the saved turns of this document (request, steps and answer), the notes of this visit (a question of the app
+   and the answer the person gave, in the order they came), the question waiting for an answer, then #askOut (the last message)
+   and #nextStep (the next step with its chips). Texts go in with textContent. */
 import { quoteList } from './view.js';
 
 const TEXTS = {
-  es: { expand: 'Ampliar', reduce: 'Reducir', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
-  en: { expand: 'Expand', reduce: 'Reduce', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
+  es: { expand: 'Ampliar', reduce: 'Reducir', fold: 'Cerrar conversación', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
+  en: { expand: 'Expand', reduce: 'Reduce', fold: 'Close conversation', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
 };
 
 const ICONS = {
   expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
   reduce: '<path d="M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5"/>',
+  fold: '<path d="M4 4l8 8M12 4l-8 8"/>',
 };
+const icon = path => `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+
+// A message of the app that is not worth keeping in the thread once another comes: the line while the document is read.
+const PASSING = /^(Leyendo el documento…|Reading the document…)$/;
 
 /* root: the document; stepNames(steps) names the steps as the step bar does; onPage(n) goes to a page. */
 export function createConversationView(root = document, { lang = 'es', stepNames = () => [], cancelledName = () => '', onPage = () => {} } = {}) {
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   const box = root.querySelector('.ask');
   const out = root.querySelector('#askOut');
+  const nextRow = root.querySelector('#nextStep');
   const form = root.querySelector('#askForm');
+  const thread = out?.parentElement ?? box;
   const wrap = root.createElement('div');
   wrap.className = 'convo';
-  wrap.hidden = true;
   const list = root.createElement('div');
   list.className = 'convo-list';
   list.id = 'convoList';
-  list.setAttribute('role', 'region');
+  list.setAttribute('role', 'log');
   list.setAttribute('aria-label', texts.list);
   list.tabIndex = -1;
+  const top = root.createElement('div');
+  top.className = 'convo-top';
   const toggle = root.createElement('button');
   toggle.type = 'button';
   toggle.className = 'convo-expand';
   toggle.setAttribute('aria-controls', list.id);
-  toggle.hidden = true;
+  const fold = root.createElement('button');
+  fold.type = 'button';
+  fold.className = 'convo-fold';
+  fold.setAttribute('aria-label', texts.fold);
+  fold.title = texts.fold;
+  fold.innerHTML = icon(ICONS.fold);
+  top.append(toggle, fold);
   wrap.append(list);
-  box?.insertBefore(wrap, out);
+  if (out && thread) {
+    (thread.parentElement ?? thread).insertBefore(top, thread.parentElement ? thread : thread.firstChild);
+    thread.insertBefore(wrap, out);
+  }
 
   let turns = [];
   let dropped = 0;
-  let wide = false;
-  let asking = null; // a question of the app waiting in the conversation: { text, options: [{ label, fn }], request }
+  let wide = false; // taller, by the icon
+  let folded = false; // × folded the thread until the next message
+  let asking = null; // a question of the app waiting for an answer: { text, options: [{ label, fn }], request }
   let askedFrom = null; // what had the focus when the question came
+  let seq = 0;
+  let notes = []; // { at, who: 'app' | 'me', text } of this visit, in order
+  const placed = new Map(); // the turns of this visit (by their number since the first) → where they go among the notes
+  let pending = null; // { at, text } the request running, shown as a bubble until its turn is kept
 
   const isOpen = () => wide;
   const hasTurns = () => turns.length + dropped > 0;
+  const shownOut = () => [...(out?.children ?? [])].some(el => !el.classList.contains('convo-dup') && !el.hidden);
+  const shownNext = () => Boolean(nextRow && !nextRow.hidden && nextRow.childElementCount);
+  const hasThread = () => hasTurns() || notes.length > 0 || Boolean(pending) || Boolean(asking) || shownOut() || shownNext();
 
   function paintToggle() {
     const label = wide ? texts.reduce : texts.expand;
     toggle.setAttribute('aria-label', label);
     toggle.title = label;
     toggle.setAttribute('aria-expanded', String(wide));
-    toggle.innerHTML = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${wide ? ICONS.reduce : ICONS.expand}</svg>`;
+    toggle.innerHTML = icon(wide ? ICONS.reduce : ICONS.expand);
   }
 
-  // The last answer on screen that the list already holds: hidden while the panel is open, so it does not show twice.
+  // The last answer on screen that the thread already holds as a turn: hidden, so it does not show twice.
   function markShown() {
     const lastAnswer = turns.at(-1)?.answer?.text ?? '';
     for (const card of out?.querySelectorAll(':scope > .answer') ?? []) {
@@ -64,29 +91,26 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     }
   }
 
-  // Where the icon goes: the panel while it shows, else next to the × of the last answer, else in the field.
-  function place() {
-    markShown();
-    const card = [...(out?.querySelectorAll(':scope > .answer') ?? [])].reverse().find(a => a.querySelector(':scope > .ansx'));
-    let host = null;
-    if (!wrap.hidden) host = wrap;
-    else if (!hasTurns() && !wide) host = null;
-    else if (card) host = card;
-    else host = form;
-    toggle.hidden = !host;
-    if (!host) return;
-    if (host === card) host.insertBefore(toggle, card.querySelector(':scope > .ansx'));
-    else if (host === form) form.insertBefore(toggle, form.querySelector('.model-chip') ?? form.querySelector('.ownkey-btn') ?? form.querySelector('.go'));
-    else if (toggle.parentElement !== wrap) wrap.prepend(toggle);
-  }
-  if (out && typeof MutationObserver === 'function') new MutationObserver(() => place()).observe(out, { childList: true });
+  const toBottom = () => { thread.scrollTop = thread.scrollHeight; };
 
   function layout() {
-    wrap.hidden = !wide && !asking;
-    wrap.classList.toggle('only-ask', !wide);
-    box?.classList.toggle('convo-wide', wide);
+    markShown();
+    const on = hasThread();
+    if (!on) folded = false;
+    box?.classList.toggle('has-thread', on && !folded);
+    box?.classList.toggle('convo-wide', on && !folded && wide);
+    top.hidden = !on || folded;
     paintToggle();
-    place();
+  }
+  if (typeof MutationObserver === 'function') {
+    // a new message of the app (#askOut) or a new next step opens the thread again and shows it at its end
+    const seen = () => {
+      if (shownOut() || shownNext()) folded = false;
+      layout();
+      toBottom();
+    };
+    if (out) new MutationObserver(seen).observe(out, { childList: true, subtree: true, characterData: true });
+    if (nextRow) new MutationObserver(seen).observe(nextRow, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   }
 
   function close() {
@@ -95,29 +119,34 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     layout();
   }
 
-  /* Expands the box. force: also without turns yet, for a fill that runs as a conversation in it. */
-  let byApp = false; // the app expanded it (a fill), and the person has not touched the icon since
+  /* Shows the thread (a fill runs as a conversation in it); force is kept for the callers that open it with nothing in it yet. */
+  let byApp = false;
   function open({ force = false } = {}) {
-    if (!force && !hasTurns() && !asking) return;
+    folded = false;
     byApp = force;
-    wide = true;
     render();
     layout();
-    list.scrollTop = list.scrollHeight; // the latest turn, next to the field
+    toBottom();
   }
 
-  /* Folds the panel only when the app expanded it: what the person expanded stays. */
+  /* The fill ended: the thread stays as it is (it is the conversation); only a taller panel the app opened goes back. */
   function foldIfApp() {
-    if (byApp) close();
+    if (byApp && wide) close();
     byApp = false;
   }
 
   toggle.addEventListener('click', () => {
     byApp = false;
-    const had = root.activeElement === toggle;
-    if (wide) close();
-    else open();
-    if (had && !toggle.hidden) toggle.focus({ preventScroll: true });
+    wide = !wide;
+    layout();
+    toBottom();
+    toggle.focus({ preventScroll: true });
+  });
+  fold.addEventListener('click', () => {
+    folded = true;
+    wide = false;
+    layout();
+    form?.querySelector('input')?.focus({ preventScroll: true });
   });
   root.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
@@ -128,17 +157,21 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     }
     if (wide) {
       close();
-      if (!toggle.hidden) toggle.focus({ preventScroll: true });
+      toggle.focus({ preventScroll: true });
     }
   });
 
-  function turnItem(turn) {
+  function bubble(text) {
+    const p = root.createElement('p');
+    p.className = 'convo-req';
+    p.textContent = text;
+    return p;
+  }
+
+  function turnItem(turn, { request = true } = {}) {
     const item = root.createElement('article');
     item.className = 'convo-turn';
-    const asked = root.createElement('p');
-    asked.className = 'convo-req';
-    asked.textContent = turn.request;
-    item.append(asked);
+    if (request) item.append(bubble(turn.request));
     const names = stepNames(turn.steps ?? []);
     const cancelled = turn.cancelled ? cancelledName(turn.cancelled) : '';
     if (names.length || cancelled) {
@@ -166,13 +199,21 @@ export function createConversationView(root = document, { lang = 'es', stepNames
       answer.className = 'convo-ans';
       answer.textContent = turn.answer.text;
       item.append(answer);
-      const quotes = quoteList(root, turn.answer.evidence, {
-        onPage: n => {
-          close();
-          onPage(n);
-        },
-      });
+      const quotes = quoteList(root, turn.answer.evidence, { onPage: n => { close(); onPage(n); } });
       if (quotes) item.append(quotes);
+    }
+    return item;
+  }
+
+  function noteItem(note) {
+    const item = root.createElement('article');
+    item.className = `convo-turn convo-note ${note.who === 'me' ? 'me' : 'app'}`;
+    if (note.who === 'me') item.append(bubble(note.text));
+    else {
+      const p = root.createElement('p');
+      p.className = 'convo-ans';
+      p.textContent = note.text;
+      item.append(p);
     }
     return item;
   }
@@ -181,12 +222,6 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   function askItem() {
     const item = root.createElement('article');
     item.className = 'convo-turn convo-ask';
-    if (asking.request) {
-      const asked = root.createElement('p');
-      asked.className = 'convo-req';
-      asked.textContent = asking.request;
-      item.append(asked);
-    }
     const text = root.createElement('p');
     text.className = 'convo-ans';
     text.textContent = asking.text;
@@ -204,7 +239,16 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   }
 
   function render() {
-    const items = turns.map(turnItem);
+    // the saved turns first, in their order; the turns, notes and request of this visit after them, in the order they came
+    const entries = [];
+    turns.forEach((turn, i) => {
+      const at = placed.get(dropped + i);
+      entries.push({ at: at ?? -Infinity, order: entries.length, el: () => turnItem(turn, { request: true }) });
+    });
+    notes.forEach(note => entries.push({ at: note.at, order: entries.length, el: () => noteItem(note) }));
+    if (pending) entries.push({ at: pending.at, order: entries.length, el: () => noteItem({ who: 'me', text: pending.text }) });
+    entries.sort((a, b) => (a.at - b.at) || (a.order - b.order));
+    const items = entries.map(e => e.el());
     if (asking) items.push(askItem());
     if (dropped) {
       const older = root.createElement('p');
@@ -213,39 +257,116 @@ export function createConversationView(root = document, { lang = 'es', stepNames
       items.unshift(older);
     }
     list.replaceChildren(...items);
+    wrap.hidden = !items.length;
   }
 
   /* Shows the turns of the open document ([{ request, steps, cancelled?, answer? }], oldest first) and how many storage dropped. */
   function show(next = [], droppedCount = 0) {
+    const before = turns.length + dropped;
     turns = Array.isArray(next) ? next : [];
     dropped = droppedCount > 0 ? droppedCount : 0;
-    if (!hasTurns() && !asking) wide = false;
+    const total = turns.length + dropped;
+    if (pending && total > before) {
+      placed.set(total - 1, pending.at); // the turn of the request running takes the place of its bubble
+      pending = null;
+    }
+    if (!total) placed.clear();
+    if (total > before) folded = false;
     render();
     layout();
-    if (wide || asking) list.scrollTop = list.scrollHeight;
+    toBottom();
   }
 
-  /* A question of the app inside the conversation (the side to fill or sign as): it shows last in the panel, under the request
-     that led to it (request, while it runs), with one chip per answer, options [{ label, fn }]. Folded, the panel shows only the
-     question. endAsk takes it away. */
+  /* A message of this visit in the thread: who 'me' (what the person typed or chose) or 'app' (a question or a message the app
+     gave, kept once the next one replaces it). */
+  function note(who, text) {
+    const t = String(text ?? '').trim();
+    if (!t || (who === 'app' && PASSING.test(t))) return;
+    const last = notes.at(-1);
+    if (last && last.who === who && last.text === t && last.at === seq) return;
+    seq += 1;
+    notes.push({ at: seq, who, text: t });
+    folded = false;
+    render();
+    layout();
+    toBottom();
+  }
+
+  /* The last message of the app (#askOut) and the line of the next step go into the thread as notes before a new request:
+     the thread keeps its order and the box below shows only what comes next. */
+  function keepOut() {
+    markShown();
+    for (const card of [...(out?.querySelectorAll(':scope > .answer') ?? [])]) {
+      if (card.classList.contains('convo-dup') || card.classList.contains('waiting') || card.classList.contains('waking')) continue;
+      note('app', card.querySelector('.anstext')?.textContent ?? '');
+    }
+    const line = nextRow && !nextRow.hidden ? nextRow.querySelector('.nsline')?.textContent : '';
+    if (line) note('app', line);
+  }
+
+  /* A request starts: its bubble shows at once, before what it leads to (the details asked by a fill, its end). */
+  function begin(text) {
+    keepOut();
+    if (out) out.replaceChildren();
+    seq += 1;
+    pending = { at: seq, text };
+    folded = false;
+    render();
+    layout();
+    toBottom();
+  }
+
+  /* The request ended without a turn kept: its bubble stays as a note. */
+  function settle() {
+    if (!pending) return;
+    notes.push({ at: pending.at, who: 'me', text: pending.text });
+    pending = null;
+    render();
+    layout();
+  }
+
+  /* Another document: the notes of this visit go with the one they were about. */
+  function reset() {
+    notes = [];
+    pending = null;
+    placed.clear();
+    folded = false;
+    wide = false;
+    render();
+    layout();
+  }
+
+  /* A question of the app inside the conversation (the side to fill or sign as): it shows last in the thread with one chip per
+     answer, options [{ label, fn }]. endAsk takes it away; answered: the question stays in the thread as a note. */
   function ask(text, options, request = '') {
     const active = root.activeElement;
     askedFrom = active && active !== root.body && !wrap.contains(active) ? active : askedFrom;
     asking = { text, options, request };
+    folded = false;
     render();
     layout();
-    list.scrollTop = list.scrollHeight;
+    toBottom();
     list.querySelector('.convo-ask .convo-chips button')?.focus({ preventScroll: true }); // a question takes the focus on its first answer (#237)
   }
 
-  function endAsk() {
+  function endAsk({ answered = false } = {}) {
     if (!asking) return;
+    const text = asking.text;
     asking = null;
-    if (!hasTurns()) wide = false;
+    if (answered) note('app', text);
     render();
     layout();
   }
 
-  paintToggle();
-  return { show, open, close, foldIfApp, isOpen, toggle, list, ask, endAsk };
+  /* Shows the same question again under what came since (a request that answered none of its chips). */
+  function reask() {
+    if (!asking) return;
+    render();
+    layout();
+    toBottom();
+  }
+
+  render();
+  layout();
+  return { show, open, close, foldIfApp, isOpen, toggle, list, ask, endAsk, reask, note, begin, settle, reset, keepOut };
 }

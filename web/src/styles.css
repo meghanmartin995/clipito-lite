@@ -387,41 +387,39 @@ svg{flex:none}
 .answer .quote.status{cursor:default}
 .answer .quote.status:hover{color:var(--muted)}
 .answer .quote.status small{color:var(--faint)}
-/* The conversation of this document (#211): an icon («Ampliar») next to the × of the answer, or in the field, expands the box
-   into one panel with every turn, newest last, above the field. A question of the app shows in the same panel, folded or not. */
-.ask .convo{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55);animation:up2 .2s var(--ease-out)}
-.ask .convo[hidden]{display:none}
-.ask .convo-expand{width:20px;height:20px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
-.ask .convo-expand[hidden]{display:none}
-.ask .convo-expand:hover{color:var(--text);background:var(--fill)}
-.ask .answer > .convo-expand{position:absolute;top:8px;right:32px}
-.ask .answer:has(> .convo-expand) > .ansbody::before{content:"";float:right;width:24px;height:18px}
-.ask .askform > .convo-expand{width:28px;height:28px}
-.ask .convo > .convo-expand{position:absolute;top:8px;right:8px;z-index:1}
-.ask .convo-list{box-sizing:border-box;width:100%;max-height:min(68vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:4px 36px 4px 16px}
-.ask .convo-list:focus-visible{border-radius:14px;box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
-.ask .convo.only-ask .convo-turn:not(.convo-ask),.ask .convo.only-ask .convo-older{display:none}
-/* expanded: the box itself is the panel; the turns scroll, the field stays at its foot */
-.ask.convo-wide{pointer-events:auto;padding:8px;border-radius:20px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong),0 16px 40px -10px rgba(0,0,0,.6)}
-.ask.convo-wide .convo{background:none;box-shadow:none;animation:none}
-.ask.convo-wide .convo-list{max-height:min(58vh,520px);padding:28px 8px 4px}
-.ask.convo-wide .convo-turn + .convo-turn{border-top:0}
-.ask.convo-wide .convo-req{justify-self:end;max-width:85%;padding:7px 12px;border-radius:14px;background:var(--fill)}
-.ask.convo-wide .convo-ans{color:var(--text)}
-.ask.convo-wide #askOut .answer{box-shadow:0 0 0 1px var(--line)!important}
-.ask.convo-wide #askOut .answer.convo-dup{display:none}
-.ask.convo-wide .askform{box-shadow:0 0 0 1px var(--line-strong)}
-.ask.convo-wide .askform:focus-within{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
-.convo-turn{padding:12px 0;display:grid;gap:6px}
-.convo-turn + .convo-turn{border-top:1px solid var(--line)}
+/* The chat of the box (#211): one rounded container, like a chatbot. With no conversation it is only the field. With one, the box
+   grows upward: the thread (her messages right in small bubbles, the app's left as plain text, chips under the question they answer),
+   a hairline, the field at its foot. The thread scrolls, newest last; «Ampliar» makes it taller, × folds it. Scoped to .ask. */
+.ask .askpanel{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:24px;pointer-events:auto}
+.ask .askthread,.ask .convo-top{display:none}
+.ask.has-thread .askpanel{background:var(--surface);border-radius:20px;box-shadow:0 0 0 1px var(--line-strong),0 16px 40px -10px rgba(0,0,0,.6);animation:up2 .2s var(--ease-out)}
+.ask.has-thread .askpanel:focus-within{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 16px 40px -10px rgba(0,0,0,.6)}
+.ask.has-thread .convo-top:not([hidden]){display:flex;justify-content:flex-end;gap:2px;padding:6px 8px 0}
+.ask .convo-top button{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.ask .convo-top button:hover{color:var(--text);background:var(--fill)}
+.ask.has-thread .askthread{display:flex;flex-direction:column;gap:12px;min-height:0;max-height:min(45vh,420px);overflow-y:auto;overscroll-behavior:contain;padding:0 16px 14px}
+.ask.convo-wide .askthread{max-height:min(80vh,calc(100dvh - 180px))}
+.ask.has-thread .askform,.ask.has-thread.first .askform,.ask.has-thread.asking .askform,.ask.has-thread .askform:focus-within{background:none;border-radius:0 0 20px 20px;box-shadow:none;border-top:1px solid var(--line)}
+.ask .convo{min-width:0}
+.ask .convo[hidden],.ask #askOut:empty{display:none}
+.ask .convo-list{display:flex;flex-direction:column;gap:12px}
+.ask .convo-list:focus-visible{border-radius:8px;box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
+/* the messages of the app in the thread: plain text, no card */
+.ask.has-thread #askOut{display:flex;flex-direction:column;gap:12px}
+.ask.has-thread #askOut .answer{background:none!important;box-shadow:none!important;border-radius:0;padding:0;max-height:none;animation:none}
+.ask.has-thread #askOut .answer > .ansbody{overflow:visible}
+.ask.has-thread #askOut .ansx{display:none}
+.ask #askOut .answer.convo-dup{display:none}
+.ask.has-thread .answer.guide .guidebtns{margin-top:8px}
+.convo-turn{display:grid;gap:6px}
 .convo-turn p{margin:0;max-width:64ch;overflow-wrap:anywhere}
-.convo-req{font-size:13.5px;font-weight:500;line-height:1.5}
-.convo-steps{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;color:var(--text)}
+.convo-req{justify-self:end;max-width:85%;padding:7px 12px;border-radius:16px 16px 4px 16px;background:var(--fill);font-size:14px;line-height:1.45;color:var(--text)}
+.convo-steps{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;color:var(--muted)}
 .convo-steps .did{display:inline-flex;align-items:center;gap:4px}
 .convo-steps .did i{font-style:normal;color:var(--success)}
 .convo-steps .did.off{color:var(--muted)}
-.convo-ans{font-size:13.5px;line-height:1.6;color:var(--muted)}
-.convo-older{margin:0;padding:12px 0 4px;font-size:12px;color:var(--faint)}
+.convo-ans{font-size:14px;line-height:1.6;color:var(--text)}
+.convo-older{margin:0;font-size:12px;color:var(--faint)}
 .ask .convo-list .quotes{display:flex;flex-direction:column;gap:6px;margin-top:2px}
 .ask .convo-list .quote{display:block;margin:0;padding:1px 0 1px 12px;border:0;border-left:2px solid rgba(138,131,255,.32);border-radius:0;background:none;text-align:left;font-size:12.5px;line-height:1.55;color:var(--muted);cursor:pointer}
 .ask .convo-list .quote small{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}

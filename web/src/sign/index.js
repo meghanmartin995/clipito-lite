@@ -11,7 +11,7 @@ import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './rend
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
 import { addedItems, itemsForAsk, readRemoveInput, pickItems, nothingToRemove } from './remove.js';
-import { scrollBehavior } from '../motion/index.js';
+import { scrollBehavior, prefersReducedMotion } from '../motion/index.js';
 
 let host = null;
 let cache = null;
@@ -257,6 +257,33 @@ async function showPreview(spots, live, onPick = (spot, s) => place(spot, s), si
   return first;
 }
 
+/* Shows where the signature goes before it goes there: when el is out of view, the page scrolls it to the middle (at once with reduced motion).
+   Resolves once the scroll has had its time; null when el is already in view or not laid out (nothing to wait for). */
+const SCROLL_MS = 450;
+export function revealEl(el) {
+  const r = el?.getBoundingClientRect?.();
+  if (!r || !r.height) return null;
+  const view = el.closest('#pages')?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+  const foot = document.querySelector('.ask')?.getBoundingClientRect().height ?? 0; // the ask box lies over the foot of the page
+  if (r.top >= view.top && r.bottom <= view.bottom - foot) return null;
+  el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+  return prefersReducedMotion() ? Promise.resolve() : new Promise(res => setTimeout(res, SCROLL_MS));
+}
+
+/* A brief accent ring on a site of a page ({ page, x, y } in %, its centre), brought into view first. Resolves when the signature can go there. */
+export async function revealSite(at) {
+  const c = at && sheetOf(at.page);
+  if (!c) return;
+  const mark = document.createElement('span');
+  mark.className = 'signspot';
+  mark.setAttribute('aria-hidden', 'true');
+  mark.style.left = `${at.x}%`;
+  mark.style.top = `${at.y}%`;
+  c.appendChild(mark);
+  setTimeout(() => mark.remove(), 1600);
+  await revealEl(mark);
+}
+
 /* Firmar por mí. A prototype page is signed by the prototype; a real PDF is signed at the site that is the person's.
    When the person chooses (the side, or the site), it resolves once they have: ok(), or cancelled() when they close the question. */
 export async function signForMe() {
@@ -267,7 +294,10 @@ export async function signForMe() {
   try {
     choice = await decide();
     if (choice.spot) {
-      await place(choice.spot);
+      const fitted = await geometry(choice.spot);
+      await revealSite(fitted);
+      await place(choice.spot, fitted);
+      keepPlacedInView();
       return ok();
     }
     if (!choice.ask) {
@@ -280,7 +310,14 @@ export async function signForMe() {
   const answer = await askWhere(choice);
   if (!answer) return cancelled();
   await place(answer.spot, answer.fitted);
+  keepPlacedInView();
   return ok();
+}
+
+/* After signing, the signature stays in view when the page moved under it (a render, the keyboard closing). */
+function keepPlacedInView() {
+  const el = host.selected?.()?.el;
+  if (el) revealEl(el);
 }
 
 /* The signature site under a click on a real page, from the sites already read (sync, so a click elsewhere still starts a text at once): the spot, or null.

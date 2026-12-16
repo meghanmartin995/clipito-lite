@@ -2,16 +2,26 @@
    the person types, one detail or several in one message («Nombre Ana Ruiz, DNI 12345678Z, domicilio Calle Mayor 3»). Pure: no DOM. */
 import { validId } from './service.js';
 
+/* With nothing saved: one short question per detail, saying what it is for when it is not obvious. */
 export const DETAIL_QUESTIONS = {
-  name: '¿Tu nombre completo?', dni: '¿Tu DNI o NIE?', address: '¿Tu domicilio?', email: '¿Tu correo?', phone: '¿Tu teléfono?', iban: '¿Tu IBAN?',
+  name: '¿Cómo te llamas? (nombre y apellidos)', dni: '¿Tu DNI o NIE?', address: '¿Tu dirección? (calle, número y ciudad)',
+  email: '¿Tu correo electrónico?', phone: '¿Tu teléfono?', iban: '¿Tu IBAN? (la cuenta para los pagos)',
+};
+/* With some saved: the one that is missing. */
+export const DETAIL_MISSING = {
+  name: 'Falta tu nombre completo. ¿Cuál es?', dni: 'Falta tu DNI o NIE. ¿Cuál es?', address: 'Falta tu dirección. ¿Cuál es?',
+  email: 'Falta tu correo. ¿Cuál es?', phone: 'Falta tu teléfono. ¿Cuál es?', iban: 'Falta tu IBAN. ¿Cuál es?',
 };
 export const DETAIL_PROMPTS = {
-  name: 'Tu nombre completo', dni: 'Tu DNI o NIE', address: 'Tu domicilio', email: 'Tu correo', phone: 'Tu teléfono', iban: 'Tu IBAN',
+  name: 'Nombre y apellidos', dni: 'DNI o NIE', address: 'Calle, número y ciudad', email: 'nombre@correo.es', phone: 'Tu teléfono', iban: 'ES00 0000 0000 …',
 };
 export const DETAIL_QUESTIONS_EN = {
-  '¿Tu nombre completo?': 'Your full name?', '¿Tu DNI o NIE?': 'Your DNI or NIE?', '¿Tu domicilio?': 'Your address?', '¿Tu correo?': 'Your email?',
-  '¿Tu teléfono?': 'Your phone?', '¿Tu IBAN?': 'Your IBAN?', 'Tu nombre completo': 'Your full name', 'Tu DNI o NIE': 'Your DNI or NIE',
-  'Tu domicilio': 'Your address', 'Tu correo': 'Your email', 'Tu teléfono': 'Your phone', 'Tu IBAN': 'Your IBAN',
+  [DETAIL_QUESTIONS.name]: "What's your name? (first and last)", [DETAIL_QUESTIONS.dni]: 'Your DNI or NIE?', [DETAIL_QUESTIONS.address]: 'Your address? (street, number and city)',
+  [DETAIL_QUESTIONS.email]: 'Your email?', [DETAIL_QUESTIONS.phone]: 'Your phone?', [DETAIL_QUESTIONS.iban]: 'Your IBAN? (the account for payments)',
+  [DETAIL_MISSING.name]: 'Your full name is missing. What is it?', [DETAIL_MISSING.dni]: 'Your DNI or NIE is missing. What is it?',
+  [DETAIL_MISSING.address]: 'Your address is missing. What is it?', [DETAIL_MISSING.email]: 'Your email is missing. What is it?',
+  [DETAIL_MISSING.phone]: 'Your phone is missing. What is it?', [DETAIL_MISSING.iban]: 'Your IBAN is missing. What is it?',
+  'Nombre y apellidos': 'First and last name', 'DNI o NIE': 'DNI or NIE', 'Calle, número y ciudad': 'Street, number and city', 'Tu teléfono': 'Your phone',
 };
 
 const LABELS = [

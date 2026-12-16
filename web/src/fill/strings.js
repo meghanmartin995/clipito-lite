@@ -28,16 +28,22 @@ export const FORGET_QUESTION = '¿Borrar tus datos, archivos y envíos de este n
 
 /* The guided fill (#224): buttons and lines of the ask box. */
 export const GUIDE_FILLED = 'Rellenado';
-export const DETAILS_WILL_USE = 'Voy a usar:';
+export const DETAILS_WILL_USE = 'Voy a usar';
+export const DETAILS_OK = '¿Vale?';
+export const DETAILS_LEAVE = 'Dejarlo así';
+export const SAVE_ASK = '¿Lo guardo para la próxima vez?';
+export const SAVE_YES = 'Guardar';
+export const SAVE_NO = 'No';
+export const EMAIL_WRONG = 'A ese correo le falta algo (nombre@dominio.es). Si está bien, escríbelo otra vez.';
 export const DETAILS_USE = 'Usar';
 export const DETAILS_CHANGE = 'Cambiar';
 export const DETAILS_KEEP = 'Dejar';
-export const ID_WRONG = 'La letra del DNI/NIE no coincide.';
+export const ID_WRONG = 'La letra de ese DNI/NIE no coincide. Si está bien, escríbelo otra vez.';
 export const GUIDE_SKIP = 'Saltar';
 export const GUIDE_STOP = 'Parar';
 export const GUIDE_YES = 'Sí';
 export const GUIDE_OTHER = 'Otra persona';
-export const GUIDE_DONE = 'Listo. Revisa los huecos.';
+export const GUIDE_DONE = 'Rellenado.';
 export const GUIDE_STOPPED = 'Vale, lo dejo aquí.';
 export const GUIDE_NOT_UNDERSTOOD = 'No lo he entendido.';
 export const guideFor = name => `¿Es para ${name}?`;
@@ -62,14 +68,19 @@ export const FILL_EN = {
   Privacidad: 'Privacy',
   'Leyendo el documento…': 'Reading the document…',
   [GUIDE_SKIP]: 'Skip',
-  [DETAILS_WILL_USE]: "I'll use:",
+  [DETAILS_WILL_USE]: "I'll use",
+  [DETAILS_OK]: 'OK?',
+  [DETAILS_LEAVE]: 'Leave it there',
+  [SAVE_ASK]: 'Save it for next time?',
+  [SAVE_YES]: 'Save',
+  [EMAIL_WRONG]: "That email looks incomplete (name@domain.com). If it's right, type it again.",
   [DETAILS_USE]: 'Use',
   [DETAILS_KEEP]: 'Keep',
-  [ID_WRONG]: "The DNI/NIE letter doesn't match.",
+  [ID_WRONG]: "That DNI/NIE letter doesn't match. If it's right, type it again.",
   ...DETAIL_QUESTIONS_EN,
   [GUIDE_STOP]: 'Stop',
   [GUIDE_OTHER]: 'Someone else',
-  [GUIDE_DONE]: 'Done. Check the blanks.',
+  [GUIDE_DONE]: 'Filled in.',
   [GUIDE_STOPPED]: "OK, I'll stop here.",
   [GUIDE_NOT_UNDERSTOOD]: "I didn't get that.",
   [CONTACTS_TITLE]: 'Contacts',

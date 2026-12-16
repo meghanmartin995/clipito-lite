@@ -1,7 +1,7 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
-import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, chatNote, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -9,7 +9,7 @@ import { shrinkToFit, findPageText, findPageReading, findSignSpots, isDocument, 
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, claimSide, endQuestion, signSpotAt, signAtSpot, theirSpotAt } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, claimSide, revealSite, revealEl, endQuestion, signSpotAt, signAtSpot, theirSpotAt } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import { plusKey, plusLetter, isSticky, pickTool, toolStatus } from './plus-keys.js';
 import { watchVersion } from '../version.js';
@@ -269,21 +269,22 @@ function merge(name='Anexo I.pdf'){ push(); S.pages.push({id:'annex'+Date.now(),
 
 /* ---------- main flow ---------- */
 function toSig(){ $('#pages .sigrow')?.scrollIntoView({behavior:scrollBehavior(),block:'center'}); }
-function fill(){
+function fill(vals,pushed){
   if(!needNow().length) return toast('No hay nada que rellenar');
   if(!fillOnce&&needNow().some(([k])=>!S.fields[k])) return openDetails(); // saved details too: the box shows them before they go in
-  fillOnce=false;
-  push(); S.filledOnce=true; S.filledAt=Date.now();
-  NEED.forEach(([k])=>S.fields[k]=S.fields[k]||ME[k]||''); if(!S.fields.date) S.fields.date=today;
+  fillOnce=false; const V=vals&&typeof vals==='object'&&!('target' in vals)?vals:ME; // the details of the chat, kept or not in Tus datos
+  if(pushed!==true) push(); S.filledOnce=true; S.filledAt=Date.now();
+  NEED.forEach(([k])=>S.fields[k]=S.fields[k]||V[k]||''); if(!S.fields.date) S.fields.date=today;
   const signed=S.mine==='sig'||S.mine==='cert'; if(!signed){ S.stage='sign'; S.mine='ghost'; } render();
   $('#pages').scrollTo({top:0,behavior:scrollBehavior()});
   fillIn(document.querySelectorAll('#pages .blank[contenteditable]'));
   const n=missingN(); signed||S.theirs==='signed'?chg('Rellenado'):toast(n?'Rellenado':'Rellenado con tus datos',true); if(n) setTimeout(toMissing,500);
 }
-function signMine(withCert){
+function signMine(withCert,shown){
   if(!withCert&&isReal()) return signForMe(); // a real PDF: sign/ picks the site
   if(!withCert&&!sigSaved) return openSigPad({then:()=>signMine(false)});
   if(!pageOf(3)) return startPlace(withCert?'cert':'sig',{mine:true}); // no signature line left: place it by hand
+  if(!shown){ const row=$('#pages .sigrow'), wait=revealEl(row); if(wait){ glow([row]); return void wait.then(()=>signMine(withCert,true)); } } // the line comes into view first
   push();
   S.mine=withCert?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); JUST='mine'; render(); drawSignature(document.querySelector('#pages .sig.write')); toSig();
   toast(S.theirs==='signed'?'¡Listo! Ya están las dos firmas.':withCert?'Firmado con certificado':'Firmado',true); if(S.theirs==='signed') setTimeout(()=>celebrate($('#pages .sigrow')),450);
@@ -323,7 +324,9 @@ function openDetails(){ // the sample document: ask for what it needs, then fill
   const missing=needNow().filter(([k])=>!S.fields[k]);
   if(!missing.length){ fillOnce=true; return fill(); }
   /* asked in the box, never a window: the saved ones first («Voy a usar: …», Usar / Cambiar), then each missing one; nothing goes in before */
-  return new Promise(res=>fx.confirmDetails(missing.map(([k])=>k), { saved:()=>({...ME}), onDone:()=>{ fillOnce=true; fill(); sayInBox('Listo. Revisa los huecos.'); res(done()); }, onCancel:()=>res({ok:false,reason:'cancelled'}) }));
+  let pushed=false; /* each answer shows on its line at once, in the same undo step as the fill */
+  const each=next=>{ const ks=missing.map(([k])=>k).filter(k=>next[k]&&S.fields[k]!==next[k]); if(!ks.length) return; if(!pushed){ push(); pushed=true; } ks.forEach(k=>S.fields[k]=next[k]); render(); ks.forEach(flash); };
+  return new Promise(res=>fx.confirmDetails(missing.map(([k])=>k), { saved:()=>({...ME}), onEach:each, onDone:next=>{ fillOnce=true; fill(next,pushed); sayInBox('Rellenado.'); res(done()); }, onCancel:()=>res({ok:false,reason:'cancelled'}) }));
 }
 // the sample document updates its own blanks when Tus datos changes
 function sampleDetailsChanged(old){
@@ -520,7 +523,7 @@ const docKey=()=>JSON.stringify([S.pages.map(({id,rot,src,n,adds})=>[id,rot,src,
 const keepSigned=async({key,bytes})=>{ const job=certExport; if(job){ const c=job.choice, name=NAMES[curDoc]+' (firmado)'; job.result=({blob:new Blob([bytes],{type:'application/pdf'}),filename:`${c.gov?plainName(name):name}.pdf`,skipped:0}); } const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ toast('No se ha podido guardar en este navegador'); } };
 setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, askFirst:()=>certAskFirst(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:async()=>(await findSignSite())??(close(),askSignSite()), // the side question shows over the page, so the window closes first, as placeStamp does
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
-  fitStamp:(at,lines)=>fitCertificateStamp(at,lines),
+  fitStamp:(at,lines)=>fitCertificateStamp(at,lines), reveal:at=>revealSite(at),
   addStamp:({page,x,y,s,lines})=>{ push(); for(const pg of S.pages){ if(pg.adds) pg.adds=pg.adds.filter(i=>i.t!=='cert'); } const a={t:'cert',x:+x.toFixed(2),y:+y.toFixed(2),k:Date.now(),lines}; if(s&&s!==1) a.s=+s.toFixed(3); (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
   removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restore(h); } },
   pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes:await withExportOptions(bytes),page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
@@ -866,17 +869,17 @@ function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="an
 /* below: the question comes back under the answer the box just gave (a request made while it waited), which stays */
 function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>';
   o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); g.querySelector('.anstext').textContent=txt;
-  const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>b.fn(); row.append(x); });
+  const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>{ answered(txt,b.label); b.fn(); }; row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 /* the end of a fill folds the chat the fill expanded: «Listo» or «Vale, lo dejo aquí» stays as the answer of the box */
-function sayInBox(txt){ const end=txt.startsWith('Listo. Revisa los huecos.')||txt==='Vale, lo dejo aquí.'; if(end) foldChat(); answer(txt); if(txt.startsWith('Listo. Revisa los huecos.')) setTimeout(doneChips,0); }
-/* the end of a fill in the box: «Listo» carries the chips of the next step (Firmar, Enviar…), the same the box offers */
-function doneChips(){ const body=$('#askOut .answer .ansbody'), from=[...document.querySelectorAll('#nextStep button')]; if(!body||!from.length||body.querySelector('.guidebtns')) return;
-  const row=document.createElement('div'); row.className='guidebtns'; from.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.textContent; x.onclick=()=>b.click(); row.append(x); }); body.append(row); }
+/* the next step (¿Lo firmas tú o se lo envías a alguien? with its chips) follows it in the chat as the next message */
+function sayInBox(txt){ const end=txt.startsWith('Rellenado.')||txt==='Vale, lo dejo aquí.'; if(end) foldChat(); answer(txt); }
+/* a question of the chat answered with a chip or by typing: the question and her answer stay in the thread, in that order */
+function answered(question,said){ chatNote('app',question); chatNote('me',said); }
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
 let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
-window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); fx.takeDetail(v); },true);
+window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; const q=$('#askOut .guide .anstext')?.textContent||''; if(!fx.takeDetail(v)) return; /* not an answer: the box answers it and asks again */ e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); answered(q,v); },true);
 /* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */
 const READING='Leyendo el documento…';
 function readingDoc(on){ if(on){ if(!$('#askOut').innerHTML.trim()) askInBox(READING); } else if($('#askOut .guide .anstext')?.textContent===READING) $('#askOut').innerHTML=''; }
