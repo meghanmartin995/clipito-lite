@@ -74,15 +74,15 @@ describe('ask box with the real actions', () => {
     expect(mainLabel()).toBe('Rellenar por mí');
     autoUse = false;
     $('#main').click();
-    // no window: the box asks for each detail, and nothing goes in before the answer
-    await vi.waitFor(() => expect(guideText()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
+    // no window: one message lists what the document needs, and nothing goes in before the answer
+    await vi.waitFor(() => expect(guideText()).toMatch(/^Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección/));
     expect($('#layer .modal')).toBeNull();
-    expect($('#askIn').placeholder).toBe('Nombre y apellidos');
+    expect($('#askIn').placeholder).toBe('Pega o escribe tus datos');
     expect($('.ask').classList.contains('has-thread')).toBe(true); // the fill runs as a conversation in the chat of the box
-    // several details in one message, then «¿Lo guardo para la próxima vez?»: Tus datos keep them only on Guardar
-    send('Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid, ana@example.com');
+    // everything pasted at once, as it comes, then «¿Lo guardo para la próxima vez?»: Tus datos keep them only on Guardar
+    send('ana pérez ruiz 12345678Z Calle Mayor 1, Madrid ana@example.com');
     await vi.waitFor(() => expect(guideText()).toBe('¿Lo guardo para la próxima vez?'));
-    expect($$('#convoList .convo-note.me .convo-req').map(p => p.textContent)).toContain('Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid, ana@example.com');
+    expect($$('#convoList .convo-note.me .convo-req').map(p => p.textContent)).toContain('ana pérez ruiz 12345678Z Calle Mayor 1, Madrid ana@example.com');
     guideChip('Guardar').click();
     await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
     // it ends with «Rellenado.» and the next step as the next message, with its chips
@@ -540,6 +540,18 @@ describe('ask box in the app', () => {
     expect($('.ask').classList.contains('convo-wide')).toBe(false);
     $('.convo-fold').click();
     expect($('.ask').classList.contains('has-thread')).toBe(false);
+    // × only folds: the thread comes back with every message, from the button in the field or by typing
+    expect($('.convo-reopen').hidden).toBe(false);
+    $('.convo-reopen').click();
+    expect($('.ask').classList.contains('has-thread')).toBe(true);
+    expect($('.convo-list').textContent).toContain('y la fianza');
+    $('.convo-fold').click();
+    $('#askIn').dispatchEvent(new Event('input'));
+    expect($('.ask').classList.contains('has-thread')).toBe(true);
+    // «Borrar conversación» is the one way to clear it
+    $('.convo-clear').click();
+    expect($('.convo-list').textContent).not.toContain('y la fianza');
+    expect($('#askOut').childElementCount).toBe(0);
   });
 
   test('stops at a call that is not registered and shows the message', async () => {
