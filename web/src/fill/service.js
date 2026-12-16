@@ -578,10 +578,13 @@ export function placeOnSheet(rect, size, rot = 0) {
 /* Box of a text item, and of the box an edit covers. */
 export const itemBox = item => ({ x: item.x, y: item.y - DESCENT * item.size, w: item.w, h: (ASCENT + DESCENT) * item.size });
 
-/* Box an edit covers: the box of its text and a point more on each side. */
+/* Box an edit covers: the box of its text, a point more on each side, and a little more below, where the descenders of a serif
+   font (p, y, the parentheses) reach further than DESCENT and would otherwise leave their tips under the cover. */
+const COVER_DESCENT = 0.26;
 export const coverBox = item => {
   const box = itemBox(item);
-  return { ...box, x: box.x - 1, w: box.w + 2 };
+  const more = (COVER_DESCENT - DESCENT) * item.size;
+  return { x: box.x - 1, y: box.y - more, w: box.w + 2, h: box.h + more };
 };
 
 /* The marks pdf/ writes: form values by source and name, and text and covers by page. */

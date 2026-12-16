@@ -504,3 +504,23 @@ describe('pdf api: conversion of documents', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('pdf api: shrinkToFit (send over 10 MB)', () => {
+  const sized = n => new Uint8Array(n);
+  test('tries Recomendada, then Máxima, and stops once it fits', async () => {
+    const { shrinkToFit } = await import('./index.js');
+    const compress = vi.fn(async (bytes, level) => ({ bytes: sized(level === 'medium' ? 80 : 40) }));
+    expect((await shrinkToFit(sized(100), 50, { compress })).length).toBe(40);
+    expect(compress.mock.calls.map(c => c[1])).toEqual(['medium', 'high']);
+    compress.mockClear();
+    expect((await shrinkToFit(sized(100), 90, { compress })).length).toBe(80);
+    expect(compress.mock.calls.map(c => c[1])).toEqual(['medium']);
+  });
+  test('leaves a PDF under the limit alone and keeps the smallest copy when none fits', async () => {
+    const { shrinkToFit } = await import('./index.js');
+    const compress = vi.fn(async () => ({ bytes: sized(70) }));
+    expect((await shrinkToFit(sized(10), 50, { compress })).length).toBe(10);
+    expect(compress).not.toHaveBeenCalled();
+    expect((await shrinkToFit(sized(100), 50, { compress })).length).toBe(70);
+  });
+});

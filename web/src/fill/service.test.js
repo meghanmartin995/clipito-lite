@@ -259,9 +259,9 @@ describe('marks', () => {
     expect(marks.fields).toEqual({ a: { nombre: 'Ana' } });
     expect(marks.pages['a:0']).toEqual([
       { kind: 'text', x: 101, y: 500, size: 11, text: '12345678Z' },
-      { kind: 'cover', x: 59, y: 697.8, w: 82, h: 13.2 },
+      { kind: 'cover', x: 59, y: 697.14, w: 82, h: 13.86 },
       { kind: 'text', x: 60, y: 700, size: 11, text: 'nuevo' },
-      { kind: 'cover', x: 59, y: 677.8, w: 82, h: 13.2 },
+      { kind: 'cover', x: 59, y: 677.14, w: 82, h: 13.86 },
     ]);
   });
 

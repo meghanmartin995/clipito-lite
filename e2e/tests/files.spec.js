@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
-import { downloadPdf, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
+import { DETAILS, downloadPdf, fillFirstTime, openApp, openPdf, readPdf, thumbnails } from '../fixtures/app.js';
 
 const OWNER_ONLY = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/src/pdf/__fixtures__/solo-propietario.pdf');
 
@@ -146,4 +146,33 @@ test('a deleted page is not inside the downloaded PDF', async ({ page }) => {
   const { bytes, pdf } = await downloadPdf(page);
   expect(pdf.getPageCount()).toBe(pageCount - 1);
   expect(await pageObjects(bytes)).toHaveLength(pageCount - 1);
+});
+
+test('a PDF with a password asks for it again after a reload, with a lock on its card, and keeps what was filled', async ({ page }) => {
+  const LOCKED = resolve(dirname(fileURLToPath(import.meta.url)), '../../docs/samples/demo/08-acta-tortilla-con-contrasena.pdf');
+  const dialog = page.getByRole('dialog');
+  const typePassword = async () => {
+    await expect(dialog.getByRole('heading')).toHaveText('Este PDF tiene contraseña');
+    await dialog.getByLabel('Contraseña').fill('tortilla2026');
+    await dialog.getByLabel('Contraseña').press('Enter'); // Enter opens it
+    await expect(dialog).toBeHidden();
+  };
+  await openApp(page);
+  await page.locator('#fileIn').setInputFiles(LOCKED);
+  await typePassword();
+  await expect(page.locator('#pages .sheet').first()).toBeVisible();
+  await fillFirstTime(page, { Nombre: DETAILS.Nombre, 'DNI / NIE': DETAILS['DNI / NIE'] }); // the acta asks for 2
+  const filled = page.locator('#pages .fillspot:not(.missing)');
+  await expect(filled.first()).toBeVisible();
+  const values = await filled.allTextContents();
+  expect(values).toContain(DETAILS.Nombre);
+  await page.waitForTimeout(1200); // the save waits a moment after the last change
+
+  await page.reload();
+  const card = page.locator('.fcard').first();
+  await expect(card.locator('.mini.locked')).toHaveCount(1);
+  await card.click();
+  await expect(dialog.getByText('Por seguridad, la contraseña no se guarda.')).toBeVisible();
+  await typePassword();
+  await expect(filled).toHaveText(values);
 });

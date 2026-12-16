@@ -11,7 +11,7 @@ export const SEND_EN = {
   'Enlace copiado. Mándaselo a quien firma.': 'Link copied. Send it to the person who signs.',
   'No se ha podido copiar. Cópialo a mano.': "Couldn't copy it. Copy it by hand.",
   'Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.': 'Send it on WhatsApp or by email. They sign on their phone, no account needed.',
-  'El documento pesa más de 10 MB. Quita páginas o comprímelo.': 'The document is over 10 MB. Remove pages or compress it.',
+  'Pesa más de 10 MB incluso comprimido. Quita algunas páginas.': "It's over 10 MB even compressed. Remove some pages.",
   'Este documento no se puede enviar.': "This document can't be sent.",
   'Has llegado al límite de envíos de hoy. Vuelve mañana.': "You've reached today's limit of sends. Come back tomorrow.",
   'El servicio de envío no está disponible ahora. Inténtalo más tarde.': 'The sending service is not available right now. Try again later.',

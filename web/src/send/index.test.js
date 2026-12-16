@@ -122,6 +122,31 @@ describe('sending', () => {
     expect($('#sendError').textContent).toContain('10 MB');
   });
 
+  test('a document over 10 MB is compressed first, the line says so, and the smaller copy is uploaded', async () => {
+    let finish;
+    const small = new Uint8Array([37, 80, 68, 70, 1]);
+    const shrinkPdf = vi.fn(() => new Promise(resolve => { finish = () => resolve(small); }));
+    const { send, client } = setup({ host: { sentPdf: async () => new Uint8Array(10 * 1024 * 1024 + 1), shrinkPdf } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shrinkPdf).toHaveBeenCalledWith(expect.any(Uint8Array), 10 * 1024 * 1024);
+    expect(document.querySelector('.status-text').textContent).toBe('Comprimiendo para enviarlo…');
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).toHaveBeenCalledWith(expect.objectContaining({ document: small }));
+  });
+
+  test('a document still over 10 MB once compressed is not uploaded, and says so in one line', async () => {
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    const { send, client } = setup({ host: { sentPdf: async () => big, shrinkPdf: vi.fn(async b => b) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect($('#sendError').textContent).toBe('Pesa más de 10 MB incluso comprimido. Quita algunas páginas.');
+  });
+
   test('the copy starts inside the click, before the upload, and gets the link when the request answers', async () => {
     let answer;
     const { send, copy, client } = setup({ client: { sendForSignature: vi.fn(() => new Promise(resolve => { answer = resolve; })) } });

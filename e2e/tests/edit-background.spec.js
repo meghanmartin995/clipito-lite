@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PDFDocument, StandardFonts, rgb } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { downloadPdf, openApp, openPdf } from '../fixtures/app.js';
@@ -62,4 +63,24 @@ test('editing a text in a grey cell covers it with the grey of the cell, on scre
     const drawn = await pixelAt(page, x, CELL.y + 19);
     expect(near(drawn, GREY.map(v => Math.round(v * 255))), `page at ${x} is ${drawn}`).toBe(true);
   }
+});
+
+test('editing a label in a tight shaded table cell takes the cell colour, with no white left from the page above it', async ({ page }) => {
+  // the label sits right under the cell's top border, so the ring around it reads the border and the white page above
+  await openApp(page);
+  await openPdf(page, resolve('../docs/samples/reserva-corta-ficticia.pdf'));
+  const sheet = page.locator('#pages .sheet').first();
+  const text = sheet.locator('.pdftext span', { hasText: 'Huésped principal' }).first();
+  await text.scrollIntoViewIfNeeded();
+  await text.click();
+  await expect(text).toHaveAttribute('contenteditable', 'plaintext-only');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Editado');
+  await page.keyboard.press('Enter');
+  const cover = sheet.locator('.filllayer .cover');
+  await expect(cover).toHaveCount(1);
+  const { color, image } = await cover.evaluate(el => ({ color: getComputedStyle(el).backgroundColor.match(/\d+/g).slice(0, 3).map(Number), image: el.style.backgroundImage }));
+  // one flat colour, the light blue of the cell: no patch blended with the white above the cell
+  expect(image).toBe('');
+  expect(near(color, [220, 232, 245], 12), `cover ${color}`).toBe(true);
 });

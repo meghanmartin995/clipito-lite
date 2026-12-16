@@ -3,6 +3,8 @@
 /* How far a channel may be from the median and still count as the same colour, and the share of the ring that must be. */
 const TOLERANCE = 24;
 const SAME_SHARE = 0.75;
+/* The share of the pixels under the text that must be one colour for that colour to be its background (a shaded cell, a plain page). */
+const UNDER_SHARE = 0.5;
 
 const median = values => {
   const s = [...values].sort((a, b) => a - b);
@@ -23,6 +25,29 @@ function ringPixels(img, box, gap, ring) {
     }
   }
   return out;
+}
+
+/* The colour behind the text, read from the pixels under it: the most common colour (channels in steps of 16), as the median
+   of its pixels, with its share of the box. Letters are a minority of their own box, so this is the cell or the page under them,
+   even when the box touches a border or reaches past the cell, where the ring around it reads two colours. */
+function underColour(img, box) {
+  const { data, width } = img;
+  const bins = new Map();
+  let total = 0;
+  for (let y = box.y0; y < box.y1; y++) {
+    for (let x = box.x0; x < box.x1; x++) {
+      const i = (y * width + x) * 4;
+      const key = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+      let bin = bins.get(key);
+      if (!bin) bins.set(key, (bin = []));
+      bin.push(i);
+      total += 1;
+    }
+  }
+  let best = null;
+  for (const bin of bins.values()) if (!best || bin.length > best.length) best = bin;
+  if (!best) return null;
+  return { color: [0, 1, 2].map(c => median(best.map(i => data[i + c]))), share: best.length / total };
 }
 
 /* The colour of one pixel outside the box near (x, y): the median of a short run across the ring, so a stray dot does not streak. */
@@ -70,7 +95,8 @@ function inpaint(img, box, gap, ring) {
 }
 
 /* The cover of box (in px, x1/y1 exclusive) on img ({ data, width, height }, RGBA): { color: [r, g, b] }, the median of the ring
-   when most of it is that colour (a plain page, a shaded cell; nearby letters and lines do not count), or { color, patch } with
+   when most of it is that colour (a plain page, a shaded cell; nearby letters and lines do not count), else the colour under the
+   text when most of the box is one colour (a shaded cell that the ring overflows), or { color, patch } with
    an RGBA patch the size of the box when the ring varies (a photo, a gradient). */
 export function coverFromPixels(img, rawBox, { gap = 2, ring = 4 } = {}) {
   const box = {
@@ -82,6 +108,10 @@ export function coverFromPixels(img, rawBox, { gap = 2, ring = 4 } = {}) {
   const color = [0, 1, 2].map(c => median(pixels.map(p => p[c])));
   const same = pixels.filter(p => p.every((v, c) => Math.abs(v - color[c]) <= TOLERANCE)).length;
   if (same / pixels.length >= SAME_SHARE || box.x1 <= box.x0 || box.y1 <= box.y0) return { color };
+  // the ring reads more than one colour: when one colour is behind the text, it is that one (a shaded cell whose border or the
+  // page beyond it falls in the ring); otherwise the background varies (a photo, a gradient) and the box is filled from its sides
+  const under = underColour(img, box);
+  if (under && under.share >= UNDER_SHARE) return { color: under.color };
   return { color, patch: inpaint(img, box, gap, ring) };
 }
 

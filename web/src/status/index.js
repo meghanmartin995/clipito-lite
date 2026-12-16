@@ -16,6 +16,7 @@ export const CHECKING_CERTIFICATE = 'Comprobando el certificado…';
 export const SIGNING = 'Firmando el documento…';
 export const TIMESTAMPING = 'Sellando la fecha y la hora…';
 export const SENDING = 'Creando el enlace para firmar…';
+export const COMPRESSING_TO_SEND = 'Comprimiendo para enviarlo…';
 export const SENDING_SIGNATURE = 'Enviando tu firma…';
 export const PREPARING_PDF = 'Preparando el PDF…';
 export const COMPRESSING = 'Haciendo el PDF más pequeño…';
@@ -46,6 +47,7 @@ export const STATUS_EN = {
   [SIGNING]: 'Signing the document…',
   [TIMESTAMPING]: 'Stamping the date and time…',
   [SENDING]: 'Creating the signing link…',
+  [COMPRESSING_TO_SEND]: 'Compressing it to send…',
   [SENDING_SIGNATURE]: 'Sending your signature…',
   [PREPARING_PDF]: 'Preparing the PDF…',
   [COMPRESSING]: 'Making the PDF smaller…',
