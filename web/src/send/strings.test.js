@@ -20,6 +20,9 @@ describe('send strings', () => {
     expect(en('Firmado por Laura')).toBe('Signed by Laura');
     expect(en('Laura no va a firmar: «No me cuadra»')).toBe("Laura won't sign: “No me cuadra”");
     expect(en('Laura ha firmado. Te toca a ti.')).toBe('Laura has signed. Your turn.');
+    expect(en('Enviado a Laura')).toBe('Sent to Laura');
+    expect(en('Ana te ha enviado un documento')).toBe('Ana sent you a document');
+    expect(en('Solo enviar')).toBe('Just send');
     expect(en('Un texto que no está')).toBe('Un texto que no está');
   });
 

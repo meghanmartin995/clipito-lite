@@ -16,10 +16,12 @@ from api.sign_requests.application import (
     DeclineToSign,
     FindForSender,
     FindForSigner,
+    FindShared,
     ForgetSent,
     GivePhoneSignature,
     RequestPhoneSignature,
     SendForSignature,
+    ShareDocument,
     SignDocument,
     SignRequestStore,
 )
@@ -48,6 +50,8 @@ class UseCases:
     find_for_sender: FindForSender
     collect_phone: CollectPhoneSignature
     forget: ForgetSent
+    share: ShareDocument
+    find_shared: FindShared
 
 
 def creation_limit_from_env(environ: Mapping[str, str]) -> int:
@@ -112,6 +116,8 @@ def build_use_cases(environ: Mapping[str, str]) -> UseCases:
         find_for_sender=FindForSender(store, clock, cipher),
         collect_phone=CollectPhoneSignature(store, clock, cipher),
         forget=ForgetSent(store, clock, cipher),
+        share=ShareDocument(store, clock, cipher, tokens, limit),
+        find_shared=FindShared(store, clock, cipher),
     )
 
 

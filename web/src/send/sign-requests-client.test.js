@@ -26,6 +26,29 @@ describe('sign requests client', () => {
     });
   });
 
+  test('shares a document only to read, with the id of the client, and reads it back with the token in X-Sign-Token', async () => {
+    const { client, fetch } = make(json(201, { token: 'V', expires_at: '2026-12-23T00:00:00Z' }));
+    const result = await client.shareDocument({ document: new Uint8Array([37, 80, 68, 70]), documentName: 'Contrato', senderName: 'Ana' });
+    expect(result).toEqual({ ok: true, token: 'V', expiresAt: '2026-12-23T00:00:00Z' });
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('http://api.test/api/sign-requests/share');
+    expect(init.headers['X-Client-Id']).toBe('client-1');
+    expect(JSON.parse(init.body)).toEqual({ document: toBase64(new Uint8Array([37, 80, 68, 70])), document_name: 'Contrato', sender_name: 'Ana' });
+
+    const reader = make(json(200, { document_name: 'Contrato', sender_name: null, expires_at: 'x' }));
+    expect(await reader.client.findShared('V')).toEqual({ ok: true, documentName: 'Contrato', senderName: '', expiresAt: 'x' });
+    expect(reader.fetch.mock.calls[0][0]).toBe('http://api.test/api/sign-requests/shared');
+    expect(reader.fetch.mock.calls[0][1].headers['X-Sign-Token']).toBe('V');
+    expect(reader.fetch.mock.calls[0][1].headers['X-Client-Id']).toBeUndefined();
+
+    const bytes = new Uint8Array([37, 80, 68, 70]);
+    const document = make(bytesAnswer(bytes));
+    expect(await document.client.findSharedDocument('V')).toEqual({ ok: true, bytes });
+    expect(document.fetch.mock.calls[0][0]).toBe('http://api.test/api/sign-requests/shared/document');
+
+    expect(await make(json(404, { error: 'not_found' })).client.findShared('old')).toEqual({ ok: false, reason: 'not_found' });
+  });
+
   test('toBase64 handles big documents', () => {
     const bytes = new Uint8Array(100_000).fill(65);
     expect(atob(toBase64(bytes))).toHaveLength(100_000);
