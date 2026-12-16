@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { copyOf, formatText, signatureWidth, textFormat, textItem, toDrawable } from './items.js';
+import { copyOf, formatText, signatureWidth, stampSpec, textFormat, textItem, toDrawable } from './items.js';
 
 const text = { t: 'text', text: 'Hola', x: 40, y: 50, k: 1 };
 
@@ -83,10 +83,18 @@ describe('toDrawable', () => {
     expect(toDrawable({ t: 'check', cross: true, x: 10, y: 20 }, saved).kind).toBe('cross');
   });
 
-  test('a stamp is its lines in capitals; an empty stamp and other kinds are nothing', () => {
-    expect(toDrawable({ t: 'stamp', name: 'Estudio López, S.L.', cif: 'b12345678', city: '', x: 70, y: 80 }, saved)).toMatchObject({ kind: 'stamp', lines: ['ESTUDIO LÓPEZ, S.L.', 'B12345678'] });
+  test('a stamp is its picture with what it shows at its scale; an empty stamp and other kinds are nothing', () => {
+    expect(toDrawable({ t: 'stamp', name: ' Estudio López, S.L. ', cif: 'B12345678', shape: 'round', ink: 'red', x: 70, y: 80, s: 1.2 }, saved)).toEqual({
+      x: 0.7, y: 0.8, kind: 'stampart', s: 1.2, spec: { shape: 'round', ink: 'red', name: 'Estudio López, S.L.', cif: 'B12345678', address: '', city: '', phone: '' },
+    });
     expect(toDrawable({ t: 'stamp', name: '', x: 70, y: 80 }, saved)).toBeNull();
     expect(toDrawable({ t: 'cert', x: 1, y: 1 }, saved)).toBeNull();
+  });
+
+  test('a stamp saved before shapes and inks is a blue rectangular one; unknown values fall back to them', () => {
+    expect(stampSpec({ name: 'Estudio', cif: 'B1', city: 'Madrid' })).toEqual({ shape: 'rect', ink: 'blue', name: 'Estudio', cif: 'B1', address: '', city: 'Madrid', phone: '' });
+    expect(stampSpec({ name: 'Estudio', shape: 'star', ink: '#ff0000' })).toMatchObject({ shape: 'rect', ink: 'blue' });
+    expect(stampSpec()).toEqual({ shape: 'rect', ink: 'blue', name: '', cif: '', address: '', city: '', phone: '' });
   });
 
   test('a certificate stamp is black text in a box as wide as on screen, like AutoFirma', () => {
