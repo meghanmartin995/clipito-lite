@@ -9,6 +9,9 @@ import { makeTestTsa } from '../../web/src/test-support/test-tsa.js';
 import { inspectSignature } from '../../web/src/test-support/pades.js';
 import * as pdfjs from '../../web/node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 
+/* Más opciones: the rarer settings of Descargar, closed until asked for. */
+const openMore = async d => { const more = d.locator('.dl-more'); if (!(await more.evaluate(e => e.open))) await more.locator('summary').click(); };
+
 /* Firma digital from the Descargar window, with the certificate saved in this browser, in Chromium and WebKit (Safari). */
 test.beforeEach(({}, testInfo) => {
   test.skip(!['chromium', 'webkit'].includes(testInfo.project.name), 'The download options are tried in Chromium and WebKit');
@@ -61,9 +64,11 @@ test('Firma digital in Descargar asks for the password at the signature site and
   const dialog = page.getByRole('dialog');
   const firma = dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ });
   await expect(firma).toBeVisible();
+  await openMore(dialog);
   await dialog.getByLabel('Números de página').selectOption('es');
   await firma.check();
   await expect(dialog.getByLabel('Contraseña')).toBeDisabled();
+  await openMore(dialog);
   await expect(dialog.getByRole('switch', { name: 'Bloqueado' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
   await expect(dialog).toBeHidden();
