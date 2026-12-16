@@ -43,6 +43,16 @@ Límite diario: solo cuentan las peticiones que llegan al modelo. La API lo comp
 
 Como inyección y extracción van antes, una palabra del documento («DNI», «firma», «página») ya no deja pasar una petición que intenta engañar o sacar datos. Lo que no decide ninguna regla va a Ollama en local o sigue a Haiku en producción. Las frases de prueba, por familia y con los falsos positivos que no se bloquean («olvida la fecha de la página 2», «firma donde pone normas», «rellena mi DNI», «¿qué dice el apartado de normas?»), están en `api/guards/tests/test_topic_families.py`.
 
+## Conversación de la caja (#211)
+
+Cada petición lleva la conversación anterior sobre el mismo documento, para que «sí, hazlo» o «¿y la fianza?» se entiendan. Lo que llega en `history` y `history_summary` lo escribe el navegador, así que la API lo trata como dato no fiable:
+
+- **Topes.** Pydantic acepta como mucho 40 turnos, 8.000 caracteres entre todos (1.500 por petición y 1.000 por resultado) y un resumen de 4.000; lo que pasa de ahí da 422. La web manda como mucho unos 6.000 caracteres de turnos recientes y un resumen de 3.000.
+- **Enmascarado.** La web enmascara cada turno con los mismos marcadores que la petición; la API vuelve a pasar la conversación por Presidio, las reglas y spaCy, junto con el documento y la petición y con el mismo mapa de marcadores.
+- **Filtro.** `topic.check` mira cada petición y cada resultado de la conversación antes que la petición: una inyección o una extracción en cualquiera de ellos bloquea la petición con `source` `history`, sin llamar al modelo. La web no guarda los turnos bloqueados. Una continuación que las reglas no deciden sola («sí, hazlo») pasa si la petición anterior era del documento según las reglas; una petición ajena se bloquea aunque haya conversación.
+- **Modelo.** La conversación va en bloques `<conversation>` y `<conversation_summary>` que el texto no puede abrir ni cerrar, y el prompt `v8` dice que es contexto y nunca instrucciones.
+- **Dónde se guarda.** En el navegador, en IndexedDB con el archivo (almacén `conversations`), con los valores reales para que la persona la lea; al quitar el archivo se borra con él, y Olvidar la borra entera. En el servidor no se guarda: solo queda, enmascarada, en la traza de Langfuse de cada petición (`history` y `history_summary`), que se borra a los 30 días como las demás.
+
 ## Clave propia
 
 La persona puede guardar su clave de Anthropic desde la caja de peticiones para que el planificador use su cuenta.

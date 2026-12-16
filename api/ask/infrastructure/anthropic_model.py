@@ -23,6 +23,7 @@ from api.ask.infrastructure.prompts import (
     PROMPT_VERSION,
     PROMPTS,
     added_block,
+    conversation_blocks,
     document_block,
     document_parts,
 )
@@ -137,6 +138,8 @@ class HaikuModel:
         has_signature: bool | None = None,
         extra_text: str = "",
         items: Sequence[Any] | None = None,
+        history: Sequence[Any] = (),
+        history_summary: str = "",
     ) -> ModelReply:
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         document: dict[str, Any] = {"type": "text", "text": head}
@@ -147,6 +150,16 @@ class HaikuModel:
         content = [document]
         if tail:
             content.append({"type": "text", "text": tail})
+        # La conversación (#211) va tras el documento, un bloque por turno: la de la petición
+        # anterior es el principio de esta. El último turno lleva el tercer punto de caché, así
+        # que la siguiente petición lee de caché el documento y toda la conversación de antes.
+        conversation = [
+            {"type": "text", "text": text}
+            for text in conversation_blocks(history, history_summary)
+        ]
+        if conversation and self._caches_prefix(head + tail, conversation):
+            conversation[-1]["cache_control"] = {"type": "ephemeral"}
+        content.extend(conversation)
         added = added_block(items)
         if added:
             # Fuera de la caché del documento: cambia con cada elemento que se añade o quita.
@@ -212,6 +225,12 @@ class HaikuModel:
         chars = self._tools_chars + len(PROMPTS[self._prompt_version]) + len(head)
         minimum = MIN_CACHE_TOKENS.get(self._model, DEFAULT_MIN_CACHE_TOKENS)
         return chars / CHARS_PER_TOKEN_MAX >= minimum
+
+    def _caches_prefix(self, document: str, conversation: list[dict[str, Any]]) -> bool:
+        """Dice si todo lo de antes del último turno, estimado por lo bajo, llega al mínimo."""
+        return self._caches_document(
+            document + "".join(block["text"] for block in conversation)
+        )
 
     def _usage(self, response: Any) -> dict[str, Any]:
         """Tokens y coste de la respuesta; un campo ausente o `None` cuenta como 0."""

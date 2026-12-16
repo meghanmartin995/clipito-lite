@@ -448,6 +448,35 @@ def _check_items(items: Sequence[AddedItem], page_count: int) -> None:
             raise invalid_request("Un elemento añadido está en una página que no existe")
 
 
+# La conversación de la caja sobre este documento (#211): todas las peticiones anteriores y
+# lo que pasó con cada una, enmascaradas en la web. Pasados unos 6.000 caracteres, la web
+# resume las más antiguas en `history_summary` sin IA. Es contexto, no instrucciones.
+MAX_HISTORY_TURNS = 40
+MAX_HISTORY_CHARS = 8_000
+MAX_HISTORY_SUMMARY_CHARS = 4_000
+
+
+@dataclass(frozen=True)
+class HistoryTurn:
+    """Una petición anterior y un resumen corto de lo que pasó (los pasos o la respuesta)."""
+
+    request: str
+    result: str = ""
+
+    @property
+    def size(self) -> int:
+        return len(self.request) + len(self.result)
+
+
+def _check_history(history: Sequence[HistoryTurn], summary: str) -> None:
+    if len(history) > MAX_HISTORY_TURNS:
+        raise invalid_request("La conversación tiene demasiados turnos")
+    if sum(turn.size for turn in history) > MAX_HISTORY_CHARS:
+        raise invalid_request("La conversación es demasiado larga")
+    if len(summary) > MAX_HISTORY_SUMMARY_CHARS:
+        raise invalid_request("El resumen de la conversación es demasiado largo")
+
+
 @dataclass(frozen=True)
 class AskCommand:
     """Petición lista para el caso de uso.
@@ -470,6 +499,10 @@ class AskCommand:
     pages_sent: tuple[int, ...] = ()
     # `None` si la web no manda lo añadido (una web anterior a #169); vacía si no hay nada.
     items: tuple[AddedItem, ...] | None = None
+    # La conversación sobre este documento (#211): el resumen de lo más antiguo y los turnos
+    # recientes, del más antiguo al más reciente.
+    history: tuple[HistoryTurn, ...] = ()
+    history_summary: str = ""
 
     @property
     def document_text(self) -> str:
@@ -497,6 +530,8 @@ class AskCommand:
         has_signature: bool | None = None,
         note: str = "",
         items: Sequence[AddedItem] | None = None,
+        history: Sequence[HistoryTurn] | None = None,
+        history_summary: str = "",
     ) -> AskCommand:
         """Valida la petición y arma el texto del documento que ve el modelo.
 
@@ -513,6 +548,7 @@ class AskCommand:
         _check_pages(pages or (), current_page, page_count)
         if items is not None:
             _check_items(items, page_count)
+        _check_history(history or (), history_summary or "")
         command = cls(
             request,
             "",
@@ -522,6 +558,8 @@ class AskCommand:
             translate_on_server,
             has_signature,
             items=None if items is None else tuple(items),
+            history=tuple(history or ()),
+            history_summary=history_summary or "",
         )
         note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
@@ -557,6 +595,8 @@ class AskCommand:
         page_text: str,
         extra_text: str = "",
         whole_text: str = "",
+        history: Sequence[HistoryTurn] | None = None,
+        history_summary: str | None = None,
     ) -> AskCommand:
         return replace(
             self,
@@ -564,7 +604,40 @@ class AskCommand:
             page_text=page_text,
             extra_text=extra_text,
             whole_text=whole_text,
+            history=self.history if history is None else tuple(history),
+            history_summary=(
+                self.history_summary if history_summary is None else history_summary
+            ),
         )
+
+    @property
+    def has_history(self) -> bool:
+        return bool(self.history or self.history_summary)
+
+
+# Una continuación que sin la conversación no se entiende: un sí, «hazlo», «lo mismo» o
+# «la otra página». Con conversación, la ruta de reglas no la planifica y va al modelo.
+_FOLLOW_UP_START = re.compile(
+    r"^(?:si|vale|ok|okay|venga|claro|de acuerdo|perfecto|adelante|eso es|exacto|"
+    r"yes|yeah|yep|sure|go ahead)\b"
+)
+_FOLLOW_UP = re.compile(
+    r"\b(?:hazlo|hazla|hazlos|haz lo mismo|lo mismo|igual que antes|otra vez|de nuevo|"
+    r"la otra|el otro|las otras|los otros|la de (?:abajo|arriba|antes)|"
+    r"el de (?:abajo|arriba|antes)|la anterior|el anterior|la siguiente|el siguiente|"
+    r"do it|the same|same thing|again|the other|that one|the one (?:above|below))\b"
+)
+
+
+def is_follow_up(request: str) -> bool:
+    """Dice si la petición remite a lo que se habló antes y sola no dice qué hacer."""
+    text = _plain(request).strip(" ,;:?¿")
+    return bool(_FOLLOW_UP_START.search(text) or _FOLLOW_UP.search(text))
+
+
+def defers_to_history(request: str, has_history: bool) -> bool:
+    """Una continuación con conversación detrás va al modelo, que la lee, y no a las reglas."""
+    return has_history and is_follow_up(request)
 
 
 @dataclass(frozen=True)

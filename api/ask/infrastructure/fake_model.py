@@ -34,6 +34,8 @@ class FakeModel:
         has_signature: bool | None = None,
         extra_text: str = "",
         items: Sequence[Any] | None = None,
+        history: Sequence[Any] = (),
+        history_summary: str = "",
     ) -> ModelReply:
         # Una copia nueva en cada llamada: nadie muta la constante.
         return ModelReply(

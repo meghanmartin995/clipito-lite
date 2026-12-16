@@ -24,6 +24,16 @@ def trace_environment(client_id: str, default: str = DEFAULT_ENVIRONMENT) -> str
     return default
 
 
+def _input(trace: AskTrace) -> dict[str, Any]:
+    """Entrada de la traza: petición, documento y, si la hay, la conversación enmascarada."""
+    data: dict[str, Any] = {"request": trace.request, "page_text": trace.page_text}
+    if trace.history:
+        data["history"] = trace.history
+    if trace.history_summary:
+        data["history_summary"] = trace.history_summary
+    return data
+
+
 class NullTracer:
     def record(self, trace: AskTrace) -> str | None:
         return None
@@ -47,7 +57,7 @@ class LangfuseTracer:
             propagate_attributes(**attributes),
             self._client.start_as_current_observation(
                 name="ask",
-                input={"request": trace.request, "page_text": trace.page_text},
+                input=_input(trace),
                 output={"tool_calls": trace.valid_tool_calls},
                 metadata={
                     "prompt_version": trace.prompt_version,
@@ -80,7 +90,7 @@ class LangfuseTracer:
             name="haiku",
             as_type="generation",
             model=trace.model,
-            input={"request": trace.request, "page_text": trace.page_text},
+            input=_input(trace),
             output={"tool_calls": trace.model_tool_calls},
             usage_details=usage,
             cost_details=costs,

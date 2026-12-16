@@ -52,6 +52,7 @@ class FakeGuards:
         self.quote_verdict: str | None = None
         self.quote_checks: list[tuple[str, list | None, str]] = []
         self.checked: list[str] = []
+        self.checked_history: list[list[tuple[str, str]]] = []
         self.masked_inputs: list[str] = []
 
     def mask(self, text: str) -> tuple[str, dict[str, str]]:
@@ -60,8 +61,9 @@ class FakeGuards:
             return text.replace(DNI, "{{dni_1}}"), {"{{dni_1}}": DNI}
         return text, {}
 
-    def check(self, request: str) -> dict:
+    def check(self, request: str, history=()) -> dict:
         self.checked.append(request)
+        self.checked_history.append(list(history))
         return self.verdict
 
     def validate(self, tool_calls: list, page_count: int):
@@ -96,6 +98,8 @@ class FakeModel:
         self.page_counts: list[int] = []
         self.extra_texts: list[str] = []
         self.items: list = []
+        self.histories: list = []
+        self.summaries: list[str] = []
 
     def plan(
         self,
@@ -105,8 +109,12 @@ class FakeModel:
         has_signature: bool | None = None,
         extra_text: str = "",
         items=None,
+        history=(),
+        history_summary="",
     ) -> ModelReply:
         self.items.append(items)
+        self.histories.append(tuple(history))
+        self.summaries.append(history_summary)
         self.calls.append((request, page_text))
         self.page_counts.append(page_count)
         self.extra_texts.append(extra_text)
@@ -252,6 +260,8 @@ def command(
     translate_on_server: bool = False,
     has_signature: bool | None = None,
     items: list | None = None,
+    history: list | None = None,
+    history_summary: str = "",
 ) -> AskCommand:
     return AskCommand.create(
         request,
@@ -262,6 +272,8 @@ def command(
         translate_on_server=translate_on_server,
         has_signature=has_signature,
         items=items,
+        history=history,
+        history_summary=history_summary,
     )
 
 

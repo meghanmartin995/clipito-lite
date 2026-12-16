@@ -367,6 +367,30 @@ svg{flex:none}
 .answer .quote.status{cursor:default}
 .answer .quote.status:hover{color:var(--muted)}
 .answer .quote.status small{color:var(--faint)}
+/* The conversation of this document (#211): a quiet handle above the box that opens upward into the past turns, in the
+   answer card's style. Hairlines only between turns. */
+.convo{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.convo[hidden]{display:none}
+.convo-handle{height:24px;padding:0 11px;border-radius:999px;background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--line-strong)}
+.convo-handle:hover,.convo-handle[aria-expanded="true"]{color:var(--text)}
+.convo-list{box-sizing:border-box;width:100%;max-height:min(50vh,420px);overflow-y:auto;overscroll-behavior:contain;padding:4px 16px;border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -8px rgba(0,0,0,.55);animation:up2 .2s var(--ease-out)}
+.convo-list[hidden]{display:none}
+.convo-list:focus-visible{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring)}
+.convo-turn{padding:12px 0;display:grid;gap:6px}
+.convo-turn + .convo-turn{border-top:1px solid var(--line)}
+.convo-turn p{margin:0;max-width:64ch;overflow-wrap:anywhere}
+.convo-req{font-size:13.5px;font-weight:500;line-height:1.5}
+.convo-steps{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;color:var(--text)}
+.convo-steps .did{display:inline-flex;align-items:center;gap:4px}
+.convo-steps .did i{font-style:normal;color:var(--success)}
+.convo-steps .did.off{color:var(--muted)}
+.convo-ans{font-size:13.5px;line-height:1.6;color:var(--muted)}
+.convo-older{margin:0;padding:12px 0 4px;font-size:12px;color:var(--faint)}
+.convo-list .quotes{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.convo-list .quote{display:block;margin:0;padding:1px 0 1px 12px;border:0;border-left:2px solid rgba(138,131,255,.32);border-radius:0;background:none;text-align:left;font-size:12.5px;line-height:1.55;color:var(--muted);cursor:pointer}
+.convo-list .quote small{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+.convo-list .quote:hover{color:var(--text)}
+.convo-list .quote.status{cursor:default}
 .answer .ansmeta{display:flex;align-items:center;gap:6px;margin-top:12px}
 .answer .ansmeta .ai,.answer .ansmeta .fb{margin:0}
 .answer .ansmeta > .fb:first-child{margin-left:-3px}

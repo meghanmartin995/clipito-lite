@@ -6,13 +6,14 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, model_validator
 
 from api.ask.application import (
     AddedItem,
     AnswerAsk,
     AskCommand,
     AskError,
+    HistoryTurn,
     ModelKeyRejected,
     ModelUnavailable,
     PageText,
@@ -63,6 +64,20 @@ class ItemIn(BaseModel):
     text: str | None = Field(default=None, max_length=40, pattern=r"^[\w ./,-]*$")
 
 
+# La conversación de este documento (#211): los turnos recientes, enmascarados en la web, y el
+# resumen de los más antiguos. Topes por encima de lo que manda la web (6.000 y 3.000).
+MAX_HISTORY_TURNS = 40
+MAX_HISTORY_CHARS = 8_000
+MAX_HISTORY_SUMMARY_CHARS = 4_000
+MAX_TURN_REQUEST_CHARS = 1_500
+MAX_TURN_RESULT_CHARS = 1_000
+
+
+class HistoryTurnIn(BaseModel):
+    request: str = Field(min_length=1, max_length=MAX_TURN_REQUEST_CHARS)
+    result: str = Field(default="", max_length=MAX_TURN_RESULT_CHARS)
+
+
 class AskBody(BaseModel):
     request: str = Field(min_length=1, max_length=1000)
     page_text: str = Field(default="", max_length=MAX_TEXT_CHARS)
@@ -74,6 +89,17 @@ class AskBody(BaseModel):
     # Lo que no es una página del documento: hoy, el estado del envío a firmar (#129).
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
     items: list[ItemIn] | None = Field(default=None, max_length=MAX_ITEMS)
+    history: list[HistoryTurnIn] | None = Field(
+        default=None, max_length=MAX_HISTORY_TURNS
+    )
+    history_summary: str = Field(default="", max_length=MAX_HISTORY_SUMMARY_CHARS)
+
+    @model_validator(mode="after")
+    def _history_fits(self) -> AskBody:
+        total = sum(len(t.request) + len(t.result) for t in self.history or [])
+        if total > MAX_HISTORY_CHARS:
+            raise ValueError("La conversación es demasiado larga")
+        return self
 
 
 class ToolCall(BaseModel):
@@ -134,6 +160,8 @@ def ask(
                     for item in body.items
                 ]
             ),
+            history=[HistoryTurn(t.request, t.result) for t in body.history or []],
+            history_summary=body.history_summary,
         )
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:

@@ -233,3 +233,29 @@ describe('PDF firmado guardado', () => {
     expect(await files.findSignedCopy('v1')).toBeNull();
   });
 });
+
+describe('conversation of the box (#211)', () => {
+  const talk = { dropped: 0, turns: [{ request: 'cuánto es la renta', steps: [], answer: { text: '420 €', evidence: [] }, at: 1 }] };
+
+  test('survives a new session and goes and comes back with its file', async () => {
+    await files.saveFile({ id: 'c1', name: 'a', pages: [], sources: [] });
+    await files.saveConversation('c1', talk);
+    await fresh();
+    expect(await files.findConversation('c1')).toEqual(talk);
+    const removed = await files.removeFile('c1');
+    expect(await files.findConversation('c1')).toBeNull();
+    await files.restoreFile(removed);
+    expect(await files.findConversation('c1')).toEqual(talk);
+  });
+
+  test('can come before the first save of its file, goes with a removal, and Olvidar deletes it', async () => {
+    await files.saveConversation('early', talk);
+    expect(await files.findConversation('early')).toEqual(talk);
+    expect(await files.removeFile('early')).toBeNull();
+    expect(await files.findConversation('early')).toBeNull();
+    await files.saveFile({ id: 'c2', name: 'a', pages: [], sources: [] });
+    await files.saveConversation('c2', talk);
+    await files.forgetFiles();
+    expect(await files.findConversation('c2')).toBeNull();
+  });
+});

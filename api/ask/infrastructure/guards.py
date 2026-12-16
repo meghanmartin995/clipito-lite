@@ -8,7 +8,7 @@ repetirla.
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from types import ModuleType
 
 from api.guards import output, topic
@@ -49,11 +49,12 @@ class GuardsAdapter:
     def mask(self, text: str) -> tuple[str, dict[str, str]]:
         return load_pii().mask(text)
 
-    def check(self, request: str) -> dict:
-        verdict = topic.check(request)
+    def check(self, request: str, history: Sequence[tuple[str, str]] = ()) -> dict:
+        verdict = topic.check(request, history)
         if (
             self._on_doubtful is not None
             and request.strip()
+            and verdict.get("source") != "history"
             and topic.check_rules(request) is None
         ):
             self._on_doubtful(verdict)

@@ -18,12 +18,14 @@ from api.ask.domain import (
     AskError,
     DailyLimits,
     DailyUsage,
+    HistoryTurn,
     PageText,
     SpendRepository,
     UsageRepository,
     actions_limit_reached,
     budget_exhausted,
     clip_answers,
+    defers_to_history,
     drop_unnamed_details,
     is_answer_only,
     is_blocked_message,
@@ -56,6 +58,7 @@ __all__ = [
     "Clock",
     "DocumentTranslator",
     "Guards",
+    "HistoryTurn",
     "ModelBudgetExhausted",
     "ModelKeyRejected",
     "ModelRateLimited",
@@ -186,12 +189,18 @@ class AskTrace:
     route: str = ""
     events: list[dict[str, Any]] = field(default_factory=list)
     pages_sent: list[int] = field(default_factory=list)
+    # La conversación enmascarada que vio el modelo (#211): `{request, result}` por turno y
+    # el resumen de los turnos más antiguos.
+    history: list[dict[str, str]] = field(default_factory=list)
+    history_summary: str = ""
 
 
 class Guards(Protocol):
     def mask(self, text: str) -> tuple[str, dict[str, str]]: ...
 
-    def check(self, request: str) -> dict: ...
+    def check(
+        self, request: str, history: Sequence[tuple[str, str]] = ()
+    ) -> dict: ...
 
     def validate(
         self, tool_calls: list, page_count: int
@@ -216,6 +225,8 @@ class ActionModel(Protocol):
         has_signature: bool | None = None,
         extra_text: str = "",
         items: Sequence[AddedItem] | None = None,
+        history: Sequence[HistoryTurn] = (),
+        history_summary: str = "",
     ) -> ModelReply: ...
 
 
@@ -300,6 +311,11 @@ class AnswerAsk:
             latency_seconds=0.0,
             prompt_version=self._model.prompt_version,
             pages_sent=list(command.pages_sent),
+            history=[
+                {"request": turn.request, "result": turn.result}
+                for turn in masked.history
+            ],
+            history_summary=masked.history_summary,
         )
         try:
             answer = self._run(command, masked, mapping, trace)
@@ -322,6 +338,8 @@ class AnswerAsk:
         enmascarado: con un dato personal enmascarado, la petición va al modelo y la para
         la comprobación del límite con cerrojo."""
         request = command.request.replace(_SEPARATOR_MARK, "")
+        if defers_to_history(request, command.has_history):
+            return False
         return (
             plan_by_rules(
                 request, command.page_count, command.has_signature, command.items
@@ -332,16 +350,28 @@ class AnswerAsk:
     def _mask(self, command: AskCommand) -> tuple[AskCommand, dict[str, str]]:
         # Un solo mapa por petición: se enmascaran juntos para que los marcadores no choquen.
         # El documento va delante: sus marcadores no dependen de la petición, y el mismo
-        # documento da el mismo texto en cada petición, que es lo que lee la caché.
-        texts = [command.page_text, command.extra_text, command.request]
-        if command.translate_on_server and command.whole_text:
-            texts.append(command.whole_text)
+        # documento da el mismo texto en cada petición, que es lo que lee la caché. Detrás,
+        # la conversación (#211), que llega ya enmascarada de la web (esto es la red), antes
+        # de las páginas elegidas y la petición: así sus marcadores tampoco cambian entre
+        # peticiones y la caché de la conversación sigue valiendo.
+        whole = command.whole_text if command.translate_on_server else ""
+        texts = [command.page_text, command.history_summary]
+        for turn in command.history:
+            texts.extend((turn.request, turn.result))
+        texts.extend((command.extra_text, command.request, whole))
         joined, mapping = self._guards.mask(
             _SEPARATOR.join(text.replace(_SEPARATOR_MARK, "") for text in texts)
         )
-        page_text, extra_text, request, *whole = joined.split(_SEPARATOR)
+        page_text, summary, *turns, extra_text, request, whole = joined.split(
+            _SEPARATOR
+        )
+        history = [
+            HistoryTurn(turns[i], turns[i + 1]) for i in range(0, len(turns) - 1, 2)
+        ]
         return (
-            command.with_texts(request, page_text, extra_text, "".join(whole)),
+            command.with_texts(
+                request, page_text, extra_text, whole, history, summary
+            ),
             mapping,
         )
 
@@ -354,7 +384,14 @@ class AnswerAsk:
     ) -> AskAnswer:
         day = self._clock.today()
         month = month_of(day)
-        verdict = self._guards.check(masked.request)
+        # La conversación es dato de la web, no de fiar: el filtro la mira también (#211).
+        verdict = self._guards.check(
+            masked.request,
+            history=[
+                *([("", masked.history_summary)] if masked.history_summary else []),
+                *((turn.request, turn.result) for turn in masked.history),
+            ],
+        )
         if not verdict.get("allowed"):
             reason = str(verdict.get("reason", ""))
             trace.outcome = "blocked"
@@ -366,8 +403,16 @@ class AnswerAsk:
 
         # Solo cuenta lo que llega al modelo (#136). Una orden que planean las reglas no lo
         # llama ni cuesta nada: no pasa por el presupuesto, la pausa ni los límites del día.
-        by_rules = plan_by_rules(
-            masked.request, command.page_count, command.has_signature, command.items
+        # Una continuación («sí, hazlo», «la otra página») con conversación va al modelo.
+        by_rules = (
+            None
+            if defers_to_history(masked.request, masked.has_history)
+            else plan_by_rules(
+                masked.request,
+                command.page_count,
+                command.has_signature,
+                command.items,
+            )
         )
         actions_left = True
         if by_rules is None:
@@ -495,6 +540,8 @@ class AnswerAsk:
                 command.has_signature,
                 extra_text=masked.extra_text,
                 items=command.items,
+                history=masked.history,
+                history_summary=masked.history_summary,
             ),
         )
 
