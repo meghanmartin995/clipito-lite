@@ -18,6 +18,7 @@ name = api.ask.domain no importa frameworks, SDKs ni infraestructura
 type = forbidden
 source_modules =
     api.ask.domain
+    api.ask.fields_domain
 forbidden_modules =
     fastapi
     pydantic
@@ -31,9 +32,12 @@ name = api.ask.application no importa infraestructura ni SDKs (el router lo cubr
 type = forbidden
 source_modules =
     api.ask.application
+    api.ask.fields_application
+    api.ask.fields_schema
 forbidden_modules =
     api.ask.infrastructure
     api.ask.router
+    api.ask.fields_router
     fastapi
     anthropic
     langfuse

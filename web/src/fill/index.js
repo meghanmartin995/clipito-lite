@@ -2,16 +2,23 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, renderPage, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { CHANGED_ALSO, DATE_PUT, GUIDE_FILLED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
+import { createContactsStore } from './contacts-store.js';
+import { createFieldsClient } from './fields-client.js';
+import { createGuide } from './guide.js';
+import {
+  DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
+  rulesMap, textHash, withSide,
+} from './fieldmap.js';
 
 export { FILL_EN } from './strings.js';
 
@@ -132,14 +139,20 @@ export function startFill(host) {
 
   /* Puts the details in every spot of the person's (keep, see side in the host); a value the person typed in a spot stays.
      The blanks of another party stay empty, marked theirs: they are not missing, and whoever signs for that party fills them. */
-  function apply(next, keep = () => true) {
+  function apply(next, keep = () => true, extra = {}) {
     const doc = host.doc();
     const fills = { ...(doc.fills ?? {}) };
     for (const page of realPages(doc)) {
       const spots = spotsOf(page);
-      if (!spots.length) continue;
-      const theirs = spots.filter(spot => !keep(page, spot)).map(spot => ({ ...spot, value: '', theirs: true }));
-      fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, doc.fills?.[page.id]), ...theirs];
+      const more = extra[page.id] ?? [];
+      if (!spots.length && !more.length) continue;
+      const before = doc.fills?.[page.id] ?? [];
+      const theirs = spots.filter(spot => !keep(page, spot)).map(spot => before.find(f => f.id === spot.id && f.theirs) ?? { ...spot, value: '', theirs: true });
+      const ids = new Set([...spots, ...more].map(spot => spot.id));
+      // The guided fill's values in other blanks stay; the person's details go in the blanks of the map that are theirs (extra).
+      const others = before.filter(f => !ids.has(f.id));
+      const added = more.map(spot => ({ ...spot, value: before.find(f => f.id === spot.id)?.value || spot.value }));
+      fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, before), ...theirs, ...others, ...added];
     }
     const lacking = Object.values(fills).flat().some(f => !f.theirs && isBlank(f.value));
     const cut = lacking ? null : firstCut(fills, textWidth);
@@ -153,8 +166,205 @@ export function startFill(host) {
     if (lacking) setTimeout(host.toMissing, 500);
   }
 
+  /* ---------- the field map and the guided fill (#224) ---------- */
+
+  const fields = createFieldsClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: () => host.ownKey?.() ?? '' });
+  const contacts = createContactsStore();
+  let contactList = [];
+  const refreshContacts = () => contacts.contacts().then(list => { contactList = list; host.savedChanged?.(); });
+  refreshContacts();
+
+  /* `${page keys}` -> Promise of { map, lookup, hash, pageIds, spots }: the map of a document, read once per visit and kept per
+     template in this browser. */
+  const maps = new Map();
+  const MAX_MAP_IMAGES = 3;
+  const MAP_IMAGE_WIDTH = 700;
+  const MAX_MAP_IMAGE_CHARS = 400000;
+  const fieldMap = doc => {
+    const pages = realPages(doc);
+    if (!pages.length) return Promise.resolve(null);
+    const key = pages.map(pageKey).join('|');
+    if (!maps.has(key)) maps.set(key, buildMap(doc, pages).catch(error => { captureError(error); maps.delete(key); return null; }));
+    return maps.get(key);
+  };
+
+  async function buildMap(doc, pages) {
+    await scan(pages);
+    const read = pages.map(page => ({ n: doc.pages.indexOf(page) + 1, ...scanned.get(pageKey(page)) }));
+    const { spots, lookup } = mapSpots(read);
+    if (!spots.length) return null;
+    const keyed = new Map(spots.filter(s => lookup[s.id].spot.key).map(s => [s.id, lookup[s.id].spot.key]));
+    const rules = rulesMap(spots, keyed);
+    const hash = textHash(`${read.map(r => (r.items ?? []).map(it => it.str).join(' ')).join('\n')}|${spots.map(s => s.id).join(',')}`);
+    let ai = await contacts.map(hash, MAP_VERSION);
+    // The API reads documents with drawn blanks or more than one party; a plain form with known labels is left to the rules.
+    if (!ai && (spots.some(s => BLANK_KINDS.includes(s.kind)) || rules.parties.length)) {
+      const saved = details();
+      const mask = text => maskText(text, saved);
+      host.reading?.(true);
+      const result = await fields.map({
+        pageCount: doc.pages.length,
+        pages: mapPages(read, mask),
+        spots: spots.map(s => ({ ...s, label: mask(s.label).slice(0, 200), heading: mask(s.heading).slice(0, 120) })),
+        images: await pageImages(pages, read, spots, saved),
+      }).finally(() => host.reading?.(false));
+      if (result.ok) {
+        ai = result.map;
+        contacts.saveMap(hash, MAP_VERSION, ai);
+      }
+    }
+    return { map: mergeMap(ai, rules), lookup, hash, pageIds: pages.map(p => p.id), spots: Object.fromEntries(spots.map(s => [s.id, s])) };
+  }
+
+  /* Up to 3 pages with blanks as low-resolution JPEGs for the map, with white boxes over the person's details and over the numbers
+     that identify someone (DNI, NIE, IBAN, email, phone). A page that cannot be drawn, or is turned, goes without an image. */
+  async function pageImages(pages, read, spots, saved) {
+    const images = [];
+    for (const [i, r] of read.entries()) {
+      if (images.length >= MAX_MAP_IMAGES) break;
+      if (!spots.some(s => s.page === r.n) || pages[i].rot) continue;
+      try {
+        const canvas = await renderPage(pages[i], MAP_IMAGE_WIDTH / (globalThis.devicePixelRatio || 1));
+        const k = canvas.width / pageGeometry(pages[i]).w;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        for (const it of r.items ?? []) {
+          if (!hidesData(it.str, saved)) continue;
+          ctx.fillRect(it.x * k - 1, canvas.height - (it.y + it.size) * k - 1, it.w * k + 2, it.size * 1.3 * k + 2);
+        }
+        const data = canvas.toDataURL('image/jpeg', 0.6).split(',')[1];
+        if (data && data.length <= MAX_MAP_IMAGE_CHARS) images.push({ page: r.n, media_type: 'image/jpeg', data });
+      } catch {
+        // without the image the map still reads the text
+      }
+    }
+    return images;
+  }
+
+  /* The map's entries for a side, each with its label and kind. */
+  const entriesFor = (info, side) => withSide(info.map, side).spots.map(s => ({ ...s, label: info.spots[s.id]?.label ?? '', kind: info.spots[s.id]?.kind }));
+
+  /* The id in the map of a spot of a page. */
+  const mapIdOf = (info, page, spot) => {
+    const index = info.pageIds.indexOf(page.id);
+    return Object.keys(info.lookup).find(id => info.lookup[id].pageIndex === index && info.lookup[id].spot.id === spot.id);
+  };
+
+  /* Which spots are the person's by the map: keep(page, spot) for the spots of findSpots, extra(next) for the blanks the map gives to
+     the person without a key, and keys, the details those need. A value never goes where the label names another detail. */
+  function mineIn(info, side) {
+    const byId = new Map(withSide(info.map, side).spots.map(s => [s.id, s]));
+    const keep = (page, spot) => {
+      if (spot.key === 'check') return true;
+      const entry = byId.get(mapIdOf(info, page, spot));
+      if (!entry) return true;
+      if (entry.owner !== 'me' || entry.confidence < LOW_CONFIDENCE) return false;
+      return entry.field === spot.key;
+    };
+    const blanks = [...byId.values()].filter(e => e.owner === 'me' && DETAIL_FIELDS.includes(e.field) && e.confidence >= LOW_CONFIDENCE)
+      .map(e => ({ e, at: info.lookup[e.id] })).filter(({ e, at }) => at && !at.spot.key && fieldOfLabel(info.spots[e.id]?.label) === e.field);
+    const extra = next => {
+      const out = {};
+      for (const { e, at } of blanks) {
+        if (isBlank(next[e.field])) continue;
+        (out[info.pageIds[at.pageIndex]] ||= []).push({ ...at.spot, key: e.field, value: next[e.field].trim() });
+      }
+      return out;
+    };
+    return { keep, extra, keys: [...new Set(blanks.map(({ e }) => e.field))] };
+  }
+
+  /* The values the document already has in the map's spots: { id: value }. */
+  function currentValues(info) {
+    const doc = host.doc();
+    const out = {};
+    for (const [id, { pageIndex, spot }] of Object.entries(info.lookup)) {
+      const value = doc.fills?.[info.pageIds[pageIndex]]?.find(f => f.id === spot.id)?.value;
+      if (!isBlank(value)) out[id] = value;
+    }
+    return out;
+  }
+
+  /* Puts the guide's values in the document, as one change. They are the other party's or the booking's: marked theirs, so a change
+     of the person's details never touches them. */
+  function applyValues(info, values) {
+    const list = Object.entries(values).filter(([id]) => info.lookup[id]);
+    if (!list.length) return;
+    host.change(S => {
+      for (const [id, value] of list) {
+        const { pageIndex, spot } = info.lookup[id];
+        const fills = ((S.fills ||= {})[info.pageIds[pageIndex]] ||= []);
+        const at = fills.findIndex(f => f.id === spot.id);
+        if (at >= 0) fills[at] = { ...fills[at], value, theirs: true };
+        else fills.push({ ...spot, key: spot.key ?? 'guided', value, theirs: true });
+      }
+      S.filledOnce = true;
+    }, GUIDE_FILLED);
+  }
+
+  let guided = null; // the map the guide is filling
+  const guide = createGuide({
+    ask: (text, buttons) => host.askInBox?.(text, buttons),
+    say: text => host.sayInBox?.(text),
+    apply: values => { if (guided) applyValues(guided, values); },
+    remember: (contact, template) => {
+      if (contact) contacts.saveContact(contact).then(refreshContacts);
+      if (template && guided) contacts.saveTemplate(guided.hash, template);
+    },
+    answer: (text, list) => fields.answer({ answer: text, fields: list, today: new Date().toISOString().slice(0, 10) }),
+    today: () => new Date(),
+  });
+
+  /* Opens the box with the first question of the document, if anything of it is not the person's. fillFirst: once the person says
+     which side is theirs, their details go in first (Rellenar por mí asked for that side). */
+  async function startGuide(info, { fillFirst = false } = {}) {
+    if (!info || !isReal()) return false;
+    const doc = host.doc();
+    const side = doc.fieldSide || '';
+    const map = withSide(info.map, side);
+    const roles = needsSide(map) && !side ? (map.parties.length >= 2 ? map.parties.map(p => p.role) : openParties(map)) : [];
+    guided = info;
+    doc.guided = true;
+    host.save?.();
+    return guide.start({
+      entries: entriesFor(info, side), values: currentValues(info), roles, contacts: contactList, template: await contacts.template(info.hash),
+      onSide: role => {
+        host.doc().fieldSide = role;
+        host.save?.();
+        if (fillFirst) fillMine(info, { guide: false });
+        return entriesFor(info, role);
+      },
+    });
+  }
+
+  /* After a document opens: its map, and the first question when part of it is someone else's or the booking's. */
+  async function prepare() {
+    if (!isReal()) return;
+    const doc = host.doc();
+    const info = await fieldMap(doc);
+    if (!info || host.doc() !== doc || doc.guided || guide.active()) return;
+    const entries = entriesFor(info, doc.fieldSide);
+    if (entries.some(e => e.owner === 'other_party' || e.owner === 'booking')) startGuide(info, { fillFirst: true });
+  }
+
+  /* What the ask box sends the guide first: an answer while it asks, or «rellénalo para Ana». true when it took the text. */
+  async function take(text) {
+    if (guide.active()) return guide.take(text);
+    if (!isReal() || !/\bpara\b/i.test(text)) return false;
+    const contact = contactIn(text, await contacts.contacts());
+    if (!contact) return false;
+    const info = await fieldMap(host.doc());
+    if (!info) return false;
+    const values = fillFromContact(entriesFor(info, host.doc().fieldSide), contact, currentValues(info));
+    if (!Object.keys(values).length) return false;
+    applyValues(info, values);
+    startGuide(info);
+    return true;
+  }
+
   /* Fills the document. When details are missing it waits for their window: { ok: true } once they are saved and filled,
-     cancelled() when the window is closed without them. */
+     cancelled() when the window is closed without them. With a field map (#224), the person's details go only in the spots of the map
+     that are theirs and whose label names that detail; then the ask box asks for the rest. */
   async function fill() {
     if (!isReal()) {
       const outcome = await host.sample.fill();
@@ -162,15 +372,33 @@ export function startFill(host) {
     }
     await scan(host.doc().pages);
     const doc = host.doc();
-    if (!allSpots(doc).length) { host.toast(NOTHING_TO_FILL); return done(); }
-    const keep = host.side ? await host.side(realPages(doc).flatMap(page => spotsOf(page).map(spot => ({ page, spot })))) : () => true;
-    if (!keep) return cancelled();
+    const info = await fieldMap(doc);
+    if (!allSpots(doc).length && !info?.entries.length) { host.toast(NOTHING_TO_FILL); return done(); }
+    if (info && needsSide(info.map) && !doc.fieldSide) {
+      // The map does not know whose spots are the person's: the box asks first, and fills after the answer.
+      startGuide(info, { fillFirst: true });
+      return done();
+    }
+    return fillMine(info);
+  }
+
+  /* The person's details in their spots: the side of #180 (host.side) and the map decide which spots are theirs. */
+  async function fillMine(info, { guide: ask = true } = {}) {
+    const doc = host.doc();
+    const side = host.side ? await host.side(realPages(doc).flatMap(page => spotsOf(page).map(spot => ({ page, spot })))) : () => true;
+    if (!side) return cancelled();
+    const mine = info ? mineIn(info, doc.fieldSide) : null;
+    const keep = (page, spot) => side(page, spot) && (!mine || mine.keep(page, spot));
     const spots = realPages(doc).flatMap(page => spotsOf(page).filter(spot => keep(page, spot)));
     const saved = details();
-    const lacking = missingKeys(spots, saved);
-    if (!lacking.length) { apply(saved, keep); return done(); }
+    const lacking = [...new Set([...missingKeys(spots, saved), ...(mine?.keys ?? []).filter(key => isBlank(saved[key]))])];
+    const finish = next => {
+      apply(next, keep, mine ? mine.extra(next) : {});
+      if (info && ask) setTimeout(() => startGuide(info), 600);
+    };
+    if (!lacking.length) { finish(saved); return done(); }
     return new Promise(resolve => {
-      openDetails({ keys: lacking, edit: false, then: next => { apply(next, keep); resolve(done()); }, onCancel: () => resolve(cancelled()) });
+      openDetails({ keys: DETAIL_KEYS.filter(key => lacking.includes(key)), edit: false, then: next => { finish(next); resolve(done()); }, onCancel: () => resolve(cancelled()) });
     });
   }
 
@@ -218,11 +446,15 @@ export function startFill(host) {
   const goToCut = { label: GO_TO_CUT, fn: () => view.showCut() };
 
   /* Something Olvidar can delete: details, a pending deletion, the certificate, the signature, or what the prototype keeps (files, sends, an own key). */
-  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || store.isPending() || Boolean(host.certificate())
+  const hasSavedData = () => DETAIL_KEYS.some(key => !isBlank(details()[key])) || contactList.length > 0 || store.isPending() || Boolean(host.certificate())
     || Boolean(host.savedSigning?.()) || Boolean(host.savedOther?.());
 
   async function forgetAll() {
     store.forget();
+    if (guide.active()) guide.stop();
+    maps.clear();
+    contactList = [];
+    contacts.forget();
     store.setPending(true);
     host.onDetails(emptyDetails());
     host.forgotten();
@@ -240,7 +472,8 @@ export function startFill(host) {
     const certificate = host.certificate();
     view.openDetails({
       keys: opts.keys ?? DETAIL_KEYS, edit, values, prefill: opts.prefill, certificate,
-      saved: hasSavedData(),
+      saved: hasSavedData(), contacts: contactList,
+      onRemoveContact: id => contacts.removeContact(id).then(refreshContacts),
       onSave(entered) {
         const old = details();
         const next = { ...old, ...entered };
@@ -366,7 +599,8 @@ export function startFill(host) {
   });
 
   return {
-    scan, needed, missing, details, openDetails, hasSavedData, putDate,
+    scan, needed, missing, details, openDetails, hasSavedData, putDate, prepare, take,
+    guiding: () => guide.active(), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {
       const fills = doc.fills?.[page.id] ?? [];

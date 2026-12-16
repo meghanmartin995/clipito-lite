@@ -58,10 +58,11 @@ const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
 
 /* pageText(max): the text of the pages in at most max characters; pages(): { pages: [{ n, text }], current }, every page and the current one
    (optional: without it the box sends the whole text); sendStatus(): the state of the open document's send as text, '' when it was not sent;
-   items(): what the person added to the pages, [{ type, page, id, text? }] (optional).
+   items(): what the person added to the pages, [{ type, page, id, text? }] (optional); intercept(request): the guided fill of fill/ (#224),
+   which takes the answers to its questions first and resolves true when it took the request (optional).
    documentKey(): which document is open, the same across reloads for a saved file; conversations: { find(key), save(key, conversation) }
    keeps each document's conversation with the document (#211); onPage(n) goes to page n from a quote of the list. */
-export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
+export function startAsk({ intercept, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -249,6 +250,10 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     const start = undoDepth();
     const key = documentKey();
     try {
+      if (intercept && await intercept(request)) {
+        view.stopWaiting();
+        return;
+      }
       const features = await device.features();
       const local = await runOnDevice(request, { device, features, pageText: askText, lang });
       if (local) {

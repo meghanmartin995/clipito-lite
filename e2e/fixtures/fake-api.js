@@ -124,12 +124,18 @@ export const test = base.extend({
     const signRequests = createSignRequests();
     const convertQueue = [];
     let certStatus = { status: 'good', notAfter: '2099-01-01T00:00:00Z' };
+    // The field map (#224): by default the API has no model (503) and the web uses its rules. fieldMap(body) answers a map instead.
+    let fieldMap = null;
+    let fieldAnswer = null;
     const api = {
       calls,
       signRequests,
       replyAsk(...replies) { queue.push(...replies); },
       replyConvert(...replies) { convertQueue.push(...replies); },
       replyCertStatus(body) { certStatus = body; },
+      /* fn(body) -> { parties, me, spots } for POST /api/fields/map; fn(body) -> [{ id, value }] for POST /api/fields/answer. */
+      replyFieldMap(fn) { fieldMap = fn; },
+      replyFieldAnswer(fn) { fieldAnswer = fn; },
       callsTo(method, path) { return calls.filter(call => call.method === method && call.path === path); },
       async serve(other) {
         await other.route(url => url.pathname.startsWith('/api/'), handle);
@@ -156,6 +162,14 @@ export const test = base.extend({
       }
       if (method === 'POST' && path === '/api/cert-status') {
         return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(certStatus) });
+      }
+      if (method === 'POST' && path === '/api/fields/map') {
+        if (!fieldMap) return route.fulfill(json(503, { detail: 'No se pudo leer el documento' }));
+        return route.fulfill(json(200, { map: fieldMap(body), model: 'claude-sonnet-5-5', trace_id: null }));
+      }
+      if (method === 'POST' && path === '/api/fields/answer') {
+        if (!fieldAnswer) return route.fulfill(json(503, { detail: 'No se pudo leer el documento' }));
+        return route.fulfill(json(200, { values: fieldAnswer(body), model: 'claude-sonnet-5-5', trace_id: null }));
       }
       if (method === 'DELETE' && path === '/api/me') return route.fulfill({ status: 204, headers: CORS });
       if (path.startsWith(SIGN)) {
