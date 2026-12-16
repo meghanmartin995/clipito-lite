@@ -18,3 +18,8 @@
   .ask .fbb::after{content:"";position:absolute;inset:-13px}
   .ask .nextstep .nschip::after,.ask .convo-chips button::after{content:"";position:absolute;inset:-8px -2px}
 }
+/* phones: the chips sit over the pages, so the line goes (the placeholder says the same) and the pages leave room for the row at their end */
+@media (max-width:720px){
+  .ask .nextstep .nsline{display:none}
+  #doc:has(.ask .nextstep:not([hidden])) .pages{padding-bottom:150px}
+}
