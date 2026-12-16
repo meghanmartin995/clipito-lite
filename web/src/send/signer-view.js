@@ -2,6 +2,7 @@
 import { mountPage } from '../pdf/view.js';
 import { prefersReducedMotion, scrollBehavior } from '../motion/index.js';
 import { placeBlank, firstEmptyBlank, cleanReason, MAX_REASON } from './service.js';
+import { createDeskSignature } from './desk-signature-view.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TICK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>';
@@ -26,6 +27,10 @@ const SEND_FAILED = {
   bad_document: 'No se ha podido enviar el documento firmado.',
   rate_limited: 'Demasiados intentos. Espera un poco e inténtalo de nuevo.',
 };
+
+/* A computer: a wide window or a mouse or trackpad. The document then shows large with the signature in a panel at its side. */
+export const DESKTOP = '(min-width: 900px), (pointer: fine)';
+const isDesktop = () => globalThis.matchMedia?.(DESKTOP)?.matches === true;
 
 const dateText = (iso, lang) => {
   const date = new Date(iso);
@@ -127,17 +132,21 @@ export function celebrate(anchor) {
   }
 }
 
-/* host: { root, t(text) -> text in her language, lang, logo (the address of the logo image) }. */
+/* host: { root, t(text) -> text in her language, lang, logo (the address of the logo image), desktop (optional: true on a computer;
+   by default, what the window says) }. */
 export function createSignerView(host) {
   const { root, t, lang, logo = '' } = host;
+  const desktop = host.desktop ?? isDesktop();
   const text = value => esc(t(value));
 
+  const whoAsks = info => (info.headline ? t(info.headline) : info.senderName ? t(`${info.senderName} te pide que firmes`) : t('Te piden que firmes'));
+  const subOf = info => [info.documentName, info.expiresAt && dateText(info.expiresAt, lang) ? t(`Caduca el ${dateText(info.expiresAt, lang)}`) : ''].filter(Boolean).join(' · ');
+  const privacy = `<a class="sg-priv" href="/privacidad${lang === 'en' ? '?lang=en' : ''}" target="_blank" rel="noopener">${text('Privacidad')}</a>`;
   const head = (info = {}) => {
-    const who = info.headline ? t(info.headline) : info.senderName ? t(`${info.senderName} te pide que firmes`) : t('Te piden que firmes');
-    const sub = [info.documentName, info.expiresAt && dateText(info.expiresAt, lang) ? t(`Caduca el ${dateText(info.expiresAt, lang)}`) : ''].filter(Boolean).join(' · ');
-    return `<header class="sg-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b>${esc(who)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><a class="sg-priv" href="/privacidad${lang === 'en' ? '?lang=en' : ''}" target="_blank" rel="noopener">${text('Privacidad')}</a></header>`;
+    const sub = subOf(info);
+    return `<header class="sg-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b>${esc(whoAsks(info))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${privacy}</header>`;
   };
-  const frame = (info, body) => { root.innerHTML = `${head(info)}${body}`; };
+  const frame = (info, body) => { root.classList.remove('sg-desk'); root.innerHTML = `${head(info)}${body}`; };
 
   function showLoading() {
     frame({}, `<main class="sg-body sg-center"><span class="muted">${text('Abriendo el documento…')}</span></main>`);
@@ -150,6 +159,34 @@ export function createSignerView(host) {
     root.querySelector('#sgRetry')?.addEventListener('click', onRetry);
   }
 
+  /* On a computer: the pages on the left and, on the right, a panel with who asks, her blanks, Dibujar and Escribir, Firmar and No firmar.
+     The ids are those of the phone, so the steps are the same. */
+  function showDesk(info) {
+    const sub = subOf(info);
+    root.classList.add('sg-desk');
+    root.innerHTML = `<main class="sg-body sg-doc" id="sgScroll" aria-label="${text('Documento')}"></main>
+      <aside class="sg-panel" id="sgFoot" aria-labelledby="sgWho">
+        <header class="sg-phead"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b id="sgWho">${esc(whoAsks(info))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>
+        <div class="sg-pmain">
+          <div class="sg-edit" id="sgEdit" hidden>
+            <label for="sgEditIn" id="sgEditLabel"></label>
+            <input id="sgEditIn" maxlength="${MAX_VALUE}" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button class="btn g" type="button" id="sgEditDone">${text('Listo')}</button>
+          </div>
+          <div class="sg-sign" id="sgSign">
+            <div class="sg-sig" id="sgSig"></div>
+            <p class="muted sg-tap" id="sgTapHint" hidden>${text('Haz clic en el documento donde quieres firmar')}</p>
+          </div>
+          <p class="sg-error" id="sgError" role="alert" hidden></p>
+        </div>
+        <div class="sg-pfoot">
+          <button class="btn primary" type="button" id="sgDone">${text('Firmar')}</button>
+          <button class="btn quiet" type="button" id="sgNo">${text('No firmar')}</button>
+          ${privacy}
+        </div>
+      </aside>`;
+  }
+
   /* The pages and the footer. info: { senderName, documentName, expiresAt }; pages: the pages of the PDF with their geometry as { page, size: { w, h }, geo };
      blanks: those the sender left empty; spot: { page, x, y } or null.
      onSign({ values, png, at }) and onDecline(reason) -> Promise<{ ok } | { ok: false, reason }>; onSigned(result) -> the "signed" screen. */
@@ -159,7 +196,8 @@ export function createSignerView(host) {
     let busy = false;
     let editing = -1;
 
-    frame(info, `<main class="sg-body" id="sgScroll"></main>
+    if (desktop) showDesk(info);
+    else frame(info, `<main class="sg-body" id="sgScroll"></main>
       <footer class="sg-foot glass" id="sgFoot">
         <p class="sg-error" id="sgError" role="alert" hidden></p>
         <div class="sg-sign" id="sgSign">
@@ -198,7 +236,7 @@ export function createSignerView(host) {
       content.appendChild(draw);
       sheet.appendChild(content);
       scroll.appendChild(sheet);
-      mountPage(draw, page, 600);
+      mountPage(draw, page, desktop ? 1000 : 600);
       sheets.push(content);
 
       blanks.forEach((blank, i) => {
@@ -226,7 +264,7 @@ export function createSignerView(host) {
       mark.style.left = `${point.x}%`;
       mark.style.top = `${point.y}%`;
       content.appendChild(mark);
-      if (!instant) mark.animate?.([{ transform: 'translate(-50%,-50%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 220 });
+      if (!instant && !prefersReducedMotion()) mark.animate?.([{ transform: 'translate(-50%,-50%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 220 });
     };
     if (spot) place(spot, true);
     else root.querySelector('#sgTapHint').hidden = false;
@@ -250,7 +288,7 @@ export function createSignerView(host) {
 
     function edit(i) {
       editing = i;
-      signBox.hidden = true;
+      signBox.hidden = !desktop; // on a computer the panel has room for both
       editBox.hidden = false;
       root.querySelector('#sgEditLabel').textContent = t(LABELS[blanks[i].key] ?? 'Rellena este hueco');
       editIn.value = values[i];
@@ -258,20 +296,35 @@ export function createSignerView(host) {
       blankEls[i]?.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
     }
     function stopEditing() {
+      const was = editing;
       editing = -1;
       editBox.hidden = true;
       signBox.hidden = false;
+      if (desktop) blankEls[was]?.focus();
     }
     editIn.oninput = () => { values[editing] = editIn.value; paint(editing); showError(''); };
     editIn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); stopEditing(); } };
     root.querySelector('#sgEditDone').onclick = stopEditing;
 
-    const pad = createPad(root.querySelector('#sgPad'), {
-      label: t('Borrar'),
-      onInk() { root.querySelector('#sgPad .hint').hidden = true; showError(''); },
-      onClear() {},
-    });
-    requestAnimationFrame(() => pad.size());
+    /* Her signature: the pad of the phone, or Dibujar and Escribir on a computer. png() -> bytes | null, or a Promise of them. */
+    let signature;
+    if (desktop) {
+      const desk = createDeskSignature(root.querySelector('#sgSig'), { t, onChange: () => showError('') });
+      requestAnimationFrame(() => desk.focusDraw());
+      signature = {
+        png: () => desk.png(),
+        missing() { desk.focusMissing(); return [desk.missing(), desk.mode === 'type' ? 'Escribe tu nombre' : 'Dibuja tu firma']; },
+      };
+    } else {
+      const pad = createPad(root.querySelector('#sgPad'), {
+        label: t('Borrar'),
+        onInk() { root.querySelector('#sgPad .hint').hidden = true; showError(''); },
+        onClear() {},
+      });
+      requestAnimationFrame(() => pad.size());
+      signature = { png: () => pad.png(), missing: () => [root.querySelector('#sgPad'), 'Dibuja tu firma'] };
+    }
+    const tapText = desktop ? 'Haz clic en el documento donde quieres firmar' : 'Toca en el documento dónde quieres firmar';
 
     /* Opens at the first blank of hers, or at the mark where to sign. */
     const first = firstEmptyBlank(blanks, values);
@@ -288,10 +341,18 @@ export function createSignerView(host) {
         shake(blankEls[missing]);
         return edit(missing);
       }
-      const png = pad.png();
-      if (!png) { shake(root.querySelector('#sgPad')); return showError('Dibuja tu firma'); }
       const at = spot ?? tap;
-      if (!at) { root.querySelector('#sgTapHint').hidden = false; shake(root.querySelector('#sgTapHint')); return showError('Toca en el documento dónde quieres firmar'); }
+      let png = null;
+      try {
+        png = signature.png();
+        if (png?.then) { // the typed name waits for its font: one press at a time meanwhile
+          busy = true;
+          png = await png;
+        }
+      } catch { png = null; }
+      busy = false;
+      if (!png) { const [el, message] = signature.missing(); shake(el); return showError(message); }
+      if (!at) { root.querySelector('#sgTapHint').hidden = false; shake(root.querySelector('#sgTapHint')); return showError(tapText); }
       busy = true;
       done.disabled = true;
       showError('');
@@ -304,21 +365,22 @@ export function createSignerView(host) {
     };
 
     root.querySelector('#sgNo').onclick = () => {
+      // on a computer the reason takes the place of the panel and the document stays in view
+      const hide = desktop ? [...foot.children].filter(el => !el.matches('.sg-phead')) : [scroll, foot];
       const back = () => { // back to the document with everything as she left it
         root.querySelector('#sgDecline')?.remove();
-        scroll.hidden = false;
-        foot.hidden = false;
+        hide.forEach(el => { el.hidden = false; });
+        if (desktop) root.querySelector('#sgNo').focus();
       };
-      scroll.hidden = true;
-      foot.hidden = true;
-      const box = document.createElement('main');
-      box.className = 'sg-body';
+      hide.forEach(el => { el.hidden = true; });
+      const box = document.createElement(desktop ? 'div' : 'main');
+      box.className = desktop ? 'sg-pdecline' : 'sg-body';
       box.id = 'sgDecline';
       box.innerHTML = `<div class="decline"><b>${text('¿Por qué no lo firmas?')}</b>
         <textarea id="sgWhy" rows="3" maxlength="${MAX_REASON}" aria-label="${text('¿Por qué no lo firmas?')}" placeholder="${esc(t(info.senderName ? `Opcional. ${info.senderName} lo verá.` : 'Opcional. Quien te lo envió lo verá.'))}"></textarea>
         <p class="sg-error" id="sgNoError" role="alert" hidden></p>
         <div class="actions"><button class="btn g" type="button" id="sgBack">${text('Volver')}</button><button class="btn primary" type="button" id="sgSendNo">${text('Enviar respuesta')}</button></div></div>`;
-      root.appendChild(box);
+      (desktop ? foot : root).appendChild(box);
       box.querySelector('#sgBack').onclick = back;
       box.querySelector('#sgSendNo').onclick = async () => {
         const send = box.querySelector('#sgSendNo');

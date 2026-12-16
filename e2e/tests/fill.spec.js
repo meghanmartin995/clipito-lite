@@ -52,6 +52,9 @@ test('Rellenar por mí asks for the details the first time and fills the second 
     nombre: DETAILS.Nombre, dni: DETAILS['DNI / NIE'], domicilio: DETAILS.Domicilio,
     correo: DETAILS.Correo, telefono: DETAILS.Teléfono, iban: DETAILS.IBAN, alumno: '',
   });
+  // The values went into the fields: nothing was drawn as loose text over the form page (#198).
+  const drawn = drawnTexts(pdf, 0).map(t => t.text);
+  for (const value of Object.values(DETAILS)) expect(drawn).not.toContain(value);
 });
 
 test('a long address fits whole and never covers the next line, on screen and in the PDF', async ({ page }) => {
@@ -106,4 +109,21 @@ test('a long address in a form field shows whole, in a smaller size, in the PDF'
   const font = await pdf.embedFont('Helvetica');
   expect(size).toBeLessThan(13);
   expect(font.widthOfTextAtSize(medium, size)).toBeLessThanOrEqual(width - 2);
+});
+
+/* Where a value sits against the line of its label, in points of the page: 0 when its box ends on the label's baseline row. */
+const offsetFromLabel = (page, key, label) => page.evaluate(([key, source]) => {
+  const sheet = [...document.querySelectorAll('#pages .sheet')].find(sh => sh.querySelector(`.fillspot[data-k="${key}"]`));
+  const spot = sheet.querySelector(`.fillspot[data-k="${key}"]`).getBoundingClientRect();
+  const text = [...sheet.querySelectorAll('.pdftext span')].find(s => new RegExp(source).test(s.textContent)).getBoundingClientRect();
+  return ((spot.bottom - text.bottom) / sheet.getBoundingClientRect().height) * 842;
+}, [key, label.source]);
+
+test('the values of a contract sit on the lines of their labels, not a row below (#198)', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  for (const [key, label] of [['name', /^Nombre/], ['dni', /^DNI\/NIE/]]) {
+    expect(Math.abs(await offsetFromLabel(page, key, label)), key).toBeLessThan(3);
+  }
 });
