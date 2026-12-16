@@ -24,6 +24,26 @@ function drawnTexts(pdf, index) {
 
 const fieldsOf = pdf => Object.fromEntries(pdf.getForm().getFields().map(field => [field.getName(), field.getText?.() ?? '']));
 
+/* The first step after opening: the box names it, and «Rellenar» in the box fills through the same conversation as typing. */
+test('the box shows the first step and its Rellenar chip fills, kept as a turn of the conversation', async ({ page, api }) => {
+  await openApp(page);
+  await openPdf(page, FORM);
+  const box = page.locator('#askIn');
+  await expect(box).toHaveAttribute('placeholder', 'Escribe «rellénalo» o pregunta lo que quieras');
+  const chips = page.locator('#nextStep button');
+  await expect(chips).toHaveText(['Rellenar', 'Firmar']);
+  await chips.first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await fillDetails(page);
+  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await expect(page.locator('#pages').getByText(DETAILS.Nombre)).toBeVisible();
+  await expect(box).toHaveAttribute('placeholder', '¿Lo firmas o lo envías?');
+  await expect(chips).toHaveText(['Firmar', 'Enviar']);
+  await expect(page.locator('.convo-handle')).toHaveText('Conversación (1)');
+  expect(api.callsTo('POST', '/api/ask')).toHaveLength(0); // the API plans «Rellénalo» by rules into this same step: it runs here
+});
+
 test('Rellenar por mí asks for the details the first time and fills the second time', async ({ page }) => {
   await openApp(page);
   await openPdf(page, FORM);

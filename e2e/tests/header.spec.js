@@ -37,7 +37,7 @@ test('while a request runs, the steps bar crosses nothing in the document header
   test.setTimeout(60_000); // the finished bar of the first request stays about 8 s before it goes
   await openApp(page);
   await openPdf(page, CONTRACT);
-  const question = page.locator('.toast', { hasText: '¿Firmas' });
+  const question = page.locator('.convo-ask', { hasText: '¿Firmas' });
   const bar = page.locator('.agent');
 
   // the first time the signature window comes first; closing the side question stops that request

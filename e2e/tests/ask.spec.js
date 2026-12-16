@@ -172,7 +172,7 @@ test('cancelling the details window shows the fill step as cancelled and stops t
     body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
   });
   await ask(page, 'Rellénalo y fírmalo');
-  await page.locator('.toast').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
+  await page.locator('.convo-ask').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
@@ -240,7 +240,7 @@ test('the IA label of an answer names the model that replied', async ({ page, ap
 
 test('«fírmalo y gira la primera página» asks the side first, the next step waits for the answer, and the side stays for the document', async ({ page, api }) => {
   const first = page.locator('#pages .sheet').first();
-  const question = page.locator('.toast');
+  const question = page.locator('.convo-ask');
   api.replyAsk(actions({ name: 'sign', input: {} }, { name: 'rotate_pages', input: { pages: [1], degrees: 90 } }));
   await ask(page, 'Fírmalo y gira la primera página');
   const dialog = page.getByRole('dialog');
@@ -262,12 +262,12 @@ test('«fírmalo y gira la primera página» asks the side first, the next step 
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(question).not.toContainText('¿Firmas');
+  await expect(question).toHaveCount(0);
 });
 
 test('closing the side question with Esc signs nothing and the request stops there', async ({ page, api }) => {
   const first = page.locator('#pages .sheet').first();
-  const question = page.locator('.toast', { hasText: '¿Firmas' });
+  const question = page.locator('.convo-ask', { hasText: '¿Firmas' });
   // the first time the signature window comes before the question
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');

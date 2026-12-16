@@ -590,9 +590,9 @@ describe('real pdf in the app', () => {
       await vi.waitFor(() => expect(document.querySelector('#main').textContent.trim()).toBe('Rellenar por mí'));
       await new Promise(r => setTimeout(r, 500));
       document.querySelector('#main').click();
-      const sideButtons = () => [...document.querySelectorAll('.toast button')];
+      const sideButtons = () => [...document.querySelectorAll('.convo-chips button')];
       await vi.waitFor(() => expect(sideButtons().map(b => b.textContent)).toEqual(['cliente', 'profesional']), { timeout: 4000 });
-      expect(document.querySelector('.toast').textContent).toContain('¿Rellenas como cliente o como profesional?');
+      expect(document.querySelector('.convo-ask').textContent).toContain('¿Rellenas como cliente o como profesional?');
       expect(document.querySelectorAll('#pages .fillspot')).toHaveLength(0);
       sideButtons()[1].click();
       await vi.waitFor(() => expect(document.querySelectorAll('#pages .fillspot').length).toBeGreaterThan(0), { timeout: 4000 });

@@ -72,7 +72,7 @@ test('the + menu adds a mark to the page', async ({ page }) => {
 
 /* The storage contract names «Fdo. La arrendadora» and «Fdo. El arrendatario». */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
-const side = (page, name) => page.locator('.toast').getByRole('button', { name, exact: true });
+const side = (page, name) => page.locator('.convo-ask').getByRole('button', { name, exact: true });
 const signatureLeft = async page => parseFloat(await page.locator('#pages .pl-sig').first().evaluate(el => el.style.left));
 
 /* Firmar por mí from the ask box («fírmalo», planned by the rules), so it runs before Rellenar por mí writes any details. */
@@ -90,8 +90,8 @@ test('without details that decide the side, Firmar por mí asks it with the role
   await dialog.getByLabel('Tu nombre').fill(DETAILS.Nombre);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
 
-  await expect(page.locator('.toast')).toContainText('¿Firmas como arrendadora o como arrendatario?');
-  await expect(page.locator('.toast button')).toHaveText(['arrendadora', 'arrendatario']);
+  await expect(page.locator('.convo-ask')).toContainText('¿Firmas como arrendadora o como arrendatario?');
+  await expect(page.locator('.convo-chips button')).toHaveText(['arrendadora', 'arrendatario']);
   await expect(page.locator('#pages .signprev')).toHaveCount(2);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
   await side(page, 'arrendadora').click();
@@ -105,7 +105,7 @@ test('without details that decide the side, Firmar por mí asks it with the role
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
   await askToSign(page, api);
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(page.locator('.toast')).not.toContainText('¿Firmas');
+  await expect(page.locator('.convo-ask')).toHaveCount(0);
   expect(await signatureLeft(page)).toBeLessThan(50);
 });
 
