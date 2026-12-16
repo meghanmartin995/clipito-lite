@@ -3,3 +3,4 @@ pytest==9.2.0
 ruff==0.17.7
 import-linter==2.17
 pyhanko==0.38.2
+pypdf==7.4.0

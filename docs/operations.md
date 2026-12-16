@@ -233,7 +233,7 @@ Sobre el commit aa08d49, en un Mac con Apple Silicon (imágenes `linux/arm64`), 
 | `clipito-class-159-web` (nginx 1.29.4) | 151 MB |
 | `clipito-class-159-api` (Python 3.12.8) | 723 MB |
 | `ollama/ollama:0.12.6` | 7,84 GB |
-| `gotenberg/gotenberg:8.15.3` | 2,68 GB |
+| `gotenberg/gotenberg:9.15.0-libreoffice` | 1,31 GB |
 | Volumen `ollama-models` con `qwen2.5:1.5b` | 986 MB |
 
 El nombre de las imágenes de la web y de la API lleva el de la carpeta del proyecto (aquí, el worktree `clipito-class-159`).
@@ -276,10 +276,10 @@ Lo que declara `render.yaml` para el conversor:
 | Ajuste | Valor |
 |---|---|
 | Nombre | `clipito-lite-gotenberg` |
-| Origen | Imagen ya construida (`runtime: image`): `docker.io/gotenberg/gotenberg:8.15.3`, la misma versión que `docker-compose.yml` |
+| Origen | Imagen ya construida (`runtime: image`): `docker.io/gotenberg/gotenberg:9.15.0-libreoffice`, la misma versión que `docker-compose.yml`. Es la variante solo con LibreOffice, sin Chromium; con LibreOffice 26.8 lee el texto de las tablas de Pages 14, que la 8.15.3 perdía |
 | Plan y región | Free, Frankfurt |
 | Puerto | Variable `PORT` = `3000`, el puerto en el que escucha Gotenberg |
-| Docker Command | `gotenberg --api-enable-basic-auth --chromium-disable-routes=true`: pide autenticación básica en todas las rutas salvo `/health` y apaga las rutas de Chromium, que la API no usa |
+| Docker Command | `gotenberg --api-enable-basic-auth`: pide autenticación básica en todas las rutas salvo `/health`. La imagen no trae Chromium, así que no hay rutas de Chromium que apagar y Gotenberg 9 no acepta `--chromium-disable-routes` |
 | Health Check Path | `/health` |
 | Usuario | `GOTENBERG_API_BASIC_AUTH_USERNAME` = `clipito-lite`, un valor fijo y no secreto; la API usa el mismo en `GOTENBERG_USERNAME` |
 | Contraseña | `GOTENBERG_API_BASIC_AUTH_PASSWORD` con `generateValue: true`: Render la genera al crear la variable y la conserva al sincronizar; la API la copia en `GOTENBERG_PASSWORD` con `fromService` en cada sincronización |
@@ -296,7 +296,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 
 **Conversor creado a mano en otro workspace (limpieza opcional).** El despliegue no lo necesita: la API usa el del Blueprint, y dejarlo no rompe nada. Si existe un `clipito-lite-gotenberg` creado a mano en otro workspace, se puede borrar en **Settings > Delete Web Service** de ese workspace la próxima vez que alguien entre en el panel. La única excepción es que ocupe el nombre y el del Blueprint reciba un sufijo: entonces se aplica el párrafo anterior.
 
-**Cambiar de versión.** Se cambia la etiqueta de la imagen en `docker-compose.yml` y, a la vez, en `image.url` de `render.yaml`. Con el push a `staging`, Render sincroniza el Blueprint y despliega la nueva.
+**Cambiar de versión.** Se cambia la etiqueta de la imagen en `docker-compose.yml` y, a la vez, en `image.url` de `render.yaml`. Con el push a `staging`, Render sincroniza el Blueprint y despliega la nueva. Para volver a la 8.15.3 se revierte el commit del cambio (imagen y `dockerCommand`, que con la 8 era `gotenberg --api-enable-basic-auth --chromium-disable-routes=true`) y se hace push a `staging`; si hace falta antes, **Deploys** de `clipito-lite-gotenberg` > **Rollback** al último deploy de la 8.15.3. Con la 8.15.3 los `.pages` de Pages 14 vuelven a salir sin el texto de las tablas.
 
 ## Volver atrás
 
