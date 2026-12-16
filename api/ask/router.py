@@ -1,11 +1,23 @@
-"""Entrada HTTP de la caja de peticiones: `POST /api/ask`."""
+"""Entrada HTTP de la caja de peticiones: `POST /api/ask`.
+
+Con `Accept: text/event-stream`, la respuesta llega en streaming (SSE): eventos `step` (una
+herramienta que el modelo empieza a llamar) y `text` (el borrador de la respuesta) mientras
+el modelo escribe, y al final un `result` con el mismo cuerpo que la respuesta JSON, ya
+validado, o un `error` con el código y el cuerpo que tendría la respuesta JSON. La web solo
+ejecuta las llamadas de `result`.
+"""
 
 from __future__ import annotations
 
+import json
+import logging
+import queue
+import threading
+from collections.abc import Callable, Iterator
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StrictBool
 
 from api.ask.application import (
@@ -19,7 +31,10 @@ from api.ask.application import (
 )
 from api.ask.wiring import get_answer_ask, own_key_answer_ask
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
+EVENT_STREAM = "text/event-stream"
 
 _STATUS_BY_KIND = {
     "VALIDATION": 422,
@@ -74,6 +89,8 @@ class AskBody(BaseModel):
     # Lo que no es una página del documento: hoy, el estado del envío a firmar (#129).
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
     items: list[ItemIn] | None = Field(default=None, max_length=MAX_ITEMS)
+    # Modelo que elige la persona; solo estos dos nombres. Sin él, Sonnet.
+    model: Literal["sonnet", "haiku"] | None = None
 
 
 class ToolCall(BaseModel):
@@ -85,6 +102,8 @@ class TranslationOut(BaseModel):
     language: str
     text: str
     partial: bool = False
+    # El modelo que tradujo, que puede no ser el que planeó (traduce siempre Haiku).
+    model: str | None = None
 
 
 class AskResponse(BaseModel):
@@ -106,7 +125,8 @@ def ask(
     ],
     answer_ask: Annotated[AnswerAsk, Depends(get_answer_ask)],
     x_api_key: Annotated[str | None, Header(alias="X-Api-Key")] = None,
-) -> AskResponse | JSONResponse:
+    accept: Annotated[str | None, Header()] = None,
+) -> AskResponse | JSONResponse | StreamingResponse:
     ip = http_request.client.host if http_request.client else "unknown"
     own_key = _own_key(x_api_key)
     try:
@@ -134,23 +154,51 @@ def ask(
                     for item in body.items
                 ]
             ),
+            model_choice=body.model or "",
         )
+    except AskError as error:
+        return _error_response(error)
+
+    def run(on_event: Callable[[dict], None] | None = None) -> AskResponse:
+        # Sin streaming, la llamada de siempre, sin avisos.
+        extra = {} if on_event is None else {"on_event": on_event}
         if own_key:
             with own_key_answer_ask(own_key) as own_key_use_case:
-                answer = own_key_use_case.answer(command)
-        else:
-            answer = answer_ask.answer(command)
-    except AskError as error:
-        return JSONResponse(
-            status_code=_STATUS_BY_KIND.get(error.kind, 400),
-            content={"detail": error.message, "error": error.code.lower()},
+                return _response(own_key_use_case.answer(command, **extra))
+        return _response(answer_ask.answer(command, **extra))
+
+    if EVENT_STREAM in (accept or ""):
+        return StreamingResponse(
+            _event_stream(run, bool(own_key)),
+            media_type=EVENT_STREAM,
+            # Sin caché ni búfer de proxy: cada evento sale en cuanto se escribe.
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+    try:
+        return run()
+    except AskError as error:
+        return _error_response(error)
     except ModelKeyRejected as error:
         if not own_key:
             raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error
         raise HTTPException(401, detail=_KEY_REJECTED_DETAIL) from error
     except ModelUnavailable as error:
         raise HTTPException(502, detail=_MODEL_ERROR_DETAIL) from error
+
+
+def _error_content(error: AskError) -> tuple[int, dict[str, str]]:
+    return (
+        _STATUS_BY_KIND.get(error.kind, 400),
+        {"detail": error.message, "error": error.code.lower()},
+    )
+
+
+def _error_response(error: AskError) -> JSONResponse:
+    status, content = _error_content(error)
+    return JSONResponse(status_code=status, content=content)
+
+
+def _response(answer: Any) -> AskResponse:
     return AskResponse(
         blocked=answer.blocked,
         message=answer.message,
@@ -162,3 +210,50 @@ def ask(
         ),
         route=answer.route,
     )
+
+
+def _failure(error: BaseException, own_key: bool) -> tuple[int, dict[str, str]]:
+    """Código y cuerpo que tendría la respuesta JSON de un error."""
+    if isinstance(error, AskError):
+        return _error_content(error)
+    if isinstance(error, ModelKeyRejected) and own_key:
+        return 401, {"detail": _KEY_REJECTED_DETAIL}
+    if isinstance(error, ModelUnavailable):
+        return 502, {"detail": _MODEL_ERROR_DETAIL}
+    return 500, {"detail": "Internal Server Error"}
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _event_stream(
+    run: Callable[[Callable[[dict], None]], AskResponse], own_key: bool
+) -> Iterator[str]:
+    """Eventos SSE de una petición: los avances del modelo y, al final, `result` o `error`.
+
+    El caso de uso corre en su propio hilo y deja cada avance en una cola; el generador los
+    escribe en orden. La respuesta validada sale solo en `result`.
+    """
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+
+    def work() -> None:
+        try:
+            events.put(("result", run(lambda event: events.put(("event", event)))))
+        except Exception as error:
+            if not isinstance(error, (AskError, ModelUnavailable)):
+                logger.exception("Error inesperado en la caja de peticiones")
+            events.put(("error", error))
+
+    threading.Thread(target=work, daemon=True).start()
+    while True:
+        kind, value = events.get()
+        if kind == "event":
+            yield _sse(str(value.get("type", "step")), value)
+        elif kind == "result":
+            yield _sse("result", value.model_dump())
+            return
+        else:
+            status, content = _failure(value, own_key)
+            yield _sse("error", {"status": status, **content})
+            return

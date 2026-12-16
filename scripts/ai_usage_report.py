@@ -62,6 +62,8 @@ BUILD_PENDING = (
     "Pendiente de rellenar con las cifras de los agentes que construyeron el proyecto."
 )
 NO_MODEL_OUTCOMES = ("blocked", "limited")
+# Observaciones de la llamada al modelo: `llm` desde #216; `haiku` en las trazas anteriores.
+GENERATION_NAMES = ("llm", "haiku")
 
 # Origen de cada traza. Desde la issue 104 la API pone el `environment` de Langfuse:
 # `production` en Render, `eval` y `loadtest` por el prefijo del `X-Client-Id` y
@@ -514,7 +516,7 @@ def summarize(
                     and metadata.get("outcome") not in NO_MODEL_OUTCOMES
                 ):
                     stats.latencies.append(latency)
-            elif name == "haiku":
+            elif name in GENERATION_NAMES:
                 tokens_in, tokens_out, cache_read, cache_write = _tokens(observation)
                 stats.input_tokens += tokens_in
                 stats.output_tokens += tokens_out

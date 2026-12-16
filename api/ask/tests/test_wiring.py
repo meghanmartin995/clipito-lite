@@ -176,10 +176,31 @@ def test_model_with_key_is_claude_haiku_by_default():
 def test_unknown_anthropic_model_falls_back_to_haiku(caplog):
     with caplog.at_level(logging.WARNING):
         model = wiring.model_from_env(
-            {"ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_MODEL": "claude-opus-5-5"}
+            {"ANTHROPIC_API_KEY": "sk-test", "ANTHROPIC_MODEL_HAIKU": "claude-opus-5-5"}
         )
     assert model._model == "claude-haiku-5-5"
-    assert "ANTHROPIC_MODEL" in caplog.text
+    assert "ANTHROPIC_MODEL_HAIKU" in caplog.text
+
+
+def test_model_choices_are_sonnet_and_haiku_with_one_client():
+    haiku = wiring.model_from_env({"ANTHROPIC_API_KEY": "sk-test"})
+    models = wiring.model_choices(haiku, {})
+    assert models["haiku"] is haiku
+    assert models["sonnet"]._model == "claude-sonnet-5-5"
+    assert models["sonnet"].client is haiku.client
+
+
+def test_unknown_sonnet_model_falls_back_to_sonnet(caplog):
+    haiku = wiring.model_from_env({"ANTHROPIC_API_KEY": "sk-test"})
+    with caplog.at_level(logging.WARNING):
+        models = wiring.model_choices(haiku, {"ANTHROPIC_MODEL_SONNET": "gpt-x"})
+    assert models["sonnet"]._model == "claude-sonnet-5-5"
+    assert "ANTHROPIC_MODEL_SONNET" in caplog.text
+
+
+def test_ollama_has_no_model_choices():
+    model = wiring.model_from_env({"OLLAMA_URL": "http://ollama:11434"})
+    assert wiring.model_choices(model, {}) is None
 
 
 # --- Clave propia ---
@@ -239,7 +260,8 @@ def own_wiring(monkeypatch):
         return client
 
     monkeypatch.setattr(wiring, "build_client", build_client)
-    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL_SONNET", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL_HAIKU", raising=False)
     monkeypatch.delenv("ASK_OWN_KEY_LIMIT", raising=False)
     wiring._own_key_usage.cache_clear()
     yield built, client
@@ -251,7 +273,8 @@ def test_own_key_answer_ask_builds_claude_with_that_key(own_wiring):
     with wiring.own_key_answer_ask("sk-propia") as use_case:
         assert built == ["sk-propia"]
         assert use_case._model._client is client
-        assert use_case._model._model == "claude-haiku-5-5"
+        assert use_case._model._model == "claude-sonnet-5-5"
+        assert use_case._translator._model == "claude-haiku-5-5"
         assert use_case._limits.client == 100
         assert use_case._limits.app == sys.maxsize
 

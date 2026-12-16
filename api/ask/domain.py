@@ -22,6 +22,14 @@ MAX_REQUEST_CHARS = 1_000
 # de citas (`SEND_STATUS_HEADING` de api/guards/output.py) la reconoce.
 SEND_STATUS_HEADING = "Estado del envío a firmar de este documento:"
 MONTHLY_BUDGET_USD = 10.0
+# Modelos que la persona elige en la caja (#216): Sonnet, por defecto, o Haiku. La API solo
+# acepta estos nombres; los ids de Anthropic de cada uno salen del entorno (`api/ask/wiring.py`).
+MODEL_CHOICES = ("sonnet", "haiku")
+DEFAULT_MODEL_CHOICE = "sonnet"
+# Con el gasto del mes en el 70 % del presupuesto o más, la caja usa Haiku aunque se pida
+# Sonnet: el resto del mes sigue respondiendo con lo que queda.
+FALLBACK_MODEL_CHOICE = "haiku"
+FALLBACK_BUDGET_SHARE = 0.7
 
 BLOCKED_MESSAGE = "Solo puedo ayudarte con este documento"
 LIMIT_MESSAGE = "Límite de hoy alcanzado"
@@ -101,7 +109,8 @@ def compose_document(
 _PAGE_MARK = re.compile(r"^(\[Página \d+( \(actual\))?\]|Página \d+( \(actual\))?)$")
 # Encabezado de página del texto que llega, con corchetes o sin ellos (la web de antes de #127).
 _PAGE_HEADING = re.compile(
-    r"^[ \t]*\[?[ \t]*Página[ \t]+(\d+)(?:[ \t]*\(actual\))?[ \t]*\]?[ \t]*$", re.MULTILINE
+    r"^[ \t]*\[?[ \t]*Página[ \t]+(\d+)(?:[ \t]*\(actual\))?[ \t]*\]?[ \t]*$",
+    re.MULTILINE,
 )
 
 
@@ -445,7 +454,9 @@ def _check_items(items: Sequence[AddedItem], page_count: int) -> None:
         if item.type not in ITEM_TYPES:
             raise invalid_request("Un elemento añadido no tiene un tipo válido")
         if not 1 <= item.page <= page_count:
-            raise invalid_request("Un elemento añadido está en una página que no existe")
+            raise invalid_request(
+                "Un elemento añadido está en una página que no existe"
+            )
 
 
 @dataclass(frozen=True)
@@ -470,6 +481,8 @@ class AskCommand:
     pages_sent: tuple[int, ...] = ()
     # `None` si la web no manda lo añadido (una web anterior a #169); vacía si no hay nada.
     items: tuple[AddedItem, ...] | None = None
+    # Modelo que pide la persona (`MODEL_CHOICES`); vacío, el de por defecto.
+    model_choice: str = ""
 
     @property
     def document_text(self) -> str:
@@ -497,6 +510,7 @@ class AskCommand:
         has_signature: bool | None = None,
         note: str = "",
         items: Sequence[AddedItem] | None = None,
+        model_choice: str = "",
     ) -> AskCommand:
         """Valida la petición y arma el texto del documento que ve el modelo.
 
@@ -513,6 +527,8 @@ class AskCommand:
         _check_pages(pages or (), current_page, page_count)
         if items is not None:
             _check_items(items, page_count)
+        if model_choice and model_choice not in MODEL_CHOICES:
+            raise invalid_request("Modelo no admitido")
         command = cls(
             request,
             "",
@@ -522,6 +538,7 @@ class AskCommand:
             translate_on_server,
             has_signature,
             items=None if items is None else tuple(items),
+            model_choice=model_choice,
         )
         note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
@@ -796,12 +813,18 @@ _ADDED = (
     r"|(?:i|you) (?:added|put|wrote)|anadid[oa]s?|puest[oa]s?))?"
 )
 _REMOVE_TARGETS = (
-    ("cert", r"(?:(?:la|mi|the|my) )?(?:firma digital|firma (?:con|del) certificado|digital signature)"),
+    (
+        "cert",
+        r"(?:(?:la|mi|the|my) )?(?:firma digital|firma (?:con|del) certificado|digital signature)",
+    ),
     ("signature", r"(?:(?:la|mi|las|mis|tu|the|my) )?(?:firmas?|signatures?)"),
     ("initials", r"(?:(?:las|mis|la|mi|the|my) )?(?:iniciales|rubricas?|initials)"),
     ("stamp", r"(?:(?:el|mi|los|the|my) )?(?:sellos?|stamps?)"),
     ("date", r"(?:(?:la|las|the) )?(?:fechas?(?: de hoy)?|dates?)"),
-    ("check", r"(?:(?:la|las|el|los|the) )?(?:marcas?|ticks?|checks?|checkmarks?|cruz|x)"),
+    (
+        "check",
+        r"(?:(?:la|las|el|los|the) )?(?:marcas?|ticks?|checks?|checkmarks?|cruz|x)",
+    ),
     ("text", r"(?:(?:el|los|the) )?(?:textos?|texts?)"),
 )
 _REMOVE_STEP = re.compile(
@@ -842,7 +865,8 @@ def _remove(
                 return None
             where = {"page": pages[0]}
     if items is not None and not any(
-        item.type == kind and item.page == where.get("page", item.page) for item in items
+        item.type == kind and item.page == where.get("page", item.page)
+        for item in items
     ):
         return None
     return {"name": "remove_items", "input": {"type": kind, **where, "which": "all"}}
@@ -1269,7 +1293,11 @@ def clip_answers(
     for call in tool_calls:
         inputs = call.get("input") if isinstance(call, dict) else None
         text = inputs.get("text") if isinstance(inputs, dict) else None
-        if call.get("name") != "answer" or not isinstance(text, str) or len(text) < limit:
+        if (
+            call.get("name") != "answer"
+            or not isinstance(text, str)
+            or len(text) < limit
+        ):
             clipped.append(call)
             continue
         cut = text[: limit - 2]
@@ -1481,7 +1509,33 @@ def is_budget_exhausted(spend: MonthlySpend, budget: float) -> bool:
     return spend.spent >= budget
 
 
+def is_budget_tight(spend: MonthlySpend, budget: float) -> bool:
+    """Dice si el gasto del mes llegó al 70 % del presupuesto: desde ahí, Sonnet pasa a Haiku."""
+    return spend.spent >= FALLBACK_BUDGET_SHARE * budget
+
+
+def model_for(choice: str, spend: MonthlySpend | None, budget: float) -> str:
+    """El modelo que responde: el elegido, o Haiku si el gasto del mes ya está en el 70 %.
+
+    Sin gasto que mirar (la clave propia de la persona), siempre el elegido.
+    """
+    chosen = choice if choice in MODEL_CHOICES else DEFAULT_MODEL_CHOICE
+    tight = spend is not None and is_budget_tight(spend, budget)
+    return FALLBACK_MODEL_CHOICE if tight else chosen
+
+
 class SpendRepository(Protocol):
     def find(self, month: date) -> MonthlySpend: ...
 
     def record(self, month: date, cost: float) -> None: ...
+
+
+def text_reply_as_answer(tool_calls: list[dict], text: str) -> list[dict]:
+    """Una respuesta solo de texto, sin llamadas, como una `answer` con ese texto.
+
+    Con `tool_choice: auto` (Sonnet), el modelo puede responder con texto suelto; pasa por
+    los mismos chequeos que cualquier `answer`. Con alguna llamada, las llamadas tal cual.
+    """
+    if tool_calls or not (text or "").strip():
+        return tool_calls
+    return [{"name": "answer", "input": {"text": text.strip()}}]

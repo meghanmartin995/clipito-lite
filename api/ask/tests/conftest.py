@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -235,6 +235,7 @@ class Harness:
             spend=overrides.get("spend"),
             budget=overrides.get("budget"),
             translator=overrides.get("translator"),
+            models=overrides.get("models"),
         )
 
 
@@ -292,7 +293,8 @@ class FakeAnthropic:
             input_tokens=1000, output_tokens=200
         )
         self.kwargs: dict[str, Any] | None = None
-        self.messages = SimpleNamespace(create=self._create)
+        self.streamed = False
+        self.messages = SimpleNamespace(create=self._create, stream=self._stream)
 
     def _create(self, **kwargs: Any):
         self.kwargs = kwargs
@@ -302,6 +304,43 @@ class FakeAnthropic:
             content=self.content,
             usage=self.usage_fields,
         )
+
+    def _stream(self, **kwargs: Any):
+        """Como `messages.stream`: un evento por bloque y, al final, el mensaje entero."""
+        self.streamed = True
+        final = self._create(**kwargs)
+        events: list[SimpleNamespace] = []
+        for block in final.content:
+            events.append(
+                SimpleNamespace(type="content_block_start", content_block=block)
+            )
+            if block.type == "tool_use":
+                events.append(
+                    SimpleNamespace(
+                        type="input_json", partial_json="", snapshot=block.input
+                    )
+                )
+            elif block.type == "text":
+                events.append(SimpleNamespace(type="text", snapshot=block.text))
+        return FakeStream(events, final)
+
+
+class FakeStream:
+    def __init__(self, events: list, final: Any) -> None:
+        self.events = events
+        self.final = final
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+    def __iter__(self):
+        return iter(self.events)
+
+    def get_final_message(self) -> Any:
+        return self.final
 
 
 def tool_use(name: str, input: dict) -> SimpleNamespace:

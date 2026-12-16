@@ -14,6 +14,8 @@ LOADTEST_CLIENT_PREFIX = "loadtest-"
 # lleva el entorno del proceso (`production`, `development` o el de la variable).
 ORIGIN_ENVIRONMENTS = {EVAL_CLIENT_PREFIX: "eval", LOADTEST_CLIENT_PREFIX: "loadtest"}
 DEFAULT_ENVIRONMENT = "development"
+# Nombre de la observación de la llamada al modelo; hasta #216 era `haiku`, el único modelo.
+GENERATION_NAME = "llm"
 
 
 def trace_environment(client_id: str, default: str = DEFAULT_ENVIRONMENT) -> str:
@@ -56,6 +58,11 @@ class LangfuseTracer:
                     "latency_seconds": trace.latency_seconds,
                     "events": trace.events,
                     "pages_sent": trace.pages_sent,
+                    # Lo que pidió la persona y lo que respondió: si no coinciden, un
+                    # evento `model_fallback` dice por qué (#216).
+                    "model_choice": trace.model_choice,
+                    "model": trace.model,
+                    "first_event_seconds": trace.first_event_seconds,
                 },
             ) as root,
         ):
@@ -77,14 +84,17 @@ class LangfuseTracer:
         }
         costs: dict[str, float] = {"total": trace.cost}
         with self._client.start_as_current_observation(
-            name="haiku",
+            name=GENERATION_NAME,
             as_type="generation",
             model=trace.model,
             input={"request": trace.request, "page_text": trace.page_text},
             output={"tool_calls": trace.model_tool_calls},
             usage_details=usage,
             cost_details=costs,
-            metadata={"prompt_version": trace.prompt_version},
+            metadata={
+                "prompt_version": trace.prompt_version,
+                "model_choice": trace.model_choice,
+            },
         ):
             pass
 

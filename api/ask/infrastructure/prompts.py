@@ -288,6 +288,14 @@ PROMPTS = {
     ),
 }
 
+# Nota que va tras el prompt cuando el modelo no admite el uso forzado de herramientas
+# (Sonnet 5.5 rechaza `tool_choice: any`): sin ella, a veces responde con texto suelto. Si
+# aun así lo hace, la aplicación trata ese texto como una `answer` y lo valida igual.
+AUTO_TOOL_NOTE = (
+    "Cada respuesta es al menos una llamada a una herramienta. Para responder, explicar "
+    "o preguntar algo usa `answer`; nunca escribas texto fuera de las herramientas."
+)
+
 # Los encabezados «[Página N]» son los de `compose_document` y de la web (`pageHeading`);
 # la web parte la traducción por ellos.
 PROMPT_TRANSLATE = (

@@ -1640,3 +1640,73 @@ def test_compare_without_common_cases_does_not_exit_worse(paths, capsys):
     assert "sin casos comunes" in (paths.results / "compare-v1-v2.md").read_text(
         "utf-8"
     )
+
+
+# --- Modelo elegido y streaming (#216) ---
+
+
+def test_model_goes_in_every_request_and_in_the_run(paths):
+    api = FakeApi()
+    code = invoke(paths, "--no-langfuse", "--model", "haiku", api=api)
+    assert code == run.EXIT_OK
+    assert {payload["model"] for payload, _ in api.asks} == {"haiku"}
+    saved = json.loads(next(paths.results.glob("run-*.json")).read_text())
+    assert saved["model_choice"] == "haiku"
+
+
+def test_unknown_model_is_rejected(paths):
+    assert invoke(paths, "--no-langfuse", "--model", "opus", api=FakeApi()) == 2
+
+
+def _sse_api(events: str, status: int = 200):
+    def handler(request):
+        return httpx.Response(
+            status,
+            content=events.encode(),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_post_streaming_reads_result_and_times_first_event():
+    body = {"blocked": False, "message": None, "tool_calls": []}
+    events = (
+        'event: step\ndata: {"type": "step", "name": "fill"}\n\n'
+        f"event: result\ndata: {json.dumps(body)}\n\n"
+    )
+    ticks = iter([0.0, 0.4, 1.5])
+    status, got, first, total = run.post_streaming(
+        _sse_api(events), "http://api.test/api/ask", {}, {}, timer=lambda: next(ticks)
+    )
+    assert (status, got) == (200, body)
+    assert first == pytest.approx(0.4)
+    assert total == pytest.approx(1.5)
+
+
+def test_post_streaming_turns_an_error_event_into_its_status():
+    events = 'event: error\ndata: {"status": 429, "detail": "x", "error": "limit_reached"}\n\n'
+    status, got, _, _ = run.post_streaming(
+        _sse_api(events), "http://api.test/a", {}, {}
+    )
+    assert status == 429
+    assert got == {"detail": "x", "error": "limit_reached"}
+
+
+def test_post_streaming_reads_json_from_an_older_api():
+    def handler(request):
+        return httpx.Response(200, json={"tool_calls": []})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    status, got, first, total = run.post_streaming(client, "http://api.test/a", {}, {})
+    assert (status, got) == (200, {"tool_calls": []})
+    assert first == total
+
+
+def test_client_timings_give_p50_and_p95():
+    cases = [{"first_event": v, "client_latency": v * 2} for v in (1.0, 2.0, 3.0, 4.0)]
+    timings = run._client_timings(cases)
+    assert timings["first_event_p50"] == 2.0
+    assert timings["first_event_p95"] == 4.0
+    assert timings["client_latency_p50"] == 4.0
+    assert run._client_timings([{"first_event": None}]) == {}
