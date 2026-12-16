@@ -1,8 +1,8 @@
 import './next-step.css';
+import { pickOption, replyKind } from '../replies.js';
 /* The next step, inside the ask box: one short line and one or two chips above the field. A chip sends its request through the box,
    the same way as typing it. A question of the app (the side to fill or sign as) shows here too, with one chip per answer;
    typing an answer that names one of them answers it as well. root is the .ask element; the row is its #nextStep. */
-const plain = text => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[¿?¡!.,]/g, '').trim();
 
 /* English of the texts below, merged into the prototype dictionary. */
 export const NEXT_EN = {
@@ -16,8 +16,10 @@ export const NEXT_EN = {
   '¿Lo firmas o lo envías?': 'Sign it or send it?',
   'Descárgalo o envíalo': 'Download it or send it',
   'Elige o escríbelo aquí': 'Pick one or type it here',
-  'Ahora, la firma.': 'Now the signature.',
-  'Firmado.': 'Signed.',
+  '¿Lo firmas tú o se lo envías a alguien?': 'Will you sign it or send it to someone?',
+  '¿Lo firmas?': 'Will you sign it?',
+  'Firmado. ¿Lo descargas o lo envías?': 'Signed. Download it or send it?',
+  '¿Lo descargas o lo envías?': 'Download it or send it?',
 };
 
 /* What the box offers in each state of the main button: the placeholder, the line and the chips (label and the request it sends).
@@ -30,9 +32,9 @@ export function nextFor(mode, { canSend = true, photo = false } = {}) {
   const withSend = list => list.filter(c => canSend || c !== SEND);
   if (mode === 'fill') return { placeholder: 'Escribe «rellénalo» o pregunta lo que quieras', line: '', chips: [FILL, SIGN] };
   if (mode === 'missing') return { placeholder: 'Escribe el dato que falta', line: '', chips: [SIGN] };
-  if (mode === 'sign') return { placeholder: '¿Lo firmas o lo envías?', line: 'Ahora, la firma.', chips: withSend([SIGN, SEND]) };
-  if (mode === 'send') return { placeholder: 'Descárgalo o envíalo', line: 'Firmado.', chips: [SEND, DOWNLOAD] };
-  return { placeholder: 'Descárgalo o envíalo', line: photo ? '' : 'Firmado.', chips: withSend([DOWNLOAD, SEND]) };
+  if (mode === 'sign') return { placeholder: '¿Lo firmas o lo envías?', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };
+  if (mode === 'send') return { placeholder: 'Descárgalo o envíalo', line: 'Firmado. ¿Lo descargas o lo envías?', chips: [SEND, DOWNLOAD] };
+  return { placeholder: 'Descárgalo o envíalo', line: photo ? '' : canSend ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
 }
 
 /* root: the document; convo: the conversation view (its ask and endAsk); send(request, action): the box sends a chip's request;
@@ -45,7 +47,7 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
 
   function paint({ line, chips }) {
     row.innerHTML = '';
-    row.hidden = asked !== null || (!line && !chips.length);
+    row.hidden = asked !== null || !line || !chips.length; // the next step is a message of the chat: a line and its chips
     if (row.hidden) return;
     if (line) {
       const text = root.createElement('span');
@@ -79,20 +81,22 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     box.classList.add('asking');
     row.hidden = true;
     convo.ask(text, options.map(option => ({ label: option.label, fn: () => answer(option) })), pending());
+    asked.text = text;
     input.placeholder = 'Elige o escríbelo aquí';
     return end;
   }
 
-  function settle() {
+  function settle(answered) {
     asked = null;
     box.classList.remove('asking');
-    convo.endAsk();
+    convo.endAsk({ answered });
     if (last) show(last);
   }
 
-  function answer(option) {
+  function answer(option, said = option.label) {
     if (!asked) return;
-    settle();
+    settle(true);
+    convo.note?.('me', said);
     option.fn();
   }
 
@@ -104,23 +108,37 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     close?.();
   }
 
-  /* A typed answer: a request that names one option answers the question and goes nowhere else. Runs before the box and the
-     document's capture listeners see the submit; any other request ends the question and goes to the box as usual. */
+  /* A typed answer: a reply that names one option («arrendatario», «soy el inquilino», «el que alquila») answers the question and
+     goes nowhere else. Runs before the box and the document's capture listeners see the submit. «para», «cancelar» end the question;
+     any other request goes to the box as usual and the question comes back under its answer (resume). */
   window.addEventListener('submit', event => {
     if (event.target !== form || !asked) return;
-    const typed = plain(input.value);
+    const typed = input.value.trim();
     if (!typed) return;
-    const words = typed.split(/\s+/);
-    const option = asked.options.find(o => plain(o.label) === typed) || asked.options.find(o => words.includes(plain(o.label)))
-      || asked.options.find(o => typed.includes(plain(o.label)));
-    if (!option) return end();
+    const at = pickOption(typed, asked.options.map(o => o.label));
+    if (at < 0) {
+      if (replyKind(typed) === 'stop') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        convo.note?.('me', typed);
+        end();
+      }
+      return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    answer(option);
+    answer(asked.options[at], typed);
   }, true);
   root.addEventListener('keydown', event => { if (event.key === 'Escape') end(); });
 
-  return { show, ask, end, isAsking: () => asked !== null };
+  /* After a request the question did not take: the same question again, under its answer. */
+  function reask() {
+    if (asked) convo.reask?.();
+  }
+
+  return { show, ask, end, reask, isAsking: () => asked !== null };
 }

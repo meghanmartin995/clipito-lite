@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { PDFDocument, PDFDict, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { askBox, drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp, thumbnails } from '../fixtures/app.js';
+import { CONSENT, agreeAndReturn, askBox, drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp, thumbnails } from '../fixtures/app.js';
 
 /* A signing link opened on a computer: the whole app with the document, Firmar y devolver as the main button and No firmar beside it. */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
@@ -85,11 +85,34 @@ test('on a computer the link opens the app; Tu firma opens on Dibujar, she draws
   await expect(dialog.locator('.seg3 button')).toHaveText(['Dibujar', 'Escribir', 'Móvil']);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
 
-  await signBackInApp(laura);
+  // she has to tick that she agrees to sign electronically before it goes back
+  await pressMain(laura, 'Firmar y devolver', () => expect(dialog.getByRole('heading', { name: 'Tu firma' })).toBeVisible({ timeout: 4000 }));
+  await drawSignature(laura);
+  await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
+  await expect(dialog.getByRole('checkbox', { name: CONSENT })).not.toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Firmar y devolver', exact: true })).toBeDisabled();
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(0);
+  await agreeAndReturn(laura);
   await expect(laura.getByRole('button', { name: 'Descargar tu copia' })).toBeVisible();
   expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(1);
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')[0].body.consent).toBe(true);
+  // the history of the send: sent, opened once, consent and signed
+  expect(api.signRequests.requests[0].record.events.map(e => e.type)).toEqual(['sent', 'opened', 'consent', 'signed']);
   await expect(laura.getByRole('button', { name: 'No firmar' })).toBeHidden();
   await expectSignedBack(page, api);
+});
+
+test('on a computer her site is a «Firma aquí» button: from the keyboard it opens Tu firma', async ({ page, browser, api }) => {
+  const link = await sendToLaura(page);
+  const laura = await openAsSigner(browser, api, link);
+  const site = laura.getByRole('button', { name: 'Firma aquí', exact: true });
+  await expect(site).toBeVisible();
+  const pill = site.locator('.signpill');
+  await expect(pill).toHaveText('Firma aquí');
+  expect(await pill.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(108, 99, 230)');
+  await site.focus();
+  await laura.keyboard.press('Enter');
+  await expect(laura.getByRole('dialog').getByRole('heading', { name: 'Tu firma' })).toBeVisible();
 });
 
 test('on a computer she can type her name instead', async ({ page, browser, api }) => {
@@ -129,8 +152,9 @@ test('on a computer she can sign with her phone: the QR of Móvil, the finger on
   await expect(phone.getByText('Firma enviada')).toBeVisible();
   await phoneContext.close();
 
-  // the computer collects it and the document goes back with it, as with a signature drawn there
-  await expect(laura.getByText('¡Firmado!')).toBeVisible({ timeout: 10_000 });
+  // the computer collects it; she agrees to sign electronically and the document goes back with it, as with a signature drawn there
+  await expect(dialog.getByRole('checkbox', { name: CONSENT })).toBeVisible({ timeout: 10_000 });
+  await agreeAndReturn(laura);
   expect(api.signRequests.requests.some(item => item.kind === 'signature')).toBe(false);
   await expectSignedBack(page, api);
 });

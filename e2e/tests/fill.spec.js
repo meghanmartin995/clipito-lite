@@ -1,7 +1,7 @@
 import { PDFArray, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { FORM, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { DETAILS, answerInChat, downloadPdf, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 const LONG_ADDRESS = 'Calle de la Reina Mercedes de las Nieves y del Valle de los Gnomos Encantados número 123, bloque 4, escalera B, piso 5º puerta C, 47008 Valladolid';
@@ -33,14 +33,15 @@ test('the box shows the first step and its Rellenar chip fills, kept as a turn o
   const chips = page.locator('#nextStep button');
   await expect(chips).toHaveText(['Rellenar', 'Firmar']);
   await chips.first().click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await fillDetails(page);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await answerInChat(page);
   await expect(page.locator('#pages').getByText(DETAILS.Nombre)).toBeVisible();
   await expect(box).toHaveAttribute('placeholder', '¿Lo firmas o lo envías?');
   await expect(chips).toHaveText(['Firmar', 'Enviar']);
-  await expect(page.locator('.convo-handle')).toHaveText('Conversación (1)');
+  // the fill ran in the expanded chat, which folds at «Listo»; Ampliar shows it again, kept as a turn
+  await expect(page.locator('#askOut')).toContainText('Listo. Revisa los huecos.');
+  await expect(page.locator('.ask')).not.toHaveClass(/convo-wide/);
+  await page.getByRole('button', { name: 'Ampliar' }).click();
+  await expect(page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' }).locator('.convo-req')).toHaveText(['Rellénalo']);
   expect(api.callsTo('POST', '/api/ask')).toHaveLength(0); // the API plans «Rellénalo» by rules into this same step: it runs here
 });
 
@@ -50,20 +51,27 @@ test('Rellenar por mí asks for the details the first time and fills the second 
   const dialog = page.getByRole('dialog');
   const pages = page.locator('#pages');
 
-  // First time: nothing is saved, so the app asks before it fills.
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await expect(dialog.getByRole('heading')).toHaveText('Este documento pide 6 datos');
+  // First time: nothing is saved, so the box asks before it fills, one detail at a time; no window opens.
+  await pressMain(page, 'Rellenar por mí', () => expect(page.locator('#askOut .guide')).toContainText('¿Tu nombre completo?', { timeout: 2000 }));
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#askIn')).toHaveAttribute('placeholder', 'Tu nombre completo');
   await expect(pages.getByText(DETAILS.Nombre)).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#askOut .guide')).toHaveCount(0);
   await fillFirstTime(page);
   await expect(pages.getByText(DETAILS.Nombre)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Firmar por mí' })).toBeVisible();
 
-  // Second time: a new document is filled with the saved details, without a window.
+  // Second time: the box shows the saved details it will use; nothing is written before Usar, and no window opens.
   await page.reload();
   await openPdf(page, FORM);
-  await pressMain(page, 'Rellenar por mí', () => expect(pages.getByText(DETAILS.Nombre)).toBeVisible({ timeout: 2000 }));
+  const ask = page.locator('#askOut .guide');
+  await pressMain(page, 'Rellenar por mí', () => expect(ask).toContainText(`Voy a usar: Nombre ${DETAILS.Nombre}`, { timeout: 2000 }));
   await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.locator('#pages .fillspot')).toHaveCount(0);
+  await ask.getByRole('button', { name: 'Usar', exact: true }).click();
+  await expect(pages.getByText(DETAILS.Nombre)).toBeVisible();
   for (const value of Object.values(DETAILS)) await expect(pages.getByText(value)).toBeVisible();
 
   // "Nombre del alumno" is not one of the saved details: it stays empty in the downloaded PDF.
@@ -115,11 +123,8 @@ test('a long address in a form field shows whole, in a smaller size, in the PDF'
   const medium = 'Calle de la Reina Mercedes 123, bloque 4, escalera B, 47008 Valladolid';
   await openApp(page);
   await openPdf(page, SIESTA);
-  const dialog = page.getByRole('dialog');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await fillDetails(page, { ...DETAILS, Domicilio: medium });
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await pressMain(page, 'Rellenar por mí', () => expect(page.locator('#askOut .guide')).toBeVisible({ timeout: 2000 }));
+  await answerInChat(page, { ...DETAILS, Domicilio: medium });
   const { pdf } = await downloadPdf(page);
   const field = pdf.getForm().getTextField('domicilio');
   expect(field.getText()).toBe(medium);
@@ -146,4 +151,35 @@ test('the values of a contract sit on the lines of their labels, not a row below
   for (const [key, label] of [['name', /^Nombre/], ['dni', /^DNI\/NIE/]]) {
     expect(Math.abs(await offsetFromLabel(page, key, label)), key).toBeLessThan(3);
   }
+});
+
+/* How far the bottom of a value's letters sits below the bottom of its label's letters, in CSS pixels: 0 when both stand on one baseline. */
+const textBelowLabel = (page, key, label) => page.evaluate(([key, source]) => {
+  const sheet = [...document.querySelectorAll('#pages .sheet')].find(sh => sh.querySelector(`.fillspot[data-k="${key}"]`));
+  const range = document.createRange();
+  range.selectNodeContents(sheet.querySelector(`.fillspot[data-k="${key}"]`));
+  const value = [...range.getClientRects()].filter(r => r.width > 0);
+  const text = [...sheet.querySelectorAll('.pdftext span')].find(s => new RegExp(source).test(s.textContent)).getBoundingClientRect();
+  return Math.max(...value.map(r => r.bottom)) - text.bottom;
+}, [key, label.source]);
+
+test('a value stands on its label\'s line, also after typing in it and with the <br> Safari adds to an edited spot', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  const fields = [['name', /^Nombre/], ['dni', /^DNI\/NIE/]];
+  for (const [key, label] of fields) expect(Math.abs(await textBelowLabel(page, key, label)), key).toBeLessThan(2);
+  const spot = page.locator('#pages .fillspot[data-k="name"]');
+  await spot.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Meghan Martin');
+  await expect(spot).toHaveText('Meghan Martin');
+  expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'typed').toBeLessThan(2);
+  // the <br> stays while it is drawn (Safari puts one there) and goes on the next input, the caret at the end
+  await spot.evaluate(el => el.append(document.createElement('br')));
+  expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'with a <br>').toBeLessThan(2);
+  await page.keyboard.type('!');
+  await expect(spot).toHaveText('Meghan Martin!');
+  expect(await spot.evaluate(el => el.innerHTML)).toBe('Meghan Martin!');
+  expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'after the <br> went').toBeLessThan(2);
 });

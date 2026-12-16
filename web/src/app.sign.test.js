@@ -3,6 +3,7 @@ import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { answerDetails, pressUseWhile } from './test-support/details-chat.js';
 import { makePdf, asFile } from './test-support/fixtures.js';
 import { DRAWN_PNG, drawSignature, stubCanvas } from './test-support/signature.js';
 
@@ -39,6 +40,7 @@ beforeAll(async () => {
   actions = await import('./actions.js');
   const { start } = await import('./prototype/app.js');
   start();
+  pressUseWhile(); // saved details show in the box first («Voy a usar»): these tests press Usar at once
 });
 
 beforeEach(async () => {
@@ -113,6 +115,8 @@ describe('signing a real pdf in the app', () => {
     // each preview carries its «Firma aquí» flag, and pressing the flag is pressing the preview
     expect([...document.querySelectorAll('#pages .signprev .signtab')].map(t => t.textContent)).toEqual(['Firma aquí', 'Firma aquí']);
     expect(right.querySelector('.signtab').getAttribute('aria-hidden')).toBe('true');
+    expect(right.querySelector('.signtab').classList.contains('signpill')).toBe(true); // a solid button with a pen, not a paper flag
+    expect(right.querySelector('.signtab svg')).not.toBeNull();
     right.querySelector('.signtab').click();
     expect(await out).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });

@@ -44,17 +44,30 @@ export function textItem(pasted, at = { x: 50, y: 62 }) {
 /* What the PDF download draws, as the prototype's CSS sizes it (see styles.css): sizes are fractions of the page width, each times the element's scale s. */
 const INK = { black: '#1c1b22', blue: '#1f2a6b' };
 const PEN = '#1f2a6b';
-const STAMP_INK = '#2a3a9a';
+/* The company stamp's inks and shapes, as the Clipito Mac app makes them (stamp-art.js draws it). */
+export const STAMP_INKS = { blue: '#24398f', violet: '#4a2c86', black: '#1c1c22', red: '#a8232a' };
+export const STAMP_SHAPES = ['rect', 'round', 'oval'];
+const STAMP_FIELDS = ['name', 'cif', 'address', 'city', 'phone'];
+export const STAMP_PAGE_PT = 595; // the stamp keeps its real size on an A4 page: its width in points over this is its width over the page
+
+/* What a stamp shows, from a placed or saved stamp: { shape, ink, name, cif, address, city, phone }. A stamp saved before shapes and inks
+   ({ name, cif, city }) is a blue rectangular one. */
+export function stampSpec(item = {}) {
+  const spec = { shape: STAMP_SHAPES.includes(item.shape) ? item.shape : 'rect', ink: STAMP_INKS[item.ink] ? item.ink : 'blue' };
+  for (const f of STAMP_FIELDS) spec[f] = String(item[f] ?? '').trim();
+  return spec;
+}
+export const stampEmpty = spec => STAMP_FIELDS.every(f => !spec[f]);
 const CERT_INK = '#000000'; // AutoFirma's default visible signature: black text (pdfLayer2FontColor = black)
 const CERT_WIDTH = 0.36; // the certificate stamp's box, as .pl-cert .cert in styles.css (36cqw)
-const SIZE = { text: 0.0215, hand: 0.06, drawn: 0.09, check: 0.034, stamp: 0.019, cert: 0.0145 };
+const SIZE = { text: 0.0215, hand: 0.06, drawn: 0.09, check: 0.034, cert: 0.0145 };
 const MIN_WIDTH_EM = 8;
 /* What Helvetica in a PDF can write: Latin-1 and the extra Windows-1252 marks. */
 const WRITABLE = /^[\n\u0020-\u007E\u00A0-\u00FF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]*$/;
 
 /* saved: { png, text, ink, initials, today, withCertificate }. Returns a description of what to draw, or null when there is nothing to draw:
    { kind: 'text' | 'textimage', x, y, lines, size, bold, color, align, minWidth }, { kind: 'hand', x, y, text, ink, size },
-   { kind: 'drawn', x, y, h, src }, { kind: 'check' | 'cross', x, y, size, color }, { kind: 'stamp', x, y, size, lines, color }
+   { kind: 'drawn', x, y, h, src }, { kind: 'check' | 'cross', x, y, size, color }, { kind: 'stampart', x, y, s, spec } (the stamp's picture at scale s)
    or { kind: 'certstamp', x, y, size, width, lines, color } (the certificate's text, wrapped to width).
    x and y are the centre in fractions of the page; every size is a fraction of the page width. */
 export function toDrawable(item, saved = {}) {
@@ -74,8 +87,8 @@ export function toDrawable(item, saved = {}) {
     case 'ini': return saved.initials ? { ...at, kind: 'hand', text: saved.initials, ink: PEN, size: SIZE.hand * s } : null;
     case 'check': return { ...at, kind: item.cross ? 'cross' : 'check', size: SIZE.check * s, color: PEN };
     case 'stamp': {
-      const lines = [item.name, item.cif, item.city].map(v => String(v ?? '').trim().toUpperCase());
-      return lines[0] || lines[1] || lines[2] ? { ...at, kind: 'stamp', size: SIZE.stamp * s, lines: lines.filter(Boolean), color: STAMP_INK } : null;
+      const spec = stampSpec(item);
+      return stampEmpty(spec) ? null : { ...at, kind: 'stampart', s, spec };
     }
     case 'cert': return saved.withCertificate && item.lines?.length ? { ...at, kind: 'certstamp', size: SIZE.cert * s, width: CERT_WIDTH * s, lines: item.lines, color: CERT_INK } : null;
     default: return null;

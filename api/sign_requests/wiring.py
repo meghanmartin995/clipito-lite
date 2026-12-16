@@ -52,6 +52,9 @@ class UseCases:
     forget: ForgetSent
     share: ShareDocument
     find_shared: FindShared
+    # El almacén y la clave, para los códigos para firmar (`code_wiring`), que guardan aparte con la misma clave.
+    store: SignRequestStore | None = None
+    cipher: Cipher | None = None
 
 
 def creation_limit_from_env(environ: Mapping[str, str]) -> int:
@@ -118,6 +121,8 @@ def build_use_cases(environ: Mapping[str, str]) -> UseCases:
         forget=ForgetSent(store, clock, cipher),
         share=ShareDocument(store, clock, cipher, tokens, limit),
         find_shared=FindShared(store, clock, cipher),
+        store=store,
+        cipher=cipher,
     )
 
 

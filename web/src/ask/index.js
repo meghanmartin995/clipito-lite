@@ -49,6 +49,22 @@ export function showConversation() {
   active?.refreshConversation();
 }
 
+/* Expands the box into the conversation panel: Rellenar por mí runs as a conversation in it. */
+export function openChat() {
+  active?.openChat();
+}
+
+/* Folds it again when the fill ends, unless the person expanded it herself. */
+export function foldChat() {
+  active?.foldChat();
+}
+
+/* A message of this visit in the chat: who 'me' (what the person answered, typed or chosen) or 'app' (a question of the app,
+   kept in the thread once it is answered). */
+export function chatNote(who, text) {
+  active?.note(who, text);
+}
+
 /* The next step in the box: the placeholder, one short line and its chips for the state of the main button
    (fill, missing, sign, send or download; opts: { canSend, photo }). */
 export function showNext(mode, opts) {
@@ -196,8 +212,11 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     if (!talks.has(key)) talks.set(key, readConversation(found));
     return talks.get(key);
   }
+  let lastKey = null;
   async function refreshConversation() {
     const key = documentKey();
+    if (lastKey !== null && key !== lastKey) convoView.reset(); // another document: the notes of this visit stay with the one before
+    lastKey = key;
     const conversation = await conversationOf(key);
     if (key === documentKey()) shown(conversation);
   }
@@ -270,7 +289,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     if (result?.ok === false && result.reason === 'cancelled') return { kind: 'stopped', ran: [], cancelled: { name: action, input }, result: { toolCalls: [] } };
     return { kind: 'done', steps: 1, ran: [{ name: action, input }], result: { toolCalls: [] } };
   }
-  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next };
+  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next, openChat: () => convoView.open({ force: true }), foldChat: () => convoView.foldIfApp(), note: (who, text) => convoView.note(who, text) };
 
   // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {
@@ -290,6 +309,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     sending = true;
     running = request;
     remember(request);
+    convoView.begin(request);
     view.clearInput();
     view.startWaiting();
     const start = undoDepth();
@@ -338,8 +358,10 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
       toast(GENERIC_WARNING);
     } finally {
       sending = false;
-      // the guided fill's question comes back once, under the answer
+      convoView.settle();
+      // the guided fill's question comes back once, under the answer; so does a question of the app with chips
       if (declined) resume();
+      next.reask();
     }
   }
 

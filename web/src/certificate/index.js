@@ -15,7 +15,7 @@ import { wrapKey, unwrapKey } from './key-wrap.js';
 import { notCertificate, touchFailed, CertificateError, STORAGE_FAILED, TOUCH_CANCELLED, TOUCH_FAILED } from './errors.js';
 import { captureError } from '../sentry.js';
 import { showStatus, CHECKING_CERTIFICATE, CHECKING_HINT, SIGNING, LONG_HINT, TIMESTAMPING, TIMESTAMP_HINT } from '../status/index.js';
-import { TITLE, SIGN, CANCEL, SIGNED, SIGNED_NOT_SAVED, SIGNED_NO_TIMESTAMP, SIGNED_NOT_SAVED_NO_TIMESTAMP, INVALID, ERROR_TEXT, GENERIC } from './strings.js';
+import { TOUCH_NOT_KEPT, TITLE, SIGN, CANCEL, SIGNED, SIGNED_NOT_SAVED, SIGNED_NO_TIMESTAMP, SIGNED_NOT_SAVED_NO_TIMESTAMP, INVALID, ERROR_TEXT, GENERIC } from './strings.js';
 
 export { CERT_EN } from './strings.js';
 export { isCertificateName };
@@ -128,22 +128,37 @@ async function unlockCertificate(given) {
   }
 }
 
-/* Creates the passkey (Touch ID) and encrypts the private key with it. Returns the record to keep, or null when the person
-   cancels or the browser gives no PRF: signing goes on with the password, and nothing is kept. */
-async function rememberKey(cert) {
-  let prf;
-  let plain;
+let madePasskey = null; // { credentialId, prf } made on a click whose password was wrong: the next try uses it, so no second passkey is made
+
+/* Creates the passkey (Touch ID): { credentialId, prf }, or null when the person cancels or the browser gives no PRF (signing goes on
+   with the password, and nothing is kept). It is the first step of the click on Firmar: Safari only shows Touch ID while the click
+   is fresh, not after reading the certificate and asking whether it is revoked. */
+async function makePasskey() {
+  if (madePasskey) return madePasskey;
   try {
-    const made = await createPasskey();
-    prf = made.prf;
-    plain = keyBytes(cert.key);
-    const { iv, ciphertext } = await wrapKey(prf, plain, made.credentialId);
-    return { credentialId: made.credentialId, iv, ciphertext, chain: chainBytes(cert.chain) };
+    madePasskey = await createPasskey();
+    return madePasskey;
   } catch (e) {
     if (!(e instanceof CertificateError) || ![TOUCH_CANCELLED, TOUCH_FAILED].includes(e.code)) captureError(e);
+    if (e instanceof CertificateError && e.code === TOUCH_FAILED) host.toast(TOUCH_NOT_KEPT);
+    return null;
+  }
+}
+
+/* Encrypts the private key with the passkey's PRF. Returns the record to keep, or null. The PRF output is zeroed here. */
+async function rememberKey(made, cert) {
+  if (!made) return null;
+  if (madePasskey === made) madePasskey = null;
+  let plain;
+  try {
+    plain = keyBytes(cert.key);
+    const { iv, ciphertext } = await wrapKey(made.prf, plain, made.credentialId);
+    return { credentialId: made.credentialId, iv, ciphertext, chain: chainBytes(cert.chain) };
+  } catch (e) {
+    captureError(e);
     return null;
   } finally {
-    prf?.fill(0);
+    made.prf.fill(0);
     plain?.fill(0);
   }
 }
@@ -162,12 +177,21 @@ function signingStatus(mount) {
   };
 }
 
+let signing = 0; // signatures under way: the field or window that started one may be gone (the page drew again), but it is not over
+
 /* touch: true, or the encrypted key already read, to sign with Touch ID instead of the password.
    say(text, hint) tells each step (checking the certificate, signing, the timestamp); say() while it waits for the person. */
-async function signWith({ file, password, at, placeByHand, remember, touch, say = () => {} }) {
+async function signWith(options) {
+  signing++;
+  try { return await signOnce(options); } finally { signing--; }
+}
+
+async function signOnce({ file, password, at, placeByHand, remember, touch, say = () => {} }) {
   let source;
   let cert;
   let wrapped = null;
+  // Touch ID first, while the click is fresh (Safari asks for one); the key is encrypted with it once the password has opened it
+  const passkey = remember && !touch ? await makePasskey() : null;
   if (touch) {
     source = { fresh: false };
     cert = await unlockCertificate(touch === true ? null : touch);
@@ -187,7 +211,7 @@ async function signWith({ file, password, at, placeByHand, remember, touch, say 
   const [leaf, issuer] = chainBytes(cert.chain);
   const unchecked = (await checkRevocation(cert, { leaf, issuer: issuer ?? null })) === 'unknown';
   say();
-  if (remember && !touch) wrapped = await rememberKey(cert);
+  if (passkey) wrapped = await rememberKey(passkey, cert);
   if (!host.isReal()) {
     const stored = await keep(source, cert);
     await keepWrapped(wrapped, stored);
@@ -202,6 +226,7 @@ async function signWith({ file, password, at, placeByHand, remember, touch, say 
   // the stamp's place and size are decided here, before signing: the signature covers the page as it is drawn
   const place = (await host.fitStamp(site, lines)) ?? (await fitAtClick(lines));
   if (!place) return false;
+  await host.reveal?.(place); // the page shows the site before the stamp goes there
   const item = host.addStamp({ page: place.page, x: place.x, y: place.y, s: place.s, lines });
   let timestamped = false;
   try {
@@ -236,12 +261,13 @@ async function fitAtClick(lines) {
 export function certificatePanel(root, button, file, opts = {}) {
   let ready = false;
   let busy = false;
+  let remembered = null;
   const view = createPanelView(root, { platform: platform(), onReady: ok => { ready = ok; button.disabled = !ok || busy; } });
   Promise.all([
     findStoredCertificate().then(saved => saved && { fileName: saved.fileName, holder: saved.holder }, () => null),
     touchIdAvailable(),
     findWrapped(),
-  ]).then(([saved, offerTouch, wrapped]) => view.show({ stored: saved, file: file ?? null, offerTouch, touch: offerTouch && Boolean(saved && wrapped) }));
+  ]).then(([saved, offerTouch, wrapped]) => (remembered = wrapped, view.show({ stored: saved, file: file ?? null, offerTouch, touch: offerTouch && Boolean(saved && wrapped) })));
 
   async function submit() {
     if (busy || !ready) return false;
@@ -251,7 +277,7 @@ export function certificatePanel(root, button, file, opts = {}) {
     const { file: chosen, password, remember, touch } = view.current();
     const say = signingStatus(root);
     try {
-      const ok = await signWith({ file: chosen, password, at: opts.at, placeByHand: opts.placeByHand, remember, touch, say });
+      const ok = await signWith({ file: chosen, password, at: opts.at, placeByHand: opts.placeByHand, remember, touch: touch && (remembered ?? true), say });
       if (ok) { view.clearPassword(); if (root.isConnected) host.close(); }
       return ok;
     } catch (e) {
@@ -311,8 +337,8 @@ async function roomFor(saved) {
 
 let asking = null; // the compact password field of the ask box while it is open
 
-/* True while the compact password field waits for the person: the ask box waits before its next step. */
-export const isAskingCertificate = () => Boolean(asking?.open());
+/* True while the compact password field waits for the person or a signature is under way: the ask box and Descargar wait before their next step. */
+export const isAskingCertificate = () => Boolean(asking?.open()) || signing > 0;
 
 /* The ask box asked to sign with the certificate (ask_user with the window certificate). The AI never signs by itself:
    with a certificate saved in this browser and a real PDF, a compact password field shows at the person's signature site
@@ -323,9 +349,11 @@ export async function askCertificate() {
   if (!(await host.askFirst())) return;
   let saved = null;
   let wrapped = null;
+  let offerTouch = false;
   if (host.isReal()) {
     try { saved = await findStoredCertificate(); } catch { saved = null; }
-    if (saved && (await touchIdAvailable())) wrapped = await findWrapped();
+    offerTouch = Boolean(saved) && (await touchIdAvailable());
+    if (offerTouch) wrapped = await findWrapped();
   }
   if (!saved) return openCertificate({ asked: true });
   asking?.cancel();
@@ -363,8 +391,9 @@ export async function askCertificate() {
     y: at.y,
     holder: saved.holder || saved.fileName,
     touch: Boolean(wrapped),
+    offerTouch: offerTouch && !wrapped,
     onCancel: () => finish(),
-    onSubmit: password => { if (password) run({ password }); },
+    onSubmit: (password, remember) => { if (password) run({ password, remember }); },
     onTouch: () => run({ touch: wrapped }),
   });
   const self = {

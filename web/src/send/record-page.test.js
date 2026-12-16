@@ -2,7 +2,7 @@ import '../test-support/test-env.js';
 import { describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
-import { addRecordPage, recordPagePdf } from './record-page.js';
+import { addRecordPage, deviceOf, recordPagePdf } from './record-page.js';
 
 vi.mock('../pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -72,5 +72,74 @@ describe('record page', () => {
     expect(await lastPageText(alone)).toBe(await lastPageText(signed));
     expect(await lastPageText(alone)).toContain('Firmado por Laura Martín');
     expect((await PDFDocument.load(await recordPagePdf(record, { lang: 'en' }))).getTitle()).toBe('Signature record');
+  });
+
+  test('shows the history with time, ip and browser, and the whole user agent', async () => {
+    const ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const events = [
+      { type: 'sent', at: '2026-12-15T09:00:00Z', ip: '', userAgent: '' },
+      { type: 'opened', at: '2026-12-15T10:00:00Z', ip: '5.6.7.8', userAgent: ua },
+      { type: 'consent', at: '2026-12-15T10:30:00Z', ip: '5.6.7.8', userAgent: ua },
+      { type: 'signed', at: '2026-12-15T10:30:00Z', ip: '5.6.7.8', userAgent: ua },
+    ];
+    const es = await lastPageText(await recordPagePdf({ ...record, events }));
+    expect(es).toContain('Registro de firma');
+    expect(es).toContain('Historial');
+    expect(es).toContain('9:00:00 UTC · Enviado');
+    expect(es).toContain('10:00:00 UTC · Abierto');
+    expect(es).toContain('Aceptó firmar de forma electrónica');
+    expect(es).toContain('10:30:00 UTC · Firmado');
+    expect(es).toContain('IP 5.6.7.8 · Safari · iPhone');
+    expect(es).toContain('Version/18.0 Mobile/15E148 Safari/604.1');
+    const en = await lastPageText(await recordPagePdf({ ...record, events }, { lang: 'en' }));
+    expect(en).toContain('Signature record');
+    expect(en).toContain('History');
+    expect(en).toContain('Opened');
+    expect(en).toContain('Agreed to sign electronically');
+  });
+
+  test('without events there is no history', async () => {
+    const es = await lastPageText(await recordPagePdf(record));
+    expect(es).not.toContain('Historial');
+  });
+
+  test('a long history goes on to another page', async () => {
+    const ua = 'Mozilla/5.0 '.repeat(20);
+    const events = Array.from({ length: 30 }, (_, i) => ({ type: 'opened', at: '2026-12-15T10:00:00Z', ip: `10.0.0.${i}`, userAgent: ua }));
+    const doc = await PDFDocument.load(await recordPagePdf({ ...record, events }));
+    expect(doc.getPageCount()).toBeGreaterThan(1);
+  });
+});
+
+describe('deviceOf', () => {
+  test.each([
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 'Safari · iPhone'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1', 'Chrome · iPhone'],
+    ['Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0 Mobile Safari/537.36', 'Samsung Internet · Android'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0', 'Edge · Windows'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 14.6; rv:133.0) Gecko/20100101 Firefox/133.0', 'Firefox · Mac'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Chrome · Mac'],
+    ['curl/8.0', ''],
+    ['', ''],
+    [undefined, ''],
+  ])('%s is «%s»', (ua, text) => {
+    expect(deviceOf(ua)).toBe(text);
+  });
+});
+
+describe('record page with a code to sign', () => {
+  test('with a code to sign, the record says when it was sent and verified, how, and to which masked destination', async () => {
+    const code = [
+      { type: 'code_sent', at: '2026-12-15T10:20:00+00:00', channel: 'sms', to: '···678' },
+      { type: 'code_verified', at: '2026-12-15T10:21:05+00:00', channel: 'sms', to: '···678' },
+    ];
+    const bytes = await makePdf({ pages: 1 });
+    const es = await lastPageText(await addRecordPage(bytes, { ...record, code }));
+    expect(es).toMatch(/Código enviado 15 de diciembre de 2026.{1,8}10:20:00 UTC · SMS a ···678/);
+    expect(es).toMatch(/Código verificado 15 de diciembre de 2026.{1,8}10:21:05 UTC · SMS a ···678/);
+    const en = await lastPageText(await addRecordPage(bytes, { ...record, code: [{ ...code[0], channel: 'email', to: 'l···@example.com' }] }, { lang: 'en' }));
+    expect(en).toContain('Code sent');
+    expect(en).toContain('Email to l···@example.com');
+    expect(await lastPageText(await addRecordPage(bytes, record))).not.toContain('Código');
   });
 });

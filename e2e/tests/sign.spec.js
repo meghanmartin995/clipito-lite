@@ -1,7 +1,7 @@
 import { PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, DEMO, FUNNY } from '../fixtures/samples.js';
-import { DETAILS, askBox, askWhenFree, downloadPdf, fillDetails, fillFirstTime, openApp, openPdf, pressMain, sideQuestion, drawSignature } from '../fixtures/app.js';
+import { DETAILS, askBox, askWhenFree, downloadPdf, answerInChat, fillFirstTime, openApp, openPdf, pressMain, sideQuestion, drawSignature } from '../fixtures/app.js';
 
 /* Clicks the page at a fraction of its size, so the same test works on a desktop and on a phone. */
 async function clickOnPage(page, index, at) {
@@ -168,9 +168,7 @@ test('Rellenar por mí asks the side before writing, and Firmar por mí signs on
   await expect(fillQuestion.getByRole('button')).toHaveText(['arrendadora', 'arrendatario']);
   await expect(page.locator('#pages .fillspot')).toHaveCount(0); // nothing is written before the answer
   await fillQuestion.getByRole('button', { name: 'arrendatario', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await fillDetails(page);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await answerInChat(page);
   await expect(page.locator('#pages .fillspot', { hasText: DETAILS.Nombre })).toHaveCount(1);
 
   await signFirstTime(page);
@@ -421,6 +419,9 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   await expect(flag).toHaveCount(1);
   await expect(flag).toBeVisible();
   await expect(flag).toHaveText('Firma aquí');
+  // a button, not a label: a solid pill in the accent with a pen, white text, a hand cursor
+  const look = await flag.evaluate(el => { const c = getComputedStyle(el); return { bg: c.backgroundColor, fg: c.color, cursor: c.cursor, pen: Boolean(el.querySelector('svg')) }; });
+  expect(look).toEqual({ bg: 'rgb(108, 99, 230)', fg: 'rgb(255, 255, 255)', cursor: 'pointer', pen: true });
   await expect(page.locator('#rail .signtab')).toHaveCount(0); // the thumbnails draw the PDF, never the preview
 
   const { pdf } = await downloadPdf(page);
@@ -430,4 +431,11 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   expect(written).not.toContain('Sign here');
   const images = pdf.getPages().flatMap(p => p.node.Resources()?.lookup?.(PDFName.of('XObject'))?.keys?.() ?? []);
   expect(images).toHaveLength(0); // nor the preview's signature
+
+  // from the keyboard: Tab reaches it and Enter signs there
+  await page.locator('#pages .signprev').focus();
+  await expect(page.locator('#pages .signprev')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
+  await expect(page.locator('.signtab')).toHaveCount(0);
 });

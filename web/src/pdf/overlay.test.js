@@ -102,17 +102,14 @@ describe('drawItems', () => {
     near(line.y, 50);
   });
 
-  test('an image is drawn with its size, a check and a stamp leave their strokes', async () => {
+  test('an image is drawn with its size, a check and a cross leave their strokes', async () => {
     const bytes = await makePdf({ pages: 1 });
     const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
     const out = await buildPdf([pg(0)], { a: { bytes } }, { items: [[
       { kind: 'image', x: 0.5, y: 0.5, w: 0.2, h: 0.1, png },
       { kind: 'check', x: 0.2, y: 0.2, size: 0.05, color: '#1f2a6b' },
       { kind: 'cross', x: 0.3, y: 0.2, size: 0.05, color: '#1f2a6b' },
-      { kind: 'stamp', x: 0.7, y: 0.8, size: 0.02, lines: ['ESTUDIO LÓPEZ', 'B12345678', 'MADRID'], color: '#2a3a9a' },
     ]] });
-    const lines = await seen(out);
-    expect(lines.map(l => l.text)).toEqual(expect.arrayContaining(['ESTUDIO LÓPEZ', 'B12345678', 'MADRID']));
     const doc = await PDFDocument.load(out);
     expect([...doc.context.enumerateIndirectObjects()].some(([, o]) => o.dict?.get(PDFName.of('Subtype')) === PDFName.of('Image'))).toBe(true);
   });

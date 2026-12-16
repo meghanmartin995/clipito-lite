@@ -29,6 +29,8 @@ const SIGN = '/api/sign-requests';
 const json = (status, body) => ({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
 const pdfBytes = base64 => ({ status: 200, headers: CORS, contentType: 'application/pdf', body: Buffer.from(base64, 'base64') });
 const sha = text => `sha-${Buffer.from(text).toString('hex').slice(0, 24)}`;
+/* A step of the history of a send, as the API keeps it: the IP is the test's, the browser is the page's User-Agent. */
+const event = (type, headers = null) => ({ type, at: new Date().toISOString(), ip: headers ? '127.0.0.1' : '', user_agent: headers?.['user-agent'] ?? '' });
 
 /* In-memory fake of /api/sign-requests with the same codes and bodies as the real one (api/sign_requests/router.py).
    It keeps the sends in the test, so the page of who sends and the page of who signs see the same state.
@@ -39,8 +41,16 @@ export function createSignRequests() {
   const byToken = (token, field) => requests.find(item => item[field] === token && !item.expired);
   const notFound = () => json(404, { error: 'not_found', message: 'not_found' });
   const answered = () => json(409, { error: 'already_answered', message: 'already_answered' });
+  const maskOf = (channel, to) => (channel === 'sms' ? `···${to.slice(-3)}` : `${to[0]}···@${to.split('@')[1]}`);
+  const codeStatus = code => (code
+    ? { needed: true, verified: code.verified, channel: code.channel, to: code.masked, sent: Boolean(code.code) && !code.verified, resend_in: 0, left: 5 - code.tries }
+    : { needed: false, verified: false, channel: null, to: null, sent: false, resend_in: 0, left: 5 });
   const store = {
     requests,
+    /* The channels of the code to sign the API has keys for: none, as without keys, unless a test sets them. */
+    codeChannels: [],
+    /* The code the fake «sends» by SMS or email (always the same, so the test can type it). */
+    code: '246810',
     /* Makes the link of that signer (or view) token behave as past its deadline. */
     expire(signerToken) { requests.find(item => item.signerToken === signerToken || item.viewToken === signerToken).expired = true; },
     handle(method, path, headers, body) {
@@ -52,6 +62,7 @@ export function createSignRequests() {
           id, signerToken: `SIGNER-${id}`, senderToken: `SENDER-${id}`, status: 'waiting', document: body.document, signed: null,
           documentName: body.document_name, signerName: body.signer_name, senderName: body.sender_name, spot: body.spot, blanks: body.blanks,
           reason: '', sentAt: new Date().toISOString(), answeredAt: null, record: null, clientId: headers['x-client-id'], expired: false,
+          events: [event('sent')],
         });
         return json(201, { signer_token: `SIGNER-${id}`, sender_token: `SENDER-${id}`, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() });
       }
@@ -79,12 +90,48 @@ export function createSignRequests() {
       if (route === 'GET /shared/document') return forShare ? pdfBytes(forShare.document) : notFound();
       const forSigner = byToken(token, 'signerToken');
       const forSender = byToken(token, 'senderToken');
+      // the code to sign (api/sign_requests/code_router.py): channels, the sender asks for one, the signer gets it and types it
+      if (route === 'GET /code/channels') return json(200, { channels: store.codeChannels });
+      if (route === 'POST /sender/code') {
+        if (!forSender) return notFound();
+        if (!store.codeChannels.includes(body.channel)) return json(422, { error: 'channel_off' });
+        forSender.code = { channel: body.channel, to: body.to, masked: maskOf(body.channel, body.to), code: null, verified: false, tries: 0, events: [] };
+        return json(201, { channel: body.channel, to: forSender.code.masked });
+      }
+      if (route === 'GET /sender/code') {
+        if (!forSender) return notFound();
+        const code = forSender.code;
+        return json(200, code ? { channel: code.channel, to: code.masked, events: code.events } : { channel: null, to: null, events: [] });
+      }
+      const codeOf = () => forSigner?.code;
+      if (route === 'GET /signer/code') return forSigner ? json(200, codeStatus(codeOf())) : notFound();
+      if (route === 'POST /signer/code') {
+        if (!forSigner || !codeOf()) return notFound();
+        const code = codeOf();
+        Object.assign(code, { code: store.code, tries: 0 });
+        code.events.push({ type: 'code_sent', at: new Date().toISOString(), channel: code.channel, to: code.masked });
+        return json(200, { ...codeStatus(code), resend_in: 30 });
+      }
+      if (route === 'POST /signer/code/verify') {
+        if (!forSigner) return notFound();
+        const code = codeOf();
+        if (!code || code.verified) return json(200, codeStatus(code));
+        code.tries += 1;
+        if (body.code !== code.code) return json(422, { error: 'wrong_code', left: 5 - code.tries });
+        Object.assign(code, { verified: true, code: null });
+        code.events.push({ type: 'code_verified', at: new Date().toISOString(), channel: code.channel, to: code.masked });
+        return json(200, codeStatus(code));
+      }
+      if (['GET /signer/document', 'POST /signer/sign', 'POST /signer/decline'].includes(route) && codeOf() && !codeOf().verified) {
+        return json(403, { detail: 'Falta el código' });
+      }
       if (route === 'GET /signer') {
         if (!forSigner) return notFound();
         if (forSigner.status !== 'waiting') return answered();
         if (forSigner.kind === 'signature') {
           return json(200, { kind: 'signature', status: 'waiting', document_name: '', signer_name: '', sender_name: '', spot: null, blanks: [], expires_at: new Date(Date.now() + 15 * 6e4).toISOString() });
         }
+        if (!forSigner.events.some(e => e.type === 'opened')) forSigner.events.push(event('opened', headers)); // only the first time
         return json(200, {
           kind: 'document', status: forSigner.status, document_name: forSigner.documentName, signer_name: forSigner.signerName,
           sender_name: forSigner.senderName, spot: forSigner.spot ?? null, blanks: forSigner.blanks, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
@@ -100,16 +147,22 @@ export function createSignRequests() {
       if (route === 'POST /signer/sign') {
         if (!forSigner) return notFound();
         if (forSigner.status !== 'waiting') return answered();
+        if (body.consent !== true) return json(422, { error: 'consent_required', message: 'consent_required' });
         const at = new Date().toISOString();
+        forSigner.events.push(event('consent', headers), event('signed', headers));
         Object.assign(forSigner, {
           status: 'signed', signed: body.document, answeredAt: at,
-          record: { signer_name: forSigner.signerName, signed_at: at, document_sha256: sha(forSigner.document), signed_sha256: sha(body.document) },
+          record: {
+            signer_name: forSigner.signerName, signed_at: at, document_sha256: sha(forSigner.document), signed_sha256: sha(body.document),
+            timestamp: null, events: forSigner.events,
+          },
         });
         return json(200, { signed_at: at, document_sha256: forSigner.record.document_sha256, signed_sha256: forSigner.record.signed_sha256 });
       }
       if (route === 'POST /signer/decline') {
         if (!forSigner) return notFound();
         if (forSigner.status !== 'waiting') return answered();
+        forSigner.events.push(event('declined', headers));
         Object.assign(forSigner, { status: 'declined', reason: body.reason.trim(), answeredAt: new Date().toISOString() });
         return json(200, { declined_at: forSigner.answeredAt });
       }

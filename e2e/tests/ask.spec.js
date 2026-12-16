@@ -1,7 +1,7 @@
 import { test, expect, actions, answer, blocked, streamed, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
-import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
+import { askBox, askWhenFree, downloadPdf, answerInChat, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
 
 /* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
 const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
@@ -166,7 +166,7 @@ test('the translation shows each page in order without page marks or markers', a
   expect(call.body.current_page).toBe(1);
 });
 
-test('cancelling the details window shows the fill step as cancelled and stops the request', async ({ page, api }) => {
+test('stopping the details asked in the box shows the fill step as cancelled and stops the request', async ({ page, api }) => {
   api.replyAsk({
     status: 200,
     body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
@@ -174,8 +174,9 @@ test('cancelling the details window shows the fill step as cancelled and stops t
   await ask(page, 'Rellénalo y fírmalo');
   await page.locator('.convo-ask').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.locator('#askOut .guide')).toContainText('¿Tu nombre completo?');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   const bar = page.locator('.agent');
   await expect(bar).toContainText('Rellenar los huecos · cancelado');
@@ -298,8 +299,7 @@ test('«rellénalo y fírmalo» asks the side once, at the fill step, and the si
   await expect(question).toContainText('¿Rellenas como cliente o como profesional?');
   await question.getByRole('button', { name: 'profesional', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await fillDetails(page);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await answerInChat(page);
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
   await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
@@ -325,30 +325,33 @@ test('the second request carries the first as history, and the conversation list
   expect(second.body.history).toEqual([{ request: '¿Cuánto es el precio?', result: 'Respuesta: Son 1.800 € más IVA.' }]);
   expect(second.body.history_summary).toBeUndefined();
 
-  const handle = page.getByRole('button', { name: 'Conversación (2)' });
-  await expect(handle).toHaveAttribute('aria-expanded', 'false');
-  await handle.click();
+  // no «Conversación (N)» pill: Ampliar, next to the × of the answer, expands the box into the whole conversation
+  await expect(page.getByRole('button', { name: /^Conversación/ })).toHaveCount(0);
+  const expand = page.locator('#askOut .answer').getByRole('button', { name: 'Ampliar' });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expand.click();
   const list = page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' });
   await expect(list.locator('.convo-turn')).toHaveCount(2);
   await expect(list.locator('.convo-req')).toHaveText(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
+  await expect(list.locator('.convo-ans').last()).toHaveText('El 50 % a la firma y el 50 % a la entrega.');
+  await expect(page.locator('#askOut').getByText('El 50 % a la firma y el 50 % a la entrega.')).toBeHidden(); // shown once, in the list
+  // the field stays at the foot of the panel, and the panel never scrolls sideways
+  const panel = await page.locator('.ask').boundingBox();
+  const field = await page.locator('#askForm').boundingBox();
+  const listBox = await list.boundingBox();
+  expect(field.y).toBeGreaterThan(listBox.y + listBox.height - 1);
+  expect(field.y + field.height).toBeLessThanOrEqual(panel.y + panel.height + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const reduce = page.getByRole('button', { name: 'Reducir' });
+  await reduce.click();
+  await expect(list).toBeHidden();
+  await expand.click();
   await list.getByText('pág. 2').click();
   await expect(list).toBeHidden();
   await expect(page.locator('#pages .sheet').nth(1)).toBeInViewport();
-  await handle.click();
-  await page.keyboard.press('Escape');
-  await expect(list).toBeHidden();
-  // a drag up on the handle pulls the list up; a drag down puts it back
-  const box = await handle.boundingBox();
-  const drag = async dy => {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 6 });
-    await page.mouse.up();
-  };
-  await drag(-80);
+  await expand.click();
   await expect(list).toBeVisible();
-  await expect(handle).toHaveAttribute('aria-expanded', 'true');
-  await drag(80);
+  await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
 
   // the conversation is saved with the file: after a reload, opening it again shows it and the next request carries it
@@ -366,7 +369,7 @@ test('the second request carries the first as history, and the conversation list
   await expect.poll(saved).toEqual({ files: 1, turns: [2] });
   await page.reload();
   await page.locator('[data-open]:visible').first().click();
-  await expect(page.getByRole('button', { name: 'Conversación (2)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ampliar' })).toBeVisible(); // the saved conversation, one press away
   api.replyAsk(answer('Tres meses.'));
   await ask(page, '¿y cuánto dura?');
   await expect(page.locator('#askOut').getByText('Tres meses.')).toBeVisible();

@@ -133,6 +133,19 @@ export function createFillView(host, root = document) {
     return layer;
   };
 
+  /* A spot holds one line of text: the <br> or <div> Safari puts in an editable span while typing (a <br> when it is
+     emptied, line breaks of a paste) goes, as one text with the caret at its end. */
+  const plainText = span => {
+    if (![...span.childNodes].some(node => node.nodeType !== 3)) return;
+    span.textContent = span.textContent.replace(/[\r\n]+/g, ' ');
+    if (root.activeElement !== span) return;
+    const caret = root.createRange();
+    caret.selectNodeContents(span);
+    caret.collapse(false);
+    root.getSelection()?.removeAllRanges();
+    root.getSelection()?.addRange(caret);
+  };
+
   /* Draws the fills and the edits of one page over its sheet. geo: { w, h, rot }. hooks.input(fill, value) tells a typed value. */
   function decorate(sheet, geo, { fills, edits, hooks, refit }) {
     const layer = layerOf(sheet);
@@ -161,6 +174,7 @@ export function createFillView(host, root = document) {
       layOut(span, fill, geo);
       span.addEventListener('input', () => {
         if (!span._pushed) { span._pushed = true; host.push(); }
+        plainText(span);
         const value = span.textContent.trim();
         span.classList.toggle('missing', !value && !fill.theirs);
         hooks.input(fill, value);
@@ -178,8 +192,10 @@ export function createFillView(host, root = document) {
   }
 
   /* A brief glow on the spots of some details. */
-  function glowSpots(keys) {
-    glow([...root.querySelectorAll('#pages .fillspot')].filter(b => keys.includes(b.dataset.k)));
+  function glowSpots(keys, { scroll = false } = {}) {
+    const spots = [...root.querySelectorAll('#pages .fillspot')].filter(b => keys.includes(b.dataset.k));
+    if (scroll) spots[0]?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'center' });
+    glow(spots);
   }
 
   /* A brief glow on the edited texts of some items. */

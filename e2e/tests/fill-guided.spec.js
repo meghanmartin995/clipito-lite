@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { test, expect, actions, answer } from '../fixtures/fake-api.js';
-import { askBox, fillDetails, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, answerInChat, openApp, openPdf } from '../fixtures/app.js';
 import { FORM } from '../fixtures/samples.js';
 
 /* The guided fill (#224) on the fictitious rental documents of docs/samples (make_tablas.py): the API's field map (faked here) says whose
@@ -185,10 +185,6 @@ test('a question while the guide asks goes to the box; after Parar a reload leav
   // «rellénalo» starts the questions again, from the start
   api.replyAsk(actions({ name: 'fill', input: {} }));
   await reply(page, 'rellénalo');
-  const dialog = page.getByRole('dialog');
-  if (await dialog.isVisible().catch(() => false)) {
-    await fillDetails(page);
-    await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  }
+  if (await page.locator('#askOut .guide', { hasText: /^(¿Tu |Voy a usar)/ }).isVisible().catch(() => false)) await answerInChat(page);
   await expect(question(page)).toHaveText('¿Quién es el huésped? (nombre y DNI)', { timeout: 10_000 });
 });

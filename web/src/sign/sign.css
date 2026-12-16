@@ -1,23 +1,11 @@
 /* Signing a real PDF: the preview of the signature at the site where it goes (the signature itself is drawn by the prototype's .sig.ghost). */
 .signprev { white-space: nowrap; position: absolute; transform: translate(-50%, -50%) scale(var(--s, 1)); z-index: 2; padding: .5cqw .8cqw; border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit; }
 .signprev[data-align="start"] { transform: translate(0, -50%) scale(var(--s, 1)); transform-origin: left center; }
-.signprev:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); border-radius: 4px; }
+.signprev:focus-visible { outline: none; box-shadow: none; } /* the ring is on its «Firma aquí» button */
 .signprev .sig { margin: 0; }
-/* The «Firma aquí» flag of a preview: a pale paper tab stuck at its left edge, pointing at it, slightly tilted, with a folded corner.
-   Purple, the app's one accent (the dashed outline of the preview, the «Firma aquí» of /firmar/); yellow already means a blank to fill (--blank).
-   Its size follows the page (cqw), not the preview's scale; on a phone it gets smaller with the page, never under 8px. */
-.signtab { --fold: .62em; position: absolute; right: 100%; top: 50%; margin-right: .4cqw; padding: .45em 1em .45em .8em; transform: translateY(-50%) scale(calc(1 / var(--s, 1))); transform-origin: right center; rotate: -1.5deg;
-  font: 600 max(8px, 1.5cqw)/1.1 var(--ui); letter-spacing: .01em; color: #4b43c4; white-space: nowrap; cursor: pointer; isolation: isolate;
-  filter: drop-shadow(0 .5px .5px rgba(38, 30, 110, .22)) drop-shadow(0 2px 3px rgba(38, 30, 110, .10)); animation: signtabIn .5s cubic-bezier(.3, 1.35, .5, 1) .12s backwards; transition: translate .18s ease-out; }
-.signtab::before, .signtab::after { content: ""; position: absolute; z-index: -1; }
-.signtab::before { inset: 0; background: linear-gradient(172deg, #f8f7ff 0%, #eeecff 55%, #e5e2fc 100%);
-  clip-path: polygon(var(--fold) 0, calc(100% - .7em) 0, 100% 50%, calc(100% - .7em) 100%, 0 100%, 0 var(--fold)); }
-/* the folded corner: the back of the paper, a little darker, over the cut */
-.signtab::after { left: 0; top: 0; width: var(--fold); height: var(--fold); background: linear-gradient(135deg, #d6d2f6 0%, #e9e6fd 70%); clip-path: polygon(var(--fold) 0, 0 var(--fold), var(--fold) var(--fold)); }
-.signprev:hover .signtab, .signprev:focus-visible .signtab { translate: 2px 0; }
-@keyframes signtabIn { from { opacity: 0; rotate: -6deg; translate: -.3em 0; } }
-@media (prefers-reduced-motion: reduce) { .signtab { animation: none; transition: none; } }
-
+/* The «Firma aquí» button of a preview (.signpill in styles.css), at its left edge.
+   Its size follows the page (cqw), not the preview's scale. */
+.signprev .signtab { position: absolute; right: 100%; top: 50%; margin-right: .6cqw; transform: translateY(-50%) scale(calc(1 / var(--s, 1))); transform-origin: right center; }
 /* Text format: alignment, weight and ink of an added text. */
 .pl-text .pltext { white-space: pre-wrap; }
 .pl-text[data-align="center"] .pltext { text-align: center; }
@@ -41,6 +29,11 @@
 body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: none; }
 .toast.bare { padding: 6px; }
 .pl { -webkit-touch-callout: none; }
+/* the site where Firmar por mí is about to sign: a brief ring, gone with the signature in place */
+.signspot { position: absolute; transform: translate(-50%, -50%); width: 26%; height: 7cqw; border-radius: 6px; pointer-events: none; z-index: 1;
+  box-shadow: 0 0 0 2px var(--accent); background: var(--accent-ring); animation: signspot 1.6s var(--ease-out, ease) both; }
+@keyframes signspot { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .signspot { animation: none; } }
 /* Dibujar, Resaltar, Tapar and Tachar (marks.js): sized in % of the page, no padding; the pen's line, a translucent yellow multiplied
    over the page like a highlighter, white and black. The same while being drawn (.marklive). The pen's width follows the page (cqw). */
 .pl.pl-ink, .pl.pl-hl, .pl.pl-white, .pl.pl-redact { padding: 0; border-radius: 0; }

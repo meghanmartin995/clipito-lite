@@ -86,7 +86,9 @@ def test_full_signing_flow(client):
     created = create(client)
     signer, sender = token(created["signer_token"]), token(created["sender_token"])
     signed = client.post(
-        "/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF)}, headers=signer
+        "/api/sign-requests/signer/sign",
+        json={"document": b64(SIGNED_PDF), "consent": True},
+        headers=signer,
     )
     assert signed.status_code == 200
     assert set(signed.json()) == {"signed_at", "document_sha256", "signed_sha256", "timestamp"}
@@ -152,9 +154,9 @@ def test_expired_request_is_404(client, cases):
 def test_second_answer_is_409_already_answered(client):
     created = create(client)
     signer = token(created["signer_token"])
-    client.post("/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF)}, headers=signer)
+    client.post("/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF), "consent": True}, headers=signer)
     again = client.post(
-        "/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF)}, headers=signer
+        "/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF), "consent": True}, headers=signer
     )
     assert (again.status_code, again.json()["error"]) == (409, "already_answered")
     decline = client.post("/api/sign-requests/signer/decline", json={}, headers=signer)
@@ -338,7 +340,7 @@ def test_not_configured_answers_503(not_configured_client):
         client.post("/api/sign-requests/phone", headers=CLIENT),
         client.get("/api/sign-requests/signer", headers=signer),
         client.get("/api/sign-requests/sender", headers=signer),
-        client.post("/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF)}, headers=signer),
+        client.post("/api/sign-requests/signer/sign", json={"document": b64(SIGNED_PDF), "consent": True}, headers=signer),
         client.get("/api/sign-requests/signer/document", headers=signer),
         client.post("/api/sign-requests/signer/signature", json={"png": b64(PNG)}, headers=signer),
         client.post("/api/sign-requests/signer/decline", json={"reason": "no"}, headers=signer),
@@ -357,7 +359,7 @@ def test_signing_returns_the_timestamp_to_signer_and_sender():
     created = create(client)
     signed = client.post(
         "/api/sign-requests/signer/sign",
-        json={"document": b64(SIGNED_PDF)},
+        json={"document": b64(SIGNED_PDF), "consent": True},
         headers=token(created["signer_token"]),
     ).json()
     expected = {
@@ -376,10 +378,48 @@ def test_signing_without_authority_answers_200_with_null_timestamp():
     created = create(client)
     signed = client.post(
         "/api/sign-requests/signer/sign",
-        json={"document": b64(SIGNED_PDF)},
+        json={"document": b64(SIGNED_PDF), "consent": True},
         headers=token(created["signer_token"]),
     )
     assert signed.status_code == 200
     assert signed.json()["timestamp"] is None
     state = client.get("/api/sign-requests/sender", headers=token(created["sender_token"])).json()
     assert (state["status"], state["record"]["timestamp"]) == ("signed", None)
+
+
+def test_signing_without_consent_is_422_and_nothing_is_signed(client):
+    created = create(client)
+    signer = token(created["signer_token"])
+    for extra in ({}, {"consent": False}):
+        refused = client.post(
+            "/api/sign-requests/signer/sign",
+            json={"document": b64(SIGNED_PDF), **extra},
+            headers=signer,
+        )
+        assert refused.status_code == 422
+        assert refused.json()["error"] == "consent_required"
+    state = client.get("/api/sign-requests/sender", headers=token(created["sender_token"])).json()
+    assert state["status"] == "waiting"
+
+
+def test_record_carries_the_history_with_ip_and_browser(client):
+    created = create(client)
+    signer = token(created["signer_token"])
+    phone = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1"}
+    assert client.get("/api/sign-requests/signer", headers={**signer, **phone}).status_code == 200
+    client.get("/api/sign-requests/signer", headers={**signer, "User-Agent": "otro"})
+    client.post(
+        "/api/sign-requests/signer/sign",
+        json={"document": b64(SIGNED_PDF), "consent": True},
+        headers={**signer, **phone},
+    )
+    record = client.get(
+        "/api/sign-requests/sender", headers=token(created["sender_token"])
+    ).json()["record"]
+    events = record["events"]
+    assert [e["type"] for e in events] == ["sent", "opened", "consent", "signed"]
+    assert (events[0]["ip"], events[0]["user_agent"]) == ("", "")
+    for event in events[1:]:
+        assert event["ip"] == "testclient"
+        assert event["user_agent"] == phone["User-Agent"]
+        assert event["at"].endswith("+00:00")
