@@ -416,7 +416,9 @@ describe('signing with a certificate in the app', () => {
     await openPdfFile(contract, 'contrato-pagina.pdf', 3);
     await signAndWait();
     await actions.run('download', { format: 'pdf' });
-    document.querySelector('#layer [data-pages="current"]').click();
+    const range = document.querySelector('#layer .dl-range');
+    range.value = '1';
+    range.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('#layer [data-dl="go"]').click();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 4000 });
     const out = new Uint8Array(await downloads[0].blob.arrayBuffer());

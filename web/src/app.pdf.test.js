@@ -417,30 +417,37 @@ describe('real pdf in the app', () => {
 
   const win = () => document.querySelector('#layer .modal');
   const chip = f => win().querySelector(`[data-format="${f}"]`);
-  const seg = p => win().querySelector(`[data-pages="${p}"]`);
+  const scope = v => win().querySelector(`input[name="dlScope"][value="${v}"]`);
+  const setOpt = (name, value) => {
+    const el = name === 'range' ? win().querySelector('.dl-range') : win().querySelector(`[data-opt="${name}"]`);
+    el.value = value;
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  };
+  const toggle = name => { const el = win().querySelector(`[data-opt="${name}"]`); el.checked = !el.checked; el.dispatchEvent(new Event('change', { bubbles: true })); };
   const goDownload = () => document.querySelector('#layer [data-dl="go"]').click();
   const pick = i => thumbs()[i].dispatchEvent(new MouseEvent('click', { metaKey: true, bubbles: true }));
 
   test('the download window offers only what works', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'ventana.pdf', 3);
     await actions.run('download', { format: 'pdf' });
-    expect(win().querySelectorAll('[data-format]')).toHaveLength(2);
-    expect([...win().querySelectorAll('[data-pages]')].map(b => b.dataset.pages)).toEqual(['all', 'current']);
-    expect(seg('all').textContent).toBe('Todas3');
-    expect(seg('current').textContent).toBe('Esta página1');
-    expect(seg('all').getAttribute('aria-checked')).toBe('true');
+    expect([...win().querySelectorAll('[data-format]')].map(b => b.dataset.format)).toEqual(['pdf', 'jpg', 'png', 'docx', 'txt', 'md', 'html']);
+    expect([...win().querySelectorAll('input[name="dlScope"]')].map(r => r.value)).toEqual(['all', 'range']);
+    expect(scope('all').checked).toBe(true);
+    expect(scope('all').closest('label').textContent).toContain('(3)');
     expect(win().querySelectorAll('.btn.primary')).toHaveLength(1);
     expect(win().querySelector('.dl-cancel').textContent).toBe('Cancelar');
-    expect([...win().querySelectorAll('[data-variant]')].map(b => b.textContent)).toEqual(['Normal', 'Más pequeño', 'Bloqueado']);
-    // no signed send: no signature record; no made-up sizes
-    expect(win().textContent).not.toMatch(/Registro de firma|2,4 MB|310 KB/i);
+    expect([...win().querySelectorAll('[data-level]')].map(b => b.dataset.level)).toEqual(['', 'low', 'medium', 'high']);
+    // no signed send: no signature record; no saved certificate: no firma digital; no made-up sizes
+    expect(win().textContent).not.toMatch(/Registro de firma|Firma digital|2,4 MB|310 KB/i);
     expect(win().querySelector('[data-format="record"], #dd')).toBeNull();
+    // the real size of the PDF as it is
+    await vi.waitFor(() => expect(win().querySelector('small[data-size=""]').textContent).toMatch(/^\d+ KB$/), { timeout: 5000 });
   });
 
   test('a locked pdf has no form and cannot be changed without the owner password', async () => {
     await openPdfFile(await makePdf({ pages: 2, fields: [{ name: 'nombre', value: 'Laura' }] }), 'bloquear.pdf', 2);
     await actions.run('download', { format: 'pdf' });
-    win().querySelector('[data-variant="locked"]').click();
+    toggle('locked');
     goDownload();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
     expect(downloads[0].name).toBe('bloquear (bloqueado).pdf');
@@ -449,20 +456,30 @@ describe('real pdf in the app', () => {
     const doc = await PDFDocument.load(bytes, { password: '' });
     expect(doc.getPageCount()).toBe(2);
     expect(doc.getForm().getFields()).toHaveLength(0);
-    // the next window opens on the same kind
-    await actions.run('download', { format: 'pdf' });
-    expect(win().querySelector('[data-variant="locked"]').getAttribute('aria-checked')).toBe('true');
   });
 
-  test('a smaller pdf of a text document says it does not get smaller and downloads the normal one', async () => {
+  test('a compressed pdf of a text document keeps its bytes and its name', async () => {
     await openPdfFile(await makePdf({ pages: 2 }), 'texto.pdf', 2);
     await actions.run('download', { format: 'pdf' });
-    win().querySelector('[data-variant="small"]').click();
-    await vi.waitFor(() => expect(win().querySelector('.dl-note').hidden).toBe(false), { timeout: 5000 });
-    expect(win().querySelector('.dl-note').textContent).toBe('No se reduce: se descarga el normal');
+    win().querySelector('[data-level="high"]').click();
+    await vi.waitFor(() => expect(win().querySelector('small[data-size="high"]').textContent).not.toBe('…'), { timeout: 5000 });
+    expect(win().querySelector('small[data-size="high"]').textContent).toBe(win().querySelector('small[data-size=""]').textContent);
     goDownload();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
     expect(downloads[0].name).toBe('texto.pdf');
+  });
+
+  test('page numbers, a watermark and a password reach the downloaded pdf', async () => {
+    await openPdfFile(await makePdf({ pages: 2 }), 'opciones.pdf', 2);
+    await actions.run('download', { format: 'pdf' });
+    setOpt('pageNumbers', 'es');
+    setOpt('watermark', 'COPIA');
+    setOpt('password', 'clave');
+    goDownload();
+    await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 5000 });
+    const bytes = new Uint8Array(await downloads[0].blob.arrayBuffer());
+    expect((await PDFDocument.load(bytes, { ignoreEncryption: true })).isEncrypted).toBe(true);
+    expect((await PDFDocument.load(bytes, { password: 'clave' })).getPageCount()).toBe(2);
   });
 
   test('pdf and all pages downloads the whole pdf', async () => {
@@ -476,14 +493,14 @@ describe('real pdf in the app', () => {
     expect(toastText()).toContain('Descargado · entero.pdf');
   });
 
-  test('images and this page downloads one png', async () => {
+  test('png of a range of one page downloads one png named after it', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'imagen.pdf', 3);
     await actions.run('download', { format: 'pdf' });
     chip('png').click();
-    seg('current').click();
+    setOpt('range', '2');
     goDownload();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
-    expect(downloads[0].name).toMatch(/^imagen p\d\.png$/);
+    expect(downloads[0].name).toBe('imagen p2.png');
     expect(downloads[0].blob.type).toBe('image/png');
     expect(win()).toBeNull();
   });
@@ -504,8 +521,8 @@ describe('real pdf in the app', () => {
     pick(0);
     pick(2);
     await actions.run('download', { format: 'pdf' });
-    expect(seg('selected').textContent).toBe('Seleccionadas2');
-    expect(seg('selected').getAttribute('aria-checked')).toBe('true');
+    expect(scope('selected').closest('label').textContent).toContain('Seleccionadas (2)');
+    expect(scope('selected').checked).toBe(true);
     goDownload();
     await vi.waitFor(() => expect(downloads).toHaveLength(1), { timeout: 3000 });
     expect(downloads[0].name).toBe('seleccion (extracto).pdf');

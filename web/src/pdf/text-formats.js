@@ -1,0 +1,146 @@
+/* Text, Markdown, HTML and Word from the text of a PDF. Service: lines in, files out; no DOM and no PDF library.
+   The structure is guessed from the lines: a line clearly larger than the body text is a heading, lines close together
+   are one paragraph and each PDF page starts on a new page (Word) or after a rule (Markdown, HTML). */
+import { zipSync, strToU8 } from 'fflate';
+
+/* A line of a page: { text, size, x, y } with y counted from the top of the page as shown, on the baseline. */
+
+const median = values => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+};
+
+/* Lines of one page from text items already in display space ({ str, x, y, size } with y from the top on the baseline). */
+export function linesOf(items) {
+  const words = items.filter(i => i.str && i.str.trim()).sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines = [];
+  for (const w of words) {
+    const line = lines.find(l => Math.abs(l.y - w.y) <= Math.max(2, Math.min(l.size, w.size) * 0.45));
+    if (line) { line.items.push(w); line.size = Math.max(line.size, w.size); } else lines.push({ y: w.y, size: w.size, items: [w] });
+  }
+  return lines
+    .map(l => {
+      const parts = l.items.sort((a, b) => a.x - b.x);
+      let text = '';
+      let end = null;
+      for (const p of parts) {
+        const gap = end === null ? 0 : p.x - end;
+        if (text && !/\s$/.test(text) && !/^\s/.test(p.str) && gap > p.size * 0.1) text += ' ';
+        text += p.str;
+        end = p.x + (p.w ?? p.str.length * p.size * 0.5);
+      }
+      return { text: text.replace(/\s+/g, ' ').trim(), size: l.size, x: parts[0].x, y: l.y };
+    })
+    .filter(l => l.text)
+    .sort((a, b) => a.y - b.y);
+}
+
+/* Blocks of the document: [{ kind: 'h1' | 'h2' | 'p' | 'page', text }]. pages: [[line]]. */
+export function blocksOf(pages) {
+  const body = median(pages.flat().flatMap(l => Array(Math.max(1, Math.round(l.text.length / 10))).fill(l.size))) || 11;
+  const blocks = [];
+  pages.forEach((lines, p) => {
+    if (p > 0) blocks.push({ kind: 'page', text: '' });
+    let para = null;
+    let prev = null;
+    for (const line of lines) {
+      const short = line.text.length <= 90;
+      const kind = short && line.size >= body * 1.45 ? 'h1' : short && line.size >= body * 1.15 ? 'h2' : 'p';
+      const near = prev && line.y - prev.y <= Math.max(prev.size, line.size) * 1.75 && Math.abs(line.size - prev.size) < body * 0.15;
+      if (kind === 'p' && para && near) {
+        para.text = /[A-Za-zÀ-ÿ]-$/.test(para.text) ? para.text.slice(0, -1) + line.text : `${para.text} ${line.text}`;
+      } else if (kind !== 'p' && para && para.kind === kind && near) {
+        para.text += ` ${line.text}`;
+      } else {
+        para = { kind, text: line.text };
+        blocks.push(para);
+      }
+      prev = line;
+    }
+  });
+  return blocks;
+}
+
+const hasText = blocks => blocks.some(b => b.kind !== 'page' && b.text);
+
+/* Plain text: paragraphs separated by a blank line, pages by a form feed. */
+export function toText(blocks) {
+  const out = [];
+  for (const b of blocks) out.push(b.kind === 'page' ? '\f' : b.text);
+  return `${out.join('\n\n').replace(/\n\n\f\n\n/g, '\n\n\f\n')}\n`;
+}
+
+const mdEscape = text => text.replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/^(\d+)\. /, '$1\\. ').replace(/^([-+]) /, '\\$1 ');
+
+export function toMarkdown(blocks, title = '') {
+  const out = [];
+  if (title && !blocks.some(b => b.kind === 'h1')) out.push(`# ${mdEscape(title)}`);
+  for (const b of blocks) {
+    if (b.kind === 'page') out.push('---');
+    else out.push(`${b.kind === 'h1' ? '# ' : b.kind === 'h2' ? '## ' : ''}${mdEscape(b.text)}`);
+  }
+  return `${out.join('\n\n')}\n`;
+}
+
+const xml = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  // characters XML 1.0 does not allow
+  // eslint-disable-next-line no-control-regex
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
+
+export function toHtml(blocks, { title = '', lang = 'es' } = {}) {
+  const body = blocks.map(b => (b.kind === 'page' ? '<hr>' : `<${b.kind}>${xml(b.text)}</${b.kind}>`)).join('\n');
+  return `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${xml(title)}</title>
+<style>body{max-width:42rem;margin:2rem auto;padding:0 1rem;font:16px/1.55 system-ui,sans-serif;color:#1c1b22}h1{font-size:1.6rem}h2{font-size:1.2rem}hr{border:0;border-top:1px solid #ddd;margin:2rem 0}</style>
+</head>
+<body>
+${body}
+</body>
+</html>
+`;
+}
+
+/* Word (.docx): the paragraphs and headings as Word styles (Título 1 and 2), a page break for each PDF page.
+   No images, tables, columns, fonts or positions: the text and its order. */
+export function toDocx(blocks, { title = '', lang = 'es-ES' } = {}) {
+  const run = text => `<w:r><w:t xml:space="preserve">${xml(text)}</w:t></w:r>`;
+  const paragraphs = blocks.map(b => {
+    if (b.kind === 'page') return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    const style = b.kind === 'h1' ? 'Heading1' : b.kind === 'h2' ? 'Heading2' : null;
+    return `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}${run(b.text)}</w:p>`;
+  });
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const files = {
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+    '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document ${W}><w:body>${paragraphs.join('') || '<w:p/>'}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1701" w:bottom="1417" w:left="1701" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="${lang}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style></w:styles>`,
+    'docProps/core.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${xml(title)}</dc:title></cp:coreProperties>`,
+  };
+  return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])), { level: 6 });
+}
+
+export const TEXT_FORMATS = {
+  txt: { type: 'text/plain;charset=utf-8', make: blocks => new TextEncoder().encode(toText(blocks)) },
+  md: { type: 'text/markdown;charset=utf-8', make: (blocks, o) => new TextEncoder().encode(toMarkdown(blocks, o.title)) },
+  html: { type: 'text/html;charset=utf-8', make: (blocks, o) => new TextEncoder().encode(toHtml(blocks, o)) },
+  docx: { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', make: (blocks, o) => toDocx(blocks, o) },
+};
+
+/* The file of a text format: { bytes, type, empty }. empty: no text was found (a scan OCR could not read). */
+export function textFile(format, pages, opts = {}) {
+  const blocks = blocksOf(pages);
+  const { type, make } = TEXT_FORMATS[format];
+  return { bytes: make(blocks, opts), type, empty: !hasText(blocks) };
+}
