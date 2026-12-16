@@ -20,7 +20,7 @@ const dateText = (iso, lang) => {
   return Number.isNaN(date.getTime()) ? String(iso) : new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'es-ES', { dateStyle: 'long', timeStyle: 'short' }).format(date);
 };
 
-/* host: { modal(html) -> element, close(), lang() }. */
+/* host: { modal(html) -> element, close(), lang(), copy(link, { field }) -> Promise<boolean> }. */
 export function createSendView(host) {
   /* The window Enviar. onSubmit(name) -> Promise<{ ok: true, link, copied } | { ok: false, reason }>; it runs only when Copiar enlace is pressed.
      awake() says whether the API has answered on this page; while it has not, the button says «Despertando…» after wakingAfterMs. */
@@ -45,9 +45,33 @@ export function createSendView(host) {
     link.onfocus = () => link.select();
     who.oninput = () => showError('');
 
+    /* After the send: «Listo» with the link copied, or, if the clipboard did not take it, «Copiar enlace» again:
+       the link exists now, so that click copies at once. Only if that fails too does it ask to copy it by hand. */
+    const showSent = copied => {
+      who.readOnly = true;
+      root.querySelector('#sendLinkField').hidden = false;
+      cancel.hidden = true;
+      if (copied === null) {
+        go.textContent = 'Copiar enlace';
+        return go.focus();
+      }
+      sent = true;
+      note.textContent = copied ? 'Enlace copiado. Mándaselo a quien firma.' : 'No se ha podido copiar. Cópialo a mano.';
+      go.innerHTML = `${CHECK_ICON}Listo`;
+      link.focus();
+      link.select(); // CB-02: if the clipboard failed, the link is already selected
+    };
+
     go.onclick = async () => {
       if (sent) return host.close();
       if (busy) return;
+      if (link.value) { // the send went out but the first copy did not: copy it now, inside this click
+        busy = true;
+        const copied = await host.copy(link.value, { field: () => link });
+        busy = false;
+        if (root.isConnected) showSent(copied);
+        return;
+      }
       if (!who.value.trim()) { // CB-06: nothing is sent without a name
         showError('Escribe quién firma');
         who.focus();
@@ -72,29 +96,37 @@ export function createSendView(host) {
         go.textContent = 'Copiar enlace';
         return showError(SEND_ERRORS[result.reason] ?? SEND_ERRORS.network);
       }
-      sent = true;
-      who.readOnly = true;
-      root.querySelector('#sendLinkField').hidden = false;
       link.value = result.link;
-      note.textContent = result.copied ? 'Enlace copiado. Mándaselo a quien firma.' : 'No se ha podido copiar. Cópialo a mano.';
-      cancel.hidden = true;
-      go.innerHTML = `${CHECK_ICON}Listo`;
-      link.focus();
-      link.select(); // CB-02: if the clipboard failed, the link is already selected
+      showSent(result.copied ? true : null);
     };
     return root;
   }
 
-  /* The link to copy by hand, when the clipboard did not take it. */
-  function showLink(link) {
+  /* The link again when the clipboard did not take it (Enviar or remind without a click): «Copiar enlace» copies it in this click;
+     if that fails too, it asks to copy it by hand. onCopied() runs when it is copied. */
+  function showLink(link, { onCopied = () => {} } = {}) {
     const root = host.modal(`<h2>Enlace para firmar</h2>
       <div class="field"><label for="sendLink">Enlace para firmar</label><input id="sendLink" readonly value="${esc(link)}"></div>
-      <p class="muted sd-note">No se ha podido copiar. Cópialo a mano.</p>
-      <div class="actions"><button class="btn primary" type="button" id="linkClose">Listo</button></div>`);
+      <p class="muted sd-note" id="linkNote" hidden>No se ha podido copiar. Cópialo a mano.</p>
+      <div class="actions"><button class="btn primary" type="button" id="linkCopy">Copiar enlace</button></div>`);
     const input = root.querySelector('#sendLink');
+    const go = root.querySelector('#linkCopy');
+    let failed = false;
     input.onfocus = () => input.select();
-    input.focus();
-    root.querySelector('#linkClose').onclick = host.close;
+    go.onclick = async () => {
+      if (failed) return host.close();
+      if (await host.copy(link, { field: () => input })) {
+        host.close();
+        return onCopied();
+      }
+      if (!root.isConnected) return;
+      failed = true;
+      root.querySelector('#linkNote').hidden = false;
+      go.innerHTML = `${CHECK_ICON}Listo`;
+      input.focus();
+      input.select();
+    };
+    go.focus();
     return root;
   }
 

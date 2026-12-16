@@ -10,6 +10,7 @@ import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, D
 import '../pdf/pdf.css';
 import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
+import { plusKey, plusLetter } from './plus-keys.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate, scrollBehavior } from '../motion/index.js';
 import '../motion/motion.css';
@@ -494,6 +495,10 @@ function setAddMenu(open){ addMenu.hidden=!open; fab.setAttribute('aria-expanded
 fab.onclick=()=>{ cancelPlace(true); endEditText(); setAddMenu(addMenu.hidden); };
 document.addEventListener('click',e=>{ if(!e.target.closest?.('#fab,#addMenu')) setAddMenu(false); });
 addMenu.onclick=e=>{ const b=e.target.closest?.('[data-add]'); if(!b) return; setAddMenu(false); addKind(b.dataset.add); };
+/* a letter for each row (plus-keys.js): it does what choosing the row does, with the menu open or closed */
+addMenu.querySelectorAll('[data-add]').forEach(b=>{ const k=plusLetter(b.dataset.add); if(!k) return; b.setAttribute('aria-keyshortcuts',k); b.insertAdjacentHTML('beforeend',`<kbd aria-hidden="true">${k}</kbd>`); });
+document.addEventListener('keydown',e=>{ if(e.defaultPrevented) return; const k=plusKey(e,{doc:$('#doc').classList.contains('on'),dialog:Boolean($('#layer .modal'))}); if(!k) return;
+  const b=addMenu.querySelector(`[data-add="${k}"]`); if(!b||b.hidden||b.disabled) return; e.preventDefault(); if(addMenu.hidden){ cancelPlace(true); endEditText(); } b.click(); });
 function addKind(t){
   if(t==='edit') return startEditText();
   if(t==='page'){ const at=curPage(); push(); S.pages.splice(at,0,{id:'blank'+Date.now(),rot:0}); render();
@@ -746,9 +751,9 @@ function findText(term){ document.querySelectorAll('#pages mark.hit').forEach(m=
     nodes.forEach(nd=>{ const span=document.createElement('span'); span.innerHTML=esc(nd.nodeValue).replace(new RegExp(re.source,'gi'),m=>{ n++; return `<mark class="hit">${m}</mark>`; }); nd.replaceWith(...span.childNodes); }); });
   first=document.querySelector('#pages mark.hit'); first?.scrollIntoView({behavior:scrollBehavior(),block:'center'}); toast(n?`${n} resultado${n>1?'s':''}`:'No aparece en el documento'); }
 /* an answer in the box; the ask module adds the IA label when a model answered (never on a blocked answer or a message of the app) */
-function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><span></span><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('span').textContent=txt;
-  /* the quotes the API checked, under the answer: a click scrolls to their page */
-  const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.answer').append(q);
+function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><div class="ansbody"><span class="anstext"></span></div><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('.anstext').textContent=txt;
+  /* the quotes the API checked, each in its block under the answer: a click scrolls to their page. The IA label and the thumbs go in the meta row (ask/view.js) */
+  const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.ansbody').append(q);
   o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
 /* art. 50: the IA tag says an AI answers; tap shows it on a phone */
 function aiTip(root){ root.querySelectorAll('.ai').forEach(a=>a.onclick=()=>toast(a.title)); }

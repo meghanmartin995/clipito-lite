@@ -67,7 +67,8 @@ describe('sending', () => {
       document: new Uint8Array([37, 80, 68, 70]), documentName: 'Contrato', signerName: 'Laura', senderName: 'Ana Pérez',
       spot: { page: 2, x: 70, y: 82 }, blanks: [{ page: 1, kind: 'gap', key: 'name', x: 10, y: 20, w: 50, size: 10 }],
     });
-    expect(copy).toHaveBeenCalledWith('https://lite.clipito.app/firmar/#SIGNER');
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(await copy.mock.calls[0][0]).toBe('https://lite.clipito.app/firmar/#SIGNER');
     expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
     expect($('#sendNote').textContent).toContain('Enlace copiado');
     expect(store.find('file-1')).toMatchObject({ signerToken: 'SIGNER', senderToken: 'SENDER', signer: 'Laura', status: 'waiting' });
@@ -121,14 +122,63 @@ describe('sending', () => {
     expect($('#sendError').textContent).toContain('10 MB');
   });
 
-  test('if the clipboard fails the link stays selected and the send counts as done', async () => {
-    const { send, store } = setup({ copied: false });
+  test('the copy starts inside the click, before the upload, and gets the link when the request answers', async () => {
+    let answer;
+    const { send, copy, client } = setup({ client: { sendForSignature: vi.fn(() => new Promise(resolve => { answer = resolve; })) } });
+    send.open('Laura');
+    $('#sendGo').click();
+    expect(copy).toHaveBeenCalledTimes(1); // synchronously, in the click
+    const link = copy.mock.calls[0][0];
+    expect(link).toBeInstanceOf(Promise);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(client.sendForSignature).toHaveBeenCalled();
+    answer({ ok: true, signerToken: 'SIGNER', senderToken: 'SENDER', expiresAt: 'e' });
+    expect(await link).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendNote').textContent).toContain('Enlace copiado');
+    send.watch(null);
+  });
+
+  test('a failed send gives the copy no link', async () => {
+    const { send, copy } = setup({ client: { sendForSignature: vi.fn(async () => ({ ok: false, reason: 'network' })) } });
     send.open('Laura');
     $('#sendGo').click();
     await vi.advanceTimersByTimeAsync(0);
-    expect($('#sendNote').textContent).toContain('Cópialo a mano');
+    expect(await copy.mock.calls[0][0]).toBeNull();
+  });
+
+  test('if the clipboard fails the button is Copiar enlace again and the next click copies the link', async () => {
+    const { send, store, copy } = setup({ copied: false });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendGo').textContent).toBe('Copiar enlace');
+    expect($('#sendNote').textContent).not.toContain('Cópialo a mano');
     expect($('#sendLink').value).toContain('/firmar/#SIGNER');
+    expect($('#sendLinkField').hidden).toBe(false);
     expect(store.find('file-1').status).toBe('waiting');
+    copy.mockResolvedValueOnce(true);
+    $('#sendGo').click();
+    expect(copy).toHaveBeenLastCalledWith('https://lite.clipito.app/firmar/#SIGNER', { field: expect.any(Function) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendNote').textContent).toContain('Enlace copiado');
+    expect($('#sendGo').textContent).toBe('Listo');
+    send.watch(null);
+  });
+
+  test('if the second copy fails too the link stays selected to copy by hand', async () => {
+    const { send, store, copy } = setup({ copied: false });
+    send.open('Laura');
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(copy).toHaveBeenCalledTimes(2);
+    expect($('#sendNote').textContent).toContain('Cópialo a mano');
+    expect($('#sendGo').textContent).toBe('Listo');
+    expect(document.activeElement).toBe($('#sendLink'));
+    $('#sendGo').click();
+    expect(layer.children).toHaveLength(0);
     send.watch(null);
   });
 
@@ -157,12 +207,32 @@ describe('after sending', () => {
     expect(layer.children).toHaveLength(0);
   });
 
-  test('with the clipboard broken it shows the link to copy by hand', async () => {
+  test('if the clipboard does not take it, the link shows with Copiar enlace, which copies it in its own click', async () => {
+    const { send, store, copy, host } = setup({ copied: false });
+    store.save('file-1', sent);
+    send.remind();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    expect($('#linkNote').hidden).toBe(true);
+    expect($('#linkCopy').textContent).toBe('Copiar enlace');
+    copy.mockResolvedValueOnce(true);
+    $('#linkCopy').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.toast).toHaveBeenCalledWith('Enlace copiado');
+    expect(layer.children).toHaveLength(0);
+  });
+
+  test('with the clipboard broken it asks to copy the link by hand after the second try', async () => {
     const { send, store } = setup({ copied: false });
     store.save('file-1', sent);
     send.open();
     await vi.advanceTimersByTimeAsync(0);
-    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    $('#linkCopy').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#linkNote').hidden).toBe(false);
+    expect(document.activeElement).toBe($('#sendLink'));
+    $('#linkCopy').click();
+    expect(layer.children).toHaveLength(0);
   });
 
   test('the card and the button say how the send is', () => {
