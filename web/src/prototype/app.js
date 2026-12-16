@@ -8,7 +8,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate, scrollBehavior } from '../motion/index.js';
@@ -448,7 +448,8 @@ const docKey=()=>JSON.stringify([S.pages.map(({id,rot,src,n,adds})=>[id,rot,src,
 const keepSigned=async({key,bytes})=>{ const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ toast('No se ha podido guardar en este navegador'); } };
 setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, whyNot:()=>certWhy(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:async()=>(await findSignSite())??(close(),askSignSite()), // the side question shows over the page, so the window closes first, as placeStamp does
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
-  addStamp:({page,x,y,lines})=>{ push(); for(const pg of S.pages){ if(pg.adds) pg.adds=pg.adds.filter(i=>i.t!=='cert'); } const a={t:'cert',x,y,k:Date.now(),lines}; (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
+  fitStamp:(at,lines)=>fitCertificateStamp(at,lines),
+  addStamp:({page,x,y,s,lines})=>{ push(); for(const pg of S.pages){ if(pg.adds) pg.adds=pg.adds.filter(i=>i.t!=='cert'); } const a={t:'cert',x:+x.toFixed(2),y:+y.toFixed(2),k:Date.now(),lines}; if(s&&s!==1) a.s=+s.toFixed(3); (S.pages[page].adds||=[]).push(a); S.mine='cert'; S.stage='done'; S.signedAt=Date.now(); render(); return a; },
   removeStamp:()=>{ const h=past.pop(); if(h){ depth--; restore(h); } },
   pdfFor:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all,{withCertificate:true}), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return {bytes,page:Math.max(0,all.findIndex(p=>p.adds?.some(a=>a.t==='cert')))}; },
   signProto:placeByHand=>placeByHand?startPlace('cert'):signMine(true),

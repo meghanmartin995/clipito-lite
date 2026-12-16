@@ -33,8 +33,9 @@ async function refreshSummary() {
   }
 }
 
-/* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y } | null (no clear site) | false (the person closed the question about the side), placeStamp() -> Promise<{ page, x, y } | null>,
-   addStamp({ page, x, y, lines }) -> item, removeStamp(item), pdfFor() -> Promise<{ bytes, page }>, modal(html) -> element, close(),
+/* host: { isReal(), docKey(), docId(), keepSigned({ key, bytes }) -> Promise (keeps the signed PDF; may reject), signSite() -> { page, x, y, spot } | null (no clear site) | false (the person closed the question about the side), placeStamp() -> Promise<{ page, x, y } | null> (a click),
+   fitStamp(at, lines) -> Promise<{ page, x, y, s } | null> (where the stamp goes so it covers no text: at a site, at a click ({ click: true }) or, with neither, where there is room; null: no room),
+   addStamp({ page, x, y, s, lines }) -> item, removeStamp(item), pdfFor() -> Promise<{ bytes, page }>, modal(html) -> element, close(),
    toast(text, canUndo), whyNot() -> text | '' (no signing now), signProto(placeByHand),
    pageAt(page) -> the element of that page where items go (x and y in % of it), signedWarning() -> text | '' (the document already carries a digital signature) }. */
 export function setupCertificate(given) {
@@ -170,10 +171,14 @@ async function signWith({ file, password, at, placeByHand, remember, touch }) {
     host.signProto(placeByHand);
     return true;
   }
-  const place = at ?? (await host.signSite()) ?? (await host.placeStamp());
-  if (!place) return false;
+  const site = at ?? (await host.signSite());
+  if (site === false) return false;
   const signedAt = new Date();
-  const item = host.addStamp({ page: place.page, x: place.x, y: place.y, lines: stampLines(cert.holder, cert.issuer, signedAt) });
+  const lines = stampLines(cert.holder, cert.issuer, signedAt);
+  // the stamp's place and size are decided here, before signing: the signature covers the page as it is drawn
+  const place = (await host.fitStamp(site, lines)) ?? (await fitAtClick(lines));
+  if (!place) return false;
+  const item = host.addStamp({ page: place.page, x: place.x, y: place.y, s: place.s, lines });
   let timestamped = false;
   try {
     const { bytes, page } = await host.pdfFor();
@@ -191,6 +196,12 @@ async function signWith({ file, password, at, placeByHand, remember, touch }) {
   const notice = timestamped ? (stored ? SIGNED : SIGNED_NOT_SAVED) : (stored ? SIGNED_NO_TIMESTAMP : SIGNED_NOT_SAVED_NO_TIMESTAMP);
   host.toast(notice, true);
   return true;
+}
+
+/* No room for the stamp anywhere: the person clicks where it goes, and it is fitted there. null when they cancel. */
+async function fitAtClick(lines) {
+  const click = await host.placeStamp();
+  return click ? host.fitStamp({ ...click, click: true }, lines) : null;
 }
 
 /* The panel inside a window: root gets the panel, button is the Firmar button. Returns { submit() -> Promise<boolean> }:
@@ -239,8 +250,9 @@ export async function openCertificate({ file, fromMenu } = {}) {
   warnIfSigned();
   let at;
   if (fromMenu && host.isReal()) {
-    at = await host.placeStamp();
-    if (!at) return;
+    const click = await host.placeStamp();
+    if (!click) return;
+    at = { ...click, click: true };
   } else if (host.isReal()) {
     // the site before the window, so a question about the side never closes it; false: the person closed the question
     const site = await host.signSite();
@@ -258,6 +270,15 @@ export async function openCertificate({ file, fromMenu } = {}) {
 function warnIfSigned() {
   const warning = host.signedWarning?.() ?? '';
   if (warning) host.toast(warning);
+}
+
+/* Without a signature site, where the compact field shows: where the stamp of the saved certificate has room (signing fits it again with the real date),
+   or where the person clicks when there is none. */
+async function roomFor(saved) {
+  const room = await host.fitStamp(null, stampLines(saved.holder, saved.issuer, new Date()));
+  if (room) return { page: room.page, x: room.x, y: room.y };
+  const click = await host.placeStamp();
+  return click && { ...click, click: true };
 }
 
 let asking = null; // the compact password field of the ask box while it is open
@@ -281,7 +302,7 @@ export async function askCertificate() {
   }
   if (!saved) return openCertificate();
   asking?.cancel();
-  const at = (await host.signSite()) ?? (await host.placeStamp());
+  const at = (await host.signSite()) ?? (await roomFor(saved));
   if (!at) return;
   const pageEl = host.pageAt(at.page);
   if (!pageEl) return openCertificate();

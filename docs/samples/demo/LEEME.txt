@@ -1,0 +1,28 @@
+Documentos de ejemplo para la demo de Clipito Lite (lite.clipito.app/app/)
+Todo es ficticio: personas, empresas, direcciones y DNI.
+
+01-contrato-alquiler-habitacion.pdf
+   «Rellenar por mí» y luego «Firmar por mí»: rellena nombre, DNI, domicilio y la fecha, y firma en «Fdo. El arrendatario».
+   También sirve para escribir «rellénalo, fírmalo y pon la fecha» en la barra.
+
+02-autorizacion-excursion.pdf
+   Una página: nombre, DNI, teléfono, fecha y firma del padre, madre o tutor.
+
+03-presupuesto-mural.pdf
+   Rellenar y firmar como profesional, y después «Enviar» para que firme el cliente (Fdo. El cliente).
+
+04-baja-gimnasio-formulario.pdf
+   Formulario con campos reales (AcroForm). «Rellenar por mí» escribe en los campos; la firma va en «Firma del titular».
+
+05-normas-comunidad.pdf
+   Pregunta «¿Cuánto es la cuota?». Responde 38 € al mes con la cita y «pág. 1».
+
+06-carta-reclamacion.docx
+   Word: se convierte a PDF al abrirlo (la primera vez puede tardar un minuto). Luego se puede rellenar y firmar.
+
+07-foto-solicitud-biblioteca.jpg
+   Foto de un impreso en papel: lee el texto y «Rellenar por mí» rellena los huecos.
+   Para firmar, pulsa a la derecha de «Firma:» cuando lo pida.
+
+08-acta-tortilla-con-contrasena.pdf
+   PDF con contraseña. Contraseña: tortilla2026

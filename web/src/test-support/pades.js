@@ -2,7 +2,12 @@
 import forge from 'node-forge';
 
 const { asn1, pki, md } = forge;
-const latin1 = bytes => forge.util.binary.raw.encode(bytes);
+/* Bytes as a binary string, in pieces: one String.fromCharCode call over a whole PDF of a few hundred KB overflows the stack. */
+const latin1 = bytes => {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) out += forge.util.binary.raw.encode(bytes.subarray(i, i + 0x8000));
+  return out;
+};
 
 const OIDS = {
   contentType: '1.2.840.113549.1.9.3',
