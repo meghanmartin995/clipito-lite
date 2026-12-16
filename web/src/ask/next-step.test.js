@@ -37,10 +37,13 @@ describe('createNextStep', () => {
     const { next, send, input } = setup();
     next.show(nextFor('fill'));
     expect(input.placeholder).toBe('Escribe «rellénalo» o pregunta lo que quieras');
+    expect(document.querySelector('#nextStep').hidden).toBe(true); // before the first step the chat is only the field
+    next.show(nextFor('sign'));
+    expect(document.querySelector('#nextStep .nsline').textContent).toBe('¿Lo firmas tú o se lo envías a alguien?');
     const chips = [...document.querySelectorAll('.nschip')];
-    expect(chips.map(b => b.textContent)).toEqual(['Rellenar', 'Firmar']);
+    expect(chips.map(b => b.textContent)).toEqual(['Firmar', 'Enviar']);
     chips[0].click();
-    expect(send).toHaveBeenCalledWith('Rellénalo', 'fill');
+    expect(send).toHaveBeenCalledWith('Fírmalo', 'sign');
   });
 
   test('a question goes to the conversation; a chip answers it', () => {
@@ -56,6 +59,19 @@ describe('createNextStep', () => {
     expect(convo.endAsk).toHaveBeenCalled();
   });
 
+  test('typing another name of a party answers it too («inquilino», «el que alquila»)', () => {
+    const { next, form, input } = setup();
+    const pick = vi.fn();
+    next.ask('¿Eres el arrendador o el arrendatario?', [{ label: 'arrendador', fn: () => pick('arrendador') }, { label: 'arrendatario', fn: () => pick('arrendatario') }], vi.fn());
+    input.value = 'Soy la inquilina';
+    form.requestSubmit();
+    expect(pick).toHaveBeenCalledWith('arrendatario');
+    next.ask('¿Eres el arrendador o el arrendatario?', [{ label: 'arrendador', fn: () => pick('arrendador') }, { label: 'arrendatario', fn: () => pick('arrendatario') }], vi.fn());
+    input.value = 'el dueño';
+    form.requestSubmit();
+    expect(pick).toHaveBeenLastCalledWith('arrendador');
+  });
+
   test('typing a party answers the question and the box does not send it', () => {
     const { next, form, input } = setup();
     const pick = vi.fn();
@@ -69,12 +85,17 @@ describe('createNextStep', () => {
     expect(input.value).toBe('');
   });
 
-  test('another request or Esc ends the question without an answer', () => {
+  test('another request goes to the box and the question stays; «cancelar» or Esc end it without an answer', () => {
     const { next, form, input } = setup();
     const close = vi.fn();
+    const boxSubmit = vi.fn(e => e.preventDefault());
+    form.addEventListener('submit', boxSubmit);
     next.ask('¿Firmas como A o como B?', [{ label: 'arrendador', fn: vi.fn() }], close);
     input.value = '¿cuánto es la fianza?';
-    form.addEventListener('submit', e => e.preventDefault());
+    form.requestSubmit();
+    expect(boxSubmit).toHaveBeenCalledTimes(1);
+    expect(next.isAsking()).toBe(true);
+    input.value = 'cancelar';
     form.requestSubmit();
     expect(close).toHaveBeenCalledTimes(1);
     next.ask('¿Firmas como A o como B?', [{ label: 'arrendador', fn: vi.fn() }], close);

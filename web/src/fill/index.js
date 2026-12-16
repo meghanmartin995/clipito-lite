@@ -580,7 +580,7 @@ export function startFill(host) {
     const current = a.phase === 'change' ? a.known[a.at] : missingNow()[0];
     if (a.phase === 'missing') {
       if (kind === 'skip') { a.skipped.add(current); a.hint = ''; askDetail(); return true; }
-      if (kind === 'stop') { finishDetails(a); return true; }
+      if (kind === 'stop') { if (Object.keys(a.given).length) finishDetails(a); else stopDetails(); return true; }
     }
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);

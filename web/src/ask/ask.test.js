@@ -33,7 +33,7 @@ const guideText = () => $('#askOut .guide .anstext')?.textContent;
 const guideChip = label => $$('#askOut .guide .guidebtns button').find(b => b.textContent === label);
 // The saved details are shown in the box before they go in («Voy a usar: …»); tests about other things press Usar at once.
 let autoUse = true;
-const pressUse = new MutationObserver(() => { if (autoUse) guideChip('Usar')?.click(); });
+const pressUse = new MutationObserver(() => { if (autoUse) (guideChip('Usar') ?? guideChip('Guardar'))?.click(); });
 const settle = () => vi.waitFor(() => expect($('#askForm .go').disabled).toBe(true), { timeout: 3000 });
 const idle = () => vi.waitFor(() => expect($('#askOut .waiting')).toBeNull(), { timeout: 3000 });
 
@@ -75,18 +75,21 @@ describe('ask box with the real actions', () => {
     autoUse = false;
     $('#main').click();
     // no window: the box asks for each detail, and nothing goes in before the answer
-    await vi.waitFor(() => expect(guideText()).toBe('¿Tu nombre completo?'));
+    await vi.waitFor(() => expect(guideText()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
     expect($('#layer .modal')).toBeNull();
-    expect($('#askIn').placeholder).toBe('Tu nombre completo');
-    expect($('.ask').classList.contains('convo-wide')).toBe(true); // the fill runs as a conversation in the expanded box
-    expect(mainLabel()).toBe('Rellenar por mí');
-    // several details in one message
+    expect($('#askIn').placeholder).toBe('Nombre y apellidos');
+    expect($('.ask').classList.contains('has-thread')).toBe(true); // the fill runs as a conversation in the chat of the box
+    // several details in one message, then «¿Lo guardo para la próxima vez?»: Tus datos keep them only on Guardar
     send('Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid, ana@example.com');
+    await vi.waitFor(() => expect(guideText()).toBe('¿Lo guardo para la próxima vez?'));
+    expect($$('#convoList .convo-note.me .convo-req').map(p => p.textContent)).toContain('Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid, ana@example.com');
+    guideChip('Guardar').click();
     await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
-    // it ends with «Listo» and the chips of the next step
-    await vi.waitFor(() => expect($('#askOut .answer .anstext').textContent).toBe('Listo. Revisa los huecos.'));
-    await vi.waitFor(() => expect($$('#askOut .answer .guidebtns button').map(b => b.textContent)).toContain('Firmar'));
-    expect($('#askIn').placeholder).not.toBe('Tu nombre completo');
+    // it ends with «Rellenado.» and the next step as the next message, with its chips
+    await vi.waitFor(() => expect($('#askOut .answer .anstext').textContent).toBe('Rellenado.'));
+    await vi.waitFor(() => expect($('#nextStep .nsline')?.textContent).toBe('¿Lo firmas tú o se lo envías a alguien?'));
+    expect($$('#nextStep button').map(b => b.textContent)).toContain('Firmar');
+    expect($('#askIn').placeholder).not.toBe('Nombre y apellidos');
     // nothing saved: the preview is the empty spot with «Firma aquí», never the name in a script font (#196)
     expect($('#pages .sig.ghost').textContent).toBe('Firma aquí');
     expect($('#pages .sigrow').textContent).not.toContain('Ana Pérez Ruiz');
@@ -108,7 +111,7 @@ describe('ask box with the real actions', () => {
     autoUse = false;
     await new Promise(resolve => setTimeout(resolve, 500)); // the button ignores clicks closer than 450 ms
     $('#main').click();
-    await vi.waitFor(() => expect(guideText()).toMatch(/^Voy a usar: Nombre Ana Pérez Ruiz, DNI \/ NIE 12345678Z, Domicilio Calle Mayor 1, Madrid/));
+    await vi.waitFor(() => expect(guideText()).toMatch(/^Voy a usar Ana Pérez Ruiz, 12345678Z, Calle Mayor 1, Madrid/));
     expect(guideChip('Usar')).toBeTruthy();
     await new Promise(resolve => setTimeout(resolve, 300));
     expect(mainLabel()).toBe('Rellenar por mí');
@@ -517,30 +520,26 @@ describe('ask box in the app', () => {
     const second = sentBody(fetchFake, 1);
     expect(second.history.at(-1)).toEqual({ request: 'cuánto es la renta', result: 'Respuesta: Son 420 € al mes.' });
     expect(second.history.map(turn => turn.request)).not.toContain('y la fianza');
-    // the conversation: folded by default, «Ampliar» next to the × of the answer expands the box with every turn, Esc folds it
+    // one chat: the thread above the field in the same box, her requests as bubbles, the answers as plain text, newest last
     const toggle = () => $('.convo-expand');
-    if ($('.ask.convo-wide')) toggle().click(); // a fill of an earlier test left it expanded
-    await vi.waitFor(() => expect(toggle().closest('.answer')).toBeTruthy());
-    expect($('.convo-handle')).toBeNull();
-    expect(toggle().getAttribute('aria-label')).toBe('Ampliar');
-    expect($('.convo').hidden).toBe(true);
-    toggle().click();
+    expect($('.ask').classList.contains('has-thread')).toBe(true);
     expect($('.convo').hidden).toBe(false);
-    expect($('.ask').classList.contains('convo-wide')).toBe(true);
-    expect(toggle().closest('.convo')).toBeTruthy();
-    expect(toggle().getAttribute('aria-label')).toBe('Reducir');
-    expect(toggle().getAttribute('aria-expanded')).toBe('true');
     const last = $$('.convo-turn').at(-1);
     expect(last.querySelector('.convo-req').textContent).toBe('y la fianza');
     expect(last.querySelector('.convo-ans').textContent).toBe('Dos meses.');
-    expect($$('.convo-turn').at(-2).querySelector('.quote small').textContent).toBe('pág. 1');
-    expect($('#askOut .answer').classList.contains('convo-dup')).toBe(true); // the last answer shows once, in the list
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect($('.convo').hidden).toBe(true);
-    expect($('.ask').classList.contains('convo-wide')).toBe(false);
+    expect($$('.convo-turn:not(.convo-note)').at(-2).querySelector('.quote small').textContent).toBe('pág. 1');
+    expect($('#askOut .answer').classList.contains('convo-dup')).toBe(true); // the last answer shows once, in the thread
+    // «Ampliar» makes it taller, «Reducir» or Esc back; the × folds the thread until the next message
+    if ($('.ask.convo-wide')) toggle().click();
+    expect(toggle().getAttribute('aria-label')).toBe('Ampliar');
     toggle().click();
-    toggle().click(); // «Reducir»
-    expect($('.convo').hidden).toBe(true);
+    expect($('.ask').classList.contains('convo-wide')).toBe(true);
+    expect(toggle().getAttribute('aria-label')).toBe('Reducir');
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect($('.ask').classList.contains('convo-wide')).toBe(false);
+    $('.convo-fold').click();
+    expect($('.ask').classList.contains('has-thread')).toBe(false);
   });
 
   test('stops at a call that is not registered and shows the message', async () => {

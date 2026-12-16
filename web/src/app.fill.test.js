@@ -127,8 +127,8 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
-    expect($('#askIn').placeholder).toBe('Tu nombre completo');
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
+    expect($('#askIn').placeholder).toBe('Nombre y apellidos');
     escape();
     expect(spots()).toEqual([]);
     expect(localStorage.getItem('clipito.details')).toBeNull();
@@ -139,11 +139,11 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     const byWord = actions.run('fill', {});
-    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
     typeInBox('para');
     await expect(byWord).resolves.toEqual({ ok: false, reason: 'cancelled' });
     const byEscape = actions.run('fill', {});
-    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
     escape();
     await expect(byEscape).resolves.toEqual({ ok: false, reason: 'cancelled' });
     const filled = actions.run('fill', {});
@@ -182,7 +182,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
     typeInBox(`Nombre ${ANA.d_name}, DNI ${ANA.d_dni}, domicilio ${ANA.d_address}, correo ${ANA.d_email}`);
     await vi.waitFor(() => expect(spots()).toHaveLength(4));
     await actions.run('undo', {});
@@ -216,7 +216,7 @@ describe('Rellenar por mí on real PDFs', () => {
       await open(await formPdf());
       await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
       await press();
-      await vi.waitFor(() => expect(detailQuestion()).toBe(`Voy a usar: Nombre Persona De Prueba, DNI / NIE ${ANA.d_dni}, Domicilio Calle Ficticia 1, Correo a@b.es.`));
+      await vi.waitFor(() => expect(detailQuestion()).toBe(`Voy a usar Persona De Prueba, ${ANA.d_dni}, Calle Ficticia 1, a@b.es. ¿Vale?`));
       await new Promise(r => setTimeout(r, 400));
       expect(spots()).toEqual([]);
       expect(label()).toBe('Rellenar por mí');
@@ -430,7 +430,7 @@ describe('Tus datos', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre completo?'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('¿Cómo te llamas? (nombre y apellidos)'));
     expect($('#layer .modal')).toBeNull();
     escape();
   });
