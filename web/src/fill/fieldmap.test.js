@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   contactFrom, contactIn, derive, hidesData, fieldOfLabel, fillFromContact, fillFromTemplate, findDates, findName, fits, mapSpots, maskText, mergeMap, needsSide,
-  nextQuestion, parseAnswer, pendingEntries, rulesMap, sideQuestion, templateFrom, textHash, withSide,
+  nextQuestion, parseAnswer, pendingEntries, rulesMap, sideQuestion, spreadAnswer, stableMap, templateFrom, textHash, withSide,
 } from './fieldmap.js';
 
 const today = new Date(2026, 11, 16);
@@ -100,6 +100,30 @@ describe('derived fields', () => {
 });
 
 describe('questions', () => {
+  test('a combined question names each detail once, and one answer fills every entry of the same detail', () => {
+    const entries = [
+      E('a1', 'address', 'other_party', 'Domicilio habitual', 'arrendatario'),
+      E('e', 'email', 'other_party', 'Email', 'arrendatario'),
+      E('a2', 'address', 'other_party', 'Domicilio habitual de cada ocupante', 'arrendatario'),
+    ];
+    const q = nextQuestion(entries, {});
+    expect(q.text).toBe('¿Domicilio y correo del arrendatario?');
+    const values = { a1: 'Calle Mayor 10, 28013 Madrid', e: 'ana@example.com' };
+    expect(spreadAnswer(entries, q.ids, values)).toEqual({ a2: 'Calle Mayor 10, 28013 Madrid' });
+    expect(nextQuestion(entries, { ...values, a2: values.a1 })).toBeNull();
+  });
+
+  test('roles keep their accent and the map comes out the same whatever order the model lists the parties in', () => {
+    const spots = [E('n', 'name', 'other_party', 'Nombre', 'huesped'), E('t', 'name', 'other_party', 'Titular', 'titular')];
+    const one = stableMap({ parties: [{ role: 'Titular', printed: true }, { role: 'huesped', printed: false }], me: null, spots });
+    const two = stableMap({ parties: [{ role: 'huésped', printed: false }, { role: 'titular', printed: true }, { role: 'titular', printed: true }], me: null, spots });
+    expect(one.parties.map(p => p.role)).toEqual(['huésped', 'titular']);
+    expect(two).toEqual(one);
+    expect(one.spots[0].party).toBe('huésped');
+    expect(nextQuestion(one.spots, {}).text).toBe('¿Quién es el huésped?');
+    expect(sideQuestion(['titular', 'huesped'])).toBe('¿Eres el titular o el huésped?');
+  });
+
   test('one at a time: who, contact, people, dates, price; nights and totals are not asked', () => {
     const entries = booking();
     const values = {};
@@ -111,7 +135,7 @@ describe('questions', () => {
     expect(asked).toEqual([
       '¿Quién es el huésped? (nombre y DNI)',
       '¿Domicilio, correo y teléfono del huésped?',
-      '¿Cuántas personas?',
+      '¿Cuántas personas? (adultos y menores)',
       '¿Fechas de entrada y salida?',
       '¿Precio por noche?',
       '¿Suplementos?',
@@ -152,11 +176,11 @@ describe('the map', () => {
     expect(map.spots.map(s => [s.owner, s.field])).toEqual([
       ['other_party', 'name'], ['me', 'email'], ['booking', 'price'], ['skip', 'text'], ['me', 'name'],
     ]);
-    expect(map.spots[0].party).toBe('huesped');
+    expect(map.spots[0].party).toBe('huésped'); // the role as Spanish writes it, with its accent
     // a keyed detail stays the person's even next to a party's word
     expect(rulesMap(spots, new Map([['p1:cell::400:610', 'name']])).spots[0]).toMatchObject({ owner: 'me', field: 'name' });
     // without a key, a detail in the section of a party is that party's
-    expect(rulesMap(spots).spots[1]).toMatchObject({ owner: 'other_party', party: 'huesped' });
+    expect(rulesMap(spots).spots[1]).toMatchObject({ owner: 'other_party', party: 'huésped' });
   });
 
   test('labels name their field', () => {

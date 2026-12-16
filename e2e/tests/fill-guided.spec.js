@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { test, expect } from '../fixtures/fake-api.js';
-import { askBox, openApp, openPdf } from '../fixtures/app.js';
+import { test, expect, actions, answer } from '../fixtures/fake-api.js';
+import { askBox, fillDetails, openApp, openPdf } from '../fixtures/app.js';
 import { FORM } from '../fixtures/samples.js';
 
 /* The guided fill (#224) on the fictitious rental documents of docs/samples (make_tablas.py): the API's field map (faked here) says whose
@@ -96,7 +96,7 @@ test('the ask box asks for the guest and the stay, fills each cell, saves the co
   await reply(page, '90 € la noche');
   await expect(question(page)).toHaveText('¿Fecha límite para el pago?');
   await page.locator('#askOut .guide').getByRole('button', { name: 'Saltar' }).click();
-  await expect(question(page)).toHaveText('¿Depósito de daños?');
+  await expect(question(page)).toHaveText('¿Depósito?');
   await reply(page, '200');
   await expect(page.locator('#askOut')).toContainText('Listo. Revisa los huecos. Ana López queda en Contactos.');
 
@@ -138,4 +138,57 @@ test('the ask box asks for the guest and the stay, fills each cell, saves the co
   await openApp(page);
   await page.locator('#myData').click();
   await expect(page.getByRole('dialog').locator('.contacts li')).toHaveText([/Ana López/]);
+});
+
+/* The guide's state, as the file saved in this browser keeps it: '' before it starts, then asking, done or stopped. */
+const savedGuide = page => page.evaluate(() => new Promise(done => {
+  const open = indexedDB.open('clipito');
+  open.onerror = () => done(null);
+  open.onsuccess = () => {
+    const db = open.result;
+    const all = db.transaction('files').objectStore('files').getAll();
+    all.onsuccess = () => { db.close(); done(all.result.map(r => r.guide ?? '')); };
+    all.onerror = () => { db.close(); done(null); };
+  };
+}));
+
+test('a question while the guide asks goes to the box; after Parar a reload leaves the box free, and «rellénalo» starts it again', async ({ page, api }) => {
+  test.setTimeout(60_000);
+  api.replyFieldMap(fakeMap('titular', [['titular', true], ['huésped', false]]));
+  await openApp(page);
+  await openPdf(page, BOOKING);
+  await expect(question(page)).toHaveText('¿Quién es el huésped? (nombre y DNI)', { timeout: 15_000 });
+
+  // a question of the person is answered by the box, and the guide's question comes back once, under the answer
+  api.replyAsk(answer('Son el titular y el huésped.'));
+  await reply(page, '¿Y quiénes son las partes?');
+  await expect(page.locator('#askOut')).toContainText('Son el titular y el huésped.');
+  await expect(question(page)).toHaveText('¿Quién es el huésped? (nombre y DNI)');
+  await expect(page.locator('#askOut')).not.toContainText('No lo he entendido');
+  expect(api.callsTo('POST', '/api/ask')).toHaveLength(1);
+
+  await reply(page, 'Parar');
+  await expect(page.locator('#askOut')).toContainText('Vale, lo dejo aquí.');
+  await expect.poll(() => savedGuide(page)).toEqual(['stopped']);
+
+  // after a reload the guide does not start again: every message goes to the box
+  await page.reload();
+  await page.locator('[data-open]:visible').first().click();
+  await expect(page.locator('#pages .sheet')).toHaveCount(2);
+  await page.waitForTimeout(1500);
+  await expect(question(page)).toHaveCount(0);
+  api.replyAsk(answer('Es una ficha de reserva.'));
+  await reply(page, '¿De qué va?');
+  await expect(page.locator('#askOut')).toContainText('Es una ficha de reserva.');
+  await expect(question(page)).toHaveCount(0);
+
+  // «rellénalo» starts the questions again, from the start
+  api.replyAsk(actions({ name: 'fill', input: {} }));
+  await reply(page, 'rellénalo');
+  const dialog = page.getByRole('dialog');
+  if (await dialog.isVisible().catch(() => false)) {
+    await fillDetails(page);
+    await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  }
+  await expect(question(page)).toHaveText('¿Quién es el huésped? (nombre y DNI)', { timeout: 10_000 });
 });

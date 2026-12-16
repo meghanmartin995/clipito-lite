@@ -36,3 +36,4 @@
 .answer.guide .guidebtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .answer.guide .guidebtns:empty { display: none; }
 .answer.guide .guidebtns .btn.sm { padding: 4px 10px; font-size: 12px; }
+.answer + .answer.guide { margin-top: 8px; } /* the guide's question again, under an answer of the box */

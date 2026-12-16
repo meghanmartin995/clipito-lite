@@ -303,8 +303,9 @@ export function startFill(host) {
   }
 
   let guided = null; // the map the guide is filling
+  let guidedDoc = null; // and its document
   const guide = createGuide({
-    ask: (text, buttons) => host.askInBox?.(text, buttons),
+    ask: (text, buttons, opts) => host.askInBox?.(text, buttons, opts),
     say: text => host.sayInBox?.(text),
     apply: values => { if (guided) applyValues(guided, values); },
     remember: (contact, template) => {
@@ -313,6 +314,12 @@ export function startFill(host) {
     },
     answer: (text, list) => fields.answer({ answer: text, fields: list, today: new Date().toISOString().slice(0, 10) }),
     today: () => new Date(),
+    // Done or stopped is kept with the document: a reload never starts the questions again, only «rellénalo» does.
+    ended: how => {
+      if (!guidedDoc) return;
+      guidedDoc.guide = how;
+      if (host.doc() === guidedDoc) host.save?.();
+    },
   });
 
   /* Opens the box with the first question of the document, if anything of it is not the person's. fillFirst: once the person says
@@ -324,7 +331,8 @@ export function startFill(host) {
     const map = withSide(info.map, side);
     const roles = needsSide(map) && !side ? (map.parties.length >= 2 ? map.parties.map(p => p.role) : openParties(map)) : [];
     guided = info;
-    doc.guided = true;
+    guidedDoc = doc;
+    doc.guide = 'asking';
     host.save?.();
     return guide.start({
       entries: entriesFor(info, side), values: currentValues(info), roles, contacts: contactList, template: await contacts.template(info.hash),
@@ -341,14 +349,18 @@ export function startFill(host) {
   async function prepare() {
     if (!isReal()) return;
     const doc = host.doc();
+    if (guide.active() && guidedDoc !== doc) guide.reset(); // the questions were about another document
+    // A document whose guide started once (asking, done or stopped) never starts it again by itself: after a reload the box is free.
+    if (doc.guide || doc.guided) return;
     const info = await fieldMap(doc);
-    if (!info || host.doc() !== doc || doc.guided || guide.active()) return;
+    if (!info || host.doc() !== doc || doc.guide || guide.active()) return;
     const entries = entriesFor(info, doc.fieldSide);
     if (entries.some(e => e.owner === 'other_party' || e.owner === 'booking')) startGuide(info, { fillFirst: true });
   }
 
   /* What the ask box sends the guide first: an answer while it asks, or «rellénalo para Ana». true when it took the text. */
   async function take(text) {
+    if (guide.active() && guidedDoc !== host.doc()) guide.reset();
     if (guide.active()) return guide.take(text);
     if (!isReal() || !/\bpara\b/i.test(text)) return false;
     const contact = contactIn(text, await contacts.contacts());
@@ -372,6 +384,7 @@ export function startFill(host) {
     }
     await scan(host.doc().pages);
     const doc = host.doc();
+    guide.reset(); // «rellénalo» starts the questions again from the start, whatever was asked before
     const info = await fieldMap(doc);
     if (!allSpots(doc).length && !info?.entries.length) { host.toast(NOTHING_TO_FILL); return done(); }
     if (info && needsSide(info.map) && !doc.fieldSide) {
@@ -600,7 +613,7 @@ export function startFill(host) {
 
   return {
     scan, needed, missing, details, openDetails, hasSavedData, putDate, prepare, take,
-    guiding: () => guide.active(), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
+    guiding: () => guide.active(), reaskQuestion: () => guide.active() && guidedDoc === host.doc() && guide.reask(), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {
       const fills = doc.fills?.[page.id] ?? [];

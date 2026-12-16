@@ -111,7 +111,7 @@ export const hidesData = (text, details = {}) => {
 
 /* ---------- rules: the map without AI ---------- */
 
-const PARTY_WORDS = ['huesped', 'arrendatario', 'arrendataria', 'inquilino', 'inquilina', 'cliente', 'ocupante', 'comprador', 'compradora',
+const PARTY_WORDS = ['huésped', 'arrendatario', 'arrendataria', 'inquilino', 'inquilina', 'cliente', 'ocupante', 'comprador', 'compradora',
   'cesionario', 'cesionaria', 'viajero', 'viajera', 'alumno', 'alumna', 'paciente', 'trabajador', 'trabajadora', 'beneficiario', 'beneficiaria'];
 const OWN_WORDS = ['solicitante', 'interesado', 'interesada', 'declarante', 'firmante', 'titular de la cuenta'];
 const SKIP = /\b(firma|sello|registro|rta|referencia|n\.? ?de expediente|capacidad maxima)\b/;
@@ -143,8 +143,12 @@ export function fieldOfLabel(label) {
 
 const partyIn = text => {
   const t = fold(text);
-  return PARTY_WORDS.find(w => new RegExp(`\\b${w}s?\\b`).test(t)) ?? null;
+  return PARTY_WORDS.find(w => new RegExp(`\\b${fold(w)}s?\\b`).test(t)) ?? null;
 };
+
+/* A role as Spanish writes it: lower case, with its accent («huesped» from a label without accents or from the model is «huésped»). */
+const ACCENTED = new Map(PARTY_WORDS.filter(w => fold(w) !== w).flatMap(w => [[fold(w), w], [`${fold(w)}es`, `${w}es`]]));
+export const spanishRole = role => String(role ?? '').trim().toLowerCase().split(/\s+/).map(w => ACCENTED.get(fold(w)) ?? w).join(' ');
 
 const BOOKING = ['checkin', 'checkout', 'nights', 'price', 'supplement', 'total', 'deposit', 'count', 'date', 'datetime', 'text'];
 
@@ -190,7 +194,18 @@ export function mergeMap(ai, rules) {
     const clash = DETAIL_FIELDS.includes(a.field) && DETAIL_FIELDS.includes(r.field) && a.field !== r.field;
     return clash ? { ...a, field: r.field, confidence: Math.min(a.confidence, 0.5) } : a;
   });
-  return { parties: ai?.parties?.length ? ai.parties : rules.parties, me: ai?.me ?? null, spots };
+  return stableMap({ parties: ai?.parties?.length ? ai.parties : rules.parties, me: ai?.me ?? null, spots });
+}
+
+/* The same map every time for the same document: roles in Spanish with their accents, each party once, in the order its first spot comes
+   in the document (the model may list them in any order), and `me` as one of them. The questions then come out the same on every run. */
+export function stableMap(map) {
+  const spots = map.spots.map(s => (s.party ? { ...s, party: spanishRole(s.party) } : s));
+  const first = role => { const i = spots.findIndex(s => s.party === role); return i < 0 ? spots.length : i; };
+  const seen = new Set();
+  const parties = (map.parties ?? []).map(p => ({ ...p, role: spanishRole(p.role) })).filter(p => p.role && !seen.has(p.role) && seen.add(p.role))
+    .map((p, i) => ({ p, i })).sort((a, b) => first(a.p.role) - first(b.p.role) || a.p.role.localeCompare(b.p.role, 'es') || a.i - b.i).map(({ p }) => p);
+  return { parties, me: map.me ? spanishRole(map.me) : null, spots };
 }
 
 /* The roles of the parties whose spots are still empty: the side question asks which of them is the person. */
@@ -462,7 +477,7 @@ export function derive(entries, values) {
 /* ---------- questions ---------- */
 
 const SHORT = { name: 'nombre', dni: 'DNI', address: 'domicilio', email: 'correo', phone: 'teléfono', iban: 'IBAN' };
-const listOf = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words.at(-1)}` : words[0]);
+const listOf = list => { const words = [...new Set(list)]; return words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words.at(-1)}` : words[0]; };
 const article = role => (/a$/.test(role) && !/(huesped|cliente|ocupante|paciente)$/.test(fold(role)) ? 'la' : 'el');
 
 /* The entries still to ask: the other party's and the booking's without a value, not skipped, and the person's own when the map was
@@ -492,22 +507,24 @@ export function nextQuestion(entries, values, skipped = new Set()) {
   };
   const group = groupOf(pending[0]);
   const members = pending.filter(e => groupOf(e) === group);
-  const role = members[0].party || 'la otra parte';
+  const role = members[0].party ? spanishRole(members[0].party) : 'la otra parte';
   const the = members[0].party ? `${article(role)} ${role}` : role;
   const ofThe = the.replace(/^el /, 'l ');
   let text;
   if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿DNI de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
   else if (group.startsWith('contact:')) text = `¿${listOf(members.map(e => SHORT[e.field])).replace(/^./, c => c.toUpperCase())} de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
-  else if (group === 'dates') text = members.length > 1 ? '¿Fechas de entrada y salida?' : members[0].question || (members[0].field === 'checkout' ? '¿Fecha de salida?' : '¿Fecha de entrada?');
-  else text = members[0].question || defaultQuestion(members[0]);
+  else if (group === 'dates') text = members.length > 1 ? '¿Fechas de entrada y salida?' : members[0].field === 'checkout' ? '¿Fecha de salida?' : '¿Fecha de entrada?';
+  else text = OWN_QUESTION.includes(members[0].field) ? members[0].question || defaultQuestion(members[0]) : defaultQuestion(members[0]);
   return { text, ids: members.map(e => e.id), group };
 }
 
+/* The fields whose question comes from the map: for the others the type says what to ask, the same words on every run. */
+const OWN_QUESTION = ['text', 'date', 'datetime', 'supplement'];
 const DEFAULT_QUESTIONS = {
   name: '¿Nombre y apellidos?', dni: '¿DNI, NIE o pasaporte?', address: '¿Domicilio?', email: '¿Correo electrónico?', phone: '¿Teléfono?',
   iban: '¿IBAN?', date: '¿Qué fecha?', datetime: '¿Qué fecha y hora?', checkin: '¿Fecha de entrada?', checkout: '¿Fecha de salida?',
   nights: '¿Cuántas noches?', price: '¿Precio por noche?', supplement: '¿Suplementos?', total: '¿Importe total?', deposit: '¿Depósito?',
-  count: '¿Cuántas personas?',
+  count: '¿Cuántas personas? (adultos y menores)',
 };
 /* The question for an entry without one from the map: the type's, or its label as a question. */
 export function defaultQuestion(entry) {
@@ -516,8 +533,21 @@ export function defaultQuestion(entry) {
   return label ? `¿${label.charAt(0).toUpperCase()}${label.slice(1, 90)}?` : '¿Qué pongo aquí?';
 }
 
+/* The values one answer gives every entry of the question asked: an answer to «¿Domicilio, correo y teléfono?» that names one address
+   fills every address the question asked for, so none of them is asked again. { id: value } for the empty ones. */
+export function spreadAnswer(entries, asked, values) {
+  const out = {};
+  const members = entries.filter(e => asked.includes(e.id));
+  for (const e of members) {
+    if (!isBlank(values[e.id])) continue;
+    const twin = members.find(o => o.field === e.field && o.party === e.party && !isBlank(values[o.id]));
+    if (twin && e.field !== 'text') out[e.id] = values[twin.id];
+  }
+  return out;
+}
+
 /* The question about the person's side: «¿Eres el titular o el huésped?». */
-export const sideQuestion = roles => `¿Eres ${listOf(roles.map(r => `${article(r)} ${r}`)).replace(/ y ([^,]+)$/, ' o $1')}?`;
+export const sideQuestion = roles => `¿Eres ${listOf(roles.map(spanishRole).map(r => `${article(r)} ${r}`)).replace(/ y ([^,]+)$/, ' o $1')}?`;
 
 /* ---------- contacts and templates ---------- */
 

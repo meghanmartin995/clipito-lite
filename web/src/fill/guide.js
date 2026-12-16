@@ -2,7 +2,8 @@
    reads natural answers («del 23 al 27 de diciembre a 90 la noche») and fills each value at once. It also offers saved contacts and
    stops whenever the person says so. No DOM: the box is reached through host. */
 import {
-  contactFrom, contactIn, derive, fillFromContact, fillFromTemplate, fits, fold, nextQuestion, parseAnswer, pendingEntries, sideQuestion, templateFrom,
+  contactFrom, contactIn, derive, fillFromContact, fillFromTemplate, fits, fold, nextQuestion, parseAnswer, pendingEntries, sideQuestion, spanishRole,
+  spreadAnswer, templateFrom,
 } from './fieldmap.js';
 import { GUIDE_CONTACT_SAVED, GUIDE_DONE, GUIDE_NOT_UNDERSTOOD, GUIDE_OTHER, GUIDE_SKIP, GUIDE_STOP, GUIDE_STOPPED, GUIDE_YES, guideFor } from './strings.js';
 
@@ -11,7 +12,10 @@ const SKIP = /^(saltar|salta|siguiente|no se|ni idea|paso|omitir)$/;
 const YES = /^(si|sí|vale|ok|correcto|eso|exacto)\b/;
 const MAX_CONTACT_BUTTONS = 3;
 /* A request to the box rather than an answer: it goes on to the box when the guide reads nothing in it. */
-const COMMAND = /^(firma|firmar|descarga|descargar|quita|quitar|borra|borrar|gira|girar|traduce|traducir|busca|buscar|cambia|cambiar|pon|añade|anade|envia|enviar|deshaz|deshacer|rehaz|abre|mueve|resume|que |qué |cuál|cual|cuánto|cuanto|cuándo|cuando|dónde|donde|por qué|explica)/;
+const COMMAND = /^(y |firm|descarg|quita|borra|elimina|gira|traduc|busca|cambia|pon|añad|anad|envi|mand|compart|deshaz|deshac|rehaz|abre|abrir|mueve|mover|resum|rellen|complet|explica|dime|di |dame|ensena|muestra|lee|haz|hazme|ayuda|comprueba|revisa|imprime|guarda|que |cual|cuant|cuando|donde|por que|porque|quien|como |hay |tiene |puedes|podrias|necesito|quiero)/;
+/* A question or a request of the person, not an answer: it goes to the ask box and the guide's question waits. «rellénalo para Ana» is
+   still the guide's (a saved contact). */
+const notAnswer = (text, folded) => /[?¿]/.test(text) || COMMAND.test(folded);
 
 /* host: { ask(text, buttons): shows a question in the box with buttons [{ label, fn }]; say(text): a line in the box; apply(values, message):
    puts { id: value } in the document as one change; remember(contact, template): keeps them in this browser; answer(text, fields): the
@@ -20,12 +24,13 @@ export function createGuide(host) {
   let state = null;
 
   const active = () => Boolean(state);
+  const sideButtons = roles => [...roles.map(role => ({ label: spanishRole(role).replace(/^./, c => c.toUpperCase()), fn: () => chooseSide(role) })), { label: GUIDE_STOP, fn: () => stop() }];
   const stopButtons = () => [{ label: GUIDE_SKIP, fn: () => skip() }, { label: GUIDE_STOP, fn: () => stop() }];
 
   /* Starts the guide. opts: { entries, values, roles, contacts, template, onSide(role) -> entries }. roles: the parties to ask the
      person's side between (none when it is known). Returns false when there is nothing to ask. */
   function start({ entries, values = {}, roles = [], contacts = [], template = null, onSide = null }) {
-    state = { entries, values: { ...values }, skipped: new Set(), current: null, side: roles.length >= 2 ? roles : null, onSide, contacts, offered: false };
+    state = { entries, values: { ...values }, skipped: new Set(), current: null, side: roles.length >= 2 ? roles : null, onSide, contacts, offered: false, shown: null, reasked: false };
     const pre = template ? fillFromTemplate(entries, template, state.values) : {};
     if (Object.keys(pre).length) put(pre, null);
     return ask();
@@ -48,7 +53,7 @@ export function createGuide(host) {
     if (!state) return false;
     if (state.side) {
       state.current = { kind: 'side' };
-      host.ask(sideQuestion(state.side), [...state.side.map(role => ({ label: role.charAt(0).toUpperCase() + role.slice(1), fn: () => chooseSide(role) })), { label: GUIDE_STOP, fn: () => stop() }]);
+      show(sideQuestion(state.side), sideButtons(state.side));
       return true;
     }
     const question = nextQuestion(state.entries, state.values, state.skipped);
@@ -57,17 +62,38 @@ export function createGuide(host) {
       state.offered = true;
       const [first, ...rest] = state.contacts;
       state.current = { kind: 'contact', question, contact: first };
-      host.ask(guideFor(first.name), [
+      show(guideFor(first.name), [
         { label: GUIDE_YES, fn: () => useContact(first) },
         ...rest.slice(0, MAX_CONTACT_BUTTONS - 1).map(c => ({ label: c.name, fn: () => useContact(c) })),
-        { label: GUIDE_OTHER, fn: () => { state.current = { kind: 'question', question }; host.ask(question.text, stopButtons()); } },
+        { label: GUIDE_OTHER, fn: () => { if (!state) return; state.current = { kind: 'question', question }; show(question.text, stopButtons()); } },
         { label: GUIDE_STOP, fn: () => stop() },
       ]);
       return true;
     }
     state.current = { kind: 'question', question };
-    host.ask(question.text, stopButtons());
+    show(question.text, stopButtons());
     return true;
+  }
+
+  /* Shows a question; the last one shown is what reask() shows again. */
+  function show(text, buttons, opts) {
+    state.shown = { text, buttons };
+    state.reasked = false;
+    host.ask(text, buttons, opts);
+  }
+
+  /* After the ask box answered something else while a question waited: the question once more, under that answer. Once only, until the
+     next answer. */
+  function reask() {
+    if (!state?.shown || state.reasked) return false;
+    state.reasked = true;
+    host.ask(state.shown.text, state.shown.buttons, { below: true });
+    return true;
+  }
+
+  /* Ends the guide without a word: «rellénalo» starts it again from the start. */
+  function reset() {
+    state = null;
   }
 
   function chooseSide(role) {
@@ -93,6 +119,7 @@ export function createGuide(host) {
     if (!state) return;
     remember();
     state = null;
+    host.ended?.('stopped');
     host.say(GUIDE_STOPPED);
   }
 
@@ -106,6 +133,7 @@ export function createGuide(host) {
   function finish() {
     const contact = remember();
     state = null;
+    host.ended?.('done');
     host.say(contact?.name ? `${GUIDE_DONE} ${GUIDE_CONTACT_SAVED(contact.name)}` : GUIDE_DONE);
   }
 
@@ -118,33 +146,37 @@ export function createGuide(host) {
     const current = state.current;
     if (current?.kind === 'side') {
       const role = state.side.find(r => t.includes(fold(r)));
-      if (role) chooseSide(role);
-      else host.ask(sideQuestion(state.side), [...state.side.map(r => ({ label: r.charAt(0).toUpperCase() + r.slice(1), fn: () => chooseSide(r) })), { label: GUIDE_STOP, fn: () => stop() }]);
+      if (!role) return false; // not a side: the ask box answers it, and the question waits
+      chooseSide(role);
       return true;
     }
     const named = contactIn(text, state.contacts);
     if (named) { useContact(named); return true; }
+    if (notAnswer(text, t)) return false;
     if (current?.kind === 'contact' && YES.test(t)) { useContact(current.contact); return true; }
     const question = current?.question;
     const pending = pendingEntries(state.entries, state.values, state.skipped);
     const asked = question?.ids ?? [];
     const read = parseAnswer(text, pending, { today: host.today(), current: asked });
     let found = put(read.values, null);
+    found += put(spreadAnswer(state.entries, asked, state.values), null);
     const answered = () => asked.some(id => state.values[id]);
     if (!answered() && host.answer) {
       const fields = pending.map(e => ({ id: e.id, field: e.field, label: String(e.label ?? '').slice(0, 200), question: question?.ids.includes(e.id) ? question.text.slice(0, 120) : '' }));
       const result = await host.answer(text, fields);
       if (!state) return true;
-      if (result?.ok) found += put(result.values, null);
+      if (result?.ok) {
+        found += put(result.values, null);
+        found += put(spreadAnswer(state.entries, asked, state.values), null);
+      }
     }
-    if (!found && COMMAND.test(t)) return false;
     if (!found) {
-      host.ask(`${GUIDE_NOT_UNDERSTOOD} ${question?.text ?? ''}`.trim(), stopButtons());
+      show(`${GUIDE_NOT_UNDERSTOOD} ${question?.text ?? ''}`.trim(), stopButtons());
       return true;
     }
     ask();
     return true;
   }
 
-  return { start, take, skip, stop, active, values: () => ({ ...(state?.values ?? {}) }) };
+  return { start, take, skip, stop, reset, reask, active, values: () => ({ ...(state?.values ?? {}) }) };
 }
