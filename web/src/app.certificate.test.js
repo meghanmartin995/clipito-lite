@@ -481,7 +481,7 @@ describe('signing with a certificate in the app', () => {
   test('the signature window offers the Certificado tab (RF-01)', async () => {
     await openPdfFile(contract, 'contrato-pestana.pdf', 3);
     await actions.run('ask_user', { window: 'signature' });
-    await vi.waitFor(() => expect(document.querySelector('#sigTxt')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('#layer #mp')).not.toBeNull());
     const tab = document.querySelector('.seg3 [data-m="cert"]');
     expect(tab).not.toBeNull();
     document.querySelector('#px').click();

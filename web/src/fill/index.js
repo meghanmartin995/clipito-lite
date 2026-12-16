@@ -2,13 +2,13 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findPageText, findFormFields, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { CHANGED_ALSO, DATE_PUT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  DATE_KEY, DETAIL_KEYS, applyEdits, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -40,7 +40,8 @@ export function startFill(host) {
   const me = createMeClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId });
   const view = createFillView({ modal: host.modal, close: host.close, push: host.push });
 
-  /* `${src}:${n}` -> { items, spots }: what a page has, read once and page by page. */
+  /* `${src}:${n}` -> { items, spots, blanks }: what a page has, read once and page by page. blanks: every blank pdf/ finds drawn
+     on the page (blankSpots), also the ones whose label names no detail (key null). */
   const scanned = new Map();
   const jobs = new Map();
   const fieldsOf = new Map();
@@ -54,10 +55,16 @@ export function startFill(host) {
   async function scanPage(page) {
     let items = [];
     let fields = [];
+    let blanks = [];
+    let cells = [];
     try { items = await findPageText(page); } catch (error) { if (!harmless(error)) captureError(error); }
     try { fields = (await readFields(page.src)).filter(f => f.n === page.n); } catch (error) { if (!harmless(error)) captureError(error); }
+    try { [blanks, cells] = await Promise.all([findPageBlanks(page), findPageCells(page)]); } catch (error) { captureError(error); }
     const { w, h } = pageGeometry(page);
-    scanned.set(pageKey(page), { items, spots: findSpots({ fields, text: items, size: { w, h }, measure: textWidth }) });
+    scanned.set(pageKey(page), {
+      items, blanks: blankSpots({ blanks }),
+      spots: findSpots({ fields, text: items, size: { w, h }, measure: textWidth, blanks, cells }),
+    });
   }
 
   function scanOne(page) {

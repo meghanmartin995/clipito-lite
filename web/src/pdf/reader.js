@@ -7,6 +7,9 @@ import { inspectPdf, repairBytes, rewriteWithPdfjs } from './repair.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+/* pdf.js operator codes, to read what a page draws. */
+export const { OPS } = pdfjs;
+
 const NEEDED = pdfjs.PasswordResponses?.NEED_PASSWORD ?? 1;
 
 /* Safari on iPhone draws nothing on a canvas over this many pixels. */
@@ -28,6 +31,7 @@ async function openWithPdfjs(bytes, { askPassword, password } = {}) {
     password,
     ...pdfjsAssets(),
     cMapPacked: true,
+    fontExtraProperties: true, // the font's name, to tell bold titles (blanks.js)
   });
   task.onPassword = (update, reason) => {
     if (!askPassword) return task.destroy();

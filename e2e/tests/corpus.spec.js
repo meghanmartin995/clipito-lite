@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { corpus } from '../fixtures/samples.js';
-import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, thumbnails } from '../fixtures/app.js';
+import { DETAILS, fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature } from '../fixtures/app.js';
 
 /* The corpus of hard cases (docs/samples/corpus) in a real browser: each file opens without errors in the console and takes its path,
    filled and signed or one line that says what is wrong and what to do. web/src/corpus.test.js covers every file one by one;
@@ -52,6 +52,7 @@ test('AcroForm: Rellenar por mí fills its fields and ticks the DNI box, Firmar 
 
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(page.getByText('Firmado', { exact: true })).toBeVisible();
 

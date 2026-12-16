@@ -1,7 +1,7 @@
 import { test, expect, actions, answer, blocked, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
-import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails } from '../fixtures/app.js';
+import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
 
 /* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
 const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
@@ -245,7 +245,7 @@ test('«fírmalo y gira la primera página» asks the side first, the next step 
   await ask(page, 'Fírmalo y gira la primera página');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
-  await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
 
   await expect(question).toContainText('¿Firmas como cliente o como profesional?');
@@ -272,7 +272,7 @@ test('closing the side question with Esc signs nothing and the request stops the
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Tu nombre').fill('Laura Martín Ruiz');
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(question).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -301,6 +301,7 @@ test('«rellénalo y fírmalo» asks the side once, at the fill step, and the si
   await fillDetails(page);
   await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
+  await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(sideQuestion(page)).toHaveCount(0);
