@@ -4,7 +4,7 @@ import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, has
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
-import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
+import { findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, preparePdf, preparePdfBytes, buildPdfBytes, preparePage, prepareSelection, preparePagePng, preparePngs, prepareSmaller, prepareLocked, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
@@ -17,7 +17,7 @@ import '../motion/motion.css';
 import { setupCertificate, openCertificate, askCertificate, isAskingCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
-import { startSend, forgetSends, hasSends, SEND_EN, SEND_PATTERNS } from '../send/index.js';
+import { startSend, forgetSends, hasSends, recordPdf, SEND_EN, SEND_PATTERNS } from '../send/index.js';
 import '../send/send.css';
 
 /* The prototype script, moved as is into one module. The state and the functions stay in this closure;
@@ -434,8 +434,17 @@ function saveReal(){ const k=curDoc, rec=realRecord(); if(!rec) return;
 function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
 function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(restoreFile).catch(()=>toast('No se ha podido guardar en este navegador')); }
-/* The file of one download choice, prepared but not saved. A demo document has no file: only its name. */
-async function prepareDownload({format,pages}){
+/* The file of one download choice, prepared but not saved: the signature record alone, or the pages as images or as a PDF,
+   normal, smaller or locked. A demo document has no file: only its name. */
+async function prepareDownload({format,variant='plain',pages}){
+  if(format==='record'){ const filename=`${NAMES[curDoc]} (registro de firma).pdf`; if(!isReal()||!S.record) return {filename};
+    return {blob:new Blob([await recordPdf(S.record,{lang:LANG})],{type:'application/pdf'}),filename,skipped:0}; }
+  const plain=await preparePages({format,pages});
+  if(format!=='pdf'||variant==='plain') return plain;
+  if(!plain.blob) return {filename:plain.filename.replace(/\.pdf$/,variant==='small'?' (reducido).pdf':' (bloqueado).pdf')};
+  return variant==='small'?prepareSmaller(plain):prepareLocked(plain);
+}
+async function preparePages({format,pages}){
   const base=NAMES[curDoc]+(S.stage==='done'?' (firmado)':''), all=S.pages.filter(p=>p.src), n=curPage(), pk=pickedIdx(), png=format==='png';
   if(!isReal()) return {filename:base+(pages==='current'?` p${n}.${png?'png':'pdf'}`:png?' (imágenes).zip':pages==='selected'?' (extracto).pdf':'.pdf')};
   if(!png&&pages==='all'){ const bytes=findSignedPdf(docKey(),curDoc); if(bytes) return preparePdfBytes(bytes,base); if(hasPlacedCert()) toast(RESIGN); }
@@ -920,7 +929,7 @@ send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, sig
   blanks:()=>({pages:S.pages.filter(p=>p.src),fills:S.fills||{}}), pagesKey:()=>JSON.stringify(S.pages.map(p=>[p.src,p.n,p.rot])), contentKey:docKey,
   applySigned, setTheirs, toast, modal, close, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 watchCards();
-dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
+dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.max(1,S.pages.length), currentPage:curPage, selectedCount:()=>pickedIdx().length, prepare:prepareDownload, save:saveDownload, modal, close, toast, lang:()=>LANG, waiting:()=>S.stage==='done'&&S.theirs==='waiting'?WHO:'', hasRecord:()=>S.theirs==='signed'&&(!isReal()||!!S.record), certified:()=>isReal()&&(isSignedSource(S.pages)||!!findSignedPdf(docKey(),curDoc)||hasPlacedCert()), onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
 startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,

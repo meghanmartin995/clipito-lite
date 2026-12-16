@@ -4,7 +4,7 @@ import { getClientId } from '../client-id.js';
 import { WAKING_AFTER_MS, isApiAwake, markApiAwake } from '../api-wake.js';
 import { createSignRequestsClient } from './sign-requests-client.js';
 import { createSendStore } from './send-store.js';
-import { addRecordPage } from './record-page.js';
+import { addRecordPage, recordPagePdf } from './record-page.js';
 import { createSendView } from './send-view.js';
 import { copyLink } from './copy-link.js';
 import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
@@ -14,6 +14,9 @@ import {
 } from './service.js';
 
 export { SEND_EN, SEND_PATTERNS } from './strings.js';
+
+/* The signature record of a signed send as a PDF of one page, for the download window. */
+export const recordPdf = (record, { lang = 'es' } = {}) => recordPagePdf(record, { lang });
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const POLL_MS = 20_000;

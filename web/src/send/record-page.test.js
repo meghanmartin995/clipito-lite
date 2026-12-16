@@ -2,7 +2,7 @@ import '../test-support/test-env.js';
 import { describe, expect, test, vi } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf } from '../test-support/fixtures.js';
-import { addRecordPage } from './record-page.js';
+import { addRecordPage, recordPagePdf } from './record-page.js';
 
 vi.mock('../pdf/pdf.worker.js?worker&url', async () => {
   const { pathToFileURL } = await import('node:url');
@@ -60,5 +60,17 @@ describe('record page', () => {
       expect(en).toContain('RFC 3161 time stamp (non-qualified)');
       expect(en).toContain('No stamp: the time authority did not respond.');
     }
+  });
+
+  test('the record alone is one A4 page, the same as the last page of the signed copy', async () => {
+    const alone = await recordPagePdf(record);
+    const doc = await PDFDocument.load(alone);
+    expect(doc.getPageCount()).toBe(1);
+    expect(doc.getPage(0).getSize().width).toBeCloseTo(595.28, 1);
+    expect(doc.getTitle()).toBe('Registro de firma');
+    const signed = await addRecordPage(await makePdf({ pages: 2 }), record);
+    expect(await lastPageText(alone)).toBe(await lastPageText(signed));
+    expect(await lastPageText(alone)).toContain('Firmado por Laura Martín');
+    expect((await PDFDocument.load(await recordPagePdf(record, { lang: 'en' }))).getTitle()).toBe('Signature record');
   });
 });
