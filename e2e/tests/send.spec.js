@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { test, expect, answer } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
 import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature } from '../fixtures/app.js';
@@ -104,8 +106,8 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await lookAtTheSend(page);
   await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
   await expect(page.getByText('Laura ha firmado. Ya están las dos firmas.')).toBeVisible();
-  // the copy is the signed PDF with the page of the record at the end
-  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
+  // the copy is the signed PDF as she signed it: the record is not a page of it
+  await expect(thumbnails(page)).toHaveCount(pageCount);
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 
   await page.getByRole('button', { name: 'Firmado por Laura' }).click();
@@ -114,6 +116,7 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await expect(record.getByText('Laura', { exact: false }).first()).toBeVisible();
   await expect(record.getByText('Huella del documento enviado')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+  await expect(record.getByText('El registro se guarda aparte del documento firmado.')).toBeVisible();
 });
 
 test(MARK, async ({ page, context, api }) => {
@@ -182,11 +185,19 @@ test(IN_FILES, async ({ page, context, api }) => {
   expect(api.callsTo('GET', '/api/sign-requests/sender')).toHaveLength(asked);
 
   await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
-  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
+  await expect(thumbnails(page)).toHaveCount(pageCount);
   await page.getByRole('button', { name: 'Firmado por Laura' }).click();
   const record = page.getByRole('dialog');
   await expect(record.getByText('Registro de firma')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+  // the record is downloaded apart, as its own PDF
+  const download = page.waitForEvent('download');
+  await record.getByRole('button', { name: 'Descargar registro' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/[ _]\(registro[ _]de[ _]firma\)\.pdf$/);
+  const doc = await PDFDocument.load(readFileSync(await file.path()));
+  expect(doc.getTitle()).toBe('Registro de firma');
+  expect(doc.getPageCount()).toBe(1);
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 });
 
@@ -208,7 +219,7 @@ test(IN_FILES_OTHER, async ({ page, context, api }) => {
   await lookAtTheSend(page);
   await expect(state).toHaveText('Firmado');
   await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
-  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
+  await expect(thumbnails(page)).toHaveCount(pageCount);
   await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 });

@@ -53,7 +53,7 @@ describe('isTyping', () => {
 
 describe('plusLetter', () => {
   it('gives the upper-case letter of each row, and nothing for a row without one', () => {
-    expect(Object.values(PLUS_KEYS).map(plusLetter)).toEqual(['F', 'I', 'D', 'E', 'T', 'H', 'M']);
+    expect(Object.values(PLUS_KEYS).map(plusLetter)).toEqual(['F', 'I', 'D', 'E', 'T', 'H', 'M', 'P', 'S', 'B', 'X']);
     expect(plusLetter('page')).toBe('');
   });
 
@@ -79,5 +79,12 @@ describe('sticky tools (issue #213)', () => {
   it('says what is on and how to end it', () => {
     expect(toolStatus('Firma', 'tu firma')).toBe('Firma · Esc para terminar');
     expect(toolStatus('Firma', 'tu firma', true)).toBe('Toca donde va tu firma');
+  });
+
+  it('keeps Dibujar, Resaltar, Tapar and Tachar on, and on a phone asks to draw or drag instead of tapping', () => {
+    expect(['ink', 'hl', 'white', 'redact'].every(isSticky)).toBe(true);
+    expect(toolStatus('Dibujar', 'el dibujo', false, 'ink')).toBe('Dibujar · Esc para terminar');
+    expect(toolStatus('Dibujar', 'el dibujo', true, 'ink')).toBe('Dibuja con el dedo');
+    expect(toolStatus('Tachar', 'lo tachado', true, 'redact')).toBe('Arrastra sobre la página');
   });
 });

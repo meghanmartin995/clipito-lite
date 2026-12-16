@@ -251,7 +251,7 @@ export function offersSend({ isReal, hasCert, signed, hasSite, entry }) {
 
 /* The two ways of the window Enviar: «Para que firme» (sign) when the document has a site for someone else, «Solo enviar» (share) otherwise.
    A document signed with a certificate can only be shared. */
-export const sendModes = ({ hasSite, certified = false }) => (certified ? { modes: ['share'], mode: 'share' } : { modes: ['sign', 'share'], mode: hasSite ? 'sign' : 'share' });
+export const sendModes = ({ hasSite, certified = false }) => (certified ? { modes: ['share'], mode: 'share' } : { modes: ['sign', 'share'], mode: 'sign' });
 
 /* The certificate goes last: a document signed with a certificate is not sent, because the other signature would make mine invalid.
    Once it is waiting or signed there is nothing to block: the link is copied again or the record is shown. */

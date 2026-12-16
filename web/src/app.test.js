@@ -299,7 +299,7 @@ describe('web app', () => {
         vi.unstubAllGlobals();
       });
 
-      test('cuando Laura firma, tu copia es el PDF firmado con el registro y Deshacer no lo quita', async () => {
+      test('cuando Laura firma, tu copia es el PDF firmado, sin la hoja del registro, y Deshacer no lo quita', async () => {
         const record = { signer_name: 'Laura', signed_at: '2026-12-15T10:00:00Z', document_sha256: 'a'.repeat(64), signed_sha256: 'b'.repeat(64) };
         answers['GET /api/sign-requests/sender'] = { kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'x', answered_at: 'y', reason: null, record, expires_at: 'z' };
         answers['GET /api/sign-requests/sender/document'] = { bytes: contract };
@@ -312,9 +312,7 @@ describe('web app', () => {
         expect(await files.findSource(replaced[0])).toBeDefined();
         // opening the file asks for the state of its send
         $('[data-open]').click();
-        await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before + 1), { timeout: 8000 });
-        // the pages paint first; the button follows once the send is saved as signed
-        await vi.waitFor(() => expect($('#sendBtn').textContent).toBe('Firmado por Laura'));
+        await vi.waitFor(() => expect($('#sendBtn').textContent).toBe('Firmado por Laura'), { timeout: 8000 });
         expect($('#sendBtn').hidden).toBe(false);
         await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Laura ha firmado. Ya están las dos firmas.'));
         // the file is saved with the signed original and the one it replaced is gone from IndexedDB
@@ -327,10 +325,11 @@ describe('web app', () => {
         await actions.run('undo', {});
         await actions.run('redo', {});
         expect($('#sendBtn').textContent).toBe('Firmado por Laura');
-        expect($$('#pages .sheet')).toHaveLength(before + 1);
+        expect($$('#pages .sheet')).toHaveLength(before); // the record is not a page of the signed copy
         $('#sendBtn').click();
         expect($('#layer h2').textContent).toBe('Registro de firma');
         expect($('#layer').textContent).toContain('b'.repeat(64));
+        expect($('#recordDownload').textContent).toBe('Descargar registro');
         $('#recordClose').click();
         $('[data-go="start"]').click();
         await vi.waitFor(() => expect($('[data-open] .fst').textContent).toBe('Firmado'));

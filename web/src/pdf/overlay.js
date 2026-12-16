@@ -1,7 +1,7 @@
 /* Draws what the person added (text, pictures such as the signature and the company stamp, marks) on a page of a PDF with pdf-lib. Infrastructure.
    Items are in fractions of the page as it is seen: x and y of the item's centre over the width and the height; sizes over the width.
    The page's CropBox and its total giro are applied here, and everything is turned so it reads upright as it is seen. */
-import { StandardFonts, rgb, degrees, LineCapStyle } from '@cantoo/pdf-lib';
+import { StandardFonts, rgb, degrees, LineCapStyle, BlendMode } from '@cantoo/pdf-lib';
 
 const LINE_HEIGHT = 1.15; // Helvetica "normal" line height, as the browser lays it out
 const BASELINE = 0.92; // baseline below the top of a line, in font sizes
@@ -99,10 +99,39 @@ export async function drawItems(doc, page, items) {
         stroke(p(6, 6), p(18, 18), t, it.color);
         stroke(p(18, 6), p(6, 18), t, it.color);
       }
+    } else if (it.kind === 'box') {
+      drawBox({ page, it, cx, cy, SW, SH, at });
+    } else if (it.kind === 'ink') {
+      drawInk({ page, it, cx, cy, SW, SH, at });
     } else if (it.kind === 'certstamp') {
       drawCertificateStamp({ it, cx, cy, SW, SH, font: await courierOf(doc), line, stroke });
     }
   }
+}
+
+/* An SVG path through points of the page's own coordinates; drawSvgPath turns its y down, so y goes in negative. */
+const pathOf = (points, close) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(3)} ${(-y).toFixed(3)}`).join('') + (close ? 'Z' : '');
+
+/* A box of Resaltar (translucent, multiplied over the page like a highlighter), Tapar (white) or Tachar (black):
+   it.w over the width and it.h over the height of the seen page. */
+function drawBox({ page, it, cx, cy, SW, SH, at }) {
+  const w = it.w * SW, h = it.h * SH;
+  const corners = [[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]].map(q => at(...q));
+  page.drawSvgPath(pathOf(corners, true), { x: 0, y: 0, color: colorOf(it.color), opacity: it.opacity ?? 1, blendMode: it.multiply ? BlendMode.Multiply : undefined });
+}
+
+/* The pen line of Dibujar as one vector path: through the midpoints of its points, as it is drawn on screen (marks.inkPath). */
+function drawInk({ page, it, cx, cy, SW, SH, at }) {
+  const w = it.w * SW, h = it.h * SH, left = cx - w / 2, top = cy - h / 2;
+  const P = it.pts.map(([u, v]) => at(left + u * w, top + v * h));
+  const f = n => n.toFixed(3);
+  let d = `M${f(P[0][0])} ${f(-P[0][1])}`;
+  for (let i = 1; i < P.length; i++) {
+    const [px, py] = P[i - 1], [x, y] = P[i];
+    const [ex, ey] = i === P.length - 1 || P.length === 2 ? [x, y] : [(px + x) / 2, (py + y) / 2];
+    d += P.length === 2 ? `L${f(x)} ${f(-y)}` : `Q${f(px)} ${f(-py)} ${f(ex)} ${f(-ey)}`;
+  }
+  page.drawSvgPath(d, { x: 0, y: 0, borderColor: colorOf(it.color), borderWidth: it.width * SW, borderLineCap: LineCapStyle.Round });
 }
 
 /* Breaks text into lines no wider than width at size: by words, and a word longer than a line by characters. */

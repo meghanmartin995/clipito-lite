@@ -75,7 +75,7 @@ export function startDownload(host) {
     const count = { all: host.pageCount(), selected: host.selectedCount() };
     const showSelected = count.selected > 1;
     const holder = host.certificate?.() || '';
-    const signs = !!holder && !host.signedHere?.(); // a saved certificate signs by default, unless this document is already signed with it
+    const signs = false; // never ticked by default: a document already signed with the certificate downloads signed as it is, and one without stays unsigned unless she ticks it
     const lang = host.lang() === 'en' ? 'en' : 'es';
     const c = plain({ format: format === 'record' && record ? 'record' : lastFormat, pages: showSelected && !signs ? 'selected' : 'all', certificate: signs });
     let busy = false;

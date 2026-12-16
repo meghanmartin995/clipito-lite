@@ -165,6 +165,43 @@ export async function buildPdf(pages, sources, marks, report = {}, { ai } = {}) 
   return out.save({ rewrite: true });
 }
 
+/* Redaction: each page of pictures ({ [index]: { jpg } | { png } }, the page as it is seen) becomes only that picture, upright and
+   the size it is seen. Its content, annotations and the form fields that had a widget on it are dropped, and every object no page
+   reaches any more is deleted, so the text under a Tachar box is not in the file at all. Returns Uint8Array. */
+export async function flattenPages(bytes, pictures) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const pages = doc.getPages();
+  const flat = Object.entries(pictures).map(([key, pic]) => ({ page: pages[Number(key)], pic })).filter(f => f.page);
+  const widgets = new Set(flat.flatMap(({ page }) => (page.node.Annots()?.asArray() ?? []).map(r => doc.context.lookup(r))));
+  dropFieldsOn(doc, widgets);
+  for (const { page, pic } of flat) {
+    const { width: w, height: h } = page.getCropBox();
+    const turned = ((((Math.round(page.getRotation().angle / 90) * 90) % 360) + 360) % 360) % 180 !== 0;
+    const [W, H] = turned ? [h, w] : [w, h];
+    const image = pic.jpg ? await doc.embedJpg(pic.jpg) : await doc.embedPng(pic.png);
+    for (const key of ['CropBox', 'BleedBox', 'TrimBox', 'ArtBox', 'Contents', 'Annots', 'Group', 'Thumb', 'StructParents']) page.node.delete(PDFName.of(key));
+    page.node.set(PDFName.of('Resources'), doc.context.obj({ Font: {}, XObject: {}, ExtGState: {} }));
+    page.setMediaBox(0, 0, W, H);
+    page.setRotation(degrees(0));
+    page.drawImage(image, { x: 0, y: 0, width: W, height: H });
+  }
+  const refs = pages.map(p => p.ref);
+  dropUnreachable(doc, refs, refs);
+  return doc.save({ rewrite: true });
+}
+
+/* Removes the form fields with one of these widgets (annotations of flattened pages): the picture already shows what they held. */
+function dropFieldsOn(doc, widgets) {
+  if (!widgets.size) return;
+  let form;
+  try { form = doc.getForm(); } catch { return; }
+  for (const field of form.getFields()) {
+    if (field.acroField.getWidgets().some(wd => widgets.has(wd.dict))) {
+      try { form.removeField(field); } catch { /* a field that cannot be detached stays in the form, without its page */ }
+    }
+  }
+}
+
 export const AI_DESCRIPTION = 'Changed with AI: the request box of Clipito Lite applied at least one step to this document.';
 export const AI_XMP_NS = 'https://lite.clipito.app/ns/ai/1.0/';
 const IPTC_EXT = 'http://iptc.org/std/Iptc4xmpExt/2008-02-29/';
