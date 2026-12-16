@@ -26,9 +26,9 @@ const SEL = {
   // the main button that starts the fill
   start: /^Rellenar por mí$/,
   // where the assistant's messages are: the text of each, in DOM order; the last visible one is «the latest message»
-  messages: ['#askOut .answer .anstext', '.convo-list .convo-ans', '[data-role="assistant"]'],
+  messages: ['.convo-list .convo-ans', '#askOut .answer .anstext', '#nextStep:not([hidden]) .nsline', '[data-role="assistant"]'],
   // the card that holds a message and its answer chips
-  card: '.answer, .convo-turn, [data-role="assistant"]',
+  card: '.answer, .convo-turn, .nextstep, [data-role="assistant"]',
   // buttons in a card that are not answers
   notChip: /^(Cerrar|Ampliar|Reducir|Close|Expand|Reduce|)$/,
   // the field where the person types
@@ -38,7 +38,7 @@ const SEL = {
   value: '.fillspot',
   label: '.pdftext span',
 };
-const DONE = /^(¡?Listo|Hecho|Ya está)/i;
+const DONE = /^(¡?Listo|Hecho|Ya está|Rellenado|¿Lo firmas|¿Lo descargas)/i;
 const STOPPED = /^(Vale, lo dejo aquí|Algo ha fallado)/i;
 const USE_SAVED = /^Voy a usar/i;
 const PASTE = /pega|pegar|todo junto|de una vez|tal cual|copia(lo)? aquí/i;
@@ -177,7 +177,7 @@ async function talk(page, doc) {
 
     let a;
     if (USE_SAVED.test(q) && now.chips.includes('Usar')) { a = '[Usar]'; await clickChip(page, 'Usar'); }
-    else if (now.chips.length && ROLE.test(q) && !conceptOf(q.replace(ROLE, ''))) {
+    else if (now.chips.length && ROLE.test(q) && now.chips.some(c => !SKIP.test(c) && !YES.test(c) && !/^(Parar|Cambiar|Uno a uno|Dejarlo así)$/i.test(c))) {
       const pick = (doc.side && now.chips.find(c => c.toLowerCase() === doc.side)) ?? now.chips.find(c => !SKIP.test(c) && !/^(Parar|Cambiar)$/i.test(c));
       side = pick?.toLowerCase() ?? null;
       a = `[${pick}]`;

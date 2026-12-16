@@ -174,7 +174,7 @@ test('stopping the details asked in the box shows the fill step as cancelled and
   await ask(page, 'Rellénalo y fírmalo');
   await page.locator('.convo-ask').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
-  await expect(page.locator('#askOut .guide')).toContainText('¿Tu nombre completo?');
+  await expect(page.locator('#askOut .guide')).toContainText('Para rellenarlo necesito:');
   await expect(dialog).toHaveCount(0);
   await page.keyboard.press('Escape');
 

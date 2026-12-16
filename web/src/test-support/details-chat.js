@@ -11,7 +11,7 @@ export const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
 
 export const detailQuestion = () => document.querySelector('#askOut .guide .anstext')?.textContent ?? '';
 export const detailChip = label => [...document.querySelectorAll('#askOut .guide .guidebtns button')].find(b => b.textContent === label);
-const keyOf = text => KEYS[text.replace(/^.*Si está bien, escríbelo otra vez\. /, '').replace(/^He puesto .*?\. (?=Falta)/, '').replace(/ \(También puedes pegar todos los datos juntos y los relleno\.\)$/, '')];
+const keyOf = text => KEYS[text.replace(/^.*Si está bien, escríbelo otra vez\. /, '').replace(/^Ya tengo .*?\. (?=Falta)/, '').replace(/ \(También puedes pegar todos los datos juntos y los relleno\.\)$/, '')];
 const isList = text => /(Para rellenarlo necesito:|Me falta .* Escríbelos juntos)/.test(text);
 const isDetailStep = text => Boolean(keyOf(text)) || text.startsWith('Voy a usar') || text === SAVE_QUESTION || isList(text);
 

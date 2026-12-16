@@ -58,6 +58,25 @@ export function headingAbove(lines, y) {
   return lines.filter(l => l.y > y + 2 && isHeading(l.text)).sort((a, b) => a.y - b.y)[0]?.text ?? '';
 }
 
+/* The line that opens the part of the page a spot is in: the nearest short line above it with no blank on it, for a form that
+   groups its blanks by person («De una parte, EL VENDEDOR:», «Datos del solicitante», «Persona autorizada», «Emisor»), or ''. */
+export function sectionAbove(lines, y) {
+  return lines.filter(l => l.y > y + 2 && !/[_…]{3,}|\.{4,}/.test(l.text) && l.text.length <= 80 && !/[.;,]$/.test(l.text.trim()))
+    .sort((a, b) => a.y - b.y)[0]?.text ?? '';
+}
+
+/* The party a section names, in lower case: «De otra parte, EL TRABAJADOR O TRABAJADORA:» → «trabajador», «Datos del solicitante» →
+   «solicitante», «Persona autorizada» → «persona autorizada», or ''. */
+export function sectionRole(text) {
+  const role = String(text ?? '').replace(/\([^)]*\)/g, '').trim()
+    .replace(/^(y\s+)?de (una|otra) parte[,:]?\s*/i, '').replace(/^datos (del?|de la)\s+/i, '').replace(/^(el|la|los|las)\s+/i, '')
+    .replace(/[:.\s]+$/, '').split(/\s+o\s+/i)[0].trim().toLowerCase();
+  if (role.length < 3 || role.length > 40 || !/^[\p{L} ]+$/u.test(role) || fieldOfLabel(role) !== 'text') return '';
+  // a party is named in a few words («Emisor», «Persona autorizada») or by the way contracts open its part
+  const opens = /^((y\s+)?de (una|otra) parte|datos (del?|de la)|persona)\b/i.test(String(text).trim());
+  return opens || role.split(' ').length <= 2 ? role : '';
+}
+
 /* The text right before a spot on its line: the label of a blank next to it. */
 export function labelLeft(lines, spot) {
   const line = lines.find(l => Math.abs(l.y - (spot.base ?? spot.y)) <= Math.max(3, (spot.size ?? 10) * 0.6));
@@ -82,7 +101,7 @@ export function mapSpots(pages) {
       if (lookup[id]) continue;
       const label = spot.label || labelLeft(lines, spot) || DETAIL_LABEL[spot.key] || '';
       lookup[id] = { pageIndex, spot };
-      spots.push({ id, page: n, kind: spot.kind, label, heading: headingAbove(lines, spot.y + spot.h), x: spot.x, y: spot.y, w: spot.w, h: spot.h });
+      spots.push({ id, page: n, kind: spot.kind, label, heading: headingAbove(lines, spot.y + spot.h), section: sectionAbove(lines, spot.y + spot.h), x: spot.x, y: spot.y, w: spot.w, h: spot.h });
     }
   });
   return { spots, lookup };
@@ -180,6 +199,20 @@ export function rulesMap(spots, keyedIds = new Map()) {
     if (sameSection.length) Object.assign(entry, { owner: 'other_party', party: sameSection[0].party });
     else if (/\b(reserva|ficha|estancia|arrendatari|inquilin|huesped)/.test(fold(spots[i].heading))) Object.assign(entry, { owner: 'other_party', party: partyIn(spots[i].heading) ?? 'otra parte' });
   });
+  // A form that groups its blanks by person («De una parte, EL VENDEDOR:» … «De otra parte, EL COMPRADOR:»): when the words of the
+  // parties do not tell them apart, each section with a name or an ID is a party, and its blanks are that party's.
+  const found = new Set(out.map(s => s.party).filter(p => p && p !== 'otra parte'));
+  if (found.size < 2) {
+    const roleOf = i => sectionRole(spots[i].section ?? '');
+    const people = new Set(out.map((e, i) => (['name', 'dni'].includes(e.field) && e.owner !== 'skip' ? roleOf(i) : '')).filter(Boolean));
+    if (people.size >= 2) {
+      out.forEach((entry, i) => {
+        const role = roleOf(i);
+        if (!people.has(role) || entry.owner === 'skip') return;
+        Object.assign(entry, { owner: 'other_party', party: role, confidence: Math.max(entry.confidence, LOW_CONFIDENCE) });
+      });
+    }
+  }
   const parties = [...new Set(out.map(s => s.party).filter(Boolean))].map(role => ({ role, printed: false }));
   return { parties, me: null, spots: out };
 }

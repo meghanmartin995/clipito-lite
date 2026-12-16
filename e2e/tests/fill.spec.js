@@ -52,9 +52,9 @@ test('Rellenar por mí asks for the details the first time and fills the second 
   const pages = page.locator('#pages');
 
   // First time: nothing is saved, so the box asks before it fills, one detail at a time; no window opens.
-  await pressMain(page, 'Rellenar por mí', () => expect(page.locator('#askOut .guide')).toContainText('¿Tu nombre completo?', { timeout: 2000 }));
+  await pressMain(page, 'Rellenar por mí', () => expect(page.locator('#askOut .guide')).toContainText('Para rellenarlo necesito:', { timeout: 2000 }));
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('#askIn')).toHaveAttribute('placeholder', 'Tu nombre completo');
+  await expect(page.locator('#askIn')).toHaveAttribute('placeholder', 'Pega o escribe tus datos');
   await expect(pages.getByText(DETAILS.Nombre)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('#askOut .guide')).toHaveCount(0);
@@ -66,7 +66,7 @@ test('Rellenar por mí asks for the details the first time and fills the second 
   await page.reload();
   await openPdf(page, FORM);
   const ask = page.locator('#askOut .guide');
-  await pressMain(page, 'Rellenar por mí', () => expect(ask).toContainText(`Voy a usar: Nombre ${DETAILS.Nombre}`, { timeout: 2000 }));
+  await pressMain(page, 'Rellenar por mí', () => expect(ask).toContainText(`Voy a usar ${DETAILS.Nombre}`, { timeout: 2000 }));
   await expect(dialog).toHaveCount(0);
   await page.waitForTimeout(500);
   await expect(page.locator('#pages .fillspot')).toHaveCount(0);

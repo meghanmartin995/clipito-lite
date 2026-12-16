@@ -169,6 +169,9 @@ export function linesBox(fitted) {
 }
 
 const OTHER = 'other';
+/* The key of a labelled blank that is none of the details nor a date: free text, asked by its label. */
+export const TEXT_KEY = 'text';
+const SIGN_LABEL = /^\s*(fdo|firma|firmado|sello)\b/i;
 const MIN_GAP = 50;
 const MAX_GAP = 250;
 const MARGIN = 36;
@@ -275,15 +278,18 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
     segs.forEach((seg, i) => {
       if (skip.has(seg)) return;
       const m = seg.str.match(LABEL_LINE);
-      const key = m && classify(m[1]);
-      if (!isKey(key)) return;
+      let key = m && classify(m[1]);
+      // a labelled blank of something else («Matrícula: ____», «Concepto: ____»): a spot of free text, asked by its label in the chat
+      const other = !isKey(key) && m && (m[2] || (segs[i + 1] && FILLER.test(segs[i + 1].str))) && /\p{L}{2,}/u.test(m[1]) && !SIGN_LABEL.test(m[1]);
+      if (other) key = TEXT_KEY;
+      else if (!isKey(key)) return;
       const next = segs[i + 1];
       if (key === DATE_KEY && next && skip.has(next)) return;
       const size = seg.size;
       const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
       const at = (x0, x1, base) => {
         const rect = { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size };
-        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: normalize(m[1]), ...extra });
+        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: other ? m[1].trim() : normalize(m[1]), ...extra });
       };
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
@@ -291,7 +297,7 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
         return at(seg.x + (trimmed - m[2].length) * charW + 2, seg.x + trimmed * charW, seg.y);
       }
       if (next && FILLER.test(next.str)) return at(next.x, next.x2, seg.y);
-      if (blanksOnly) return;
+      if (blanksOnly || other) return;
       const x0 = seg.x2 + 4;
       const limit = next ? next.x - 4 : page.w - MARGIN;
       if (limit - x0 >= MIN_GAP) return at(x0, Math.min(limit, x0 + MAX_GAP), seg.y);
@@ -540,6 +546,7 @@ function ticks(s, details) {
 export function fillSpots(spots, details, previous = [], today = new Date()) {
   return spots.flatMap(s => {
     const kept = previous.find(p => p.id === s.id)?.value;
+    if (s.key === TEXT_KEY) return []; // free text: the chat asks it by its label
     if (s.key === CHECK_KEY) return ticks(s, details) ? [{ ...s, value: kept ?? 'X' }] : [];
     if (s.key === DATE_KEY) return [{ ...s, value: kept || dateValue(s, today) }];
     return [{ ...s, value: kept || (isBlank(details?.[s.key]) ? '' : details[s.key].trim()) }];

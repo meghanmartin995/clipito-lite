@@ -8,7 +8,7 @@ import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -17,6 +17,7 @@ import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
 import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, askMany, labeledDetails, putLine, readAll, readDetails, roleIn } from './details-chat.js';
 import { replyKind } from '../replies.js';
+import { extractLocal } from './extract.js';
 import {
   fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
   rulesMap, textHash, withSide,
@@ -195,7 +196,7 @@ export function startFill(host) {
     const read = pages.map(page => ({ n: doc.pages.indexOf(page) + 1, ...scanned.get(pageKey(page)) }));
     const { spots, lookup } = mapSpots(read);
     if (!spots.length) return null;
-    const keyed = new Map(spots.filter(s => lookup[s.id].spot.key).map(s => [s.id, lookup[s.id].spot.key]));
+    const keyed = new Map(spots.filter(s => lookup[s.id].spot.key && lookup[s.id].spot.key !== TEXT_KEY).map(s => [s.id, lookup[s.id].spot.key]));
     const rules = rulesMap(spots, keyed);
     const hash = textHash(`${read.map(r => (r.items ?? []).map(it => it.str).join(' ')).join('\n')}|${spots.map(s => s.id).join(',')}`);
     let ai = await contacts.map(hash, MAP_VERSION);
@@ -335,7 +336,7 @@ export function startFill(host) {
     const doc = host.doc();
     const side = doc.fieldSide || '';
     const map = withSide(info.map, side);
-    const roles = needsSide(map) && !side ? (map.parties.length >= 2 ? map.parties.map(p => p.role) : openParties(map)) : [];
+    const roles = needsSide(map) && !side ? (map.parties.filter(p => p.role !== 'otra parte').length >= 2 ? map.parties.map(p => p.role).filter(r => r !== 'otra parte') : openParties(map)) : [];
     guided = info;
     guidedDoc = doc;
     doc.guide = 'asking';
@@ -568,6 +569,20 @@ export function startFill(host) {
 
   const HINTS = { dni: ID_WRONG, email: EMAIL_WRONG };
 
+  /* The details in a pasted text, any order and format: the rules of extract.js first, the simpler reading of details-chat.js
+     for what they leave. Only keys. */
+  function readPasted(text, keys) {
+    let local = { values: {} };
+    try { local = extractLocal(text, keys.map(key => ({ id: key, label: DETAIL_LABELS[key], kind: key }))); } catch (error) { captureError(error); }
+    const simple = readAll(text);
+    const values = {};
+    for (const key of keys) {
+      const value = local.values?.[key] || simple.values[key];
+      if (value) values[key] = value;
+    }
+    return { values, bad: simple.bad.filter(key => !(key in values)) };
+  }
+
   /* What the person typed while a detail is asked: true when it was an answer. Forgiving: «sí», «vale», «usa esos», «cambiar»,
      «salta», «no lo sé», «déjalo así». A question or a request that answers nothing is left to the box (false), which answers it;
      the same question comes back under its answer. */
@@ -599,9 +614,10 @@ export function startFill(host) {
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
     a.ack = '';
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
-    if (a.phase === 'missing' && (a.many || Object.keys(readAll(text).values).filter(key => a.keys.includes(key)).length >= 2)) {
+    const pasted = a.phase === 'missing' ? readPasted(text, a.keys) : null;
+    if (pasted && (a.many || Object.keys(pasted.values).length >= 2)) {
       // everything at once: each detail where it fits, only the ones this document asks for
-      const all = readAll(text);
+      const all = pasted;
       const wanted = Object.fromEntries(Object.entries(all.values).filter(([key]) => a.keys.includes(key)));
       if (Object.keys(wanted).length) {
         values = wanted;
