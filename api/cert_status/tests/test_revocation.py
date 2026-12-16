@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from collections.abc import Callable
+
+import httpcore
 import httpx
 import pytest
 
 from api.cert_status.domain import CertStatusError
+from api.cert_status.infrastructure.revocation import (
+    MAX_CONCURRENT_CHECKS,
+    MAX_CRL_BYTES,
+    HttpRevocationChecker,
+)
 from api.cert_status.tests.conftest import (
     CA_ISSUERS_URL,
     CRL_URL,
@@ -15,6 +25,7 @@ from api.cert_status.tests.conftest import (
     FakeCa,
     FakeResponder,
     checker,
+    public_resolver,
 )
 
 
@@ -139,3 +150,230 @@ def test_without_issuer_a_wrong_download_is_unknown(ca):
     other = FakeCa()
     responder = FakeResponder(ca, body=other.der(other.cert))
     assert checker(responder).check(ca.der(ca.leaf), None).status == "unknown"
+
+
+# --- Red fijada a la IP comprobada, plazo total, huecos y caché (#227, #228) ---
+
+PUBLIC_IP = "93.184.216.34"
+
+
+def _http(body: bytes, length: int | None = None) -> bytes:
+    size = len(body) if length is None else length
+    return b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % size + body
+
+
+class FakeStream(httpcore.NetworkStream):
+    """Un socket falso: guarda lo escrito y devuelve las lecturas de `reads`, una a una."""
+
+    def __init__(self, network: FakeNetwork, reads: Callable[..., bytes]) -> None:
+        self.network = network
+        self.reads = reads
+        self.written = bytearray()
+
+    def read(self, max_bytes: int, timeout: float | None = None) -> bytes:
+        self.network.read_timeouts.append(timeout)
+        return self.reads(timeout)
+
+    def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        self.written += buffer
+        self.network.written += buffer
+
+    def close(self) -> None:
+        pass
+
+    def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+        self.network.tls_names.append(server_hostname)
+        return self
+
+
+class FakeNetwork(httpcore.NetworkBackend):
+    """Los sockets de httpcore: apunta a qué IP y puerto conecta y sirve respuestas fijas."""
+
+    def __init__(self, *responses: bytes | Callable[..., bytes]) -> None:
+        self.responses = list(responses)
+        self.connections: list[tuple[str, int]] = []
+        self.tls_names: list[str | None] = []
+        self.read_timeouts: list[float | None] = []
+        self.written = bytearray()
+
+    def connect_tcp(
+        self, host, port, timeout=None, local_address=None, socket_options=None
+    ):
+        self.connections.append((host, port))
+        response = self.responses.pop(0)
+        if callable(response):
+            return FakeStream(self, response)
+        chunks = [response, b""]
+        return FakeStream(self, lambda timeout: chunks.pop(0) if chunks else b"")
+
+
+class RebindingResolver:
+    """La primera vez da una IP pública; después, loopback (DNS rebinding con TTL 0)."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def __call__(self, host: str) -> list[str]:
+        self.calls.append(host)
+        return [PUBLIC_IP] if len(self.calls) == 1 else ["127.0.0.1"]
+
+
+def pinned(network: FakeNetwork, resolver=public_resolver, **kwargs):
+    return HttpRevocationChecker(resolver=resolver, network=network, **kwargs)
+
+
+def test_connects_to_the_checked_ip_with_the_original_host(ca):
+    network = FakeNetwork(_http(ca.ocsp_response("good")))
+    resolver = RebindingResolver()
+    result = pinned(network, resolver).check(ca.der(ca.leaf), ca.der(ca.cert))
+    assert result.status == "good"
+    assert network.connections == [(PUBLIC_IP, 80)]
+    assert resolver.calls == ["ocsp.ca.example"]
+    assert b"Host: ocsp.ca.example\r\n" in network.written
+
+
+def test_https_keeps_the_name_for_sni_and_certificate_check():
+    ca = FakeCa(ocsp_url="https://ocsp.ca.example/ocsp", with_crl=False)
+    network = FakeNetwork(_http(ca.ocsp_response("good")))
+    result = pinned(network).check(ca.der(ca.leaf), ca.der(ca.cert))
+    assert result.status == "good"
+    assert network.connections == [(PUBLIC_IP, 443)]
+    assert network.tls_names == ["ocsp.ca.example"]
+
+
+def test_rebinding_between_fetches_never_reaches_loopback(ca):
+    network = FakeNetwork(_http(ca.der(ca.cert)), _http(ca.ocsp_response("good")))
+    resolver = RebindingResolver()
+    result = pinned(network, resolver).check(ca.der(ca.leaf), None)
+    assert result.status == "unknown"
+    assert resolver.calls == ["certs.ca.example", "ocsp.ca.example"]
+    assert network.connections == [(PUBLIC_IP, 80)]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://ocsp.ca.example:8080/ocsp",
+        "http://ocsp.ca.example:22/",
+        "https://ocsp.ca.example:6379/",
+        "http://ocsp.ca.example:99999/",
+    ],
+)
+def test_only_ports_80_and_443(url):
+    ca = FakeCa(ocsp_url=url, with_crl=False)
+    network = FakeNetwork()
+    assert pinned(network).check(ca.der(ca.leaf), ca.der(ca.cert)).status == "unknown"
+    assert network.connections == []
+
+
+def test_a_server_that_dribbles_bytes_is_cut_at_the_deadline(ca):
+    sent = [False]
+
+    def dribble(timeout):
+        if not sent[0]:
+            sent[0] = True
+            return b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n"
+        time.sleep(0.05)
+        return b"x"
+
+    network = FakeNetwork(dribble)
+    started = time.monotonic()
+    result = pinned(network, deadline=0.4).check(ca.der(ca.leaf), ca.der(ca.cert))
+    assert result.status == "unknown"
+    assert time.monotonic() - started < 1.0
+
+
+def test_a_silent_server_waits_no_longer_than_the_deadline(ca):
+    def silent(timeout):
+        time.sleep(timeout)
+        raise httpcore.ReadTimeout("nada")
+
+    network = FakeNetwork(silent)
+    started = time.monotonic()
+    result = pinned(network, timeout=5.0, deadline=0.3).check(
+        ca.der(ca.leaf), ca.der(ca.cert)
+    )
+    assert result.status == "unknown"
+    assert time.monotonic() - started < 1.0
+    assert all(t is not None and t <= 0.3 for t in network.read_timeouts)
+
+
+def test_at_most_four_checks_at_a_time(ca):
+    entered = threading.Semaphore(0)
+    release = threading.Event()
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        entered.release()
+        release.wait(5)
+        return httpx.Response(200, content=ca.ocsp_response("good"))
+
+    checker_ = HttpRevocationChecker(
+        transport=httpx.MockTransport(slow), resolver=public_resolver
+    )
+    results: list[str] = []
+    threads = [
+        threading.Thread(
+            target=lambda: results.append(
+                checker_.check(ca.der(ca.leaf), ca.der(ca.cert)).status
+            )
+        )
+        for _ in range(MAX_CONCURRENT_CHECKS)
+    ]
+    for thread in threads:
+        thread.start()
+    for _ in threads:
+        assert entered.acquire(timeout=5)
+    started = time.monotonic()
+    other = FakeCa()
+    assert checker_.check(other.der(other.leaf), other.der(other.cert)).status == (
+        "unknown"
+    )
+    assert time.monotonic() - started < 0.5
+    release.set()
+    for thread in threads:
+        thread.join(5)
+    assert results == ["good"] * MAX_CONCURRENT_CHECKS
+
+
+def test_results_are_cached_by_issuer_key_and_serial(ca):
+    responder = FakeResponder(ca, "revoked")
+    checker_ = checker(responder)
+    for _ in range(3):
+        assert checker_.check(ca.der(ca.leaf), ca.der(ca.cert)).status == "revoked"
+    assert len(responder.requests) == 1
+    # Mismo nombre de emisor y mismo número de serie, otra clave: no sale de la caché.
+    forged = FakeCa()
+    assert forged.leaf.serial_number == ca.leaf.serial_number
+    assert checker_.check(forged.der(forged.leaf), forged.der(forged.cert)).status == (
+        "unknown"
+    )
+    assert len(responder.requests) == 2
+
+
+def test_unknown_is_not_cached(ca):
+    responder = FakeResponder(ca, "unknown")
+    checker_ = checker(responder)
+    checker_.check(ca.der(ca.leaf), ca.der(ca.cert))
+    checker_.check(ca.der(ca.leaf), ca.der(ca.cert))
+    assert len(responder.requests) == 2
+
+
+def test_the_cache_expires(ca):
+    responder = FakeResponder(ca, "good")
+    checker_ = HttpRevocationChecker(
+        transport=httpx.MockTransport(responder),
+        resolver=public_resolver,
+        cache_seconds=0.05,
+    )
+    checker_.check(ca.der(ca.leaf), ca.der(ca.cert))
+    time.sleep(0.1)
+    checker_.check(ca.der(ca.leaf), ca.der(ca.cert))
+    assert len(responder.requests) == 2
+
+
+def test_crl_larger_than_the_cap_is_unknown():
+    ca = FakeCa(with_ocsp=False)
+    responder = FakeResponder(ca, body=b"0" * (MAX_CRL_BYTES + 1))
+    assert checker(responder).check(ca.der(ca.leaf), ca.der(ca.cert)).status == (
+        "unknown"
+    )
