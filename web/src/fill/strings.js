@@ -1,3 +1,4 @@
+import { DETAIL_QUESTIONS_EN } from './details-chat.js';
 /* Spanish texts of this module; the ones that exist in the prototype are not repeated here. */
 export const NOTHING_TO_FILL = 'No hay nada que rellenar';
 export const NOT_FOUND = 'No aparece en el documento';
@@ -27,6 +28,11 @@ export const FORGET_QUESTION = '¿Borrar tus datos, archivos y envíos de este n
 
 /* The guided fill (#224): buttons and lines of the ask box. */
 export const GUIDE_FILLED = 'Rellenado';
+export const DETAILS_WILL_USE = 'Voy a usar:';
+export const DETAILS_USE = 'Usar';
+export const DETAILS_CHANGE = 'Cambiar';
+export const DETAILS_KEEP = 'Dejar';
+export const ID_WRONG = 'La letra del DNI/NIE no coincide.';
 export const GUIDE_SKIP = 'Saltar';
 export const GUIDE_STOP = 'Parar';
 export const GUIDE_YES = 'Sí';
@@ -56,6 +62,11 @@ export const FILL_EN = {
   Privacidad: 'Privacy',
   'Leyendo el documento…': 'Reading the document…',
   [GUIDE_SKIP]: 'Skip',
+  [DETAILS_WILL_USE]: "I'll use:",
+  [DETAILS_USE]: 'Use',
+  [DETAILS_KEEP]: 'Keep',
+  [ID_WRONG]: "The DNI/NIE letter doesn't match.",
+  ...DETAIL_QUESTIONS_EN,
   [GUIDE_STOP]: 'Stop',
   [GUIDE_OTHER]: 'Someone else',
   [GUIDE_DONE]: 'Done. Check the blanks.',

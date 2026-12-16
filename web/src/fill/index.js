@@ -6,7 +6,7 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { CHANGED_ALSO, DATE_PUT, GUIDE_FILLED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_USE, DETAILS_WILL_USE, ID_WRONG, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
@@ -15,8 +15,9 @@ import { DETAIL_LABELS, createFillView } from './view.js';
 import { createContactsStore } from './contacts-store.js';
 import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
+import { DETAIL_PROMPTS, DETAIL_QUESTIONS, labeledDetails, readDetails, roleIn } from './details-chat.js';
 import {
-  DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
+  fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
   rulesMap, textHash, withSide,
 } from './fieldmap.js';
 
@@ -139,7 +140,7 @@ export function startFill(host) {
 
   /* Puts the details in every spot of the person's (keep, see side in the host); a value the person typed in a spot stays.
      The blanks of another party stay empty, marked theirs: they are not missing, and whoever signs for that party fills them. */
-  function apply(next, keep = () => true, extra = {}) {
+  function apply(next, keep = () => true, extra = {}, { quiet = false } = {}) {
     const doc = host.doc();
     const fills = { ...(doc.fills ?? {}) };
     for (const page of realPages(doc)) {
@@ -163,7 +164,7 @@ export function startFill(host) {
       if (S.stage === 'fill') S.stage = 'sign';
     }, lacking ? 'Rellenado' : cut ? filledTooLong(cut.key) : 'Rellenado con tus datos', cut ? goToCut : undefined);
     view.typeIn();
-    if (lacking) setTimeout(host.toMissing, 500);
+    if (lacking && !quiet) setTimeout(host.toMissing, 500);
   }
 
   /* ---------- the field map and the guided fill (#224) ---------- */
@@ -302,11 +303,15 @@ export function startFill(host) {
     }, GUIDE_FILLED);
   }
 
+  let justGiven = []; // the details the person just typed, filled without «Voy a usar»
+  const stem = word => fold(word).replace(/(es|as|os|a|o)$/, '');
+  const sameRole = (a, b) => stem(a) === stem(b);
   let guided = null; // the map the guide is filling
   let guidedDoc = null; // and its document
   const guide = createGuide({
-    ask: (text, buttons, opts) => host.askInBox?.(text, buttons, opts),
-    say: text => host.sayInBox?.(text),
+    // while the box asks for the person's details, the guide's question waits and comes back after them
+    ask: (text, buttons, opts) => { if (!detailAsk) host.askInBox?.(text, buttons, opts); },
+    say: text => { if (!detailAsk) host.sayInBox?.(text); },
     apply: values => { if (guided) applyValues(guided, values); },
     remember: (contact, template) => {
       if (contact) contacts.saveContact(contact).then(refreshContacts);
@@ -338,6 +343,7 @@ export function startFill(host) {
       entries: entriesFor(info, side), values: currentValues(info), roles, contacts: contactList, template: await contacts.template(info.hash),
       onSide: role => {
         host.doc().fieldSide = role;
+        host.claimSide?.(role);
         host.save?.();
         if (fillFirst) fillMine(info, { guide: false });
         return entriesFor(info, role);
@@ -360,6 +366,8 @@ export function startFill(host) {
 
   /* What the ask box sends the guide first: an answer while it asks, or «rellénalo para Ana». true when it took the text. */
   async function take(text) {
+    if (detailAsk) return takeDetail(text);
+    if (await takeStatement(text)) return true;
     if (guide.active() && guidedDoc !== host.doc()) guide.reset();
     if (guide.active()) return guide.take(text);
     if (!isReal() || !/\bpara\b/i.test(text)) return false;
@@ -387,6 +395,7 @@ export function startFill(host) {
     guide.reset(); // «rellénalo» starts the questions again from the start, whatever was asked before
     const info = await fieldMap(doc);
     if (!allSpots(doc).length && !info?.entries.length) { host.toast(NOTHING_TO_FILL); return done(); }
+    host.openChat?.(); // the fill runs as a conversation in the box
     if (info && needsSide(info.map) && !doc.fieldSide) {
       // The map does not know whose spots are the person's: the box asks first, and fills after the answer.
       startGuide(info, { fillFirst: true });
@@ -403,16 +412,145 @@ export function startFill(host) {
     const mine = info ? mineIn(info, doc.fieldSide) : null;
     const keep = (page, spot) => side(page, spot) && (!mine || mine.keep(page, spot));
     const spots = realPages(doc).flatMap(page => spotsOf(page).filter(spot => keep(page, spot)));
-    const saved = details();
-    const lacking = [...new Set([...missingKeys(spots, saved), ...(mine?.keys ?? []).filter(key => isBlank(saved[key]))])];
-    const finish = next => {
-      apply(next, keep, mine ? mine.extra(next) : {});
-      if (info && ask) setTimeout(() => startGuide(info), 600);
+    const lacking = [...new Set([...neededKeys(spots), ...(mine?.keys ?? [])])].filter(key => DETAIL_KEYS.includes(key));
+    let filledWith = null; // the details last put in: the end fills again only when they changed
+    const finish = (next, { quiet = false } = {}) => {
+      const now = JSON.stringify(DETAIL_KEYS.map(key => next[key] ?? ''));
+      if (now === filledWith) {
+        if (!quiet && missing(host.doc()).some(key => DETAIL_KEYS.includes(key))) setTimeout(host.toMissing, 500);
+        return;
+      }
+      filledWith = now;
+      apply(next, keep, mine ? mine.extra(next) : {}, { quiet });
     };
-    if (!lacking.length) { finish(saved); return done(); }
+    // Nothing goes in before the person sees it: the saved details are shown first (Usar / Cambiar), the missing ones asked one by one.
     return new Promise(resolve => {
-      openDetails({ keys: DETAIL_KEYS.filter(key => lacking.includes(key)), edit: false, then: next => { finish(next); resolve(done()); }, onCancel: () => resolve(cancelled()) });
+      confirmDetails(DETAIL_KEYS.filter(key => lacking.includes(key)), {
+        onEach: next => finish(next, { quiet: true }),
+        onDone: next => {
+          finish(next);
+          // the guide asks what is left of the document and ends with «Listo»; without one, «Listo» comes here
+          if (info && ask && !guide.active()) setTimeout(() => startGuide(info), 600);
+          else if (!guide.active()) host.sayInBox?.(GUIDE_DONE);
+          resolve(done());
+        },
+        onCancel: () => resolve(cancelled()),
+      });
     });
+  }
+
+  /* ---------- the person's details, asked in the ask box ---------- */
+
+  let detailAsk = null; // { keys, phase: 'confirm' | 'change' | 'missing', at, confirmed, onEach, onDone, onCancel, wrong }
+  const detailLine = (keys, values) => keys.map(key => `${DETAIL_LABELS[key]} ${values[key]}`).join(', ');
+
+  /* Asks in the box for the details keys of a document: first «Voy a usar: …» with Usar and Cambiar for the saved ones (given: the
+     keys the person just typed, which need no check), then each missing one. onEach(next) after every answer once the saved ones are
+     accepted, onDone(next) at the end, onCancel() when the person stops. Nothing is filled before Usar or an answer. */
+  function confirmDetails(keys, { given = justGiven, saved: read = details, onEach = () => {}, onDone = () => {}, onCancel = () => {} } = {}) {
+    if (detailAsk) stopDetails(); // a new request for details ends the one before, which answers cancelled
+    const saved = read();
+    const known = keys.filter(key => !isBlank(saved[key]) && !given.includes(key));
+    host.openChat?.();
+    detailAsk = { read, keys, known, phase: known.length ? 'confirm' : 'missing', at: 0, skipped: new Set(), onEach, onDone, onCancel, wrong: false };
+    askDetail();
+  }
+
+  const missingNow = () => detailAsk.keys.filter(key => isBlank(detailAsk.read()[key]) && !detailAsk.skipped.has(key));
+
+  function askDetail() {
+    const a = detailAsk;
+    if (!a) return;
+    const saved = a.read();
+    if (a.phase === 'confirm') {
+      host.askInBox?.(`${DETAILS_WILL_USE} ${detailLine(a.known, saved)}.`, [
+        { label: DETAILS_USE, fn: () => { if (detailAsk !== a) return; a.phase = 'missing'; a.onEach(a.read()); askDetail(); } },
+        { label: DETAILS_CHANGE, fn: () => { if (detailAsk !== a) return; a.phase = 'change'; a.at = 0; askDetail(); } },
+      ]);
+      host.placeholder?.('');
+      return;
+    }
+    if (a.phase === 'change') {
+      const key = a.known[a.at];
+      if (!key) { a.phase = 'missing'; a.onEach(a.read()); askDetail(); return; }
+      host.askInBox?.(`${a.wrong ? `${ID_WRONG} ` : ''}${DETAIL_LABELS[key]}: ${saved[key]}`, [
+        { label: DETAILS_KEEP, fn: () => { if (detailAsk !== a) return; a.at += 1; a.wrong = false; askDetail(); } },
+      ]);
+      host.placeholder?.(DETAIL_PROMPTS[key]);
+      return;
+    }
+    const key = missingNow()[0];
+    if (!key) { endDetails(); a.onDone(a.read()); return; }
+    host.askInBox?.(`${a.wrong ? `${ID_WRONG} ` : ''}${DETAIL_QUESTIONS[key]}`, [
+      { label: GUIDE_SKIP, fn: () => { if (detailAsk !== a) return; a.skipped.add(key); a.wrong = false; askDetail(); } },
+    ]);
+    host.placeholder?.(DETAIL_PROMPTS[key]);
+  }
+
+  function endDetails() {
+    detailAsk = null;
+    host.placeholder?.('');
+    host.clearAskInBox?.();
+    if (guide.active()) setTimeout(() => { if (!detailAsk) guide.reask(); }, 0);
+  }
+
+  function stopDetails() {
+    const a = detailAsk;
+    if (!a) return;
+    endDetails();
+    host.sayInBox?.(GUIDE_STOPPED);
+    a.onCancel();
+  }
+
+  /* What the person typed while a detail is asked. true when it was taken. */
+  function takeDetail(text) {
+    const a = detailAsk;
+    if (!a) return false;
+    if (/^(para|parar|stop|cancelar|basta)\.?$/i.test(text.trim())) { stopDetails(); return true; }
+    if (a.phase === 'confirm') {
+      if (/^(usar|si|sí|vale|ok|correcto)\b/i.test(text.trim())) { a.phase = 'missing'; a.onEach(a.read()); askDetail(); return true; }
+      if (/^cambiar\b/i.test(text.trim())) { a.phase = 'change'; a.at = 0; askDetail(); return true; }
+    }
+    const current = a.phase === 'change' ? a.known[a.at] : missingNow()[0];
+    if (a.phase === 'change' && /^(dejar|igual|mantener|sigue|bien)\b/i.test(text.trim())) { a.at += 1; askDetail(); return true; }
+    const { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
+    a.wrong = bad.length > 0 && !Object.keys(values).length;
+    if (!Object.keys(values).length) { askDetail(); return true; }
+    const next = { ...a.read(), ...values };
+    if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500);
+    if (a.phase === 'change' && current in values) a.at += 1;
+    if (a.phase === 'confirm') { a.known = a.known.filter(key => !(key in values)); if (!a.known.length) a.phase = 'missing'; }
+    if (a.phase === 'missing') {
+      a.onEach(next);
+      setTimeout(() => view.glowSpots(Object.keys(values), { scroll: true }), 50); // each answer shows on its line at once
+    }
+    askDetail();
+    return true;
+  }
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && detailAsk) stopDetails(); });
+
+  /* «Soy el arrendatario. Nombre Ana Ruiz, DNI …, domicilio …»: the details go to Tus datos as they are and the document is filled
+     with them, on the side the person names, without asking it again. true when the text was such a message. */
+  async function takeStatement(text) {
+    if (/[?¿]/.test(text)) return false;
+    const { values } = labeledDetails(text);
+    const role = roleIn(text);
+    const count = Object.keys(values).length;
+    if (count < 2 && !(count === 1 && role)) return false;
+    const old = details();
+    const next = { ...old, ...values };
+    if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500);
+    if (role) {
+      await host.claimSide?.(role);
+      if (isReal()) {
+        const info = await fieldMap(host.doc());
+        const party = info && [...(info.map.parties ?? []).map(p => p.role), ...openParties(info.map)].find(r => sameRole(r, role));
+        if (party) { host.doc().fieldSide = party; host.save?.(); }
+      }
+    }
+    justGiven = Object.keys(values);
+    try { await fill(); } finally { justGiven = []; }
+    return true;
   }
 
   /* «pon la fecha»: today's date in the date blanks of the page asked for (1-based), or of the whole document when that page has none,
@@ -612,7 +750,8 @@ export function startFill(host) {
   });
 
   return {
-    scan, needed, missing, details, openDetails, hasSavedData, putDate, prepare, take,
+    scan, needed, missing, details, openDetails, confirmDetails, hasSavedData, putDate, prepare, take,
+    askingDetails: () => detailAsk !== null, takeDetail,
     guiding: () => guide.active(), reaskQuestion: () => guide.active() && guidedDoc === host.doc() && guide.reask(), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {

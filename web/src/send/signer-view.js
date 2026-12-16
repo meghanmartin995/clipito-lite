@@ -6,6 +6,7 @@ import { showStatus, OPENING, SENDING_SIGNATURE, WAKING_HINT, SLOW_HINT } from '
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const TICK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>';
+const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const CONFETTI = ['#8a83ff', '#ffd66b', '#7ee0b5', '#ff9bb3', '#9fd3ff'];
 const MAX_VALUE = 200;
 const LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
@@ -225,17 +226,19 @@ export function createSignerView(host) {
       });
     });
 
-    /* Where she signs: the mark of the sender, or the place she taps. */
-    const mark = document.createElement('span');
-    mark.className = 'sg-spot';
-    mark.textContent = t('Firma aquí');
+    /* Where she signs: the mark of the sender, or the place she taps. A button: pressing it is Firmar (with nothing drawn, it points her to the pad). */
+    const mark = document.createElement('button');
+    mark.type = 'button';
+    mark.className = 'sg-spot signpill';
+    mark.innerHTML = `${PEN}<span>${text('Firma aquí')}</span>`;
+    mark.onclick = e => { e.stopPropagation(); done.click(); };
     const place = (point, instant) => {
       const content = sheets[point.page - 1];
       if (!content) return;
       mark.style.left = `${point.x}%`;
       mark.style.top = `${point.y}%`;
       content.appendChild(mark);
-      if (!instant) mark.animate?.([{ transform: 'translate(-50%,-50%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 220 });
+      if (!instant && !prefersReducedMotion()) mark.animate?.([{ transform: 'translate(-50%,-50%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 220 });
     };
     if (spot) place(spot, true);
     else root.querySelector('#sgTapHint').hidden = false;

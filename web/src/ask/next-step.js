@@ -53,6 +53,9 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
       text.textContent = line;
       row.append(text);
     }
+    const holder = root.createElement('div');
+    holder.className = 'nschips';
+    row.append(holder);
     chips.forEach((chip, i) => {
       const b = root.createElement('button');
       b.type = 'button';
@@ -60,7 +63,7 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
       b.textContent = chip.label;
       b.setAttribute('aria-label', chip.request); // what it sends; the top bar keeps «Descargar» and «Enviar» as its own names
       b.onclick = () => send(chip.request, chip.action);
-      row.append(b);
+      holder.append(b);
     });
   }
 

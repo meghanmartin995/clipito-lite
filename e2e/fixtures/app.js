@@ -65,20 +65,48 @@ export async function fillDetails(page, details = DETAILS) {
 /* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
 export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
-/* Fills the details window that Rellenar por mí opens and confirms it. On a document with two parties it first answers «¿Rellenas como…?»
-   with side, or with the last party: in the samples, the one whose blanks are open. */
+/* The question of the box that asks for one of the person's details (no window): «¿Tu nombre completo?», or «Voy a usar: …» with the
+   saved ones. */
+const QUESTION_OF = {
+  Nombre: '¿Tu nombre completo?', 'DNI / NIE': '¿Tu DNI o NIE?', Domicilio: '¿Tu domicilio?', Correo: '¿Tu correo?', Teléfono: '¿Tu teléfono?', IBAN: '¿Tu IBAN?',
+};
+const LABEL_OF = Object.fromEntries(Object.entries(QUESTION_OF).map(([label, question]) => [question, label]));
+export const detailAsk = page => page.locator('#askOut .guide');
+
+/* Answers in the box every detail it asks for, one at a time, with details by label; one not given is skipped with Saltar, and
+   «Voy a usar: …» is answered with Usar. Returns the labels asked, in order. */
+export async function answerInChat(page, details = DETAILS) {
+  const asked = [];
+  const text = () => detailAsk(page).locator('.anstext').textContent({ timeout: 1000 }).catch(() => '');
+  const isStep = t => Boolean(LABEL_OF[t]) || t.startsWith('Voy a usar:');
+  await expect.poll(async () => isStep(await text()), { timeout: 8000 }).toBe(true);
+  for (let step = 0; step < 20; step++) {
+    const now = await text();
+    if (!isStep(now)) break;
+    if (now.startsWith('Voy a usar:')) await detailAsk(page).getByRole('button', { name: 'Usar', exact: true }).click();
+    else {
+      const label = LABEL_OF[now];
+      asked.push(label);
+      if (details[label]) {
+        await page.locator('#askIn').fill(details[label]);
+        await page.locator('#askIn').press('Enter');
+      } else await detailAsk(page).getByRole('button', { name: 'Saltar', exact: true }).click();
+    }
+    await expect.poll(text, { timeout: 8000 }).not.toBe(now);
+  }
+  return asked;
+}
+
+/* Rellenar por mí the first time: on a document with two parties it first answers «¿Rellenas como…?» with side, or with the last party
+   (in the samples, the one whose blanks are open); then the box asks for each detail and they are typed there. */
 export async function fillFirstTime(page, details = DETAILS, { side } = {}) {
-  const dialog = page.getByRole('dialog');
   const question = sideQuestion(page, 'Rellenas');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog.or(question)).toBeVisible({ timeout: 2000 }));
+  await pressMain(page, 'Rellenar por mí', () => expect(detailAsk(page).or(question)).toBeVisible({ timeout: 2000 }));
   if (await question.isVisible()) {
     const buttons = question.getByRole('button');
     await (side ? buttons.filter({ hasText: new RegExp(`^${side}$`) }) : buttons.last()).click();
-    await expect(dialog).toBeVisible();
   }
-  await fillDetails(page, details);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await answerInChat(page, details);
 }
 
 /* Downloads the open document as PDF through the download window; returns the parsed file. */

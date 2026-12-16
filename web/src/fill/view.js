@@ -192,8 +192,10 @@ export function createFillView(host, root = document) {
   }
 
   /* A brief glow on the spots of some details. */
-  function glowSpots(keys) {
-    glow([...root.querySelectorAll('#pages .fillspot')].filter(b => keys.includes(b.dataset.k)));
+  function glowSpots(keys, { scroll = false } = {}) {
+    const spots = [...root.querySelectorAll('#pages .fillspot')].filter(b => keys.includes(b.dataset.k));
+    if (scroll) spots[0]?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'center' });
+    glow(spots);
   }
 
   /* A brief glow on the edited texts of some items. */
