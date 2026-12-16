@@ -595,3 +595,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .ask.has-thread .askgrip{display:block;position:absolute;top:0;left:50%;transform:translateX(-50%);width:56px;height:14px;cursor:ns-resize;touch-action:none;z-index:2}
 .ask.has-thread .askgrip::before{content:"";position:absolute;left:14px;right:14px;top:5px;height:4px;border-radius:2px;background:var(--line-strong)}
 .ask.has-thread .askgrip:hover::before{background:var(--muted)}
+/* the whole top strip of the panel drags it (not only the bar in the middle); its buttons stay on top and clickable */
+.ask.has-thread .askgrip{left:0;right:0;width:auto;transform:none;height:32px;border-radius:22px 22px 0 0}
+.ask.has-thread .askgrip::before{left:calc(50% - 14px);right:auto;width:28px}
+.ask.has-thread .convo-top{position:relative;z-index:3;pointer-events:none}
+.ask.has-thread .convo-top button{pointer-events:auto}
