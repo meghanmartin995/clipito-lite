@@ -497,14 +497,16 @@ describe('signing with a certificate in the app', () => {
     for (const i of [0, 1, 2]) expect(placed(i)).toHaveLength(0);
   });
 
-  test('signing only sends the hash of the signature to /api/timestamp and the download makes no call', async () => {
+  test('signing only sends the public certificate to /api/cert-status and the hash of the signature to /api/timestamp; the download makes no call', async () => {
     await openPdfFile(contract, 'contrato-red.pdf', 3);
     fetchSpy.mockClear();
     await signAndWait();
     const calls = fetchSpy.mock.calls.map(([url, init]) => [String(url), init]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0][0]).toMatch(/\/api\/timestamp$/);
-    expect(Object.keys(JSON.parse(calls[0][1].body))).toEqual(['hash']);
+    expect(calls).toHaveLength(2);
+    expect(calls[0][0]).toMatch(/\/api\/cert-status$/);
+    expect(Object.keys(JSON.parse(calls[0][1].body))).toEqual(['leaf']); // the test .p12 has no chain: only the public leaf
+    expect(calls[1][0]).toMatch(/\/api\/timestamp$/);
+    expect(Object.keys(JSON.parse(calls[1][1].body))).toEqual(['hash']);
     fetchSpy.mockClear();
     await download();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -614,10 +616,11 @@ describe('timestamp and the saved signed PDF', () => {
     expect(info.digestMatches).toBe(true);
     expect(toasts.seen.join(' | ')).toMatch(/Firmado con certificado/);
     expect(toasts.seen.join(' | ')).not.toMatch(/sin sello/);
-    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    const [, init] = fetchSpy.mock.calls.find(([url]) => String(url).endsWith('/api/timestamp'));
+    const body = JSON.parse(init.body);
     expect(Object.keys(body)).toEqual(['hash']);
     expect(body.hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(fetchSpy.mock.calls[0][1].headers['X-Client-Id']).toBeTruthy();
+    expect(init.headers['X-Client-Id']).toBeTruthy();
   });
 
   test.each([
