@@ -142,5 +142,5 @@ Medido el 2026-12-14 en las transcripciones de Claude Code de los 26 worktrees `
 
 La entrada es grande y barata porque casi toda se lee de la caché: cada llamada relee el contexto ya guardado.
 
-Lo que sigue lo da la sesión que coordina el proyecto, no las transcripciones. El proyecto tuvo unas 30 issues, con hasta 12 agentes en paralelo. La mayoría de las respuestas de claude-sonnet-5-5 son del orquestador del delivery workflow, que corre con esfuerzo bajo. No hay coste en euros: el plan es una suscripción y no se paga por token.
+Lo que sigue lo da la sesión que coordina el proyecto, no las transcripciones. El proyecto tuvo unas 98 issues, con hasta 12 agentes en paralelo. La mayoría de las respuestas de claude-sonnet-5-5 son del orquestador del delivery workflow, que corre con esfuerzo bajo. No hay coste en euros: el plan es una suscripción y no se paga por token.
 <!-- build-usage:end -->

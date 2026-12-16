@@ -104,11 +104,11 @@ La firma con certificado lleva un sello de tiempo RFC 3161 (PAdES-B-T). La web p
 
 ## Revocación del certificado
 
-Antes de firmar con certificado, la web pregunta a `POST /api/cert-status` si está revocado, porque el navegador no puede preguntar al OCSP del emisor (CORS). La API pregunta al OCSP de la AIA del certificado o, si no trae OCSP, descarga la CRL de su punto de distribución.
+Antes de firmar con certificado, la web pregunta a `POST /api/cert-status` si está revocado, porque el navegador no puede preguntar al OCSP del emisor (CORS). La API pregunta al OCSP de la AIA del certificado (el de la FNMT para un certificado de la FNMT) o, si no trae OCSP, descarga la CRL de su punto de distribución.
 
 - **Qué sale del navegador:** solo certificados públicos: el del firmante y el de su emisor, en DER y base64, cuando el .p12 trae la cadena. Nunca la clave privada, la contraseña, el .p12 ni el documento. Sin el del emisor, la API lo descarga de la AIA (caIssuers) y comprueba que firmó el del firmante. La respuesta va con `Cache-Control: no-store`.
 - **Qué registra la API:** solo el nombre (CN) del emisor y el estado (`good`, `revoked` o `unknown`). Ni el certificado, ni el titular, ni el número de serie.
-- **A quién pregunta:** solo a las URL http(s) que trae el propio certificado, sin redirecciones, con 5 s de plazo, y nunca a un host que resuelve a una dirección privada, de loopback o de enlace local. La respuesta OCSP solo vale si la firma el emisor o un respondedor delegado que el emisor firmó para OCSP, y es del mismo número de serie; la CRL, si la firma el emisor y no ha caducado. Cualquier otra cosa es `unknown`.
+- **A quién pregunta:** solo a las URL http(s) que trae el propio certificado, sin redirecciones, con 5 s de plazo y respuestas de hasta 64 KB (la CRL, hasta 10 MB), y nunca a un host que resuelve a una dirección privada, de loopback o de enlace local. La respuesta OCSP solo vale si la firma el emisor o un respondedor delegado que el emisor firmó para OCSP, y es del mismo número de serie; la CRL, si la firma el emisor y no ha caducado. Cualquier otra cosa es `unknown`.
 - **Límites:** 50 comprobaciones por persona (`X-Client-Id`) y 50 por IP al día, con los mismos contadores que `/api/timestamp`. Cuerpo de unos 16 KB como mucho. Fuera de límites responde 422 `invalid_certificate` o 429 `limit_reached`.
 - **En la web:** si está revocado, no firma y dice «Este certificado está revocado (sustituido el 05/06/2026). Pide uno nuevo a la FNMT.»; si ha caducado, el aviso de siempre. Si la respuesta es `unknown`, la API falla o tarda más de 4 s, firma y el aviso de firmado añade «No se pudo comprobar si el certificado está revocado». Guarda el resultado por certificado mientras dura la sesión.
 
