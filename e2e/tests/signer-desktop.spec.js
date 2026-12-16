@@ -81,8 +81,8 @@ test('on a computer the link opens the app; Tu firma opens on Dibujar, she draws
   await expect(dialog.locator('.seg3 .on')).toHaveText('Dibujar');
   await expect(dialog.getByRole('button', { name: 'Dibujar', exact: true })).toBeFocused();
   await expect(dialog.locator('#mp canvas')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Móvil', exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'Certificado', exact: true })).toHaveCount(0);
+  // the same tabs as the owner's window: Dibujar, Escribir and Móvil (the certificate stays out: the document goes back rebuilt)
+  await expect(dialog.locator('.seg3 button')).toHaveText(['Dibujar', 'Escribir', 'Móvil']);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
 
   await signBackInApp(laura);
@@ -96,6 +96,42 @@ test('on a computer she can type her name instead', async ({ page, browser, api 
   const link = await sendToLaura(page);
   const laura = await openAsSigner(browser, api, link);
   await signBackInApp(laura, { type: 'Laura Martín' });
+  await expectSignedBack(page, api);
+});
+
+test('on a computer she can sign with her phone: the QR of Móvil, the finger on the phone, and the document goes back', async ({ page, browser, api }) => {
+  const link = await sendToLaura(page);
+  const laura = await openAsSigner(browser, api, link);
+  await pressMain(laura, 'Firmar y devolver', () => expect(laura.getByRole('heading', { name: 'Tu firma' })).toBeVisible({ timeout: 4000 }));
+  const dialog = laura.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Móvil', exact: true }).click();
+  await expect(dialog.locator('#phoneQr svg')).toBeVisible();
+  await expect(dialog.getByText('Esperando a tu móvil')).toBeVisible();
+
+  // a signature-only request of her own browser: no sign token of the send goes with it
+  const [created] = api.callsTo('POST', '/api/sign-requests/phone');
+  expect(created.headers['x-client-id']).toBeTruthy();
+  expect(created.headers['x-sign-token']).toBeUndefined();
+  const request = api.signRequests.requests.find(item => item.kind === 'signature');
+
+  // her phone opens the code: the pad, a stroke with the finger, Enviar firma
+  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const phone = await phoneContext.newPage();
+  await api.serve(phone);
+  await phone.goto(`/firmar/#${request.signerToken}`);
+  const pad = await phone.locator('#sgPad canvas').boundingBox();
+  await phone.mouse.move(pad.x + 20, pad.y + 20);
+  await phone.mouse.down();
+  await phone.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
+  await phone.mouse.move(pad.x + 60, pad.y + 30, { steps: 6 });
+  await phone.mouse.up();
+  await phone.getByRole('button', { name: 'Enviar firma' }).click();
+  await expect(phone.getByText('Firma enviada')).toBeVisible();
+  await phoneContext.close();
+
+  // the computer collects it and the document goes back with it, as with a signature drawn there
+  await expect(laura.getByText('¡Firmado!')).toBeVisible({ timeout: 10_000 });
+  expect(api.signRequests.requests.some(item => item.kind === 'signature')).toBe(false);
   await expectSignedBack(page, api);
 });
 
