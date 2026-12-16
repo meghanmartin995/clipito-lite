@@ -151,7 +151,7 @@ export function askMany(keys) {
 }
 
 /* «He puesto …»: what an answer gave, in the order of the document. */
-export const putLine = (keys, values) => `He puesto ${AND(keys.map(key => values[key]))}.`;
+export const putLine = (keys, values) => `Ya tengo ${AND(keys.map(key => values[key]))}.`;
 
 const ANY_ID = /\b[XYZxyz]?\d{7,8}[\s-]?[A-Za-z]\b/;
 const ANY_PHONE = /(?:\+34[\s.-]?)?\b[6789]\d{2}[\s.-]?\d{2,3}[\s.-]?\d{2,3}[\s.-]?\d{0,3}\b/;
