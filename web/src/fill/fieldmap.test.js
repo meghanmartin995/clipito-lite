@@ -153,6 +153,8 @@ describe('the map', () => {
       ['other_party', 'name'], ['me', 'email'], ['booking', 'price'], ['skip', 'text'], ['me', 'name'],
     ]);
     expect(map.spots[0].party).toBe('huesped');
+    // a keyed detail stays the person's even next to a party's word
+    expect(rulesMap(spots, new Map([['p1:cell::400:610', 'name']])).spots[0]).toMatchObject({ owner: 'me', field: 'name' });
     // without a key, a detail in the section of a party is that party's
     expect(rulesMap(spots).spots[1]).toMatchObject({ owner: 'other_party', party: 'huesped' });
   });

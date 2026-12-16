@@ -189,7 +189,7 @@ function render(opts={}){
   if(!opts.enter) document.querySelectorAll('#rail .thumb').forEach(t=>{ const b=before[t.dataset.id]; if(b===undefined) return; const d=b-t.getBoundingClientRect().top; if(Math.abs(d)>1) animate(t,[{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.16,1,.3,1)'}); });
   if(selPl){ const k=selPl.dataset; selPl=null; const el=document.querySelector(`#pages .pl[data-p="${k.p}"][data-j="${k.j}"]`); if(el&&S.pages[+k.p]?.adds?.[+k.j]) select(el); }
   if(GROUP.size) setGroup([...GROUP].filter(k=>plOf(k)));
-  JUST=null; if(!opts.keepAns) $('#askOut').innerHTML='';
+  JUST=null; if(!opts.keepAns&&!$('#askOut .guide')) $('#askOut').innerHTML=''; // a question of the guided fill stays (#224)
   paintSend(); refreshSend();
   $('#dlSplit').hidden=mainMode==='download';
   $('#split').classList.add('solo');

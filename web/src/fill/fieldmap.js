@@ -153,7 +153,8 @@ export function rulesMap(spots, keyedIds = new Map()) {
     const party = partyIn(`${s.label} ${s.heading}`);
     if (field === 'skip') return { id: s.id, owner: 'skip', party: null, field: 'text', question: '', formula: null, confidence: 0.6 };
     const own = OWN_WORDS.some(w => fold(s.label).includes(w));
-    let owner = BOOKING.includes(field) ? 'booking' : party && !own ? 'other_party' : keyedIds.has(s.id) || own ? 'me' : 'other_party';
+    // A keyed detail stays the person's, as Rellenar por mí did before the map: the side question of #180 tells the parties apart.
+    let owner = DETAIL_FIELDS.includes(key) ? 'me' : BOOKING.includes(field) ? 'booking' : party && !own ? 'other_party' : own ? 'me' : 'other_party';
     if (field === 'date' && keyedIds.has(s.id)) owner = 'me';
     return {
       id: s.id, owner, party: owner === 'other_party' ? party ?? 'otra parte' : null, field,
