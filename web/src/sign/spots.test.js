@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { chooseSpot, findRule, fitToLine, roleSide } from './spots.js';
+import { chooseSpot, findRule, fitAtPoint, fitToLine, roleSide } from './spots.js';
 
 const label = (text, x, y) => ({ page: 2, x: x + 14, y: y - 4, kind: 'label', label: text, box: { x0: x, x1: x + 12, y0: y - 1, y1: y + 1 } });
 const line = (text, y, page = 0, x = 10) => ({ page, x, x1: x + 50, y, y0: y - 1, y1: y + 1, text });
@@ -239,5 +239,55 @@ describe('findRule and fitToLine', () => {
     const fitted = fitToLine(spot, [], { w: 200, h: 6 });
     expect(fitted.x - 200 * fitted.s / 2).toBeGreaterThanOrEqual(22 - 1e-9);
     expect(fitted.x + 200 * fitted.s / 2).toBeLessThanOrEqual(98 + 1e-9);
+  });
+});
+
+describe('fitAtPoint: a signature placed with a click', () => {
+  // OCR lines of a photographed form, in % of the page: «Fecha:» with its value, «Firma:» below it, a note further down
+  const ocrLine = (text, x, x1, y) => ({ page: 0, x, x1, y, y0: y - 1.2, y1: y + 1.2, text });
+  const form = [ocrLine('Fecha:', 20, 28, 58), ocrLine('16/12/2026', 29, 42, 58), ocrLine('Firma:', 20, 27, 66), ocrLine('Se ruega devolver los libros a tiempo.', 18, 76, 84)];
+  const natural = { w: 42, h: 6.4 };
+  const box = g => ({ x0: g.x - natural.w * g.s / 2, x1: g.x + natural.w * g.s / 2, y0: g.y - natural.h * g.s / 2, y1: g.y + natural.h * g.s / 2 });
+  const touches = (b, l) => l.x < b.x1 && l.x1 > b.x0 && l.y0 < b.y1 && l.y1 > b.y0;
+
+  test('in an empty place its left edge goes on the click, at full size', () => {
+    const g = fitAtPoint({ page: 0, x: 30, y: 40 }, form, natural);
+    expect(g).toMatchObject({ page: 0, s: 1, y: 40 });
+    expect(box(g).x0).toBeCloseTo(30, 5);
+  });
+
+  test('a click on «Firma:» puts the signature after the label, touching no line', () => {
+    const g = fitAtPoint({ page: 0, x: 23, y: 66 }, form, natural);
+    const b = box(g);
+    expect(b.x0).toBeGreaterThan(27);
+    expect(form.some(l => touches(b, l))).toBe(false);
+    expect(g.y).toBeCloseTo(66, 5);
+  });
+
+  test('a click just after «Firma:» between close lines shrinks the signature until it touches none', () => {
+    const tight = [...form, ocrLine('Lugar: Madrid', 20, 45, 70)];
+    const g = fitAtPoint({ page: 0, x: 29, y: 66 }, tight, natural);
+    const b = box(g);
+    expect(g.s).toBeLessThan(1);
+    expect(g.s).toBeGreaterThanOrEqual(0.3);
+    expect(b.x0).toBeCloseTo(29, 5);
+    expect(tight.some(l => touches(b, l))).toBe(false);
+  });
+
+  test('near the right edge it shrinks to stay on the page', () => {
+    const g = fitAtPoint({ page: 0, x: 80, y: 40 }, [], natural);
+    expect(box(g).x0).toBeCloseTo(80, 5);
+    expect(box(g).x1).toBeLessThanOrEqual(99 + 1e-9);
+  });
+
+  test('lines of underscores do not count: it is signed on them', () => {
+    const g = fitAtPoint({ page: 0, x: 30, y: 40 }, [ocrLine('______________', 28, 70, 41)], natural);
+    expect(g).toMatchObject({ s: 1, y: 40 });
+  });
+
+  test('lines of other pages do not count', () => {
+    const g = fitAtPoint({ page: 1, x: 23, y: 66 }, form, natural);
+    expect(g).toMatchObject({ page: 1, s: 1 });
+    expect(box(g).x0).toBeCloseTo(23, 5);
   });
 });

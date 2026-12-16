@@ -126,6 +126,9 @@ const ALONE = /^_{3,}$/;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const hits = (box, l) => l.x < box.x1 && (l.x1 ?? l.x) > box.x0 && l.y0 < box.y1 && l.y1 > box.y0;
 const onBox = box => l => Math.abs(l.x - box.x0) < 0.3 && Math.abs(l.x1 - box.x1) < 0.3 && Math.abs(l.y0 - box.y0) < 0.3;
+const floor2 = v => Math.floor(v * 100 + 1e-9) / 100;
+/* Scales from top down to floor in steps of 0.05, rounded down to the hundredth. */
+const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(floor2(s)); return out.length ? out : [floor2(floor)]; };
 
 const ABOVE = 4; // % of the page height between a line of underscores and the role named under it
 const NEXT = 9; // % of the page height between a role and the line of underscores under it, the room to sign between them
@@ -234,8 +237,6 @@ export function fitToLine(spot, lines, natural) {
   const free = (box, others) => !others.some(l => hits(box, l));
   const w1 = Math.max(natural.w, 1);
   const h1 = Math.max(natural.h, 1);
-  const floor2 = v => Math.floor(v * 100 + 1e-9) / 100;
-  const steps = (top, floor) => { const out = []; for (let s = top; s > floor - 1e-9; s -= 0.05) out.push(floor2(s)); return out.length ? out : [floor2(floor)]; };
   if (spot.kind === 'field' && spot.box) {
     const b = spot.box;
     const s = floor2(clamp(Math.min((b.x1 - b.x0) / w1, (b.y1 - b.y0) / h1), MIN_FIT, MAX_FIT));
@@ -279,4 +280,57 @@ export function fitToLine(spot, lines, natural) {
   const s = steps(top, Math.min(top, MIN_FIT)).find(k => free(at(k).box, others)) ?? Math.min(top, MIN_FIT);
   const { box, ...out } = at(s);
   return out;
+}
+
+const RULE = /^[\s_.…-]+$/; // a line of underscores or dots: the place to sign on, not text to keep clear of
+
+/* Where a signature placed with a click goes and how big: { page, x, y, s }, x and y the centre of its box in % of the page.
+   at: { page, x, y } the click; natural: { w, h } of the signature at scale 1 in % of the page width and height; lines: as for fitToLine.
+   Its left edge goes on the click and its middle on the click's height, as large as it can be up to scale 1 without touching a line read on the page
+   (lines of underscores or dots do not count: it is signed on them). When no scale down to MIN_FIT is free there, it goes just after the lines it touches
+   on its row, then just above or below the lines it touches, then moved left inside the page. With no free place it stays on the click at MIN_FIT. */
+export function fitAtPoint(at, lines, natural) {
+  const pg = lines.filter(l => l.page === at.page && !RULE.test(l.text || ''));
+  const w1 = Math.max(natural.w, 1);
+  const h1 = Math.max(natural.h, 1);
+  const box = (x0, y, s) => ({ x0, x1: x0 + w1 * s, y0: y - h1 * s / 2, y1: y + h1 * s / 2 });
+  const free = b => b.x0 >= 1 - 1e-9 && b.x1 <= 99 + 1e-9 && b.y0 >= 1 - 1e-9 && b.y1 <= 99 + 1e-9 && !pg.some(l => hits(b, l));
+  const out = (b, s) => ({ page: at.page, x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s });
+  const top = floor2(clamp(98 / w1, MIN_FIT, 1));
+  const scales = steps(top, MIN_FIT);
+  const onClick = s => box(at.x, at.y, s);
+  const inside = s => box(clamp(at.x, 1, 99 - w1 * s), at.y, s);
+  // beside: after the lines the box on the click touches on its row (their middle inside its height)
+  const after = s => {
+    const b = onClick(s);
+    const row = pg.filter(l => hits(b, l) && l.y >= b.y0 && l.y <= b.y1);
+    return row.length ? box(Math.max(...row.map(l => l.x1 ?? l.x)) + 1.5, at.y, s) : null;
+  };
+  // above or below: off the lines the box on the click touches, the nearer side first
+  const offRows = s => {
+    const b = onClick(s);
+    const touched = pg.filter(l => hits(b, l));
+    if (!touched.length) return [];
+    const h = h1 * s;
+    const up = box(b.x0, Math.min(...touched.map(l => l.y0)) - MARGIN - h / 2, s);
+    const down = box(b.x0, Math.max(...touched.map(l => l.y1)) + MARGIN + h / 2, s);
+    return Math.abs(up.y1 - b.y1) <= Math.abs(down.y0 - b.y0) ? [up, down] : [down, up];
+  };
+  for (const s of scales) {
+    const b = onClick(s);
+    if (free(b)) return out(b, s);
+  }
+  for (const s of scales) {
+    const b = after(s);
+    if (b && free(b)) return out(b, s);
+  }
+  for (const s of scales) {
+    const b = offRows(s).find(free);
+    if (b) return out(b, s);
+  }
+  for (const s of scales) {
+    const b = inside(s);
+    if (free(b)) return out(b, s);
+  }
+  return out(inside(MIN_FIT), MIN_FIT);
 }

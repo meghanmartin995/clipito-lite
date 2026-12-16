@@ -8,7 +8,7 @@ import { findPageText, findPageReading, findSignSpots, isDocument, convertDocume
 import { mountPage, mountMini } from '../pdf/view.js';
 import { PDF_EN, CONVERTING, CONVERTER_WAKING, CONVERT_MESSAGES, DAMAGED_OPEN, DAMAGED_ADD } from '../pdf/strings.js';
 import '../pdf/pdf.css';
-import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany } from '../sign/index.js';
+import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, isEmptySpot, keyOf, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced } from '../sign/index.js';
 import { SIGN_EN } from '../sign/strings.js';
 import '../sign/sign.css';
 import { sweepPage, fillIn, drawSignature, glow, animate, scrollBehavior } from '../motion/index.js';
@@ -555,8 +555,11 @@ $('#pages').addEventListener('click',e=>{
   const a={...placing,x:isFinite(x)?+x.toFixed(2):50,y:isFinite(y)?+y.toFixed(2):50,k:Date.now()}; cancelPlace(true); $('.toast')?.remove();
   push(); delete a.mine; (S.pages[i].adds||=[]).push(a); const signs=placing0.mine||a.t==='cert'||(a.t==='sig'&&!pageOf(3)); if(signs){ S.mine=a.t==='cert'?'cert':'sig'; S.stage='done'; S.signedAt=Date.now(); } JUSTADD=a.k; render(); JUSTADD=null;
   const el=document.querySelector(`#pages .pl[data-p="${i}"][data-j="${S.pages[i].adds.length-1}"]`); select(el); a.t==='sig'?drawSignature(el):glow(el);
+  if(a.t==='sig'&&isReal()) fitClicked(i,a,el);
   if(a.t==='text') focusEnd(el?.querySelector('.pltext')); else if(signs&&a.t==='sig') toast('Firmado',true); else if(a.t==='cert') toast('Firmado con certificado',true); else chg('Añadido');
 },true);
+/* a signature placed with a click on a real page: its left edge on the click, smaller or moved off the text read on the page */
+function fitClicked(i,a,el){ fitPlaced({page:i,x:a.x,y:a.y}).then(g=>{ if(!g||S.pages[i]?.adds?.at(-1)!==a) return; a.x=+g.x.toFixed(2); a.y=+g.y.toFixed(2); if(g.s!==1) a.s=g.s; else delete a.s; if(el?.isConnected){ el.style.left=a.x+'%'; el.style.top=a.y+'%'; el.style.setProperty('--s',a.s||1); } },e=>captureError(e)); }
 function pruneEmpty(){ let ch=false; S.pages.forEach(p=>{ if(!p.adds) return; const n=p.adds.length; p.adds=p.adds.filter(a=>a.t!=='text'||(a.text||'').trim()); if(p.adds.length!==n) ch=true; }); if(ch) render(); }
 /* a click on screen → % of the page, undoing the page's rotation */
 function localPct(c,X,Y){ const r=c.getBoundingClientRect(), dx=X-(r.left+r.width/2), dy=Y-(r.top+r.height/2), rot=+(c.parentElement.className.match(/\br(90|180|270)\b/)?.[1]||0), W=c.offsetWidth||r.width, H=c.offsetHeight||r.height;

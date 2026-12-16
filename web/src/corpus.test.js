@@ -25,7 +25,7 @@ const DAY = new Date(2026, 11, 15);
 const PNG = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 
 /* What Tesseract reads on the scanned form and on the photo (they have the same labels), in points of the page. */
-const OCR_ITEMS = ['Nombre y apellidos:', 'DNI/NIE:', 'Domicilio:', 'Correo electrónico:', 'Fecha:']
+const OCR_ITEMS = ['Nombre y apellidos:', 'DNI/NIE:', 'Domicilio:', 'Correo electrónico:', 'Fecha:', 'Firma:']
   .map((str, i) => ({ str, x: 70, y: 650 - i * 62, w: str.length * 6, h: 12, size: 12 }));
 
 let api;
@@ -165,7 +165,8 @@ describe('corpus: every kind of PDF opens, fills and signs, or says why not', ()
     const r = await api.openPdf(fileOf('escaneado.pdf'));
     expect(r).toMatchObject({ scanned: true, notice: null });
     const written = await fillAndSign(r.pages);
-    expect(ocr.findImageText).toHaveBeenCalledTimes(1);
+    expect(ocr.findImageText).toHaveBeenCalledTimes(1); // filling and signing share one reading
+    expect((await api.findSignSpots(r.pages)).spots.map(s => [s.label, s.align])).toEqual([['Firma:', 'start']]);
     expect(values(written.fills)).toEqual(expect.arrayContaining([DETAILS.name, DETAILS.dni, DETAILS.address, DETAILS.email, '15/12/2026']));
     await expectFilledAndSigned(written.bytes, { pages: 1, ...written });
   });
@@ -174,7 +175,8 @@ describe('corpus: every kind of PDF opens, fills and signs, or says why not', ()
     const r = await api.openPdf(fileOf('foto-papel.jpg'));
     expect(r).toMatchObject({ name: 'foto-papel', scanned: true, notice: null });
     const written = await fillAndSign(r.pages);
-    expect(ocr.findImageText).toHaveBeenCalledTimes(1);
+    expect(ocr.findImageText).toHaveBeenCalledTimes(1); // filling and signing share one reading
+    expect((await api.findSignSpots(r.pages)).spots.map(s => [s.label, s.align])).toEqual([['Firma:', 'start']]);
     expect(values(written.fills)).toContain(DETAILS.name);
     await expectFilledAndSigned(written.bytes, { pages: 1, ...written });
   });

@@ -1,4 +1,4 @@
-/* Finds where a signature can go in a real PDF: empty signature fields and lines that start with "Fdo." or "Firma". Infrastructure (pdf.js and pdf-lib). */
+/* Finds where a signature can go in a real PDF: empty signature fields and lines that start with "Fdo." or "Firma", in the text layer or, on a photo or a scan, in what OCR read. Infrastructure (pdf.js and pdf-lib). */
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber } from '@cantoo/pdf-lib';
 
 /* Size of a placed signature, to put it beside or above a label: 20 % of the page width, 9 % of the width tall (the prototype's .pl-sig). */
@@ -130,11 +130,24 @@ async function signedRects(entry) {
 
 const sameRect = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.5);
 
+/* Text items as Rellenar por mí reads them ({ str, x, y, w, size } in points of the unrotated page from the corner of its visible box,
+   y on the baseline, written along the page as it is seen with its own giro, as OCR gives them) in the shape of pdf.js text items. */
+function asTextItems(items, page) {
+  const [ox, oy] = page.view || [0, 0];
+  const [dx, dy] = { 90: [0, 1], 180: [-1, 0], 270: [0, -1] }[(((page.rotate || 0) % 360) + 360) % 360] || [1, 0];
+  return items.map(t => {
+    const k = t.size || t.h || 10;
+    return { str: t.str, width: t.w, transform: [k * dx, k * dy, -k * dy, k * dx, t.x + ox, t.y + oy] };
+  });
+}
+
 /* pages: [{ entry: { pdf, bytes, password }, n, rot }]; a page without entry has no sites.
+   reading(k): for page k with no text layer, the items read on it (OCR), or undefined; the same reading Rellenar por mí uses.
+   sparse(k): items of a second reading of page k that looks for words alone in its blanks, used only on the pages read with OCR
+   when no page has a signature label; its lines that do not touch a line of the first reading are added.
    Returns { spots, lines } with coordinates in % of the page as it is seen (own giro and page.rot applied). */
-export async function findSpots(pages) {
-  const spots = [];
-  const lines = [];
+export async function findSpots(pages, { reading, sparse } = {}) {
+  const read = [];
   for (let k = 0; k < pages.length; k++) {
     const { entry, n, rot = 0 } = pages[k];
     if (!entry) continue;
@@ -144,18 +157,34 @@ export async function findSpots(pages) {
     const H = viewport.height;
     const px = v => r2(v / W * 100);
     const py = v => r2(v / H * 100);
-    const halfW = SIG_W / 2;
-    const halfH = SIG_H_OF_W / 2 * W / H;
-
-    const content = await page.getTextContent();
-    const here = toLines(content.items, viewport).map(l => {
+    const lineOf = l => {
       const y0 = l.f - 0.75 * l.h;
       const y1 = l.f + 0.2 * l.h;
       return { page: k, x: px(l.x0), x1: px(l.x1), y: py((y0 + y1) / 2), y0: py(y0), y1: py(y1), text: l.text };
-    });
+    };
+    const linesOf = items => toLines(items, viewport).map(lineOf);
+    const { items } = await page.getTextContent();
+    const ocr = Boolean(reading) && !items.some(t => typeof t.str === 'string' && t.str.trim());
+    const here = ocr ? linesOf(asTextItems((await reading(k)) || [], page)) : linesOf(items);
+    read.push({ k, entry, page, viewport, px, py, halfH: SIG_H_OF_W / 2 * W / H, ocr, linesOf, here });
+  }
+
+  // no signature label anywhere: the photos and scans are read once more for words alone in their blanks
+  const isLabel = l => LABEL.test(l.text) && l.text.length <= MAX_LABEL;
+  if (sparse && !read.some(r => r.here.some(isLabel))) {
+    for (const r of read.filter(p => p.ocr)) {
+      const more = r.linesOf(asTextItems((await sparse(r.k)) || [], r.page));
+      r.here.push(...more.filter(m => !r.here.some(l => hits({ x0: m.x, x1: m.x1, y0: m.y0, y1: m.y1 }, l))));
+      r.here.sort((a, b) => a.y - b.y || a.x - b.x);
+    }
+  }
+
+  const spots = [];
+  const lines = [];
+  for (const { k, entry, page, viewport, px, py, halfH, here } of read) {
     for (const line of here) {
       lines.push(line);
-      if (!LABEL.test(line.text) || line.text.length > MAX_LABEL) continue;
+      if (!isLabel(line)) continue;
       const colon = /:\s*$/.test(line.text);
       const sigH = 2 * halfH;
       const others = here.filter(l => l !== line);
