@@ -19,3 +19,15 @@
 /* Tus datos: the saved certificate, a full-width row above the buttons, two lines at most */
 .modal .dcert { margin: 0; display: grid; font-size: 12px; line-height: 1.45; }
 .modal .dcert span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Contactos inside Tus datos (#224): one name per line, hairlines between them. */
+.contacts h3 { margin: 6px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted, #8a8f98); }
+.contacts ul { list-style: none; margin: 0; padding: 0; }
+.contacts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; font-size: 13px; }
+.contacts li + li { border-top: 1px solid var(--line, rgba(255, 255, 255, .08)); }
+.contacts .btn.sm { padding: 2px 8px; font-size: 12px; }
+
+/* The guided fill's question in the ask box (#224): the question, then its buttons in one row. */
+.answer.guide .guidebtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.answer.guide .guidebtns:empty { display: none; }
+.answer.guide .guidebtns .btn.sm { padding: 4px 10px; font-size: 12px; }

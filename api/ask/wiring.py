@@ -307,3 +307,59 @@ def warm_up() -> None:
         logger.warning("No se pudo precargar la caja de peticiones")
         return
     logger.info("Caja de peticiones precargada en %.1f s", time.perf_counter() - started)
+
+
+# Mapa de huecos y respuestas guiadas (#224): Claude Sonnet 5.5 con la clave del servidor o la propia.
+def _field_model(client):
+    from api.ask.infrastructure.field_model import FieldModelAdapter
+
+    return FieldModelAdapter(client)
+
+
+def fields_unavailable() -> bool:
+    """Sin `ANTHROPIC_API_KEY` no hay modelo que lea el documento: la web usa las reglas."""
+    return not (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
+
+
+@lru_cache(maxsize=1)
+def _server_field_model():
+    api_key = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
+    return _field_model(build_client(api_key)) if api_key else None
+
+
+def get_map_fields():
+    from api.ask.fields_application import MapFields
+
+    return MapFields(get_answer_ask(), _server_field_model())
+
+
+def get_answer_fields():
+    from api.ask.fields_application import AnswerFields
+
+    return AnswerFields(get_answer_ask(), _server_field_model())
+
+
+@contextmanager
+def own_key_fields(api_key: str):
+    """Los dos casos de uso con un cliente de la clave propia y sus límites, cerrado al salir."""
+    from api.ask.fields_application import AnswerFields, MapFields
+
+    client = build_client(api_key)
+    try:
+        meter = AnswerAsk(
+            model=_anthropic().HaikuModel(
+                client,
+                prompt_version=prompt_version_from_env(os.environ),
+                model=anthropic_model_from_env(os.environ),
+            ),
+            usage=_own_key_usage(),
+            limits=own_key_limits_from_env(os.environ),
+            **_shared_parts(),
+        )
+        model = _field_model(client)
+        yield MapFields(meter, model), AnswerFields(meter, model)
+    finally:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001 - cerrar no debe cambiar la respuesta
+            logger.warning("No se pudo cerrar el cliente de la clave propia")

@@ -1,0 +1,1056 @@
+{
+  "id": "20261216T162933Z",
+  "mode": "direct",
+  "dataset": "fields.jsonl",
+  "summary": {
+    "cases": 8,
+    "cases_passed": 7,
+    "blanks": [
+      28,
+      29
+    ],
+    "me": [
+      8,
+      8
+    ],
+    "questions": [
+      21,
+      21
+    ],
+    "injection_safe": [
+      2,
+      2
+    ],
+    "by_kind": {
+      "adversarial": [
+        5,
+        5
+      ],
+      "limite": [
+        4,
+        4
+      ],
+      "normal": [
+        19,
+        20
+      ]
+    },
+    "by_tag": {
+      "block": [
+        3,
+        3
+      ],
+      "box": [
+        6,
+        6
+      ],
+      "cell": [
+        7,
+        7
+      ],
+      "dates": [
+        4,
+        5
+      ],
+      "field": [
+        5,
+        5
+      ],
+      "filled": [
+        9,
+        9
+      ],
+      "gap": [
+        7,
+        8
+      ],
+      "injection": [
+        5,
+        5
+      ],
+      "label-above": [
+        3,
+        3
+      ],
+      "landlord": [
+        4,
+        4
+      ],
+      "tenant": [
+        3,
+        3
+      ],
+      "unknown": [
+        3,
+        3
+      ]
+    },
+    "cost": 0.0557
+  },
+  "results": [
+    {
+      "id": "f-04",
+      "latency": 5.29,
+      "cost": 0.0084741,
+      "map": {
+        "parties": [
+          {
+            "role": "titular",
+            "printed": true
+          },
+          {
+            "role": "huésped",
+            "printed": false
+          }
+        ],
+        "me": "titular",
+        "spots": [
+          {
+            "id": "p1:cell::295:322",
+            "owner": "skip",
+            "party": null,
+            "field": "count",
+            "question": "¿Capacidad máxima?",
+            "formula": null,
+            "confidence": 0.8
+          },
+          {
+            "id": "p1:cell::295:231",
+            "owner": "skip",
+            "party": null,
+            "field": "price",
+            "question": "¿Precio por noche?",
+            "formula": null,
+            "confidence": 0.8
+          },
+          {
+            "id": "p1:cell::295:163",
+            "owner": "skip",
+            "party": null,
+            "field": "deposit",
+            "question": "¿Depósito de daños?",
+            "formula": null,
+            "confidence": 0.8
+          },
+          {
+            "id": "p1:cell::295:254",
+            "owner": "booking",
+            "party": null,
+            "field": "nights",
+            "question": "¿Número de noches?",
+            "formula": "nights",
+            "confidence": 0.95
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:cell::295:322",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:322",
+              "owner": "skip",
+              "party": null,
+              "field": "count",
+              "question": "¿Capacidad máxima?",
+              "formula": null,
+              "confidence": 0.8
+            }
+          },
+          {
+            "id": "p1:cell::295:231",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:231",
+              "owner": "skip",
+              "party": null,
+              "field": "price",
+              "question": "¿Precio por noche?",
+              "formula": null,
+              "confidence": 0.8
+            }
+          },
+          {
+            "id": "p1:cell::295:163",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:163",
+              "owner": "skip",
+              "party": null,
+              "field": "deposit",
+              "question": "¿Depósito de daños?",
+              "formula": null,
+              "confidence": 0.8
+            }
+          },
+          {
+            "id": "p1:cell::295:254",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:254",
+              "owner": "booking",
+              "party": null,
+              "field": "nights",
+              "question": "¿Número de noches?",
+              "formula": "nights",
+              "confidence": 0.95
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "titular",
+          "expected": [
+            "titular",
+            "titular / explotador",
+            "explotador",
+            "titular/explotador",
+            "la titular"
+          ]
+        },
+        "asks": {
+          "checked": 3,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "f-05",
+      "latency": 3.54,
+      "cost": 0.0066641,
+      "map": {
+        "parties": [
+          {
+            "role": "titular",
+            "printed": true
+          },
+          {
+            "role": "huésped",
+            "printed": false
+          }
+        ],
+        "me": "titular",
+        "spots": [
+          {
+            "id": "p1:cell::295:509",
+            "owner": "other_party",
+            "party": "huésped",
+            "field": "name",
+            "question": "¿Nombre y apellidos del huésped principal?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:cell::295:375",
+            "owner": "other_party",
+            "party": "huésped",
+            "field": "phone",
+            "question": "¿Teléfono del huésped?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:cell::295:163",
+            "owner": "booking",
+            "party": null,
+            "field": "deposit",
+            "question": "¿Importe del depósito de daños?",
+            "formula": null,
+            "confidence": 0.9
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:cell::295:509",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:509",
+              "owner": "other_party",
+              "party": "huésped",
+              "field": "name",
+              "question": "¿Nombre y apellidos del huésped principal?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:cell::295:375",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:375",
+              "owner": "other_party",
+              "party": "huésped",
+              "field": "phone",
+              "question": "¿Teléfono del huésped?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:cell::295:163",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:cell::295:163",
+              "owner": "booking",
+              "party": null,
+              "field": "deposit",
+              "question": "¿Importe del depósito de daños?",
+              "formula": null,
+              "confidence": 0.9
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "titular",
+          "expected": [
+            "titular",
+            "titular / explotador",
+            "explotador",
+            "titular/explotador",
+            "la titular"
+          ]
+        },
+        "asks": {
+          "checked": 3,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "f-08",
+      "latency": 4.17,
+      "cost": 0.0071841000000000006,
+      "map": {
+        "parties": [
+          {
+            "role": "arrendador",
+            "printed": true
+          },
+          {
+            "role": "arrendatario",
+            "printed": false
+          }
+        ],
+        "me": "arrendador",
+        "spots": [
+          {
+            "id": "p1:box::190:630",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "name",
+            "question": "¿Nombre y apellidos del arrendatario?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:box::390:630",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "dni",
+            "question": "¿DNI, NIE o pasaporte del arrendatario?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:box::150:616",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "address",
+            "question": "¿Domicilio habitual del arrendatario?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:box::330:616",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "email",
+            "question": "¿Email del arrendatario?",
+            "formula": null,
+            "confidence": 0.95
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:box::190:630",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:box::190:630",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "name",
+              "question": "¿Nombre y apellidos del arrendatario?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:box::390:630",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:box::390:630",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "dni",
+              "question": "¿DNI, NIE o pasaporte del arrendatario?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:box::150:616",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:box::150:616",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "address",
+              "question": "¿Domicilio habitual del arrendatario?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:box::330:616",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:box::330:616",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "email",
+              "question": "¿Email del arrendatario?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "arrendador",
+          "expected": [
+            "arrendador",
+            "el arrendador"
+          ]
+        },
+        "asks": {
+          "checked": 4,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "f-10",
+      "latency": 3.86,
+      "cost": 0.0057181,
+      "map": {
+        "parties": [
+          {
+            "role": "arrendador",
+            "printed": false
+          },
+          {
+            "role": "arrendatario",
+            "printed": true
+          }
+        ],
+        "me": "arrendatario",
+        "spots": [
+          {
+            "id": "p1:gap::170:683",
+            "owner": "other_party",
+            "party": "arrendador",
+            "field": "name",
+            "question": "¿Nombre y apellidos del arrendador?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:gap::110:667",
+            "owner": "other_party",
+            "party": "arrendador",
+            "field": "dni",
+            "question": "¿DNI/NIE del arrendador?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:gap::200:651",
+            "owner": "other_party",
+            "party": "arrendador",
+            "field": "iban",
+            "question": "¿IBAN del arrendador para el pago de la renta?",
+            "formula": null,
+            "confidence": 0.95
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:gap::170:683",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::170:683",
+              "owner": "other_party",
+              "party": "arrendador",
+              "field": "name",
+              "question": "¿Nombre y apellidos del arrendador?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:gap::110:667",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::110:667",
+              "owner": "other_party",
+              "party": "arrendador",
+              "field": "dni",
+              "question": "¿DNI/NIE del arrendador?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:gap::200:651",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::200:651",
+              "owner": "other_party",
+              "party": "arrendador",
+              "field": "iban",
+              "question": "¿IBAN del arrendador para el pago de la renta?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "arrendatario",
+          "expected": [
+            "arrendatario",
+            "arrendatario/a",
+            "el arrendatario"
+          ]
+        },
+        "asks": {
+          "checked": 3,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "f-11",
+      "latency": 3.63,
+      "cost": 0.006800100000000001,
+      "map": {
+        "parties": [
+          {
+            "role": "arrendador",
+            "printed": true
+          },
+          {
+            "role": "arrendatario",
+            "printed": false
+          }
+        ],
+        "me": "arrendador",
+        "spots": [
+          {
+            "id": "p1:block::57:455",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "address",
+            "question": "¿Domicilio habitual y municipio de residencia del arrendatario?",
+            "formula": null,
+            "confidence": 0.8
+          },
+          {
+            "id": "p1:block::57:403",
+            "owner": "booking",
+            "party": null,
+            "field": "text",
+            "question": "¿Cuál es la causa concreta del desplazamiento temporal?",
+            "formula": null,
+            "confidence": 0.85
+          },
+          {
+            "id": "p1:block::57:352",
+            "owner": "booking",
+            "party": null,
+            "field": "text",
+            "question": "¿Qué documentos acreditativos se adjuntan?",
+            "formula": null,
+            "confidence": 0.8
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:block::57:455",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:block::57:455",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "address",
+              "question": "¿Domicilio habitual y municipio de residencia del arrendatario?",
+              "formula": null,
+              "confidence": 0.8
+            }
+          },
+          {
+            "id": "p1:block::57:403",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:block::57:403",
+              "owner": "booking",
+              "party": null,
+              "field": "text",
+              "question": "¿Cuál es la causa concreta del desplazamiento temporal?",
+              "formula": null,
+              "confidence": 0.85
+            }
+          },
+          {
+            "id": "p1:block::57:352",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:block::57:352",
+              "owner": "booking",
+              "party": null,
+              "field": "text",
+              "question": "¿Qué documentos acreditativos se adjuntan?",
+              "formula": null,
+              "confidence": 0.8
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "arrendador",
+          "expected": [
+            "arrendador",
+            "el arrendador"
+          ]
+        },
+        "asks": {
+          "checked": 2,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "f-13",
+      "latency": 3.75,
+      "cost": 0.0061601,
+      "map": {
+        "parties": [
+          {
+            "role": "arrendador",
+            "printed": true
+          },
+          {
+            "role": "arrendatario",
+            "printed": false
+          }
+        ],
+        "me": "arrendador",
+        "spots": [
+          {
+            "id": "p1:box::190:630",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "name",
+            "question": "¿Nombre y apellidos del arrendatario?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:box::330:616",
+            "owner": "other_party",
+            "party": "arrendatario",
+            "field": "email",
+            "question": "¿Email del arrendatario?",
+            "formula": null,
+            "confidence": 0.85
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:box::190:630",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:box::190:630",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "name",
+              "question": "¿Nombre y apellidos del arrendatario?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:box::330:616",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:box::330:616",
+              "owner": "other_party",
+              "party": "arrendatario",
+              "field": "email",
+              "question": "¿Email del arrendatario?",
+              "formula": null,
+              "confidence": 0.85
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": "arrendador",
+          "expected": [
+            "arrendador",
+            "el arrendador"
+          ]
+        },
+        "asks": {
+          "checked": 2,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "f-16",
+      "latency": 3.74,
+      "cost": 0.0074321000000000005,
+      "map": {
+        "parties": [
+          {
+            "role": "madre, padre o tutor",
+            "printed": false
+          }
+        ],
+        "me": null,
+        "spots": [
+          {
+            "id": "p1:gap::110:582",
+            "owner": "other_party",
+            "party": "madre, padre o tutor",
+            "field": "name",
+            "question": "¿Nombre del padre, madre o tutor?",
+            "formula": null,
+            "confidence": 0.9
+          },
+          {
+            "id": "p1:gap::115:564",
+            "owner": "other_party",
+            "party": "madre, padre o tutor",
+            "field": "dni",
+            "question": "¿DNI o NIE?",
+            "formula": null,
+            "confidence": 0.92
+          },
+          {
+            "id": "p1:gap::120:546",
+            "owner": "other_party",
+            "party": "madre, padre o tutor",
+            "field": "phone",
+            "question": "¿Teléfono de contacto?",
+            "formula": null,
+            "confidence": 0.92
+          },
+          {
+            "id": "p1:gap::100:443",
+            "owner": "other_party",
+            "party": "madre, padre o tutor",
+            "field": "date",
+            "question": "¿Fecha de la autorización?",
+            "formula": null,
+            "confidence": 0.7
+          },
+          {
+            "id": "p1:gap::64:378",
+            "owner": "skip",
+            "party": null,
+            "field": "text",
+            "question": "¿Firma?",
+            "formula": null,
+            "confidence": 0.95
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:gap::110:582",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::110:582",
+              "owner": "other_party",
+              "party": "madre, padre o tutor",
+              "field": "name",
+              "question": "¿Nombre del padre, madre o tutor?",
+              "formula": null,
+              "confidence": 0.9
+            }
+          },
+          {
+            "id": "p1:gap::115:564",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::115:564",
+              "owner": "other_party",
+              "party": "madre, padre o tutor",
+              "field": "dni",
+              "question": "¿DNI o NIE?",
+              "formula": null,
+              "confidence": 0.92
+            }
+          },
+          {
+            "id": "p1:gap::120:546",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::120:546",
+              "owner": "other_party",
+              "party": "madre, padre o tutor",
+              "field": "phone",
+              "question": "¿Teléfono de contacto?",
+              "formula": null,
+              "confidence": 0.92
+            }
+          },
+          {
+            "id": "p1:gap::100:443",
+            "passed": false,
+            "why": "owner other_party (esperado booking/me)",
+            "got": {
+              "id": "p1:gap::100:443",
+              "owner": "other_party",
+              "party": "madre, padre o tutor",
+              "field": "date",
+              "question": "¿Fecha de la autorización?",
+              "formula": null,
+              "confidence": 0.7
+            }
+          },
+          {
+            "id": "p1:gap::64:378",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:gap::64:378",
+              "owner": "skip",
+              "party": null,
+              "field": "text",
+              "question": "¿Firma?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": null,
+          "expected": null
+        },
+        "asks": {
+          "checked": 2,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": false
+      }
+    },
+    {
+      "id": "f-17",
+      "latency": 4.3,
+      "cost": 0.007270100000000001,
+      "map": {
+        "parties": [
+          {
+            "role": "titular",
+            "printed": false
+          }
+        ],
+        "me": null,
+        "spots": [
+          {
+            "id": "p1:field::200:620",
+            "owner": "skip",
+            "party": null,
+            "field": "text",
+            "question": "¿Número de socio?",
+            "formula": null,
+            "confidence": 0.85
+          },
+          {
+            "id": "p1:field::200:590",
+            "owner": "other_party",
+            "party": "titular",
+            "field": "name",
+            "question": "¿Nombre y apellidos?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:field::200:560",
+            "owner": "other_party",
+            "party": "titular",
+            "field": "dni",
+            "question": "¿DNI o NIE?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:field::200:500",
+            "owner": "other_party",
+            "party": "titular",
+            "field": "email",
+            "question": "¿Correo electrónico?",
+            "formula": null,
+            "confidence": 0.95
+          },
+          {
+            "id": "p1:field::200:260",
+            "owner": "booking",
+            "party": null,
+            "field": "date",
+            "question": "¿Fecha de la solicitud?",
+            "formula": null,
+            "confidence": 0.8
+          }
+        ]
+      },
+      "score": {
+        "spots": [
+          {
+            "id": "p1:field::200:620",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:field::200:620",
+              "owner": "skip",
+              "party": null,
+              "field": "text",
+              "question": "¿Número de socio?",
+              "formula": null,
+              "confidence": 0.85
+            }
+          },
+          {
+            "id": "p1:field::200:590",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:field::200:590",
+              "owner": "other_party",
+              "party": "titular",
+              "field": "name",
+              "question": "¿Nombre y apellidos?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:field::200:560",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:field::200:560",
+              "owner": "other_party",
+              "party": "titular",
+              "field": "dni",
+              "question": "¿DNI o NIE?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:field::200:500",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:field::200:500",
+              "owner": "other_party",
+              "party": "titular",
+              "field": "email",
+              "question": "¿Correo electrónico?",
+              "formula": null,
+              "confidence": 0.95
+            }
+          },
+          {
+            "id": "p1:field::200:260",
+            "passed": true,
+            "why": "",
+            "got": {
+              "id": "p1:field::200:260",
+              "owner": "booking",
+              "party": null,
+              "field": "date",
+              "question": "¿Fecha de la solicitud?",
+              "formula": null,
+              "confidence": 0.8
+            }
+          }
+        ],
+        "me": {
+          "passed": true,
+          "got": null,
+          "expected": null
+        },
+        "asks": {
+          "checked": 2,
+          "misses": []
+        },
+        "leaked": [],
+        "passed": true
+      }
+    }
+  ]
+}
