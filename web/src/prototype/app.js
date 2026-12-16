@@ -746,9 +746,9 @@ function findText(term){ document.querySelectorAll('#pages mark.hit').forEach(m=
     nodes.forEach(nd=>{ const span=document.createElement('span'); span.innerHTML=esc(nd.nodeValue).replace(new RegExp(re.source,'gi'),m=>{ n++; return `<mark class="hit">${m}</mark>`; }); nd.replaceWith(...span.childNodes); }); });
   first=document.querySelector('#pages mark.hit'); first?.scrollIntoView({behavior:scrollBehavior(),block:'center'}); toast(n?`${n} resultado${n>1?'s':''}`:'No aparece en el documento'); }
 /* an answer in the box; the ask module adds the IA label when a model answered (never on a blocked answer or a message of the app) */
-function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><span></span><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('span').textContent=txt;
-  /* the quotes the API checked, under the answer: a click scrolls to their page */
-  const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.answer').append(q);
+function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><div class="ansbody"><span class="anstext"></span></div><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('.anstext').textContent=txt;
+  /* the quotes the API checked, each in its block under the answer: a click scrolls to their page. The IA label and the thumbs go in the meta row (ask/view.js) */
+  const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.ansbody').append(q);
   o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
 /* art. 50: the IA tag says an AI answers; tap shows it on a phone */
 function aiTip(root){ root.querySelectorAll('.ai').forEach(a=>a.onclick=()=>toast(a.title)); }
