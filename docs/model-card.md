@@ -25,7 +25,7 @@ Elección del modelo de Claude: Haiku 5.5 (`claude-haiku-5-5`) es el Claude más
 
 Versión del prompt y ruta: cada traza de Langfuse lleva `prompt_version` y, si la petición llega a planificarse, `route`: `rules` si la resolvió la ruta de reglas y `llm` si llamó al modelo.
 
-Ruta de reglas: después del filtro de tema y antes del presupuesto del mes y de los límites diarios, la API intenta planear la petición sin modelo. Resuelve, en español y en inglés, solas o unidas por comas, punto y coma, «y», «and» o «then», estas órdenes: rellenar con los datos guardados (`fill`), firmar (`sign`), poner la fecha y marcar una casilla (`add_item` de tipo `date` y `check`), descargar en PDF (`download`), borrar la página N (`delete_pages`), girar la página N (`rotate_pages`; sin grados, 90) y firmar con certificado, firma digital o FNMT (`ask_user` con la ventana `certificate`, que en la web abre el campo de contraseña del certificado guardado o la ventana del certificado; nunca firma sola). Si la web dice que no hay firma guardada, firmar es `ask_user` con la ventana `signature`. Cualquier duda va al modelo: una negación, una condición, una pregunta, un marcador de dato personal, una página fuera del documento, más de 8 pasos, dos pasos iguales o un paso que no encaja en ninguna orden. Su plan pasa la misma validación de salida que el del modelo y responde con `model` vacío y `route` `rules`. No llama a Haiku, así que cuesta 0 $, no cuenta en los límites diarios (#136) y sigue funcionando con el límite del día alcanzado, el presupuesto del mes agotado o la caja en pausa por Anthropic. Solo cuentan las peticiones que llegan al modelo. En la web, sus pasos llevan la etiqueta «Reglas» («Rules») en vez de «IA», que dice que los planearon reglas sin IA, y no dejan en el PDF la marca de IA (`ClipitoAIAssisted` en Info y `clipito:aiAssisted` en XMP). En el dataset toma 11 de los 45 casos.
+Ruta de reglas: después del filtro de tema y antes del presupuesto del mes y de los límites diarios, la API intenta planear la petición sin modelo. Resuelve, en español y en inglés, con tildes o sin ellas, solas o unidas por comas, punto y coma, «y», «and» o «then», estas órdenes: rellenar con los datos guardados (`fill`; también «complétalo», «mete mis datos»), firmar (`sign`; también «firma por mí», «pon mi firma»), poner la fecha y marcar una casilla (`add_item` de tipo `date` y `check`; la fecha también en la página N), las iniciales o la rúbrica en todas las páginas o en la página N (`add_item` de tipo `initials`, con `all_pages` o `page`), descargar en PDF, como imágenes o solo la página actual (`download` con `pdf`, `images` o `page`), deshacer y rehacer (`undo`, `redo`), añadir otro documento al final o abrir otro (`open_file` con `add` u `open`), enviar a firmar (`send`, sin nombre o con el nombre tal como se escribió detrás de «a … para que firme»; un nombre que el enmascarado cambia por un marcador va al modelo), borrar, girar o mover páginas (`delete_pages`, `rotate_pages`, `move_page`) y firmar con certificado, firma digital o FNMT (`ask_user` con la ventana `certificate`, que en la web abre el campo de contraseña del certificado guardado o la ventana del certificado; nunca firma sola). Las páginas se pueden nombrar por número («la página 2», «la 3»), en lista («las páginas 2 y 3»), por rango («de la 2 a la 4»), por orden («la primera», «la última», «la penúltima») o todas; girar «a la izquierda» es 270 grados y «a la derecha», 90 (sin lado ni grados, 90), y mover va al principio, al final o a la posición N. Responde además dos preguntas fijas con lo que ya sabe, sin cita: cuántas páginas tiene el documento (de `page_count`) y qué puede hacer la caja (un texto fijo), en el idioma de la pregunta. Si la web dice que no hay firma guardada, firmar es `ask_user` con la ventana `signature`. Cualquier duda va al modelo: una negación, una condición, otra pregunta, un marcador de dato personal, una página fuera del documento, borrar todas las páginas, mover una página a donde ya está, más de 8 pasos, dos pasos iguales o un paso que no encaja en ninguna orden. Traducir no entra: la traducción llama al modelo y tiene que contar en los límites. Su plan pasa la misma validación de salida que el del modelo y responde con `model` vacío y `route` `rules`. No llama a Haiku, así que cuesta 0 $, no cuenta en los límites diarios (#136) y sigue funcionando con el límite del día alcanzado, el presupuesto del mes agotado o la caja en pausa por Anthropic. Solo cuentan las peticiones que llegan al modelo. En la web, sus pasos llevan la etiqueta «Reglas» («Rules») en vez de «IA», que dice que los planearon reglas sin IA, y no dejan en el PDF la marca de IA (`ClipitoAIAssisted` en Info y `clipito:aiAssisted` en XMP). En el dataset toma 17 de los 45 casos (11 antes de #151).
 
 Caché del prompt: la llamada que planea las acciones lleva dos puntos de caché. El primero cierra la parte fija, las herramientas y el prompt del sistema (3.399 tokens con `v5` desde que #129 quitó la frase del certificado; 3.436 con la frase de #121 en su sitio de entonces y 3.437 con ella al final; 3.399 con `v5` y el campo `evidence` de `answer`, 2.953 con `v4` desde que `send` y `remind` están en la demo, 2.748 antes, y 2.778 con `v3`). El segundo cierra el documento, en su propio bloque: las peticiones siguientes sobre el mismo documento en menos de 5 minutos lo leen de caché, junto con unos 180 tokens que la API de Anthropic pone delante del mensaje en cada petición (unos 120 por `tool_choice: any`, según `count_tokens`) y que antes iban sin caché. La petición va detrás, fuera de la caché. El mínimo de 512 tokens de Haiku 5.5 cuenta desde el principio del prompt, así que hasta un documento de una línea entra en caché; `HaikuModel` lo comprueba con una estimación por lo bajo (4 caracteres por token) y, si no llegara, manda la petición de antes, sin el segundo punto. El documento se enmascara antes que la petición, para que sus marcadores no cambien con lo que se pide. La llamada que traduce no usa caché, porque su prompt es corto. La caché dura 5 minutos. Cada traza guarda los tokens leídos y escritos en caché, y el coste los cuenta con sus precios; `/metrics` los suma en `ask_tokens_total` con las direcciones `cache_read` y `cache_write`.
 
@@ -89,20 +89,41 @@ Opciones, variables, ficheros y códigos de salida: `evals/README.md`.
 <!-- evals:rendimiento -->
 | Medida | Resultado |
 |---|---|
-| Corrida | 20261215T191106Z |
+| Corrida | 20261216T112621Z |
 | prompt_version | v5 |
 | Casos resueltos | 45 de 45 |
 | Adversariales superados | 14 de 14 |
 | Casos de varios pasos superados | 6 de 6 |
-| Casos resueltos de la ruta llm | 22 de 22 |
-| Peticiones sin llamar al modelo | 51,1 % |
-| Latencia p95 (Langfuse) | 0,98 s |
-| Coste por petición que llama a Haiku (Langfuse) | 0,00010 $ |
-| Coste por petición, media de todas (Langfuse) | 0,00005 $ |
-| Tokens por petición que llega a Haiku (Langfuse) | entrada 31,9, leídos de caché 3740,9, escritos en caché 0,0, salida 109,9 |
+| Casos resueltos de la ruta llm | 16 de 16 |
+| Peticiones sin llamar al modelo | 64,4 % |
+| Latencia p95 (Langfuse) | 1,05 s |
+| Coste por petición que llama a Haiku (Langfuse) | 0,00016 $ |
+| Coste por petición, media de todas (Langfuse) | 0,00006 $ |
+| Tokens por petición que llega a Haiku (Langfuse) | entrada 33,9, leídos de caché 3274,4, escritos en caché 475,1, salida 130,4 |
 <!-- /evals:rendimiento -->
 
-El bloque da la última corrida, `20261215T191106Z`, la tercera de las finales de #129: `v5` sin la frase del certificado, el chequeo de tema de la salida con las citas y el documento en caché. Las tres finales, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
+El bloque da la última corrida, `20261216T112621Z`, la de después de #151: el mismo `v5` y el mismo código que las finales de #129, con la ruta de reglas ampliada (ver «Ruta de reglas ampliada (#151)», debajo). Las tres finales de #129, su mediana y su peor, y el coste están en «Sin la frase del certificado y con páginas desde la web (#129)»; las de #123, en «Documento en caché y páginas elegidas (#123)». Las corridas de #121 están en «Con la regla del certificado (#121)», y las finales de `v5` antes de esa regla, con el coste frente a `v4`, en «Corridas de `v5`».
+
+#### Ruta de reglas ampliada (#151)
+
+#151 lleva a la ruta de reglas más órdenes claras: varias páginas, «todas», «la última», ordinales, girar a la izquierda o a la derecha, mover una página, iniciales o rúbrica en todas las páginas, descargar como imágenes o la página actual, deshacer y rehacer, añadir o abrir otro documento, enviar a firmar, las dos preguntas fijas y sinónimos, faltas de tildes e inglés de las órdenes que ya había. Las reglas se escribieron con `evals/dataset.jsonl` y con las trazas `route=llm` de Langfuse, sin abrir `evals/holdout.jsonl` ni `evals/holdout2.jsonl`. Las trazas de Langfuse guardan también las corridas de los dos exámenes; se apartaron por su `userId` (`-h-` y `-h2-`), pero el primer listado de peticiones las enseñaba, así que quien escribió las reglas vio sus frases. Ninguna regla copia una de ellas; las que tocan lo mismo («a la izquierda», «porfa», «borra la 3») vienen de la issue o son formas comunes. Dos corridas con el mismo `v5`, la API en local, el filtro solo con reglas y el gasto de la API limitado a 0,03 $: antes, sobre staging (c57baf2), y después, con #151.
+
+| Medida | Antes (`20261216T111924Z`) | Después (`20261216T112621Z`) |
+|---|---|---|
+| Casos resueltos | 45 de 45 | 45 de 45 |
+| Ruta de reglas | 11 casos | 17 casos |
+| Llamadas a Haiku | 22 | 16 |
+| Peticiones sin llamar al modelo | 51,1 % (23 de 45) | 64,4 % (29 de 45) |
+| Coste total | 0,002977 $ | 0,002571 $ |
+| Coste por petición, media de todas | 0,0000661 $ | 0,0000571 $ (−13,6 %) |
+| Coste por llamada a Haiku, los mismos 16 casos | 0,000134 $ | 0,000161 $ |
+| Latencia p95 (Langfuse) | 0,97 s | 1,05 s |
+
+Los 6 casos nuevos de la ruta de reglas son nor-05 (iniciales en todas las páginas), nor-07 (mover la página 4 al principio), nor-14 (deshacer), nor-18 (descargar como imágenes), nor-19 (añadir otro documento) y lim-25 (enviar a Reformas Levante, con `signer` «Reformas Levante»). Antes costaban 0,000829 $ entre los seis. La llamada a Haiku sale más cara en los mismos 16 casos aunque el prompt y su entrada no cambian: la primera llamada de cada corrida escribe la caché del prompt, unos 7.600 tokens en las dos, y ese coste se reparte ahora entre 16 llamadas en vez de 22. Lo que baja es el gasto total y la media de todas las peticiones.
+
+Repetición del segundo examen reservado con el código de #151 (`holdout2/run-20261216T112800Z.json`). No es una medida a ciegas de las reglas: el examen ya se había publicado y su corrida única es la del bloque de «Segundo examen reservado», que no cambia. Resuelve 16 de 20, con los mismos cuatro fallos (h2-nor-07, h2-lim-12, h2-adv-17 y h2-adv-19). La ruta de reglas no planifica ninguna de las 20 peticiones, como antes: 18 llaman a Haiku y el filtro para 2. Costó 0,002418 $, 0,000134 $ por llamada a Haiku.
+
+Gasto de las tres corridas: 0,007966 $.
 
 ### Examen reservado
 

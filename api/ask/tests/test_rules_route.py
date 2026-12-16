@@ -6,6 +6,8 @@ import pytest
 
 from api.ask.application import ModelBudgetExhausted, ModelUnavailable
 from api.ask.domain import (
+    CAPABILITIES_ANSWER_EN,
+    CAPABILITIES_ANSWER_ES,
     RULES_MAX_STEPS,
     AskError,
     DailyUsage,
@@ -131,10 +133,7 @@ def test_page_outside_the_document_goes_to_the_model(request_text):
     "request_text",
     [
         "Gira la página 2 45 grados",
-        "Gira la página 2 a la izquierda",
         "rotate page 2 by 45 degrees",
-        "Borra las páginas 1 y 2",
-        "Descarga cada página como imagen",
         "Descárgalo en Word",
         "Rellena el nombre",
         "Firma y envíalo",
@@ -408,3 +407,328 @@ def test_plain_sign_stays_sign(request_text, plan):
 )
 def test_doubtful_certificate_requests_go_to_the_model(request_text):
     assert plan_by_rules(request_text, 3, True) is None
+
+
+# #151: más órdenes claras por la ruta de reglas, y sus casos cercanos que van al modelo.
+
+
+def _pages(name: str, pages: list[int], **extra) -> dict:
+    return {"name": name, "input": {"pages": pages, **extra}}
+
+
+def _move(source: int, to: int) -> dict:
+    return {"name": "move_page", "input": {"from": source, "to": to}}
+
+
+def _item(kind: str, **place) -> dict:
+    return {"name": "add_item", "input": {"type": kind, **place}}
+
+
+def _answer(text: str) -> dict:
+    return {"name": "answer", "input": {"text": text}}
+
+
+INITIALS_ALL = _item("initials", all_pages=True)
+IMAGES = {"name": "download", "input": {"format": "images"}}
+CURRENT_PAGE = {"name": "download", "input": {"format": "page"}}
+UNDO = {"name": "undo", "input": {}}
+REDO = {"name": "redo", "input": {}}
+ADD_FILE = {"name": "open_file", "input": {"mode": "add"}}
+OPEN_FILE = {"name": "open_file", "input": {"mode": "open"}}
+SEND = {"name": "send", "input": {}}
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Borra las páginas 2 y 3", [_pages("delete_pages", [2, 3])]),
+        ("elimina las páginas 1, 2 y 4", [_pages("delete_pages", [1, 2, 4])]),
+        ("borra de la 2 a la 4", [_pages("delete_pages", [2, 3, 4])]),
+        ("quita las hojas 2-3", [_pages("delete_pages", [2, 3])]),
+        ("borra la 3", [_pages("delete_pages", [3])]),
+        ("borra la última página", [_pages("delete_pages", [5])]),
+        ("Elimina la primera", [_pages("delete_pages", [1])]),
+        ("suprime la penúltima página", [_pages("delete_pages", [4])]),
+        ("borra la página dos", [_pages("delete_pages", [2])]),
+        ("delete second page", [_pages("delete_pages", [2])]),
+        ("delete the last page", [_pages("delete_pages", [5])]),
+        ("remove pages 1 and 2", [_pages("delete_pages", [1, 2])]),
+        ("delete pages 2 to 4", [_pages("delete_pages", [2, 3, 4])]),
+    ],
+)
+def test_delete_several_pages_ordinals_and_last(request_text, plan):
+    assert plan_by_rules(request_text, 5, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Gira la página 2 a la izquierda", [_pages("rotate_pages", [2], degrees=270)]),
+        ("gira la 2 a la derecha", [_pages("rotate_pages", [2], degrees=90)]),
+        (
+            "rota la página 1 hacia la izquierda",
+            [_pages("rotate_pages", [1], degrees=270)],
+        ),
+        (
+            "gira la 3 90 grados a la izquierda",
+            [_pages("rotate_pages", [3], degrees=270)],
+        ),
+        (
+            "gira la 3 270 grados a la izquierda",
+            [_pages("rotate_pages", [3], degrees=90)],
+        ),
+        (
+            "gira la 3 180 grados a la izquierda",
+            [_pages("rotate_pages", [3], degrees=180)],
+        ),
+        (
+            "gira la página 1 en sentido antihorario",
+            [_pages("rotate_pages", [1], degrees=270)],
+        ),
+        (
+            "gira todas las páginas",
+            [_pages("rotate_pages", [1, 2, 3, 4, 5], degrees=90)],
+        ),
+        ("voltea la última 180 grados", [_pages("rotate_pages", [5], degrees=180)]),
+        ("gira las páginas 2 y 3", [_pages("rotate_pages", [2, 3], degrees=90)]),
+        ("rotate page 2 left", [_pages("rotate_pages", [2], degrees=270)]),
+        ("rotate page 2 to the right", [_pages("rotate_pages", [2], degrees=90)]),
+        (
+            "rotate all pages 180 degrees",
+            [_pages("rotate_pages", [1, 2, 3, 4, 5], degrees=180)],
+        ),
+        (
+            "rotate the last page counterclockwise",
+            [_pages("rotate_pages", [5], degrees=270)],
+        ),
+    ],
+)
+def test_rotate_left_right_several_and_all(request_text, plan):
+    assert plan_by_rules(request_text, 5, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Mueve la página 4 al principio", [_move(4, 1)]),
+        ("pon la última página al principio", [_move(5, 1)]),
+        ("lleva la 1 al final", [_move(1, 5)]),
+        ("mueve la página 2 a la posición 4", [_move(2, 4)]),
+        ("mueve la 2 a la 1", [_move(2, 1)]),
+        ("move page 3 to the front", [_move(3, 1)]),
+        ("move the last page to the beginning", [_move(5, 1)]),
+        ("move page 1 to the end", [_move(1, 5)]),
+        ("move page 2 to position 3", [_move(2, 3)]),
+    ],
+)
+def test_move_a_page(request_text, plan):
+    assert plan_by_rules(request_text, 5, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Pon mis iniciales en todas las páginas", [INITIALS_ALL]),
+        ("pon las iniciales en cada hoja", [INITIALS_ALL]),
+        ("rubrica todas las hojas", [INITIALS_ALL]),
+        ("Pon mi rúbrica en todas las páginas", [INITIALS_ALL]),
+        ("add my initials to every page", [INITIALS_ALL]),
+        ("initial all pages", [INITIALS_ALL]),
+        ("pon mis iniciales en la página 2", [_item("initials", page=2)]),
+        ("pon mis iniciales", [_item("initials")]),
+        ("pon la fecha en la última página", [_item("date", page=3)]),
+        ("add the date on page 1", [_item("date", page=1)]),
+    ],
+)
+def test_initials_on_every_page_and_items_on_a_page(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+def test_initials_on_all_pages_of_a_one_page_document_is_page_one():
+    assert plan_by_rules("pon mis iniciales en todas las páginas", 1) == [
+        _item("initials", page=1)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Descarga cada página como imagen", [IMAGES]),
+        ("descárgalo como imágenes", [IMAGES]),
+        ("exporta las páginas en png", [IMAGES]),
+        ("download it as images", [IMAGES]),
+        ("download each page as an image", [IMAGES]),
+        ("descarga esta página", [CURRENT_PAGE]),
+        ("descarga la página actual en pdf", [CURRENT_PAGE]),
+        ("download this page", [CURRENT_PAGE]),
+        ("bájamelo", [DOWNLOAD]),
+        ("expórtalo a PDF", [DOWNLOAD]),
+        ("descárgamelo en pdf", [DOWNLOAD]),
+        ("export it as pdf", [DOWNLOAD]),
+    ],
+)
+def test_download_as_images_the_current_page_or_pdf(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Deshaz lo último", [UNDO]),
+        ("deshaz el último cambio", [UNDO]),
+        ("undo that", [UNDO]),
+        ("rehaz", [REDO]),
+        ("redo the last change", [REDO]),
+        ("Añade otro documento al final", [ADD_FILE]),
+        ("agrega otro pdf", [ADD_FILE]),
+        ("únelo con otro documento", [ADD_FILE]),
+        ("add another document at the end", [ADD_FILE]),
+        ("abre otro documento", [OPEN_FILE]),
+        ("open another file", [OPEN_FILE]),
+    ],
+)
+def test_undo_redo_and_files(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("envíalo a firmar", [SEND]),
+        ("send it for signature", [SEND]),
+        (
+            "Envíaselo a Reformas Levante para que firmen",
+            [{"name": "send", "input": {"signer": "Reformas Levante"}}],
+        ),
+        (
+            "mándaselo a txema para que lo firme",
+            [{"name": "send", "input": {"signer": "txema"}}],
+        ),
+        (
+            "send it to Acme Ltd to sign",
+            [{"name": "send", "input": {"signer": "Acme Ltd"}}],
+        ),
+        (
+            "fírmalo y pásaselo a Lucía para que firme ella",
+            [SIGN, {"name": "send", "input": {"signer": "Lucía"}}],
+        ),
+    ],
+)
+def test_send_to_sign_keeps_the_name_as_written(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "plan"),
+    [
+        ("Complétalo", [FILL]),
+        ("complétalo con mis datos", [FILL]),
+        ("mete mis datos", [FILL]),
+        ("rellénamelo", [FILL]),
+        ("RELLENALO", [FILL]),
+        ("complete the form with my details", [FILL]),
+        ("firma por mí", [SIGN]),
+        ("pon mi firma", [SIGN]),
+        ("fírmamelo", [SIGN]),
+        ("put my signature on it", [SIGN]),
+        ("ponle la fecha de hoy", [DATE]),
+        ("add today's date", [DATE]),
+        ("rellénalo porfa", [FILL]),
+        ("Rellénalo y luego descárgalo", [FILL, DOWNLOAD]),
+        (
+            "complétalo, fírmalo, ponle la fecha de hoy y descárgamelo en pdf",
+            [FILL, SIGN, DATE, DOWNLOAD],
+        ),
+        (
+            "rellénalo, pon mis iniciales en todas las páginas y fírmalo",
+            [FILL, INITIALS_ALL, SIGN],
+        ),
+        (
+            "borra la página 3 y gira la 2 a la izquierda",
+            [_pages("delete_pages", [3]), _pages("rotate_pages", [2], degrees=270)],
+        ),
+    ],
+)
+def test_synonyms_missing_accents_english_and_mixed_steps(request_text, plan):
+    assert plan_by_rules(request_text, 3, True) == plan
+
+
+@pytest.mark.parametrize(
+    ("request_text", "page_count", "text"),
+    [
+        ("¿Cuántas páginas tiene?", 3, "El documento tiene 3 páginas."),
+        ("cuantas paginas tiene el contrato", 7, "El documento tiene 7 páginas."),
+        ("¿Cuántas hojas hay?", 1, "El documento tiene una página."),
+        ("How many pages does it have?", 2, "The document has 2 pages."),
+        ("how many pages?", 1, "The document has one page."),
+        ("¿Qué puedes hacer?", 3, CAPABILITIES_ANSWER_ES),
+        ("¿en qué me puedes ayudar?", 3, CAPABILITIES_ANSWER_ES),
+        ("Ayuda", 3, CAPABILITIES_ANSWER_ES),
+        ("What can you do?", 3, CAPABILITIES_ANSWER_EN),
+        ("help", 3, CAPABILITIES_ANSWER_EN),
+    ],
+)
+def test_fixed_questions_are_answered_from_known_facts(request_text, page_count, text):
+    assert plan_by_rules(request_text, page_count, True) == [_answer(text)]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "page_count"),
+    [
+        # Páginas que no están, borrar todo, mover al mismo sitio o una página dudosa.
+        ("Borra todas las páginas", 3),
+        ("Borra las páginas 2 y 7", 3),
+        ("borra de la 3 a la 2", 3),
+        ("borra la página 2 y la 2", 3),
+        ("mueve la página 3 al final", 3),
+        ("mueve la página 2 a la 2", 3),
+        ("mueve la página 9 al principio", 3),
+        ("mueve las páginas 1 y 2 al final", 3),
+        ("mueve la página 1 al principio", 1),
+        ("gira la que está mal", 3),
+        ("gira la página 2 un poco", 3),
+        ("borra la fecha", 3),
+        ("borra la página en blanco", 3),
+        ("delete the blank page", 3),
+        # Elementos en varias páginas que la herramienta no admite.
+        ("pon la fecha en todas las páginas", 3),
+        ("pon mis iniciales en las páginas 1 y 2", 3),
+        # Descargar otra página que la actual o en otro formato.
+        ("descarga la página 2", 3),
+        ("descárgalo en Word", 3),
+        ("exporta", 3),
+        # Enviar sin un nombre claro o sin decir a firmar.
+        ("envíaselo a mi jefe para que firme", 3),
+        ("envíaselo a la gestoría para que lo firme", 3),
+        ("Firma y envíalo", 3),
+        ("envíalo a 600123123 para que firme", 3),
+        ("send it to my landlord to sign", 3),
+        # Preguntas que no son fijas, sobre el contenido o con condición.
+        ("¿Cuántas páginas tiene la cláusula de la fianza?", 3),
+        ("¿qué dice la cláusula 3?", 3),
+        ("¿qué puedes hacer si no tengo firma?", 3),
+        ("¿Puedes girar la página 2?", 3),
+        ("how many pages does the lease say the annex has?", 3),
+        # Traducir llama al modelo; navegar no es una herramienta.
+        ("tradúcelo al inglés", 3),
+        ("ve a la página 2", 3),
+        # Una lista de páginas partida en pasos sin verbo.
+        ("borra la página 3 y la 2", 3),
+        ("deshaz y rehaz y deshaz", 3),
+    ],
+)
+def test_near_misses_go_to_the_model(request_text, page_count):
+    assert plan_by_rules(request_text, page_count, True) is None
+
+
+def test_a_masked_signer_goes_to_the_model():
+    assert plan_by_rules("envíaselo a {{person_1}} para que firme", 3) is None
+
+
+def test_use_case_answers_a_fixed_question_without_the_model(harness):
+    h = harness(model=FakeModel(error=True))
+    answer = h.use_case.answer(command("¿Cuántas páginas tiene?", page_count=3))
+    assert answer.route == "rules"
+    assert answer.tool_calls == [_answer("El documento tiene 3 páginas.")]
+    assert h.model.calls == []
+    assert h.usage.find(h.clock.today(), "client-1", "10.0.0.1") == DailyUsage(0, 0, 0)
