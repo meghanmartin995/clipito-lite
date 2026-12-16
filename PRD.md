@@ -271,7 +271,7 @@ The app is free for users at launch. Prices were checked in December 2026. Confi
 | OCR misreads a blurry photo | Show what it read in the blanks so it can be checked and changed; say when a photo is too blurry |
 | Chrome's built-in AI isn't available on every browser or device | Use it only when it's there; Haiku answers everywhere else |
 | GDPR | Store only what is sent for signature (the document, the names, the blanks, the reason, the phone signature and the timestamp), encrypted, in the EU; delete it 30 days after sending if nobody answers, or 7 days after the answer, so at most about 37 days |
-| API abuse | 10 requests per person, 300 per IP and 500 per app per day, $10 prepaid credit with auto-reload off, and a $10 monthly cap in the API (`ASK_MONTHLY_BUDGET_USD`) |
+| API abuse | 50 requests per person (the demo's limit), 300 per IP and 500 per app per day, $10 prepaid credit with auto-reload off, and a $10 monthly cap in the API (`ASK_MONTHLY_BUDGET_USD`) |
 | Netlify's free credits run out and the site pauses | Few production deploys, check usage weekly, move to Personal ($9) if needed |
 | A PDF hides instructions for the AI (prompt injection) | Document text is passed as data, the local guard checks the request, Haiku can only call app tools and each call is validated. Sending and certificate signing always need your press |
 | The local model is slow, down, or not on the free host | Rules decide first; a doubtful request waits at most 2 seconds for the local model and otherwise goes on to Haiku and the output validation. Production has no local model, so doubtful requests always go on; Ollama runs only in `docker compose` |
