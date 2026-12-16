@@ -326,7 +326,7 @@ describe('web app', () => {
         $('[data-go="start"]').click();
         await vi.waitFor(() => expect($('[data-open] .fst').textContent).toBe('Firmado'));
         vi.unstubAllGlobals();
-      });
+      }, 20_000); // it opens and repaints the signed PDF, which takes longer than 5 s on the CI runner
 
       test('quitar el archivo borra su envío y Deshacer lo trae de vuelta', () => {
         const sends = () => Object.keys(JSON.parse(localStorage.getItem('clipito.sends') ?? '{}'));

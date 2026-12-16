@@ -30,6 +30,7 @@ export const ERROR_TEXT = {
   expired: 'El certificado ha caducado',
   not_certificate: 'Elige un archivo .p12 o .pfx válido',
   unsupported_key: 'Este tipo de certificado no se puede usar',
+  revoked: 'Este certificado está revocado. Pide uno nuevo.',
 };
 
 export const CERT_EN = {
@@ -58,6 +59,8 @@ export const CERT_EN = {
   [ERROR_TEXT.expired]: 'The certificate has expired',
   [ERROR_TEXT.not_certificate]: 'Choose a valid .p12 or .pfx file',
   [ERROR_TEXT.unsupported_key]: 'This type of certificate cannot be used',
+  [ERROR_TEXT.revoked]: 'This certificate has been revoked. Ask for a new one.',
+  'No se pudo comprobar si el certificado está revocado': 'Could not check whether the certificate is revoked',
   'Abre Acceso a Llaveros.': 'Open Keychain Access.',
   'Elige Mis certificados y selecciona el tuyo.': 'Choose My Certificates and select yours.',
   'Archivo → Exportar objetos y guarda como Intercambio de información personal (.p12).': 'File → Export Items and save as Personal Information Exchange (.p12).',
