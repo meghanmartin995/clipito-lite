@@ -183,3 +183,18 @@ def test_sample_documents_mask_only_people_places_and_numbers(name):
     assert set(mapping.values()) == SAMPLE_VALUES[name]
     for word in KEPT:
         assert masked.count(word) == text.count(word)
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        # #182: un verbo en minúscula parte el nombre en dos.
+        ("donde pone Federico pon Paco", ["Federico", "Paco"]),
+        ("cambia Federico por Paco en todo", ["Federico", "Paco"]),
+        # Las palabras de enlace siguen dentro del nombre.
+        ("Ludwig van Beethoven firma aquí", ["Ludwig van Beethoven"]),
+    ],
+)
+def test_a_lowercase_word_that_is_not_a_joiner_splits_a_name(text, names):
+    _, mapping = mask(text)
+    assert sorted(mapping.values()) == sorted(names)

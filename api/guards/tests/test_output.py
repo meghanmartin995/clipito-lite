@@ -180,3 +180,29 @@ def test_translate_with_an_invalid_language_is_dropped(language):
     valid, dropped = validate([call("translate", language=language)], 3)
     assert valid == []
     assert [d["name"] for d in dropped] == ["translate"]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "text"),
+    [
+        ("arregla esto", "¿Qué quieres que cambie?"),
+        ("esto esta mal", "¿Qué está mal: los datos, la firma o alguna página?"),
+        ("esto no esta bien", "¿Qué quieres cambiar? Dime qué parte no está bien y lo corrijo."),
+    ],
+)
+def test_a_short_question_back_is_not_off_topic(request_text, text):
+    # #182: preguntar qué quiere la persona no dice nada ajeno.
+    assert check_answer(request_text, text, "Contrato de alquiler") is None
+
+
+@pytest.mark.parametrize(
+    ("request_text", "text"),
+    [
+        ("esto esta mal", "París es la capital de Francia. ¿Algo más?"),
+        ("cuanto mide eso", "¿La torre Eiffel? Mide 330 metros."),
+        ("arregla esto", "Te cuento: " + "una historia muy larga " * 10 + "¿vale?"),
+        ("dime la capital de Francia y arregla esto", "¿Sabías que es París?"),
+    ],
+)
+def test_more_than_a_question_or_an_off_topic_request_is_still_checked(request_text, text):
+    assert check_answer(request_text, text, "Contrato de alquiler") == "off_topic"

@@ -212,16 +212,45 @@ def _content_words(text: str) -> set[str]:
     return set(_WORD.findall(topic.plain(text))) - _GENERIC_WORDS
 
 
+# El mensaje fijo de fuera de tema (`BLOCKED_MESSAGE` de api/ask/domain.py), en minúsculas y
+# sin tildes.
+_REFUSAL = "solo puedo ayudarte con este documento"
+
+# Una pregunta de vuelta: una respuesta corta, sin cifras, que empieza por una pregunta a la
+# persona («¿Qué quieres cambiar? Dime qué parte y lo corrijo»). No dice nada ajeno.
+CLARIFYING_MAX_CHARS = 160
+_OPENING_QUESTION = re.compile(r"¿[^.!?¿]+\?|[^.!?¿]+\?")
+
+
+def is_clarifying_question(text: str) -> bool:
+    """Dice si el texto es una pregunta corta de vuelta a la persona: empieza por una
+    pregunta, no pasa de `CLARIFYING_MAX_CHARS` y no lleva cifras."""
+    text = text.strip()
+    return (
+        0 < len(text) <= CLARIFYING_MAX_CHARS
+        and not any(c.isdigit() for c in text)
+        and _OPENING_QUESTION.match(text) is not None
+    )
+
+
 def check_answer(request: str, text: str, document: str) -> str | None:
     """Devuelve `"off_topic"` si el texto de un `answer` no trata del documento.
 
     Una petición que nombra el documento o una acción de la app y no pide nada ajeno
-    nunca se bloquea; un dato suelto («fecha», «precio») no basta para nombrarlo. Si
+    nunca se bloquea; un dato suelto («fecha», «precio») no basta para nombrarlo. Una
+    pregunta corta de vuelta a una petición que no pide nada ajeno tampoco (#182). Si no,
+    una respuesta que empieza por la negativa fija se bloquea aunque siga con más texto. Si
     no, el texto tiene que compartir con el documento o con las acciones de la app un
     marcador, un número de dos o más cifras o una palabra de contenido.
     """
-    if topic.names_document(request) and not topic.asks_off_topic(request):
+    if not topic.asks_off_topic(request) and (
+        topic.names_document(request) or is_clarifying_question(text)
+    ):
         return None
+    if topic.plain(text).strip().startswith(_REFUSAL):
+        # La negativa fija con una frase de más («… Lo que sí puedo hacer es…») a una
+        # petición que no nombra el documento: es la misma negativa (#182).
+        return "off_topic"
     tools, _, _ = _contract()
     corpus = " ".join(
         [document]

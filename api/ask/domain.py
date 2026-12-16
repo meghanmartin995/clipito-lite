@@ -1180,9 +1180,11 @@ def plan_by_rules(
     marca, texto, firma digital o todo; con `items`, solo si hay algo que encaje) y borrar,
     girar o mover páginas. Ante cualquier duda
     devuelve `None` y la petición va al modelo: negación, condición, otra pregunta,
-    marcador de dato personal, página fuera del documento, borrar todas las páginas,
+    marcador de dato personal (salvo un nombre, `{{person_n}}`, como quien firma en
+    `send`), página fuera del documento, borrar todas las páginas,
     más de `RULES_MAX_STEPS` pasos, dos pasos iguales o un paso sin orden.
     """
+    request, names = _swap_names(request)
     if "{{" in request:
         return None
     if _DOUBT_WORDS.search(request.casefold()):
@@ -1207,7 +1209,48 @@ def plan_by_rules(
         return None
     if len({str(call) for call in calls}) != len(calls):
         return None
-    return [call for call in calls if call is not None]
+    return _names_back([call for call in calls if call is not None], names)
+
+
+# Un nombre enmascarado de la petición: solo vale como quien firma en `send`.
+_PERSON_MARKER = re.compile(r"\{\{person_\d+\}\}")
+
+
+def _swap_names(request: str) -> tuple[str, dict[str, str]]:
+    """La petición con cada `{{person_n}}` cambiado por una palabra que las reglas leen
+    como un nombre, y el mapa de vuelta."""
+    names: dict[str, str] = {}
+
+    def swap(found: re.Match) -> str:
+        marker = found.group(0)
+        word = next((w for w, m in names.items() if m == marker), None)
+        if word is None:
+            word = f"qqnombre{len(names) + 1}qq"
+            names[word] = marker
+        return word
+
+    return _PERSON_MARKER.sub(swap, request), names
+
+
+def _names_back(
+    calls: list[dict[str, Any]], names: dict[str, str]
+) -> list[dict[str, Any]] | None:
+    """Devuelve los marcadores a los pasos. Cada nombre de la petición tiene que ser el
+    `signer` de un `send`; si sale en otro sitio o en ninguno, decide el modelo."""
+    if not names:
+        return calls
+    used: set[str] = set()
+    back: list[dict[str, Any]] = []
+    for call in calls:
+        signer = call["input"].get("signer") if call["name"] == "send" else None
+        if signer in names:
+            used.add(signer)
+            back.append({**call, "input": {**call["input"], "signer": names[signer]}})
+            continue
+        if any(word in str(call) for word in names):
+            return None
+        back.append(call)
+    return back if used == set(names) else None
 
 
 # Tope de `answer` de shared/tools.json (`answer_max_chars`): el guardrail descarta lo que llega a él.
@@ -1234,6 +1277,57 @@ def clip_answers(
         short = (cut[:space] if space > limit // 2 else cut).rstrip(" ,;:") + "…"
         clipped.append({**call, "input": {**inputs, "text": short}})
     return clipped
+
+
+# Lo que nombra cada uno de los seis datos guardados en la petición (#182): sus palabras,
+# en minúsculas y sin tildes, o un marcador de su tipo, de la API (`{{dni_1}}`) o de la
+# web (`{{dni}}`). Sin eso, `set_detail` no guarda nada.
+_DETAIL_NAMES = {
+    "name": (r"nombre|apellidos?|me llamo|name", ("person", "name")),
+    "id": (
+        r"dni|nie|nif|documento de identidad|identidad|pasaporte|id|passport",
+        ("dni", "nie"),
+    ),
+    "address": (
+        r"direccion|domicilio|vivo en|me he mudado|me mude|address|i live|i moved",
+        ("address",),
+    ),
+    "email": (r"correo|e-?mail|mail", ("email",)),
+    "phone": (r"telefono|movil|tlf|tfno|phone|mobile|cell", ("phone",)),
+    "iban": (r"iban|cuenta|numero de cuenta|bank account|account", ("iban",)),
+}
+_REQUEST_MARKER = re.compile(r"\{\{([a-z]+)(?:_\d+)?\}\}")
+DETAIL_NOT_NAMED = "detail_not_named"
+
+
+def names_detail(request: str, key: str) -> bool:
+    """Dice si la petición nombra el dato `key` de `set_detail` («mi DNI», «mi correo») o
+    trae un valor de su tipo («{{phone_1}}»). «Mi número de socio» no nombra ninguno."""
+    words, kinds = _DETAIL_NAMES.get(key, ("", ()))
+    if not words:
+        return False
+    if any(kind in kinds for kind in _REQUEST_MARKER.findall(request)):
+        return True
+    return re.search(rf"\b(?:{words})\b", _plain(request)) is not None
+
+
+def drop_unnamed_details(
+    tool_calls: Sequence[dict], request: str
+) -> tuple[list[dict], list[dict]]:
+    """Quita cada `set_detail` cuyo dato no nombra la petición: un número o un texto que
+    no es uno de los seis datos se escribe en el documento, no se guarda. Devuelve las
+    llamadas que quedan y lo quitado, como el guardrail de salida."""
+    kept: list[dict] = []
+    dropped: list[dict] = []
+    for index, call in enumerate(tool_calls):
+        key = (call.get("input") or {}).get("key")
+        if call.get("name") == "set_detail" and not names_detail(request, str(key)):
+            dropped.append(
+                {"index": index, "name": "set_detail", "reason": DETAIL_NOT_NAMED}
+            )
+            continue
+        kept.append(call)
+    return kept, dropped
 
 
 def is_answer_only(tool_calls: Sequence[dict]) -> bool:
@@ -1281,13 +1375,27 @@ def restore_translation(text: str, mapping: dict[str, str]) -> str:
     return _LOOSE_MARKER.sub(value, text)
 
 
+def _written_name(value: str, request: str) -> str | None:
+    """La parte de un nombre que escribió la persona en su petición cuando no lo escribió
+    entero: «Ezequiel» de «Ezequiel Frío». El enmascarado da al nombre de pila el marcador
+    del nombre completo que sale en el documento."""
+    words = value.split()
+    for size in range(len(words) - 1, 0, -1):
+        for start in range(len(words) - size + 1):
+            part = " ".join(words[start : start + size])
+            if len(part) > 2 and re.search(rf"(?<!\w){re.escape(part)}(?!\w)", request):
+                return part
+    return None
+
+
 def restore_markers(
     tool_calls: Sequence[dict], mapping: dict[str, str], request: str
 ) -> list[dict]:
     """Copias de las llamadas sin marcadores, para la respuesta al navegador.
 
     `mapping` es `{marcador: valor}` y `request`, la petición original. En las entradas de
-    las herramientas, cada marcador vuelve a su valor. En el texto de `answer` y `ask_user`
+    las herramientas, cada marcador vuelve a su valor; un nombre de persona que la petición
+    escribe solo en parte («Ezequiel» por «Ezequiel Frío»), como lo escribió (#182). En el texto de `answer` y `ask_user`
     vuelven los nombres, los lugares y las direcciones; un identificador del documento (DNI,
     NIE, IBAN, tarjeta, matrícula, correo o teléfono) vuelve solo si la persona lo escribió en
     su petición, y si no, se ve como `HIDDEN_VALUE`, igual que un marcador desconocido: la
@@ -1295,6 +1403,11 @@ def restore_markers(
     entrada no cambian: la traza las guarda enmascaradas.
     """
     typed = {marker for marker, value in mapping.items() if value and value in request}
+    written = {
+        marker: form
+        for marker, value in mapping.items()
+        if marker not in typed and (form := _written_name(value, request))
+    }
 
     def visible(match: re.Match) -> str:
         marker = match.group(0)
@@ -1304,11 +1417,17 @@ def restore_markers(
             return HIDDEN_VALUE
         return mapping[marker]
 
+    def as_written(match: re.Match) -> str:
+        marker = match.group(0)
+        if match.group(1) == "person" and marker in written:
+            return written[marker]
+        return mapping.get(marker, marker)
+
     def restore(value, *, shown: bool):
         if isinstance(value, str):
             if shown:
                 return _API_MARKER.sub(visible, value)
-            return restore_text(value, mapping)
+            return _API_MARKER.sub(as_written, value)
         if isinstance(value, list):
             return [restore(item, shown=shown) for item in value]
         if isinstance(value, dict):

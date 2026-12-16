@@ -720,8 +720,11 @@ def test_near_misses_go_to_the_model(request_text, page_count):
     assert plan_by_rules(request_text, page_count, True) is None
 
 
-def test_a_masked_signer_goes_to_the_model():
-    assert plan_by_rules("envíaselo a {{person_1}} para que firme", 3) is None
+def test_a_masked_signer_is_planned_by_rules():
+    # #182: el nombre enmascarado vuelve como lo escribió la persona (`restore_markers`).
+    assert plan_by_rules("envíaselo a {{person_1}} para que firme", 3) == [
+        {"name": "send", "input": {"signer": "{{person_1}}"}}
+    ]
 
 
 def test_use_case_answers_a_fixed_question_without_the_model(harness):

@@ -145,7 +145,7 @@ _NOT_NAMES = _words(
 )
 _JOINERS = _words(
     "el la los las lo un una de del y e o a en por para con d dna don dona sr sra srta"
-    " the of and mr mrs ms"
+    " the of and mr mrs ms i da das do dos di du van von der den le"
 )
 # Cortes de un trozo del NER: saltos de línea, dos puntos, viñetas, comillas o dos espacios.
 _PIECE_BREAK = re.compile(r"[\n\r:;·•|␞(){}\[\]\"«»“”]|\.\s|\s{2,}")
@@ -200,6 +200,18 @@ def _trimmed(text: str, words: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return words
 
 
+def _runs(text: str, words: list[tuple[int, int]]) -> list[list[tuple[int, int]]]:
+    """Las palabras partidas por cada palabra en minúscula que no es de enlace: un nombre
+    no lleva un verbo en medio («Federico pon Paco» son dos nombres, no uno)."""
+    runs: list[list[tuple[int, int]]] = [[]]
+    for word in words:
+        if text[word[0]].islower() and _plain(text[slice(*word)]) not in _JOINERS:
+            runs.append([])
+        else:
+            runs[-1].append(word)
+    return [run for run in runs if run]
+
+
 def _name_pieces(
     text: str, start: int, end: int, doc, strict: bool
 ) -> list[tuple[int, int]]:
@@ -208,15 +220,14 @@ def _name_pieces(
     cursor = start
     for cut in [*_PIECE_BREAK.finditer(text, start, end), None]:
         stop = cut.start() if cut else end
-        words = _trimmed(
-            text,
-            [
-                (cursor + m.start(), cursor + m.end())
-                for m in _WORD.finditer(text[cursor:stop])
-            ],
-        )
-        if words and _looks_like_name(text, words, doc, strict):
-            pieces.append((words[0][0], words[-1][1]))
+        found = [
+            (cursor + m.start(), cursor + m.end())
+            for m in _WORD.finditer(text[cursor:stop])
+        ]
+        for run in _runs(text, found):
+            words = _trimmed(text, run)
+            if words and _looks_like_name(text, words, doc, strict):
+                pieces.append((words[0][0], words[-1][1]))
         if cut is None:
             break
         cursor = cut.end()
