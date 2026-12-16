@@ -590,3 +590,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
   .legalfoot a::after{content:"";position:absolute;inset:-15px -4px}
   .fcard .frm::after{content:"";position:absolute;inset:-10px}
 }
+/* the grabber of the chat panel: a short bar at the top centre, only while there is a thread */
+.ask .askgrip{display:none}
+.ask.has-thread .askgrip{display:block;position:absolute;top:0;left:50%;transform:translateX(-50%);width:56px;height:14px;cursor:ns-resize;touch-action:none;z-index:2}
+.ask.has-thread .askgrip::before{content:"";position:absolute;left:14px;right:14px;top:5px;height:4px;border-radius:2px;background:var(--line-strong)}
+.ask.has-thread .askgrip:hover::before{background:var(--muted)}

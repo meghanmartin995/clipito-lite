@@ -19,6 +19,7 @@ export { quoteList } from './view.js';
 import { createAskView, detailQuestion } from './view.js';
 import { addTurn, conversationPayload, emptyConversation, readConversation, turnOf } from './conversation.js';
 import { createConversationView } from './conversation-view.js';
+import { setupThreadResize } from './resize.js';
 import { createNextStep, nextFor } from './next-step.js';
 export { NEXT_EN } from './next-step.js';
 import { noteAiChange } from '../pdf/index.js';
@@ -190,6 +191,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
   // The conversation of each document (#211): in memory by documentKey, loaded from and saved with the document.
   const talks = new Map();
   let forgets = 0;
+  setupThreadResize(document);
   const convoView = createConversationView(document, {
     lang,
     stepNames: view.stepNames,
