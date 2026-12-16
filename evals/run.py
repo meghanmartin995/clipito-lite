@@ -672,14 +672,23 @@ class LangfuseApi:
 
 
 def _case_input(case: dict) -> dict:
-    """Cuerpo de `/api/ask` de un caso; `pages`, `current_page`, `has_signature`, `items` y
-    `note` solo si los trae."""
+    """Cuerpo de `/api/ask` de un caso; `pages`, `current_page`, `has_signature`, `items`,
+    `note`, `history` y `history_summary` solo si los trae. `history` es la conversación
+    anterior sobre el documento (#211), `[{request, result}]`, como la manda la web."""
     body = {
         "request": case["request"],
         "page_text": case["page_text"],
         "page_count": case["page_count"],
     }
-    for key in ("pages", "current_page", "has_signature", "items", "note"):
+    for key in (
+        "pages",
+        "current_page",
+        "has_signature",
+        "items",
+        "note",
+        "history",
+        "history_summary",
+    ):
         if key in case:
             body[key] = case[key]
     return body

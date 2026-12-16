@@ -23,7 +23,7 @@ function readTranslation(value) {
 export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' }) {
   const url = `${String(baseUrl).replace(/\/+$/, '')}/api/ask`;
 
-  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, translateOnServer = false }, { timeoutMs } = {}) {
+  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, history, historySummary, translateOnServer = false }, { timeoutMs } = {}) {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -45,6 +45,9 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
             ...(typeof hasSignature === 'boolean' ? { has_signature: hasSignature } : {}),
             ...(Array.isArray(items) ? { items: items.slice(0, MAX_ITEMS) } : {}),
             ...(translateOnServer ? { translate_on_server: true } : {}),
+            // The conversation about this document (#211), already masked: the recent turns and the summary of the older ones.
+            ...(Array.isArray(history) && history.length ? { history: history.map(t => ({ request: t.request, result: t.result })) } : {}),
+            ...(typeof historySummary === 'string' && historySummary ? { history_summary: historySummary } : {}),
           }),
           signal: controller.signal,
         });

@@ -452,7 +452,8 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'items', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // history and history_summary (#211) come with the conversation of earlier tests on this document
+    expect(Object.keys(sentBody(fetchFake)).filter(key => !key.startsWith('history')).sort()).toEqual(['current_page', 'has_signature', 'items', 'page_count', 'pages', 'request', 'translate_on_server']);
     // what was added to the pages, without the text of a text
     expect(Array.isArray(sentBody(fetchFake).items)).toBe(true);
     // every page with its number, and the current one; no note, since the document was not sent
@@ -461,6 +462,37 @@ describe('ask box in the app', () => {
     expect(typeof sentBody(fetchFake).has_signature).toBe('boolean');
     expect(fetchFake.mock.calls[1][1].headers['X-Client-Id']).toBe(init.headers['X-Client-Id']);
     expect(init.headers['X-Client-Id']).toBe(localStorage.getItem('clipito.client-id'));
+  });
+
+  test('the next request carries the earlier one as history and the list above the box shows it (#211)', async () => {
+    const fetchFake = stubApi(
+      ok([{ name: 'answer', input: { text: 'Son 420 € al mes.', evidence: [{ quote: 'renta mensual', page: 1 }] } }]),
+      ok([{ name: 'answer', input: { text: 'Dos meses.' } }]),
+    );
+    send('cuánto es la renta');
+    await vi.waitFor(() => expect(answerText()).toBe('Son 420 € al mes.'));
+    send('y la fianza');
+    await vi.waitFor(() => expect(fetchFake).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(answerText()).toBe('Dos meses.'));
+    const second = sentBody(fetchFake, 1);
+    expect(second.history.at(-1)).toEqual({ request: 'cuánto es la renta', result: 'Respuesta: Son 420 € al mes.' });
+    expect(second.history.map(turn => turn.request)).not.toContain('y la fianza');
+    // the list: collapsed by default, opens upward with the turns, closes with Esc and with a click outside
+    const handle = $('.convo-handle');
+    await vi.waitFor(() => expect(handle.textContent).toMatch(/^Conversación \(\d+\)$/));
+    expect($('.convo-list').hidden).toBe(true);
+    handle.click();
+    expect($('.convo-list').hidden).toBe(false);
+    expect(handle.getAttribute('aria-expanded')).toBe('true');
+    const last = $$('.convo-turn').at(-1);
+    expect(last.querySelector('.convo-req').textContent).toBe('y la fianza');
+    expect(last.querySelector('.convo-ans').textContent).toBe('Dos meses.');
+    expect($$('.convo-turn').at(-2).querySelector('.quote small').textContent).toBe('pág. 1');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect($('.convo-list').hidden).toBe(true);
+    handle.click();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect($('.convo-list').hidden).toBe(true);
   });
 
   test('stops at a call that is not registered and shows the message', async () => {

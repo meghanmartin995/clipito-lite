@@ -85,8 +85,8 @@ def test_unknown_prompt_version_warns(caplog):
     assert "PROMPT_VERSION" in caplog.text
 
 
-def test_default_prompt_version_is_v7():
-    assert PROMPT_VERSION == "v7"
+def test_default_prompt_version_is_v8():
+    assert PROMPT_VERSION == "v8"
 
 
 def test_memory_usage_counts_questions_apart():

@@ -1,7 +1,7 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
-import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, hasOwnKey, quoteList } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, hasOwnKey, quoteList } from '../ask/index.js';
 import { startFill, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -18,7 +18,7 @@ import { sweepPage, fillIn, drawSignature, glow, animate, scrollBehavior } from 
 import '../motion/motion.css';
 import { setupCertificate, openCertificate, askCertificate, isAskingCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
-import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, recordOf, docOf } from '../files/index.js';
+import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, saveConversation, findConversation, recordOf, docOf } from '../files/index.js';
 import { startSend, startSigning, forgetSends, hasSends, recordPdf, SEND_EN, SEND_PATTERNS, SIGNING_PROBLEMS, SIGNING_FAILED } from '../send/index.js';
 import '../send/send.css';
 import { showStatus, STATUS_EN, OPENING, OPENING_PHOTO, CONVERTING as CONVERTING_TO_PDF, CONVERT_HINT, READING_TEXT, PHOTO_HINT, LONG_HINT, PREPARING_PDF, COMPRESSING, LOCKING, PREPARING_IMAGES, PREPARING_RECORD } from '../status/index.js';
@@ -298,7 +298,7 @@ function openDoc(key){
     HISTORY[curDoc]={past,future,depth}; curDoc=key; ({past,future,depth}=HISTORY[key]||{past:[],future:[],depth:0}); SELP.clear(); lastPick=null; }
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
-  go('doc');
+  go('doc'); showConversation(); /* the list above the box shows this document's conversation (#211) */
   if(isReal()) fx?.scan(S.pages).then(moved=>{ if(isReal()){ if(moved) render(); setMain(); } });
 }
 let fillOnce=false;
@@ -1105,7 +1105,7 @@ show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
-  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); forgetConversations(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx.hasSavedData(); }, askUserOther, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 /* a tab left open across a deploy runs the older code: say so, and reload only when the person presses it (#198) */
 watchVersion({ onNew:()=>toast('Hay una versión nueva',false,{label:'Recargar',fn:()=>location.reload(),stay:true}) });
@@ -1121,6 +1121,10 @@ dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.m
 // The box waits (isIdle) while a window is open, while signing or placing, and while a question at the foot of the page (a toast with gone) waits for its answer.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
 startAsk({ undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
-  sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; } });
+  sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; },
+  /* each document keeps its conversation with the box (#211): a saved file in IndexedDB with the file, a sample only in memory */
+  documentKey:()=>FILES[curDoc]?`file:${FILES[curDoc]}`:`sample:${curDoc}`,
+  conversations:{ find:key=>key.startsWith('file:')?findConversation(key.slice(5)):null, save:(key,c)=>key.startsWith('file:')?saveConversation(key.slice(5),c):undefined },
+  onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'}) });
 if(SIGN_TOKEN) openToSign(SIGN_TOKEN);
 }

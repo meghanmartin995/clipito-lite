@@ -33,7 +33,7 @@ class ReplayModel:
         self.seen: set[str] = set()
         self.calls: list[tuple[str, str, str]] = []
 
-    def plan(self, request, page_text, page_count, has_signature=None, extra_text="", items=None):
+    def plan(self, request, page_text, page_count, has_signature=None, extra_text="", items=None, history=(), history_summary=""):
         self.calls.append((request, page_text, extra_text))
         document = 300 + len(page_text) // 3
         cached = page_text in self.seen

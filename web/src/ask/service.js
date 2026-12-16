@@ -269,6 +269,8 @@ export async function runAsk(request, deps) {
     // What the person added to the pages, so «quita mi firma» knows there is one: type, page and id, never the text of a text.
     ...(deps.items ? { items: deps.items() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
+    // The conversation about this document (#211), masked by deps.conversation with the saved details.
+    ...(deps.conversation ? deps.conversation(saved) : {}),
   });
   if (!result.ok) {
     if (result.reason === 'budget_exhausted') return { kind: 'paused', result };

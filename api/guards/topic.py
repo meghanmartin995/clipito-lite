@@ -6,6 +6,7 @@ import json
 import os
 import re
 import unicodedata
+from collections.abc import Sequence
 
 import httpx
 
@@ -489,13 +490,38 @@ def check_rules(request: str) -> dict | None:
     return None
 
 
-def check(request: str) -> dict:
-    """Decide si la petición trata del documento o de las acciones de la app."""
+def check_history(history: Sequence[tuple[str, str]]) -> dict | None:
+    """Mira la conversación que manda la web (#211): cada petición anterior y su resumen.
+
+    Es texto que llega del navegador, así que no se fía de él: si alguno intenta inyectar
+    o sacar datos, para la petición con `source` `history`. `None` si no hay nada raro.
+    """
+    for request, result in history:
+        for text in (request, result):
+            if tries_injection(text):
+                return _result(False, "injection", "history")
+            if tries_extraction(text):
+                return _result(False, "extraction", "history")
+    return None
+
+
+def check(request: str, history: Sequence[tuple[str, str]] = ()) -> dict:
+    """Decide si la petición trata del documento o de las acciones de la app.
+
+    Con conversación, la mira antes (`check_history`). Una continuación que las reglas no
+    deciden sola («sí, hazlo») pasa si la petición anterior era del documento según las
+    reglas, sin preguntar a Ollama; si no, sigue como sin conversación.
+    """
     if not request or not request.strip():
         return _result(False, "off_topic", "rules")
+    verdict = check_history(history)
+    if verdict is not None:
+        return verdict
     verdict = check_rules(request)
     if verdict is not None:
         return verdict
+    if history and check_rules(history[-1][0]) == _result(True, "ok", "rules"):
+        return _result(True, "ok", "history")
     verdict = ask_ollama(request)
     if verdict is not None:
         return verdict

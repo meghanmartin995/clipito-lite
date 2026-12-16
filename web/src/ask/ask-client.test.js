@@ -30,6 +30,18 @@ describe('ask client', () => {
     });
   });
 
+  test('posts the conversation and its summary only when there is one (#211)', async () => {
+    const fetch = reply(200, { blocked: false, tool_calls: [] });
+    const history = [{ request: 'mi DNI es {{dni}}', result: 'Hecho: set_detail', extra: 'x' }];
+    await make(fetch).ask({ ...input, history, historySummary: '- antes → Nada' });
+    await make(fetch).ask({ ...input, history: [], historySummary: '' });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+      history: [{ request: 'mi DNI es {{dni}}', result: 'Hecho: set_detail' }],
+      history_summary: '- antes → Nada',
+    });
+    expect(Object.keys(JSON.parse(fetch.mock.calls[1][1].body))).not.toContain('history');
+  });
+
   test('reads the route, null when absent or unknown', async () => {
     const route = value => make(reply(200, { blocked: false, tool_calls: [], route: value })).ask(input).then(result => result.route);
     expect(await route('rules')).toBe('rules');

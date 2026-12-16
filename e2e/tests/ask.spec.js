@@ -309,3 +309,66 @@ test('«rellénalo y fírmalo» asks the side once, at the fill step, and the si
   expect(left).toBeGreaterThan(50); // «Fdo. El profesional»
   await expect(page.locator('.agent')).toContainText('Hecho');
 });
+
+test('the second request carries the first as history, and the conversation list shows both and comes back after a reload (#211)', async ({ page, api }) => {
+  api.replyAsk(
+    { status: 200, body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'answer', input: { text: 'Son 1.800 € más IVA.', evidence: [{ quote: 'SEGUNDA. PRECIO', page: 2 }] } }] } },
+    answer('El 50 % a la firma y el 50 % a la entrega.'),
+  );
+  await ask(page, '¿Cuánto es el precio?');
+  await expect(page.locator('#askOut').getByText('Son 1.800 € más IVA.')).toBeVisible();
+  await ask(page, '¿y cuándo se paga?');
+  await expect(page.locator('#askOut').getByText('El 50 % a la firma y el 50 % a la entrega.')).toBeVisible();
+
+  const [first, second] = api.callsTo('POST', '/api/ask');
+  expect(first.body.history).toBeUndefined();
+  expect(second.body.history).toEqual([{ request: '¿Cuánto es el precio?', result: 'Respuesta: Son 1.800 € más IVA.' }]);
+  expect(second.body.history_summary).toBeUndefined();
+
+  const handle = page.getByRole('button', { name: 'Conversación (2)' });
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  await handle.click();
+  const list = page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' });
+  await expect(list.locator('.convo-turn')).toHaveCount(2);
+  await expect(list.locator('.convo-req')).toHaveText(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
+  await list.getByText('pág. 2').click();
+  await expect(list).toBeHidden();
+  await expect(page.locator('#pages .sheet').nth(1)).toBeInViewport();
+  await handle.click();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  // a drag up on the handle pulls the list up; a drag down puts it back
+  const box = await handle.boundingBox();
+  const drag = async dy => {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(-80);
+  await expect(list).toBeVisible();
+  await expect(handle).toHaveAttribute('aria-expanded', 'true');
+  await drag(80);
+  await expect(list).toBeHidden();
+
+  // the conversation is saved with the file: after a reload, opening it again shows it and the next request carries it
+  const saved = () => page.evaluate(() => new Promise(done => {
+    const open = indexedDB.open('clipito');
+    open.onerror = () => done(null);
+    open.onsuccess = () => {
+      const db = open.result;
+      const t = db.transaction(['files', 'conversations']);
+      const files = t.objectStore('files').count();
+      const talks = t.objectStore('conversations').getAll();
+      t.oncomplete = () => { db.close(); done({ files: files.result, turns: talks.result.map(r => r.conversation.turns.length) }); };
+    };
+  }));
+  await expect.poll(saved).toEqual({ files: 1, turns: [2] });
+  await page.reload();
+  await page.locator('[data-open]:visible').first().click();
+  await expect(page.getByRole('button', { name: 'Conversación (2)' })).toBeVisible();
+  api.replyAsk(answer('Tres meses.'));
+  await ask(page, '¿y cuánto dura?');
+  await expect(page.locator('#askOut').getByText('Tres meses.')).toBeVisible();
+  expect(api.callsTo('POST', '/api/ask').at(-1).body.history.map(t => t.request)).toEqual(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
+});
