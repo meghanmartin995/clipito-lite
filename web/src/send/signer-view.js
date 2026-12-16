@@ -164,9 +164,9 @@ export function createSignerView(host) {
   function showDesk(info) {
     const sub = subOf(info);
     root.classList.add('sg-desk');
-    root.innerHTML = `<main class="sg-body sg-doc" id="sgScroll" aria-label="${text('Documento')}"></main>
+    root.innerHTML = `<main class="sg-body sg-doc" id="sgScroll" tabindex="0" aria-label="${text('Documento')}"></main>
       <aside class="sg-panel" id="sgFoot" aria-labelledby="sgWho">
-        <header class="sg-phead"><img src="${esc(logo)}" alt="" width="22" height="17"><div><b id="sgWho">${esc(whoAsks(info))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>
+        <header class="sg-phead"><img src="${esc(logo)}" alt="" width="22" height="17"><div><h1 id="sgWho">${esc(whoAsks(info))}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>
         <div class="sg-pmain">
           <div class="sg-edit" id="sgEdit" hidden>
             <label for="sgEditIn" id="sgEditLabel"></label>
