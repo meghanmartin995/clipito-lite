@@ -101,7 +101,7 @@ jobs:
       # node_modules for web and e2e, keyed by the lock files; a hit skips npm ci.
       - name: Cache node_modules
         id: modules
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             web/node_modules
@@ -119,14 +119,14 @@ jobs:
       # Playwright version in the lock file.
       - name: Cache browser
         id: browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('e2e/package-lock.json') }}
       # apt keeps the downloaded .deb files in a folder that is cached, so a
       # cache hit installs the system packages without downloading them.
       - name: Cache apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/apt-archives
           key: apt-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('e2e/package-lock.json') }}
