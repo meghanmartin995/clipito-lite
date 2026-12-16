@@ -273,7 +273,7 @@ def test_own_key_answer_ask_builds_claude_with_that_key(own_wiring):
     with wiring.own_key_answer_ask("sk-propia") as use_case:
         assert built == ["sk-propia"]
         assert use_case._model._client is client
-        assert use_case._model._model == "claude-sonnet-5-5"
+        assert use_case._model._model == "claude-haiku-5-5"
         assert use_case._translator._model == "claude-haiku-5-5"
         assert use_case._limits.client == 100
         assert use_case._limits.app == sys.maxsize

@@ -25,8 +25,8 @@ services:
       # Sin ella y sin Ollama en Render, /api/ask responde 502.
       - key: ANTHROPIC_API_KEY
         sync: false
-      # Ids de los dos modelos que se eligen en la caja (#216): Sonnet, por defecto, y Haiku,
-      # el barato y el de reserva cuando el gasto del mes pasa del 70 % del presupuesto.
+      # Ids de los dos modelos que se eligen en la caja (#216): Haiku, por defecto y de reserva
+      # cuando el gasto del mes pasa del 70 % del presupuesto, y Sonnet, opcional.
       - key: ANTHROPIC_MODEL_SONNET
         value: claude-sonnet-5-5
       - key: ANTHROPIC_MODEL_HAIKU

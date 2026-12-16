@@ -1,6 +1,6 @@
-/* The model the person chose in the ask box, in localStorage: 'sonnet' (the default) or 'haiku'. */
+/* The model the person chose in the ask box, in localStorage: 'haiku' (the default) or 'sonnet'. */
 export const MODEL_KEY = 'clipito.ask-model';
-export const DEFAULT_MODEL = 'sonnet';
+export const DEFAULT_MODEL = 'haiku';
 const CHOICES = ['sonnet', 'haiku'];
 
 function defaultStorage() {

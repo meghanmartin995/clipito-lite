@@ -1,4 +1,4 @@
-/* The model chip of the ask box: «Sonnet ▾» opens a two-option menu, each with one muted line. */
+/* The model chip of the ask box: «Haiku ▾» opens a two-option menu, each with one muted line. */
 import './model.css';
 
 const TEXTS = {
@@ -8,7 +8,7 @@ const TEXTS = {
 const NAMES = { sonnet: 'Sonnet', haiku: 'Haiku' };
 const CHEVRON = '<svg width="8" height="8" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4l3 3 3-3"/></svg>';
 
-export function createModelView(root = document, { lang = 'es', current = () => 'sonnet', onChoose = () => {} } = {}) {
+export function createModelView(root = document, { lang = 'es', current = () => 'haiku', onChoose = () => {} } = {}) {
   const text = TEXTS[lang === 'en' ? 'en' : 'es'];
   const form = root.querySelector('#askForm');
 
@@ -50,7 +50,7 @@ export function createModelView(root = document, { lang = 'es', current = () => 
 
   function refresh() {
     const model = current();
-    name.textContent = NAMES[model] ?? NAMES.sonnet;
+    name.textContent = NAMES[model] ?? NAMES.haiku;
     chip.title = `${text.label}: ${name.textContent}`;
     chip.setAttribute('aria-label', chip.title);
     for (const item of items) item.setAttribute('aria-checked', String(item.dataset.model === model));

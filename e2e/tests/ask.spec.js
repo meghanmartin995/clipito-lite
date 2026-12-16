@@ -310,22 +310,22 @@ test('«rellénalo y fírmalo» asks the side once, at the fill step, and the si
   await expect(page.locator('.agent')).toContainText('Hecho');
 });
 
-test('the model chip sends Sonnet by default and Haiku once chosen, and remembers it', async ({ page, api }) => {
-  const chip = page.getByRole('button', { name: 'Modelo: Sonnet' });
+test('the model chip sends Haiku by default and Sonnet once chosen, and remembers it', async ({ page, api }) => {
+  const chip = page.getByRole('button', { name: 'Modelo: Haiku' });
   await expect(chip).toBeVisible();
   api.replyAsk(answer('Uno.'), answer('Dos.'));
   await ask(page, '¿De qué va?');
   await expect(page.locator('#askOut').getByText('Uno.')).toBeVisible();
   await chip.click();
-  await page.getByRole('menuitemradio', { name: /Haiku/ }).click();
-  await expect(page.getByRole('button', { name: 'Modelo: Haiku' })).toBeVisible();
+  await page.getByRole('menuitemradio', { name: /Sonnet/ }).click();
+  await expect(page.getByRole('button', { name: 'Modelo: Sonnet' })).toBeVisible();
   await ask(page, '¿Y la fecha?');
   await expect(page.locator('#askOut').getByText('Dos.')).toBeVisible();
   const [first, second] = api.callsTo('POST', '/api/ask');
-  expect(first.body.model).toBe('sonnet');
-  expect(second.body.model).toBe('haiku');
+  expect(first.body.model).toBe('haiku');
+  expect(second.body.model).toBe('sonnet');
   expect(first.headers.accept).toBe('text/event-stream');
-  expect(await page.evaluate(() => localStorage.getItem('clipito.ask-model'))).toBe('haiku');
+  expect(await page.evaluate(() => localStorage.getItem('clipito.ask-model'))).toBe('sonnet');
 });
 
 test('a streamed answer runs the validated result and names the model that answered', async ({ page, api }) => {

@@ -45,7 +45,7 @@ Como inyección y extracción van antes, una palabra del documento («DNI», «f
 
 ## Elección de modelo
 
-La persona elige en la caja Claude Sonnet 5.5 (por defecto) o Claude Haiku 5.5 (#216).
+La persona elige en la caja Claude Haiku 5.5 (por defecto) o Claude Sonnet 5.5 (#216).
 
 - La web manda `model` con `sonnet` o `haiku`; la API acepta solo esos dos nombres (cualquier otro da 422) y los traduce a un id de Anthropic con `ANTHROPIC_MODEL_SONNET` y `ANTHROPIC_MODEL_HAIKU`. Un id del entorno sin precio en la tabla de costes no se usa: queda el de por defecto y un aviso en el log. Nadie puede pedir otro modelo, como Opus, desde fuera.
 - El coste de cada petición sale del precio del modelo que respondió, así que el contador del mes (`ASK_MONTHLY_BUDGET_USD`, 10 $) y los límites diarios cubren también a Sonnet, que cuesta unas 20 veces más por token. Con el gasto del mes en el 70 % del presupuesto, la API responde con Haiku aunque se pida Sonnet, y la traza lo dice (evento `model_fallback`). Con clave propia no hay paso a Haiku: el gasto es de la persona.

@@ -69,7 +69,7 @@ def test_model_for_without_spend_keeps_the_choice():
 
 
 def test_unknown_choice_is_the_default():
-    assert model_for("opus", MonthlySpend(0.0), 10.0) == "sonnet"
+    assert model_for("opus", MonthlySpend(0.0), 10.0) == "haiku"
 
 
 def test_command_rejects_a_model_outside_the_list():
@@ -98,12 +98,12 @@ def test_the_chosen_model_answers(harness):
     assert h.tracer.traces[0].model_choice == "haiku"
 
 
-def test_without_a_choice_sonnet_answers(harness):
+def test_without_a_choice_haiku_answers(harness):
     sonnet, haiku = _model("sonnet"), _model("haiku")
-    h = harness(model=sonnet, models={"sonnet": sonnet, "haiku": haiku})
+    h = harness(model=haiku, models={"sonnet": sonnet, "haiku": haiku})
     answer = h.use_case.answer(command())
-    assert answer.model == "claude-sonnet-5-5"
-    assert h.tracer.traces[0].model_choice == "sonnet"
+    assert answer.model == "claude-haiku-5-5"
+    assert h.tracer.traces[0].model_choice == "haiku"
 
 
 def test_sonnet_falls_back_to_haiku_past_seventy_percent_and_says_so(harness):

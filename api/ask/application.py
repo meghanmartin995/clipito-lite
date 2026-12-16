@@ -568,7 +568,8 @@ class AnswerAsk:
     def _choose_model(
         self, command: AskCommand, month: date, trace: AskTrace
     ) -> ActionModel:
-        """El modelo que pide la persona; Haiku si el gasto del mes pasa del 70 %.
+        """El modelo que pide la persona (Haiku sin elección); Haiku si pide Sonnet y el gasto
+        del mes pasa del 70 %.
 
         La traza guarda lo pedido y, si cambia, por qué."""
         if not self._models:

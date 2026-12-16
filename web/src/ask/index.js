@@ -71,7 +71,7 @@ export function startAsk({ undoDepth, undoSteps, details, pageText, pages, sendS
     },
     onTip: toast,
   });
-  // The model the person chose (Sonnet by default), remembered in this browser.
+  // The model the person chose (Haiku by default), remembered in this browser.
   const models = createModelStore();
   createModelView(document, { lang, current: models.find, onChoose: models.save });
   // Only a 429 of the API turns the field to «only questions»; with an own key the free requests are not spent.

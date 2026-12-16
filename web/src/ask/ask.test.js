@@ -453,8 +453,8 @@ describe('ask box in the app', () => {
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
     expect(Object.keys(sentBody(fetchFake)).sort()).toEqual(['current_page', 'has_signature', 'items', 'model', 'page_count', 'pages', 'request', 'translate_on_server']);
-    // Sonnet unless the person chose Haiku; the answer comes as a stream
-    expect(sentBody(fetchFake).model).toBe('sonnet');
+    // Haiku unless the person chose Sonnet; the answer comes as a stream
+    expect(sentBody(fetchFake).model).toBe('haiku');
     expect(init.headers.Accept).toBe('text/event-stream');
     // what was added to the pages, without the text of a text
     expect(Array.isArray(sentBody(fetchFake).items)).toBe(true);
@@ -935,29 +935,29 @@ describe('model choice and streamed answers (#216)', () => {
   const option = model => $(`.model-menu [data-model="${model}"]`);
 
   test('a small chip in the ask box names the model and opens two options with one line each', () => {
-    expect(chip().textContent).toBe('Sonnet');
+    expect(chip().textContent).toBe('Haiku');
     expect(menu().hidden).toBe(true);
     chip().click();
     expect(menu().hidden).toBe(false);
     expect(chip().getAttribute('aria-expanded')).toBe('true');
     expect($$('.model-menu [role="menuitemradio"]').map(item => item.textContent)).toEqual(['SonnetMás lista', 'HaikuMás rápida y barata']);
-    expect(option('sonnet').getAttribute('aria-checked')).toBe('true');
+    expect(option('haiku').getAttribute('aria-checked')).toBe('true');
     menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(menu().hidden).toBe(true);
   });
 
-  test('choosing Haiku sends it and is remembered', async () => {
-    const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'rápido' } }]));
-    chip().click();
-    option('haiku').click();
-    expect(chip().textContent).toBe('Haiku');
-    expect(localStorage.getItem('clipito.ask-model')).toBe('haiku');
-    send('pregunta');
-    await vi.waitFor(() => expect(answerText()).toBe('rápido'));
-    expect(sentBody(fetchFake).model).toBe('haiku');
+  test('choosing Sonnet sends it and is remembered', async () => {
+    const fetchFake = stubApi(ok([{ name: 'answer', input: { text: 'listo' } }]));
     chip().click();
     option('sonnet').click();
+    expect(chip().textContent).toBe('Sonnet');
     expect(localStorage.getItem('clipito.ask-model')).toBe('sonnet');
+    send('pregunta');
+    await vi.waitFor(() => expect(answerText()).toBe('listo'));
+    expect(sentBody(fetchFake).model).toBe('sonnet');
+    chip().click();
+    option('haiku').click();
+    expect(localStorage.getItem('clipito.ask-model')).toBe('haiku');
   });
 
   test('shows each streamed step and the draft, then runs only the validated result', async () => {

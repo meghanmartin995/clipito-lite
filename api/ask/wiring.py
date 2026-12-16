@@ -278,7 +278,7 @@ def get_answer_ask() -> AnswerAsk:
     model = model_from_env(os.environ)
     models = model_choices(model, os.environ)
     return AnswerAsk(
-        # Sin elección, responde el de por defecto (Sonnet); traduce siempre Haiku, el barato.
+        # Sin elección, responde el de por defecto (Haiku); traduce siempre Haiku.
         model=models[DEFAULT_MODEL_CHOICE] if models else model,
         models=models,
         translator=model,

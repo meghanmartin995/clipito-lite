@@ -507,7 +507,7 @@ def test_own_key_request_uses_claude_with_that_key(setup, own):
     assert response.status_code == 200
     assert response.json()["tool_calls"] == [{"name": "fill", "input": {}}]
     assert own.keys == [OWN_KEY]
-    assert own.client.kwargs["model"] == "claude-sonnet-5-5"
+    assert own.client.kwargs["model"] == "claude-haiku-5-5"
     assert s.anthropic.kwargs is None
     assert own.client.closed is True
 
@@ -517,17 +517,17 @@ def test_own_key_request_uses_anthropic_model_of_the_environment(
 ):
     monkeypatch.setenv("ANTHROPIC_MODEL_SONNET", "claude-haiku-5-5")
     s = setup()
-    assert s.post(headers=OWN_HEADERS).status_code == 200
+    assert s.post(headers=OWN_HEADERS, model="sonnet").status_code == 200
     assert own.client.kwargs["model"] == "claude-haiku-5-5"
 
 
 def test_own_key_request_uses_the_model_the_person_chose(setup, own):
     s = setup()
-    response = s.post(headers=OWN_HEADERS, model="haiku")
+    response = s.post(headers=OWN_HEADERS, model="sonnet")
     assert response.status_code == 200
-    assert own.client.kwargs["model"] == "claude-haiku-5-5"
-    assert own.client.kwargs["tool_choice"] == {"type": "any"}
-    assert response.json()["model"] == "claude-haiku-5-5"
+    assert own.client.kwargs["model"] == "claude-sonnet-5-5"
+    assert own.client.kwargs["tool_choice"] == {"type": "auto"}
+    assert response.json()["model"] == "claude-sonnet-5-5"
 
 
 def test_own_key_is_trimmed_before_use(setup, own):

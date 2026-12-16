@@ -22,10 +22,12 @@ MAX_REQUEST_CHARS = 1_000
 # de citas (`SEND_STATUS_HEADING` de api/guards/output.py) la reconoce.
 SEND_STATUS_HEADING = "Estado del envío a firmar de este documento:"
 MONTHLY_BUDGET_USD = 10.0
-# Modelos que la persona elige en la caja (#216): Sonnet, por defecto, o Haiku. La API solo
+# Modelos que la persona elige en la caja (#216): Haiku, por defecto, o Sonnet. La API solo
 # acepta estos nombres; los ids de Anthropic de cada uno salen del entorno (`api/ask/wiring.py`).
 MODEL_CHOICES = ("sonnet", "haiku")
-DEFAULT_MODEL_CHOICE = "sonnet"
+# Haiku por defecto: en 27 casos medidos, Haiku 5.5 y Sonnet 5.5 resolvieron 26; Sonnet fue
+# 2,3 veces más lento y 24 veces más caro.
+DEFAULT_MODEL_CHOICE = "haiku"
 # Con el gasto del mes en el 70 % del presupuesto o más, la caja usa Haiku aunque se pida
 # Sonnet: el resto del mes sigue respondiendo con lo que queda.
 FALLBACK_MODEL_CHOICE = "haiku"
@@ -1563,7 +1565,8 @@ def is_budget_tight(spend: MonthlySpend, budget: float) -> bool:
 
 
 def model_for(choice: str, spend: MonthlySpend | None, budget: float) -> str:
-    """El modelo que responde: el elegido, o Haiku si el gasto del mes ya está en el 70 %.
+    """El modelo que responde: el elegido, o Haiku si se pidió Sonnet y el gasto del mes ya
+    está en el 70 %.
 
     Sin gasto que mirar (la clave propia de la persona), siempre el elegido.
     """

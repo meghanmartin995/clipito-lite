@@ -89,7 +89,7 @@ class AskBody(BaseModel):
     # Lo que no es una página del documento: hoy, el estado del envío a firmar (#129).
     note: str = Field(default="", max_length=MAX_NOTE_CHARS)
     items: list[ItemIn] | None = Field(default=None, max_length=MAX_ITEMS)
-    # Modelo que elige la persona; solo estos dos nombres. Sin él, Sonnet.
+    # Modelo que elige la persona; solo estos dos nombres. Sin él, Haiku.
     model: Literal["sonnet", "haiku"] | None = None
 
 
