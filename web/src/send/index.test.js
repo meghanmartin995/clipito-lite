@@ -1045,15 +1045,18 @@ describe('Solo enviar', () => {
     expect(store.find('file-1')).toBeNull();
   });
 
-  test('after the send the way cannot change', async () => {
+  test('after the send the other way can still be picked: it starts again, unsent', async () => {
     const { send } = setup({ client: { shareDocument: vi.fn(async () => shared()) } });
     send.open('Laura');
     layer.querySelector('[data-mode="share"]').click();
     $('#sendGo').click();
     await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendLink').value).not.toBe('');
     layer.querySelector('[data-mode="sign"]').click();
-    expect(mode()).toBe('Solo enviar');
-    expect(layer.querySelector('[data-mode="sign"]').disabled).toBe(true);
+    expect(mode()).toBe('Para que firme');
+    expect($('#sendLink').value).toBe('');
+    expect($('#sendWho').readOnly).toBe(false);
+    expect($('#sendGo').textContent).toBe('Copiar enlace');
   });
 
   test('a document shared before opens the window again, so it can also be sent to sign', async () => {
@@ -1064,11 +1067,15 @@ describe('Solo enviar', () => {
     expect(layer.querySelector('.sd-seg')).not.toBeNull();
   });
 
-  test('a document signed with a certificate can only be shared: no «Para que firme»', async () => {
+  test('a document signed with a certificate can only be shared: «Para que firme» shows off, with why', async () => {
     const { send } = setup({ host: { hasCert: () => true } });
     expect(send.blockedByCertificate()).toBe(true);
     send.open('Laura');
-    expect(layer.querySelector('.sd-seg')).toBeNull();
+    const sign = layer.querySelector('[data-mode="sign"]');
+    expect(sign.disabled).toBe(true);
+    expect(sign.title).toMatch(/firma digital/);
+    sign.click();
+    expect(mode()).toBe('Solo enviar');
     expect(layer.querySelector('h2').textContent).toBe('Enviar');
     expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Para quién');
   });

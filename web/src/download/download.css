@@ -47,8 +47,13 @@
 .dl-switch:checked::after{transform:translateX(14px)}
 .dl-switch:focus-visible{box-shadow:0 0 0 3px var(--accent-ring)}
 .dl-hint{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
-.dl-check{display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer}
+.dl-check{display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;min-width:0}
+.dl-check>span{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dl-holder{color:var(--muted)}
+/* the × of every window (prototype modal()), as the one of Descargar */
+.modal{position:relative}
+.modal>.dl-close.mx{position:absolute;top:16px;right:14px;z-index:2}
+.modal.has-x>h2:first-of-type,.modal.has-x>h1:first-of-type{padding-right:30px}
 .dl-split{margin-top:10px}
 .dl-split-ctl{display:flex;gap:8px;width:210px}
 .dl-split-ctl .dl-select{flex:1}
@@ -76,8 +81,8 @@
 .dl-status:empty{display:none}
 /* Más opciones: the rarer settings, closed until asked for */
 .dl-more { margin-top: 4px; }
-.dl-more > summary { cursor: pointer; list-style: none; font-size: 13px; color: var(--muted, #8a8f98); padding: 6px 0; width: max-content; }
+.dl-more > summary { cursor: pointer; list-style: none; font-size: 13px; color: var(--muted, #8a8f98); padding: 6px 0; width: max-content; display: flex; align-items: center; gap: 6px; }
 .dl-more > summary::-webkit-details-marker { display: none; }
-.dl-more > summary::after { content: ' ›'; display: inline-block; transition: transform .15s; }
-.dl-more[open] > summary::after { transform: rotate(90deg); }
+.dl-more > summary::after { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateX(-1px) rotate(-45deg); transition: transform .15s; flex: none; }
+.dl-more[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
 .dl-more > summary:hover { color: inherit; }

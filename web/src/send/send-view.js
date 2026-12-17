@@ -46,10 +46,12 @@ export function createSendView(host) {
      awake() says whether the API has answered on this page; while it has not, the button says «Despertando…» after wakingAfterMs. */
   /* codeChannels (optional): a Promise of the channels of the code to sign (['sms', 'email'], one or none). With any, «Para que firme»
      shows one row, «Pedir un código para firmar», off by default; on, it asks for the mobile or email and onSubmit gets { code: { channel, to } }. */
-  function showSend({ name = '', mode: firstMode = 'sign', modes = ['sign', 'share'], later = null, onSubmit, awake = () => true, wakingAfterMs = 4000, codeChannels = null }) {
-    const seg = modes.length > 1
-      ? `<div class="sd-seg" role="radiogroup" aria-label="Cómo enviarlo">${modes.map(m => `<button type="button" role="radio" data-mode="${m}">${MODES[m].tab}</button>`).join('')}</div>`
-      : '';
+  /* blocked (optional): { mode: why } for a way that can't be used here (a document with a digital signature can't go to sign): its tab shows, off, with why as its title. */
+  function showSend({ name = '', mode: firstMode = 'sign', modes = ['sign', 'share'], later = null, onSubmit, awake = () => true, wakingAfterMs = 4000, codeChannels = null, blocked = {} }) {
+    const seg = `<div class="sd-seg" role="radiogroup" aria-label="Cómo enviarlo">${['sign', 'share'].map(m => {
+      const why = !modes.includes(m) ? (blocked[m] ?? '') : '';
+      return `<button type="button" role="radio" data-mode="${m}"${why || !modes.includes(m) ? ` disabled aria-disabled="true" title="${esc(why)}"` : ''}>${MODES[m].tab}</button>`;
+    }).join('')}</div>`;
     const root = host.modal(`<h2>${MODES[firstMode].title}</h2>${seg}
       <div class="field"><label for="sendWho">${MODES[firstMode].who}</label><input id="sendWho" maxlength="80" autocomplete="off" placeholder="${MODES[firstMode].ph ?? ''}" value="${esc(name)}"></div>
       <div class="sd-code" id="sendCode" hidden>
@@ -129,7 +131,8 @@ export function createSendView(host) {
     }, () => {});
     tabs.forEach((tab, i) => {
       tab.onclick = () => {
-        if (locked()) return;
+        if (busy || tab.disabled || tab.dataset.mode === mode) return;
+        if (link.value) unsend(); // a link was made in the other way: it stays valid, and this way starts again
         picked = true;
         showError('');
         setMode(tab.dataset.mode);
@@ -138,6 +141,7 @@ export function createSendView(host) {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
         e.preventDefault();
         const next = tabs[(i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? tabs.length - 1 : 1)) % tabs.length];
+        if (next.disabled) return;
         next.focus();
         next.click();
       };
@@ -151,11 +155,19 @@ export function createSendView(host) {
 
     /* After the send: «Listo» with the link copied, or, if the clipboard did not take it, «Copiar enlace» again:
        the link exists now, so that click copies at once. Only if that fails too does it ask to copy it by hand. */
+    const unsend = () => {
+      link.value = '';
+      sent = false;
+      who.readOnly = false;
+      codeTo.readOnly = false;
+      root.querySelector('#sendLinkField').hidden = true;
+      cancel.hidden = false;
+      go.textContent = 'Copiar enlace';
+    };
     const showSent = copied => {
       who.readOnly = true;
       codeTo.readOnly = true;
       codeOn.disabled = true;
-      tabs.forEach(tab => { tab.disabled = true; });
       root.querySelector('#sendLinkField').hidden = false;
       cancel.hidden = true;
       if (copied === null) {

@@ -972,11 +972,15 @@ document.addEventListener('keydown',()=>{ leftPage=false; },true);
 let opener=null, dlgSeq=0;
 new MutationObserver(()=>{ if($('#layer').firstChild) return; const o=opener; opener=null; const a=document.activeElement;
   if(o?.isConnected&&(!a||a===document.body)) (o.closest('#addMenu')?fab:o).focus(); }).observe($('#layer'),{childList:true});
+const XICON='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
 function modal(html){
   endTool();
   const l=$('#layer'), a=document.activeElement; if(a&&a!==document.body&&!l.contains(a)) opener=a;
   l.innerHTML=`<div class="scrim"><div class="modal glass" role="dialog" aria-modal="true">${html}</div></div>`;
   const s=l.firstChild, t0=Date.now();
+  /* every window has the × of Descargar (top right, Cerrar): it does what the window's Cancelar does, or closes it as Esc does */
+  if(!s.querySelector('.dl-close')){ const m=s.firstChild; m.classList.add('has-x'); m.insertAdjacentHTML('afterbegin',`<button type="button" class="dl-close mx" aria-label="Cerrar" title="Cerrar">${XICON}</button>`);
+    m.firstChild.onclick=()=>{ const c=[...m.querySelectorAll('.actions button')].find(b=>!b.hidden&&!b.disabled&&b.offsetParent!==null&&/^(Cancelar|Volver|Cancel|Back)$/.test(b.textContent.trim())); if(c) c.click(); else close(); }; }
   const h=s.querySelector('.modal h2, .modal h1'); if(h){ h.id||=`dlgT${++dlgSeq}`; s.firstChild.setAttribute('aria-labelledby',h.id); } s.onclick=e=>{ if(e.target!==s||Date.now()-t0<=400) return; if(leftPage){ leftPage=false; return; } close(); };
   /* the initial focus is set once, a frame after opening, and never takes the focus from a field the person already touched or from one that has it */
   let touched=false; for(const n of ['pointerdown','focusin','input']) s.addEventListener(n,()=>{ touched=true; });

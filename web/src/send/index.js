@@ -241,6 +241,7 @@ export function startSend(host, deps = {}) {
     return view.showSend({
       name: cleanName(prefWho) || entry?.signer || '', mode: ways.mode, modes: ways.modes, later, onSubmit: submit, awake: isApiAwake, wakingAfterMs: WAKING_AFTER_MS,
       codeChannels: certified ? null : channelsOfCode(),
+      blocked: certified ? { sign: 'Tiene firma digital: otra firma la invalidaría' } : {},
     });
   }
 
