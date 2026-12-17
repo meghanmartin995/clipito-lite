@@ -690,7 +690,7 @@ $('#pages').addEventListener('click',e=>{
   // your own site signs at once, even with a text open (the pointerdown has just closed it); the other party's site says whose it is and offers to send it, never an empty text
   if(!placing&&!editingText&&!GROUP.size&&e.detail===1&&getSelection().isCollapsed&&(empty||onRule)){ const spot=spotClicked(e); if(spot){ e.stopPropagation(); if(!BUSY) signAtSpot(spot).catch(captureError); return; }
     const theirs=theirClicked(e); if(theirs){ e.stopPropagation(); theirSite(theirs.role); return; }
-    if(empty&&!BUSY&&!selPl) placing={t:'text'}; }
+    /* an empty spot starts nothing: a text is added only with + › Texto (17 Dec: a click on the page is often just a click) */ }
   if(!placing) return; const c=e.target.closest?.('.sheet .content'); if(!c){ cancelPlace(); return; }
   if(placing.sticky&&e.target.closest?.('.pl')){ cancelPlace(); return; } // a click on a placed item selects it and ends the row
   const i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement), [px,py]=localPct(c,e.clientX,e.clientY);

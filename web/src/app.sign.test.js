@@ -413,18 +413,11 @@ describe('clic en una zona vacía', () => {
   };
   const texts = () => placed(0).filter(e => e.querySelector('.pltext') || e.classList.contains('pltext') || e.dataset.t === 'text');
 
-  test('un clic en una zona vacía abre un texto en ese punto y Deshacer lo quita', async () => {
+  test('un clic en una zona vacía no añade nada: el texto se añade solo con + › Texto', async () => {
     await openPdfFile(await makePdf({ pages: 1 }), 'vacio.pdf', 1);
     expect(placed(0)).toHaveLength(0);
     click(sheetContent());
-    await vi.waitFor(() => expect(placed(0)).toHaveLength(1));
-    const edit = placed(0)[0].querySelector('.pltext');
-    expect(edit).not.toBeNull();
-    expect(placed(0)[0].dataset.p).toBe('0');
-    edit.textContent = 'Escrito aquí';
-    edit.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(placed(0)[0].textContent).toContain('Escrito aquí');
-    key('z');
+    await new Promise(r => setTimeout(r, 100));
     expect(placed(0)).toHaveLength(0);
   });
 
@@ -476,7 +469,7 @@ describe('clic en una zona vacía', () => {
 
   test('con un texto en edición o un elemento seleccionado, el clic no añade otro', async () => {
     await openPdfFile(await makePdf({ pages: 1 }), 'edicion.pdf', 1);
-    click(sheetContent());
+    await actions.run('add_item', { type: 'text', text: '' });
     await vi.waitFor(() => expect(placed(0)).toHaveLength(1));
     const edit = placed(0)[0].querySelector('.pltext');
     edit.textContent = 'a medias';
