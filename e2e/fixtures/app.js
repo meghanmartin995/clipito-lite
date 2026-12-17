@@ -65,11 +65,11 @@ export async function fillDetails(page, details = DETAILS) {
 /* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
 export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
-/* The question of the box that asks for one of the person's details (no window): «¿Cómo te llamas?» with none
+/* The question of the box that asks for one of the person's details (no window): «¿Tu nombre y apellidos?» with none
    saved, «¿Cuál es tu teléfono?» when others are, «Voy a usar …. ¿Vale?» with the saved ones, the list «Para rellenarlo
    necesito: …» for four or more (answered with Uno a uno here) and «¿Lo guardo para la próxima vez?» at the end (Guardar). */
 const QUESTION_OF = {
-  Nombre: ['¿Cómo te llamas?', '¿Cuál es tu nombre completo?'],
+  Nombre: ['¿Tu nombre y apellidos?', '¿Cuál es tu nombre completo?'],
   'DNI / NIE': ['¿Tu DNI o NIE?', '¿Cuál es tu DNI o NIE?'],
   Domicilio: ['¿Tu dirección?', '¿Cuál es tu dirección?'],
   Correo: ['¿Tu correo electrónico?', '¿Cuál es tu correo?'],

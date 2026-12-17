@@ -4,8 +4,8 @@ import { validId } from './service.js';
 
 /* With nothing saved: one short question per detail, saying what it is for when it is not obvious. */
 export const DETAIL_QUESTIONS = {
-  name: '¿Cómo te llamas?\nNombre y apellidos.', dni: '¿Tu DNI o NIE?', address: '¿Tu dirección?\nCalle, número y ciudad.',
-  email: '¿Tu correo electrónico?', phone: '¿Tu teléfono?', iban: '¿Tu IBAN?\nLa cuenta para los pagos.',
+  name: '¿Tu nombre y apellidos?', dni: '¿Tu DNI o NIE?', address: '¿Tu dirección?',
+  email: '¿Tu correo electrónico?', phone: '¿Tu teléfono?', iban: '¿Tu IBAN?',
 };
 /* With some saved: the one that is missing. */
 export const DETAIL_MISSING = {
@@ -16,8 +16,8 @@ export const DETAIL_PROMPTS = {
   name: 'Escribe tu nombre y apellidos', dni: 'Escribe tu DNI o NIE', address: 'Escribe tu dirección', email: 'Escribe tu correo', phone: 'Escribe tu teléfono', iban: 'Escribe tu IBAN',
 };
 export const DETAIL_QUESTIONS_EN = {
-  [DETAIL_QUESTIONS.name]: "What's your name?\nFirst and last name.", [DETAIL_QUESTIONS.dni]: 'Your DNI or NIE?', [DETAIL_QUESTIONS.address]: 'Your address?\nStreet, number and city.',
-  [DETAIL_QUESTIONS.email]: 'Your email?', [DETAIL_QUESTIONS.phone]: 'Your phone?', [DETAIL_QUESTIONS.iban]: 'Your IBAN?\nThe account for payments.',
+  [DETAIL_QUESTIONS.name]: 'Your full name?', [DETAIL_QUESTIONS.dni]: 'Your DNI or NIE?', [DETAIL_QUESTIONS.address]: 'Your address?',
+  [DETAIL_QUESTIONS.email]: 'Your email?', [DETAIL_QUESTIONS.phone]: 'Your phone?', [DETAIL_QUESTIONS.iban]: 'Your IBAN?',
   [DETAIL_MISSING.name]: "What's your full name?", [DETAIL_MISSING.dni]: "What's your DNI or NIE?",
   [DETAIL_MISSING.address]: 'Your address is missing. What is it?', [DETAIL_MISSING.email]: 'Your email is missing. What is it?',
   [DETAIL_MISSING.phone]: 'Your phone is missing. What is it?', [DETAIL_MISSING.iban]: 'Your IBAN is missing. What is it?',

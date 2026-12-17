@@ -468,7 +468,7 @@ export function startFill(host) {
 
   /* Asks in the chat for the details keys of a document, one message at a time. With saved ones: «Voy a usar …. ¿Vale?» with Usar and
      Cambiar (given: the keys the person just typed, which need no check), then «¿Cuál es tu teléfono?» for each missing one, saved
-     as they come. With none saved: only the questions the document needs, each short («¿Cómo te llamas? (nombre y apellidos)»), with
+     as they come. With none saved: only the questions the document needs, each short («¿Tu nombre y apellidos?»), with
      Saltar and Dejarlo así, and at the end «¿Lo guardo para la próxima vez?»: Tus datos keep them only on Guardar. A DNI/NIE or an email
      that does not look right is asked once more with a hint; the second answer goes in as it is. onEach(next) after every answer once the
      saved ones are accepted (each value shows on its line at once), onDone(next) at the end, onCancel() when the person stops. */
@@ -590,7 +590,7 @@ export function startFill(host) {
       ? [{ label: 'Está bien', fn: () => { if (live(a)) acceptOdd(a); } }, { label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.pendingOdd = null; a.skipped.add(key); a.hint = ''; askDetail(); } }]
       : [{ label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(key); a.hint = ''; a.ack = ''; askDetail(); } }, ...leave];
     // the first question says that everything can also come at once
-    const first = !a.hinted && left.length >= 2 && !a.ack;
+    const first = false; // the paste hint said once in the list of what is needed is enough
     if (first) a.hinted = true;
     // the question on its own line, then what helps with it (muted in the chat): the hint, what was just taken, that all can be pasted
     host.askInBox?.([question, a.hint, a.ack, first ? DETAILS_PASTE_HINT : ''].filter(Boolean).join('\n'), buttons, opts);

@@ -2,7 +2,7 @@
 import { expect, vi } from 'vitest';
 
 const KEYS = {
-  '¿Cómo te llamas?': 'name', '¿Tu DNI o NIE?': 'dni', '¿Tu dirección?': 'address',
+  '¿Tu nombre y apellidos?': 'name', '¿Tu DNI o NIE?': 'dni', '¿Tu dirección?': 'address',
   '¿Tu correo electrónico?': 'email', '¿Tu teléfono?': 'phone', '¿Tu IBAN?': 'iban',
   '¿Cuál es tu nombre completo?': 'name', '¿Cuál es tu DNI o NIE?': 'dni', '¿Cuál es tu dirección?': 'address',
   '¿Cuál es tu correo?': 'email', '¿Cuál es tu teléfono?': 'phone', '¿Cuál es tu IBAN?': 'iban',

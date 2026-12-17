@@ -242,13 +242,13 @@ describe('Rellenar por mí on real PDFs', () => {
       await open(await formPdf());
       await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
       await press();
-      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Cómo te llamas|necesito/));
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Tu nombre y apellidos|necesito/));
       if (detailChip('Uno a uno')) detailChip('Uno a uno').click();
-      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Cómo te llamas/));
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Tu nombre y apellidos/));
       typeInBox('rellénalo y fírmalo');
       await new Promise(r => setTimeout(r, 300));
       expect(spots().filter(([, v]) => /rell|firm/i.test(v))).toEqual([]);
-      expect(detailQuestion()).toMatch(/Cómo te llamas/);
+      expect(detailQuestion()).toMatch(/Tu nombre y apellidos/);
       typeInBox(ANA.d_name);
       await vi.waitFor(() => expect(spots()).toContainEqual(['name', ANA.d_name]));
     } finally {

@@ -24,11 +24,11 @@ export const SEND_ERRORS = {
 const MODES = {
   sign: {
     tab: 'Para que firme', title: 'Enviar a firmar', who: 'Quién firma', ph: 'Nombre de quien firma', link: 'Enlace para firmar', noName: 'Escribe quién firma',
-    note: 'Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.', copied: 'Enlace copiado. Mándaselo a quien firma.',
+    note: 'Firma desde el móvil, sin cuenta.', copied: 'Enlace copiado. Mándaselo a quien firma.',
   },
   share: {
     tab: 'Solo enviar', title: 'Enviar', who: 'Para quién', ph: 'Nombre de quien lo recibe', link: 'Enlace para ver', noName: 'Escribe para quién es',
-    note: 'Lo verá y podrá descargarlo durante 7 días.', copied: 'Enlace copiado. Caduca en 7 días.',
+    note: 'Caduca en 7 días.', copied: 'Enlace copiado. Caduca en 7 días.',
   },
 };
 
