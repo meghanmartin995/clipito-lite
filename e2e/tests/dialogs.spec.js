@@ -27,7 +27,7 @@ test('a dialog or a sheet covers the ask bar: it is opaque and on top', async ({
   const dialog = page.getByRole('dialog');
   // Rellenar por mí asks in the box now; the download window is a dialog over the bar
   await expect(async () => {
-    await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+    await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
     await expect(dialog).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 10_000 });
   expect(alphaOf(await dialog.evaluate(el => getComputedStyle(el).backgroundColor))).toBe(1);

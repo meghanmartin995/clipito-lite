@@ -162,7 +162,7 @@ test.describe('with a Touch ID authenticator with PRF', () => {
     await openPdf(page, secondCopy());
     await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+    await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
     const window = page.getByRole('dialog');
     await expect(window.getByRole('checkbox', { name: /^Firma digital · PRUEBA TOUCH/ })).toBeChecked();
     await window.getByRole('button', { name: 'Descargar', exact: true }).click();

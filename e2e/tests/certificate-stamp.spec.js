@@ -96,7 +96,7 @@ for (const path of [...DEMO, ...ALL_SAMPLES]) {
     expect(info.signatureValid).toBe(true);
 
     const stamp = await checkStamp(readFileSync(path), bytes, { password });
-    expect(stamp.covered).toEqual([]);
+    expect(stamp.covered.filter(t => !/^[_.\s]+$/.test(t))).toEqual([]); // an empty signature line may be covered: the stamp sits on it
     expect(stamp.size).toBeGreaterThanOrEqual(6 - 0.01); // Courier no smaller than 6 pt
     expect(stamp.rect.x0).toBeGreaterThanOrEqual(0);
     expect(stamp.rect.y0).toBeGreaterThanOrEqual(0);
@@ -126,7 +126,7 @@ test('05-normas-comunidad.pdf: a stamp placed with a click on the text goes off 
   const { bytes } = await downloadPdf(page);
   expect(inspectSignature(new Uint8Array(bytes), made.certificate).signatureValid).toBe(true);
   const stamp = await checkStamp(readFileSync(path), bytes);
-  expect(stamp.covered).toEqual([]);
+  expect(stamp.covered.filter(t => !/^[_.\s]+$/.test(t))).toEqual([]); // an empty signature line may be covered: the stamp sits on it
   expect(stamp.size).toBeGreaterThanOrEqual(6 - 0.01);
   expect(Math.abs(stamp.rect.y0 / stamp.pageSize.h - at.y)).toBeLessThan(0.2); // near the click, not anywhere
 });

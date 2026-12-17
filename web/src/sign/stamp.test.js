@@ -101,9 +101,13 @@ describe('fitStampAtPoint: at a click', () => {
     expect(g.s).toBeGreaterThanOrEqual(A4.min);
   });
 
-  test('a click on a line of underscores keeps off it: they are characters of the document', () => {
+  test('a click on an empty signature line puts the stamp on that line, clear of every other text', () => {
     const g = fitStampAtPoint({ page: 0, x: 12, y: 74 }, acta, A4);
-    expect(clear(g, acta)).toBe(true);
+    const rule = acta.filter(l => l.page === 0 && /^_{3,}$/.test(l.text)).sort((p, q) => Math.abs(p.y - 74) - Math.abs(q.y - 74))[0];
+    const b = box(g);
+    expect(b.y0 <= rule.y1 && b.y1 >= rule.y0).toBe(true);
+    expect(b.x0 < rule.x1 && b.x1 > rule.x).toBe(true);
+    expect(clear(g, acta.filter(l => l !== rule))).toBe(true);
   });
 });
 

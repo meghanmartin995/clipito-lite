@@ -124,7 +124,7 @@ export async function fillFirstTime(page, details = DETAILS, { side } = {}) {
 
 /* Downloads the open document as PDF through the download window; returns the parsed file. */
 export async function downloadPdf(page) {
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();

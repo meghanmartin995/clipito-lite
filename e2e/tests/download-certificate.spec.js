@@ -62,7 +62,7 @@ test('Firma digital in Descargar asks for the password at the signature site and
   await openPdf(page, copy);
   await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   const firma = dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ });
   await expect(firma).toBeVisible();
@@ -112,7 +112,7 @@ test('with a slow timestamp the signed PDF still downloads, and Firma digital st
   await openPdf(page, copy);
   await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ })).toBeChecked();
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
@@ -135,7 +135,7 @@ test('a document already signed with the certificate downloads its signed PDF wi
   await openApp(page);
   await openPdf(page, CONTRACT);
   await saveCertificate(page, api);
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ })).not.toBeChecked();
   const download = page.waitForEvent('download');

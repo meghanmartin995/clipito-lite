@@ -56,7 +56,7 @@ test('the placed stamp is the same picture, at the same size, in the downloaded 
   await expect(img).toHaveCount(1);
   const screen = await img.evaluate(el => ({ w: el.naturalWidth, h: el.naturalHeight, frac: el.getBoundingClientRect().width / el.closest('.sheet .content').getBoundingClientRect().width }));
 
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const download = page.waitForEvent('download');
   await dialog(page).getByRole('button', { name: 'Descargar', exact: true }).click();
   const doc = await PDFDocument.load(readFileSync(await (await download).path()));

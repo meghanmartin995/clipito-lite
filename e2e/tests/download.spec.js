@@ -31,7 +31,7 @@ async function photoPdf(testInfo) {
 
 const dialog = page => page.getByRole('dialog');
 const openWindow = async page => {
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   await expect(dialog(page).getByRole('heading', { name: 'Descargar' })).toBeVisible();
 };
 

@@ -182,7 +182,7 @@ function delIdx(idx){ idx=idx.filter(i=>S.pages[i]); if(!idx.length) return; if(
 function render(opts={}){
   const before={}; document.querySelectorAll('#rail .thumb').forEach(t=>before[t.dataset.id]=t.getBoundingClientRect().top);
   $('#doc').classList.toggle('quiet',!opts.enter);
-  const pg=$('#pages'), rail=$('#rail'); pg.innerHTML=''; rail.innerHTML='';
+  const pg=$('#pages'), rail=$('#rail'), keepY=opts.enter?null:pg.scrollTop; pg.innerHTML=''; rail.innerHTML=''; // the pages are drawn again where they were: placing something never moves the view
   S.pages.forEach((p,i)=>{
     const sh=document.createElement('div'); sh.className='sheet'+(p.rot&&!p.src?' r'+p.rot:''); EDIT=true; sh.innerHTML=`<div class="content">${p.src?'':pageHTML(p.id)}</div>`; EDIT=false; if(p.src){ realSheet(sh,p); fx?.decorate(sh,p,S); } applyEdits(sh,p.id); sh.firstElementChild.insertAdjacentHTML('beforeend',addsHTML(p,i)); pg.appendChild(sh); if(S.pages.length>1) pg.insertAdjacentHTML('beforeend',`<div class="pnum" aria-hidden="true">${i+1} / ${S.pages.length}</div>`);
     const t=document.createElement('div'); t.className='thumb'; t.draggable=true; t.dataset.i=i; t.dataset.id=p.id; sh.dataset.id=p.id;
@@ -204,6 +204,7 @@ function render(opts={}){
   add.addEventListener('dragleave',()=>add.classList.remove('over'));
   add.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();add.classList.remove('over');const f=e.dataTransfer.files[0]; if(f) addFile(f);});
   rail.appendChild(add);
+  if(keepY){ pg.scrollTop=keepY; requestAnimationFrame?.(()=>{ if(Math.abs(pg.scrollTop-keepY)>1&&pg.scrollTop<keepY) pg.scrollTop=keepY; }); }
   bindDrag();
   [...SELP].forEach(id=>{ if(!S.pages.some(p=>String(p.id)===id)) SELP.delete(id); }); paintPicks();
   setMain();
