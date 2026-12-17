@@ -16,11 +16,11 @@ function setup() {
 
 describe('nextFor', () => {
   test('each state names its next step in the placeholder and offers one or two chips', () => {
-    expect(nextFor('fill').placeholder).toBe('Escribe «rellénalo» o pregunta lo que quieras');
+    expect(nextFor('fill').placeholder).toBe('Pregunta o pide algo sobre el documento');
     expect(nextFor('fill').chips.map(c => c.label)).toEqual(['Rellenar', 'Firmar']);
-    expect(nextFor('sign').placeholder).toBe('Escribe aquí…'); // the chips ask; the field stays neutral
+    expect(nextFor('sign').placeholder).toBe('Pide algo o pulsa Firmar'); // the chips ask; the field stays neutral
     expect(nextFor('sign').chips.map(c => c.label)).toEqual(['Firmar', 'Enviar']);
-    expect(nextFor('download').placeholder).toBe('Escribe aquí…');
+    expect(nextFor('download').placeholder).toBe('Pide algo o pulsa Descargar');
     expect(nextFor('download', { canSend: false }).chips.map(c => c.label)).toEqual(['Descargar']);
     for (const mode of ['fill', 'missing', 'sign', 'send', 'download']) expect(nextFor(mode).chips.length).toBeLessThanOrEqual(2);
   });
@@ -36,7 +36,7 @@ describe('createNextStep', () => {
   test('shows the placeholder and the chips, and a chip sends its request', () => {
     const { next, send, input } = setup();
     next.show(nextFor('fill'));
-    expect(input.placeholder).toBe('Escribe «rellénalo» o pregunta lo que quieras');
+    expect(input.placeholder).toBe('Pregunta o pide algo sobre el documento');
     expect(document.querySelector('#nextStep').hidden).toBe(true); // before the first step the chat is only the field
     next.show(nextFor('sign'));
     expect(document.querySelector('#nextStep .nsline').textContent).toBe('¿Lo firmas tú o se lo envías a alguien?');
@@ -101,5 +101,13 @@ describe('createNextStep', () => {
     next.ask('¿Firmas como A o como B?', [{ label: 'arrendador', fn: vi.fn() }], close);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(close).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('nextFor after sending to sign', () => {
+  test('says it was sent, and that it came back signed', () => {
+    expect(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }).line).toBe('Enviado a Andrés Soto. Te aviso cuando lo firme.');
+    expect(nextFor('download', { theirs: 'signed', who: 'Andrés Soto' }).line).toBe('Andrés Soto lo ha firmado. ¿Lo descargas?');
+    expect(nextFor('download', { theirs: 'signed', who: 'Andrés Soto' }).chips.map(c => c.label)).toEqual(['Descargar']);
   });
 });

@@ -13,12 +13,14 @@ export const NEXT_EN = {
   'Enviar': 'Send',
   'Descargar': 'Download',
   'Abre un documento para empezar': 'Open a document to start',
-  'Escribe «rellénalo» o pregunta lo que quieras': 'Type “fill it” or ask anything',
+  'Pregunta o pide algo sobre el documento': 'Ask or request anything about the document',
   'Escribe el dato que falta': 'Type the missing detail',
   '¿Lo firmas o lo envías?': 'Sign it or send it?',
   'Descárgalo o envíalo': 'Download it or send it',
   'Escribe aquí…': 'Type here…',
-  'Elige o escríbelo aquí': 'Pick one or type it here',
+  'Elige una opción o escríbela': 'Pick one or type it',
+  'Pide algo o pulsa Firmar': 'Ask something or press Sign',
+  'Pide algo o pulsa Descargar': 'Ask something or press Download',
   '¿Lo firmas tú o se lo envías a alguien?': 'Will you sign it or send it to someone?',
   '¿Lo firmas?': 'Will you sign it?',
   'Firmado. ¿Lo descargas o lo envías?': 'Signed. Download it or send it?',
@@ -31,13 +33,17 @@ const FILL = { label: 'Rellenar', request: 'Rellénalo', action: 'fill' };
 const SIGN = { label: 'Firmar', request: 'Fírmalo', action: 'sign' };
 const SEND = { label: 'Enviar', request: 'Envíalo a firmar', action: 'send' };
 const DOWNLOAD = { label: 'Descargar', request: 'Descárgalo', action: 'download' };
-export function nextFor(mode, { canSend = true, photo = false } = {}) {
+export function nextFor(mode, { canSend = true, photo = false, theirs = '', who = '' } = {}) {
   const withSend = list => list.filter(c => canSend || c !== SEND);
-  if (mode === 'fill') return { placeholder: 'Escribe «rellénalo» o pregunta lo que quieras', line: '', chips: [FILL, SIGN] };
+  // sent to sign: the chat says so, and says it again when it comes back signed
+  const name = String(who || '').trim() || 'La otra persona';
+  if (theirs === 'waiting') return { placeholder: 'Pide algo o pulsa Descargar', line: `Enviado a ${name}. Te aviso cuando lo firme.`, chips: [DOWNLOAD] };
+  if (theirs === 'signed') return { placeholder: 'Pide algo o pulsa Descargar', line: `${name} lo ha firmado. ¿Lo descargas?`, chips: [DOWNLOAD] };
+  if (mode === 'fill') return { placeholder: 'Pregunta o pide algo sobre el documento', line: '', chips: [FILL, SIGN] };
   if (mode === 'missing') return { placeholder: 'Escribe el dato que falta', line: '', chips: [SIGN] };
-  if (mode === 'sign') return { placeholder: 'Escribe aquí…', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };
-  if (mode === 'send') return { placeholder: 'Escribe aquí…', line: 'Firmado. ¿Lo descargas o lo envías?', chips: [SEND, DOWNLOAD] };
-  return { placeholder: 'Escribe aquí…', line: photo ? '' : canSend ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
+  if (mode === 'sign') return { placeholder: 'Pide algo o pulsa Firmar', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };
+  if (mode === 'send') return { placeholder: 'Pide algo o pulsa Descargar', line: 'Firmado. ¿Lo descargas o lo envías?', chips: [SEND, DOWNLOAD] };
+  return { placeholder: 'Pide algo o pulsa Descargar', line: photo ? '' : canSend ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
 }
 
 /* root: the document; convo: the conversation view (its ask and endAsk); send(request, action): the box sends a chip's request;
@@ -74,13 +80,13 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
   const QUESTION = { 'Firmado.': 'Firmado. ¿Lo descargas o lo envías?', 'Ahora, la firma.': 'Ahora, la firma. ¿Lo firmas tú o se lo envías a alguien?' };
   function show(next) {
     last = next;
-    input.placeholder = asked ? 'Elige o escríbelo aquí' : next.placeholder;
+    input.placeholder = asked ? 'Elige una opción o escríbela' : next.placeholder;
     paint(next);
     // the next step is a message of the chat, with its chips, once per state (never a row above the box)
     const key = next.line ? next.line + next.chips.map(c => c.label).join() : '';
     if (!key || asked || key === posted) return;
     // another question is still open in the chat (¿Lo guardo…?, a detail): the next step waits until it is answered
-    if (!show.settled || document.querySelector('.askthread .convo-ask .convo-chips button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
+    if (!show.settled || document.querySelector('.askthread .convo-ask .convo-chips button, #askOut .guide .guidebtns button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
     posted = key; show.settled = false;
     convo.ask?.(QUESTION[next.line] || next.line, next.chips.map(chip => ({ label: chip.label, fn: () => { convo.endAsk?.({ answered: true }); send(chip.request, chip.action); } })), '');
   }
@@ -94,7 +100,7 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     row.hidden = true;
     convo.ask(text, options.map(option => ({ label: option.label, fn: () => answer(option, capital(option.label)) })), pending());
     asked.text = text;
-    input.placeholder = 'Elige o escríbelo aquí';
+    input.placeholder = 'Elige una opción o escríbela';
     return end;
   }
 

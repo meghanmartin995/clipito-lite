@@ -159,7 +159,7 @@ function setMain(){
   /* the new label slides in only on a page that is shown: a hidden tab does not run the animation, and its first frame would leave the pill empty when it comes back (QA 16 Dec, 05-normas) */
   $('#main').classList.remove('swap'); if(lastLabel&&lastLabel!==L[0]&&document.visibilityState==='visible'){ void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
-  showNext(mainMode,{canSend:LATER.send,photo:!!S.photo}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
+  showNext(mainMode,{canSend:LATER.send,photo:!!S.photo,theirs:isReal()&&mainMode!=='fill'?S.theirs:'',who:S.who}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
 }
 function toMissing(){ const b=document.querySelector('#pages .blank.missing')||[...document.querySelectorAll('#pages .blank[data-k]')].find(x=>!x.textContent.trim()&&NEED.some(([n])=>n===x.dataset.k)); if(!b) return; b.scrollIntoView({behavior:scrollBehavior(),block:'center'}); b.classList.add('hl'); setTimeout(()=>b.classList.remove('hl'),1500); b.focus(); }
 const SELP=new Set(); let lastPick=null;
@@ -1050,7 +1050,8 @@ function askConsent(then){
 /* Her signature (Tu firma opens on Dibujar if she has none), at her site, and the document back to who sent it, as /firmar/ sends it. */
 async function returnSigned(){
   if(!signingHere()||SIGNER.busy) return;
-  if(!sigSaved) return openSigPad({then:()=>returnSigned(),mode:'draw',label:'Firmar y devolver'});
+  // whoever signs here draws their own signature: never the one saved in this browser (the sender's, when both use the same computer)
+  if(!SIGNER.drawn){ const back={mySig,SIGTXT,INK,sigSaved}; return openSigPad({then:()=>{ if(!SIGNER) return; SIGNER.drawn=true; SIGNER.restore=()=>{ ({mySig,SIGTXT,INK,sigSaved}=back); }; returnSigned(); },mode:'draw',label:'Firmar y devolver',signer:true}); }
   if(!SIGNER.consent) return askConsent(()=>{ if(SIGNER) SIGNER.consent=true; returnSigned(); });
   const sg=SIGNER, all=S.pages.filter(p=>p.src);
   sg.busy=true; $('#main').disabled=true; toast('Enviando…');
@@ -1072,7 +1073,7 @@ async function returnSigned(){
   }catch(e){ captureError(e); result={ok:false,reason:'bad_document'}; }
   sg.busy=false; $('#main').disabled=false;
   if(!result.ok){ $('.toast')?.remove(); return toast(SIGNING_FAILED[result.reason]??SIGNING_FAILED.network); } // nothing she did is lost
-  sg.done=true; $('.toast')?.remove();
+  sg.done=true; $('.toast')?.remove(); sg.restore?.(); // the signature of this browser is the sender's again
   let opened=null; try{ opened=await openPdf(new File([result.bytes],`${NAMES[sg.key]}.pdf`,{type:'application/pdf'}),{askPassword:async()=>null}); removeUnusedSources([opened.srcId]).catch(()=>{}); }catch(e){ captureError(e); }
   if(opened&&curDoc===sg.key){ Object.assign(S,{pages:opened.pages,fills:{},pdfEdits:{},textEdits:{},stage:'done'}); past=[]; future=[]; depth=0; SELP.clear(); lastPick=null; render({enter:true}); }
   setMain(); paintSend();
@@ -1143,15 +1144,15 @@ function openSigPad(opts={}){
     <div class="seg3" role="tablist"><button type="button" class="on" data-m="draw">Dibujar</button><button type="button" data-m="write">Escribir</button>${phoneTabOffered()?'<button type="button" id="phoneBtn" data-m="phone">Móvil</button>':''}${LATER.cert&&opts.then&&!signingHere()?'<button type="button" data-m="cert">Certificado</button>':''}</div>
     <div id="sigBody"></div>
     <div class="inks" id="inks"><span class="muted">Tinta</span><button type="button" class="ink${INK==='#1f2a6b'?' on':''}" data-c="#1f2a6b" style="--c:#1f2a6b" aria-label="Azul" title="Azul"></button><button type="button" class="ink${INK==='#1c1b22'?' on':''}" data-c="#1c1b22" style="--c:#1c1b22" aria-label="Negro" title="Negro"></button></div>
-    <div class="actions">${sigSaved?'<button class="btn g" type="button" id="pdel" style="margin-right:auto">Borrar firma</button>':''}<button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
+    <div class="actions">${sigSaved&&!opts.signer?'<button class="btn g" type="button" id="pdel" style="margin-right:auto">Borrar firma</button>':''}<button class="btn g" type="button" id="px">Cancelar</button><button class="btn primary" type="button" id="ps">${opts.label||(opts.then?'Firmar':'Guardar')}</button></div>`);
   let mode='draw', p=null, ink=INK, certP=null, phoneH=null; const ps=s.querySelector('#ps'), body=s.querySelector('#sigBody');
   // Borrar firma: the saved signature leaves this browser (initials and stamp stay); signatures already on pages stay until she removes them
   s.querySelector('#pdel')?.addEventListener('click',()=>{ mySig=null; SIGTXT=''; sigSaved=false; try{ const k='clipito.signing', v=JSON.parse(localStorage.getItem(k)||'{}'); delete v.signature; localStorage.setItem(k,JSON.stringify(v)); }catch{} phoneH?.stop(); close(); render(); toast('Firma borrada de este navegador'); });
-  const finish=(msg)=>{ phoneH?.stop(); INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
+  const finish=(msg)=>{ phoneH?.stop(); INK=ink; sigSaved=true; close(); render(); if(opts.then) opts.then(); else if(S.mine==='sig') toast(S.theirs==='signed'?`${WHO} no ha visto este cambio`:'Firma cambiada'); else toast(msg); if(!opts.signer) rememberSignature({text:SIGTXT,png:mySig,ink:INK}); };
   const show=m=>{ phoneH?.stop(); phoneH=null; mode=m; s.querySelectorAll('.seg3 button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); s.querySelector('#inks').hidden=m==='phone'||m==='cert'; ps.hidden=false; ps.textContent=opts.label||(opts.then?'Firmar':'Guardar');
     if(m==='cert'){ if(S.theirs==='waiting'&&!opts.certAsked){ close(); certAskFirst().then(ok=>{ if(!ok) return; openSigPad({...opts,certAsked:true}); $('#layer .seg3 [data-m="cert"]')?.click(); }); return; } // the question shows over the page, so the window closes and opens again on the tab
       certP=certificatePanel(body,ps,null); return; }
-    if(m==='write'){ body.innerHTML=`<div class="field"><label for="sigTxt">Tu nombre</label><input id="sigTxt" value="${esc(SIGTXT||ME.name||S.fields.name||'')}" placeholder="Tu nombre y apellidos"></div><div class="sigprev" id="sigPrev"></div>`; const i=body.querySelector('#sigTxt'), pv=body.querySelector('#sigPrev'); const up=()=>{ pv.textContent=i.value||' '; pv.style.color=ink; fitSig(pv); ps.disabled=!i.value.trim(); }; up(); document.fonts?.ready.then(()=>{ if(pv.isConnected) fitSig(pv); }); i.oninput=up; i.focus(); }
+    if(m==='write'){ body.innerHTML=`<div class="field"><label for="sigTxt">Tu nombre</label><input id="sigTxt" value="${esc(opts.signer?'':SIGTXT||ME.name||S.fields.name||'')}" placeholder="Tu nombre y apellidos"></div><div class="sigprev" id="sigPrev"></div>`; const i=body.querySelector('#sigTxt'), pv=body.querySelector('#sigPrev'); const up=()=>{ pv.textContent=i.value||' '; pv.style.color=ink; fitSig(pv); ps.disabled=!i.value.trim(); }; up(); document.fonts?.ready.then(()=>{ if(pv.isConnected) fitSig(pv); }); i.oninput=up; i.focus(); }
     if(m==='draw'){ body.innerHTML=`<div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div>`; p=pad(body.querySelector('#mp'),()=>{ body.querySelector('#mp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true,ink); requestAnimationFrame(p.size); ps.disabled=true; }
     if(m==='phone'){ ps.hidden=true; phoneH=send.phoneTab(body,url=>{ phoneH=null; mySig=url; finish('Firma del móvil guardada'); }); } // the phone draws it; it arrives as the signature drawn here
   };

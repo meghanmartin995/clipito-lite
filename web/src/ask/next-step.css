@@ -8,7 +8,7 @@
 .ask .convo-chips button::first-letter{text-transform:uppercase} /* «Arrendatario»: the party as the document names it, capitalised */
 .ask .convo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 /* before the first step the box is the thing to look at: the same ring as when it has the focus */
-.ask.first .askform,.ask.asking .askform{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 12px 32px -8px rgba(0,0,0,.55)}
+.ask.first .askform,.ask.asking .askform{box-shadow:0 0 0 1px var(--accent),0 12px 32px -8px rgba(0,0,0,.55)}
 /* touch screens: 44 px tap areas and a 16 px field (iOS does not zoom), with the same look; desktop is unchanged */
 @media (pointer:coarse){
   .ask .askform input{font-size:16px;height:44px;margin:-6px 0}
@@ -21,7 +21,7 @@
 }
 /* phones: the pages leave room for the chat at their end */
 @media (max-width:720px){
-  #doc:has(.ask.has-thread) .pages{padding-bottom:45vh}
+  #doc:has(.ask.has-thread) .pages{padding-bottom:max(45vh,calc(var(--ask-h,0px) + 40px))}
 }
 
 /* the next step lives in the chat thread only: no row of chips above the box */

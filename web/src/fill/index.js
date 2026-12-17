@@ -528,7 +528,7 @@ export function startFill(host) {
         { label: SAVE_YES, fn: () => { if (!live(a)) return; keepGiven(a); finishDetails(a); } },
         { label: SAVE_NO, fn: () => { if (!live(a)) return; a.hadSaved = true; finishDetails(a); } },
       ], opts);
-      host.placeholder?.('');
+      host.placeholder?.('Responde sí o no');
       return;
     }
     const left = missingNow();

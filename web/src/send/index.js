@@ -23,7 +23,7 @@ export { PROBLEMS as SIGNING_PROBLEMS, SEND_FAILED as SIGNING_FAILED } from './s
 export const recordPdf = (record, { lang = 'es' } = {}) => recordPagePdf(record, { lang });
 
 const DEFAULT_API_URL = 'http://localhost:8000';
-const POLL_MS = 20_000;
+const POLL_MS = 10_000;
 const STAGGER_MS = 1000; // between two requests of one round in Archivos
 
 /* The client, marking the API awake on any answer from it, even an error; a network failure says nothing. */
@@ -323,14 +323,16 @@ export function startSend(host, deps = {}) {
     timer = null;
     watched = null;
     globalThis.document?.removeEventListener('visibilitychange', onVisible);
+    globalThis.removeEventListener?.('focus', onVisible);
   }
 
-  /* Looks at the state of the file's send every 20 s and when the tab comes back, until there is an answer; watch(null) stops. */
+  /* Looks at the state of the file's send every 10 s and when the tab comes back, until there is an answer; watch(null) stops. */
   function watch(fileId, { now = true } = {}) {
     stop();
     if (entryOf(fileId)?.status !== 'waiting') return;
     watched = fileId;
     globalThis.document?.addEventListener('visibilitychange', onVisible);
+    globalThis.addEventListener?.('focus', onVisible); // back to this tab or window: look at once
     timer = setInterval(check, pollMs);
     if (now) check();
   }

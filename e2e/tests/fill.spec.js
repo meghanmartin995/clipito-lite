@@ -29,7 +29,7 @@ test('the box shows the first step and its Rellenar chip fills, kept as a turn o
   await openApp(page);
   await openPdf(page, FORM);
   const box = page.locator('#askIn');
-  await expect(box).toHaveAttribute('placeholder', 'Escribe «rellénalo» o pregunta lo que quieras');
+  await expect(box).toHaveAttribute('placeholder', 'Pregunta o pide algo sobre el documento');
   const chips = page.locator('#nextStep button');
   await expect(chips).toHaveText(['Rellenar', 'Firmar']);
   await chips.first().click();

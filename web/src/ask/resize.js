@@ -13,7 +13,7 @@ export function setupThreadResize(root = document) {
   box.prepend(grip);
   const apply = h => {
     if (h == null) { thread.style.removeProperty('max-height'); thread.style.removeProperty('height'); return; }
-    const max = Math.max(0, innerHeight - 180);
+    const max = Math.max(0, innerHeight - 52 - 16 - 120); // under the top bar, with the field below
     const v = Math.min(Math.max(0, h), max);
     thread.style.maxHeight = thread.style.height = `${v}px`;
     thread.style.paddingBottom = v < 8 ? '0' : '';
@@ -32,5 +32,10 @@ export function setupThreadResize(root = document) {
     grip.addEventListener('pointerup', up, { once: true });
     grip.addEventListener('pointercancel', up, { once: true });
   });
+  // the pages know how tall the panel is (--ask-h): they leave that room at their end and scroll what they show above it
+  if (typeof ResizeObserver === 'function') {
+    const panel = box.querySelector('.askpanel') ?? box;
+    new ResizeObserver(() => { root.documentElement.style.setProperty('--ask-h', `${Math.round(panel.getBoundingClientRect().height)}px`); }).observe(panel);
+  }
   grip.addEventListener('dblclick', () => { apply(null); try { sessionStorage.removeItem(KEY); } catch {} });
 }

@@ -23,11 +23,11 @@ export const SEND_ERRORS = {
 /* The words of the window Enviar in each way. */
 const MODES = {
   sign: {
-    tab: 'Para que firme', title: 'Enviar a firmar', who: 'Quién firma', link: 'Enlace para firmar', noName: 'Escribe quién firma',
+    tab: 'Para que firme', title: 'Enviar a firmar', who: 'Quién firma', ph: 'Nombre de quien firma', link: 'Enlace para firmar', noName: 'Escribe quién firma',
     note: 'Mándaselo por WhatsApp o correo. Firma desde el móvil, sin cuenta.', copied: 'Enlace copiado. Mándaselo a quien firma.',
   },
   share: {
-    tab: 'Solo enviar', title: 'Enviar', who: 'Para quién', link: 'Enlace para ver', noName: 'Escribe para quién es',
+    tab: 'Solo enviar', title: 'Enviar', who: 'Para quién', ph: 'Nombre de quien lo recibe', link: 'Enlace para ver', noName: 'Escribe para quién es',
     note: 'Lo verá y podrá descargarlo durante 7 días.', copied: 'Enlace copiado. Caduca en 7 días.',
   },
 };
@@ -51,7 +51,7 @@ export function createSendView(host) {
       ? `<div class="sd-seg" role="radiogroup" aria-label="Cómo enviarlo">${modes.map(m => `<button type="button" role="radio" data-mode="${m}">${MODES[m].tab}</button>`).join('')}</div>`
       : '';
     const root = host.modal(`<h2>${MODES[firstMode].title}</h2>${seg}
-      <div class="field"><label for="sendWho">${MODES[firstMode].who}</label><input id="sendWho" maxlength="80" autocomplete="off" value="${esc(name)}"></div>
+      <div class="field"><label for="sendWho">${MODES[firstMode].who}</label><input id="sendWho" maxlength="80" autocomplete="off" placeholder="${MODES[firstMode].ph ?? ''}" value="${esc(name)}"></div>
       <div class="sd-code" id="sendCode" hidden>
         <label class="sd-code-on"><input type="checkbox" id="sendCodeOn"><span>Pedir un código para firmar</span></label>
         <button type="button" class="sd-tip" id="sendCodeTip" aria-label="Cuándo usarlo" aria-describedby="sendCodeTipText" aria-expanded="false">${INFO_ICON}</button>
@@ -80,6 +80,7 @@ export function createSendView(host) {
       const words = MODES[mode];
       root.querySelector('h2').textContent = words.title;
       root.querySelector('label[for="sendWho"]').textContent = words.who;
+      root.querySelector('#sendWho').placeholder = words.ph ?? '';
       root.querySelector('label[for="sendLink"]').textContent = words.link;
       note.textContent = words.note;
       paintCode();

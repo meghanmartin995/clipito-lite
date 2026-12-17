@@ -140,8 +140,10 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   }
   if (typeof MutationObserver === 'function') {
     // a new message of the app (#askOut) or a new next step opens the thread again and shows it at its end
-    const seen = () => {
-      if (shownOut() || shownNext()) folded = false;
+    // only a message that is new opens a hidden thread again; a line that changes in place (a status, a count) leaves it hidden
+    const seen = records => {
+      const added = (records ?? []).some(r => [...r.addedNodes].some(n => n.nodeType === 1) || (r.type === 'attributes' && !r.target.hidden));
+      if (added && (shownOut() || shownNext())) folded = false;
       layout();
       toBottom();
     };
@@ -364,8 +366,11 @@ export function createConversationView(root = document, { lang = 'es', stepNames
       // a question of the app stays as its first line; its hint is for the moment it is asked
       note('app', card.classList.contains('guide') ? String(el?.dataset.text ?? el?.textContent ?? '').split('\n')[0] : el?.textContent ?? '');
     }
-    const line = nextRow && !nextRow.hidden ? nextRow.querySelector('.nsline')?.textContent : '';
-    if (line) note('app', line);
+    const line = nextRow && !nextRow.hidden ? nextRow.querySelector('.nsline')?.textContent ?? '' : '';
+    // the next step was already posted as a question of the chat: it is not kept a second time («Rellenado. ¿Lo firmas…?»)
+    const bare = line.replace(/^Rellenado\. /, '');
+    const said = t => t === line || t === bare;
+    if (line && !notes.slice(-6).some(n => n.who === 'app' && said(n.text)) && !said(asking?.text ?? '')) note('app', line);
   }
 
   /* A request starts: its bubble shows at once, before what it leads to (the details asked by a fill, its end). */
@@ -412,6 +417,11 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   function ask(text, options, request = '') {
     const active = root.activeElement;
     askedFrom = active && active !== root.body && !wrap.contains(active) ? active : askedFrom;
+    // the same next step she just answered (a chip, then the same state again) is not asked a second time
+    const lastApp = [...notes].reverse().find(n => n.who === 'app');
+    if (!asking && !request && lastApp?.text === text && notes.at(-1)?.who === 'me' && !pending) return;
+    // a question left unanswered when another comes stays in the thread as a line, without its chips
+    if (asking && asking.text !== text) { seq += 1; notes.push({ at: seq, who: 'app', text: asking.text }); }
     asking = { text, options, request };
     folded = false;
     render();

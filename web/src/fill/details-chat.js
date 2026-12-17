@@ -13,7 +13,7 @@ export const DETAIL_MISSING = {
   email: '¿Cuál es tu correo?', phone: '¿Cuál es tu teléfono?', iban: '¿Cuál es tu IBAN?',
 };
 export const DETAIL_PROMPTS = {
-  name: 'Nombre y apellidos', dni: 'DNI o NIE', address: 'Calle, número y ciudad', email: 'nombre@correo.es', phone: 'Tu teléfono', iban: 'ES00 0000 0000 …',
+  name: 'Escribe tu nombre y apellidos', dni: 'Escribe tu DNI o NIE', address: 'Escribe tu dirección', email: 'Escribe tu correo', phone: 'Escribe tu teléfono', iban: 'Escribe tu IBAN',
 };
 export const DETAIL_QUESTIONS_EN = {
   [DETAIL_QUESTIONS.name]: "What's your name?\nFirst and last name.", [DETAIL_QUESTIONS.dni]: 'Your DNI or NIE?', [DETAIL_QUESTIONS.address]: 'Your address?\nStreet, number and city.',
@@ -21,7 +21,7 @@ export const DETAIL_QUESTIONS_EN = {
   [DETAIL_MISSING.name]: "What's your full name?", [DETAIL_MISSING.dni]: "What's your DNI or NIE?",
   [DETAIL_MISSING.address]: 'Your address is missing. What is it?', [DETAIL_MISSING.email]: 'Your email is missing. What is it?',
   [DETAIL_MISSING.phone]: 'Your phone is missing. What is it?', [DETAIL_MISSING.iban]: 'Your IBAN is missing. What is it?',
-  'Nombre y apellidos': 'First and last name', 'DNI o NIE': 'DNI or NIE', 'Calle, número y ciudad': 'Street, number and city', 'Tu teléfono': 'Your phone',
+  'Escribe tu nombre y apellidos': 'Type your full name', 'Escribe tu DNI o NIE': 'Type your DNI or NIE', 'Escribe tu dirección': 'Type your address', 'Escribe tu correo': 'Type your email', 'Escribe tu teléfono': 'Type your phone', 'Escribe tu IBAN': 'Type your IBAN',
 };
 
 const LABELS = [

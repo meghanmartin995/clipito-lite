@@ -417,7 +417,7 @@ svg{flex:none}
 .ask .askpanel{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:24px;pointer-events:auto}
 .ask .askthread,.ask .convo-top{display:none}
 .ask.has-thread .askpanel{background:var(--surface);border-radius:20px;box-shadow:0 0 0 1px var(--line-strong),0 16px 40px -10px rgba(0,0,0,.6);animation:up2 .2s var(--ease-out)}
-.ask.has-thread .askpanel:focus-within{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 16px 40px -10px rgba(0,0,0,.6)}
+.ask.has-thread .askpanel:focus-within{box-shadow:0 0 0 1px var(--accent),0 16px 40px -10px rgba(0,0,0,.6)}
 .ask.has-thread .convo-top:not([hidden]){display:flex;justify-content:flex-end;gap:2px;padding:6px 8px 0}
 .ask .convo-top button{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ask .convo-top button:hover{color:var(--text);background:var(--fill)}
@@ -629,3 +629,8 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .convo-ans .convo-list-items + .convo-line{color:var(--muted);font-weight:400}
 .convo-chips{display:flex;flex-wrap:wrap;gap:6px}
 .convo-chips button{height:30px;padding:0 13px;font-size:13px;font-weight:500;border-radius:999px}
+
+/* the thread is a conversation: no log-like row of the steps a request ran («✓ Rellenar los huecos») */
+.convo-steps{display:none}
+/* the pages always leave room for the chat panel at their end, and what scrolls into view stops above it */
+#doc .pages{padding-bottom:max(150px,calc(var(--ask-h,0px) + 40px));scroll-padding-bottom:calc(var(--ask-h,0px) + 24px)}
