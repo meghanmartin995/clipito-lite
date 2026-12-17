@@ -33,7 +33,16 @@ const INIT = ({ touch }) => {
     const move = (x, y) => { c.style.transform = `translate(${x - hot}px,${y - hot}px)`; };
     addEventListener('pointermove', e => move(e.clientX, e.clientY), true);
     addEventListener('mousemove', e => move(e.clientX, e.clientY), true);
-    addEventListener('pointerdown', () => { c.style.scale = touch ? '0.8' : '0.86'; if (touch) c.style.opacity = '1'; }, true);
+    addEventListener('pointerdown', e => {
+      c.style.scale = touch ? '0.8' : '0.86'; if (touch) c.style.opacity = '1';
+      if (touch) return;
+      // a quiet ring where the click lands
+      const r = document.createElement('div');
+      Object.assign(r.style, { position: 'fixed', left: e.clientX - 14 + 'px', top: e.clientY - 14 + 'px', width: '28px', height: '28px', borderRadius: '50%',
+        border: '1.5px solid rgba(255,255,255,.7)', boxSizing: 'border-box', pointerEvents: 'none', zIndex: 2147483646 });
+      document.documentElement.appendChild(r);
+      r.animate([{ transform: 'scale(.4)', opacity: .9 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => r.remove();
+    }, true);
     addEventListener('pointerup', () => { c.style.scale = '1'; if (touch) setTimeout(() => { c.style.opacity = '0'; }, 220); }, true);
     // keep the pointer above dialogs moved to the top layer
     setInterval(() => { if (document.documentElement.lastElementChild !== c) document.documentElement.appendChild(c); }, 300);
@@ -75,7 +84,7 @@ export class Rec {
   async start(dir) {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
-    Object.assign(this, { dir, frames: [], cues: [], marks: [], pending: [], t0: null, lag: 0, wall0: Date.now() });
+    Object.assign(this, { dir, frames: [], cues: [], marks: [], zooms: [], pending: [], t0: null, lag: 0, wall0: Date.now(), cut: 0, paused: null, held: null });
     if (!this.touch) await this.p.mouse.move(this.mouse.x, this.mouse.y);
     const w = this.view.width * this.view.scale, h = this.view.height * this.view.scale;
     await this.cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: w, maxHeight: h, everyNthFrame: 1 });
@@ -89,18 +98,35 @@ export class Rec {
     if (!this.recording) return;
     const ts = metadata.timestamp;
     if (this.t0 === null) { this.t0 = ts; this.lag = (Date.now() - this.wall0) / 1000; }
+    if (this.paused !== null) { this.held = data; return; } // a wait that is cut out: keep only the last picture
+    this.#push(data, ts - this.t0 - this.cut);
+  }
+  #push(data, t) {
     const name = `f${String(this.frames.length).padStart(6, '0')}.jpg`;
-    this.frames.push({ name, t: ts - this.t0 });
+    this.frames.push({ name, t: Math.max(t, this.frames.at(-1)?.t ?? 0) });
     this.pending.push(fs.promises.writeFile(path.join(this.dir, name), Buffer.from(data, 'base64')));
   }
-  now() { return this.recording ? (Date.now() - this.wall0) / 1000 - (this.lag || 0) : 0; }
+  now() { return this.recording ? (Date.now() - this.wall0) / 1000 - (this.lag || 0) - this.cut : 0; }
+  // Waits on the network are cut from the film: pause() before one, resume() once it is over.
+  pause() { if (this.recording && this.paused === null) { this.paused = this.now(); this.held = null; } }
+  resume() {
+    if (this.paused === null) return;
+    const at = this.paused;
+    this.cut += this.now() - at; // now() still counts the pause here
+    this.paused = null;
+    if (this.held) this.#push(this.held, at + 0.001);
+    this.held = null;
+  }
+  // The camera: a box (CSS px of the window) to move in on, or null to show the whole window again.
+  zoom(box, { z, pad } = {}) { if (this.recording) this.zooms.push({ t: this.now(), box: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null, z, pad }); }
   async stop() {
+    this.resume();
     const end = this.now();
     this.recording = false;
     await this.cdp.send('Page.stopScreencast').catch(() => {});
     await Promise.all(this.pending);
     this.#closeCue(end);
-    const meta = { frames: this.frames, end, cues: this.cues, marks: this.marks, size: [this.view.width * this.view.scale, this.view.height * this.view.scale] };
+    const meta = { frames: this.frames, end, cues: this.cues, marks: this.marks, zooms: this.zooms, view: { width: this.view.width, height: this.view.height }, size: [this.view.width * this.view.scale, this.view.height * this.view.scale] };
     fs.writeFileSync(path.join(this.dir, 'meta.json'), JSON.stringify(meta));
     return meta;
   }
