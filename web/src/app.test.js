@@ -312,7 +312,7 @@ describe('web app', () => {
         expect(await files.findSource(replaced[0])).toBeDefined();
         // opening the file asks for the state of its send
         $('[data-open]').click();
-        await vi.waitFor(() => expect($('#sendBtn').textContent).toBe('Firmado por Laura'), { timeout: 8000 });
+        await vi.waitFor(() => expect($('#sendBtn').dataset.send).toBe('signed'), { timeout: 8000 });
         expect($('#sendBtn').hidden).toBe(false);
         await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Laura ha firmado. Ya están las dos firmas.'));
         // the file is saved with the signed original and the one it replaced is gone from IndexedDB
@@ -324,7 +324,7 @@ describe('web app', () => {
         });
         await actions.run('undo', {});
         await actions.run('redo', {});
-        expect($('#sendBtn').textContent).toBe('Firmado por Laura');
+        expect($('#sendBtn').textContent).toBe('Enviar');
         expect($$('#pages .sheet')).toHaveLength(before); // the record is not a page of the signed copy
         $('#sendBtn').click();
         expect($('#layer h2').textContent).toBe('Registro de firma');

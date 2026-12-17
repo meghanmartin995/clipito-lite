@@ -376,7 +376,7 @@ describe('the answer', () => {
     setupResult.store.save('file-1', sent);
     setupResult.send.watch('file-1');
     await vi.advanceTimersByTimeAsync(0);
-    expect(painted).toEqual({ status: 'signed', text: 'Firmado por Laura' });
+    expect(painted).toEqual({ status: 'signed', text: 'Enviar' });
     expect(setupResult.store.find('file-1')).toMatchObject({ status: 'signed', record });
   });
 

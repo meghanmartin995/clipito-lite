@@ -202,7 +202,7 @@ export function signatureItem(at, png, { lines = [], size } = {}) {
 export function buttonText(entry) {
   if (!entry) return 'Enviar';
   // waiting: the link was made, but it may never have been sent, so the button stays «Enviar» (she can copy it again)
-  if (entry.status === 'signed') return `Firmado por ${entry.signer}`;
+  // signed: the chat says who signed, so the button goes back to «Enviar» (to send the signed copy to someone else)
   if (entry.status === 'declined') return 'No firmado · Enviar de nuevo';
   return 'Enviar';
 }
