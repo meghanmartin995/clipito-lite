@@ -55,7 +55,7 @@ export function createSendView(host) {
       <div class="sd-code" id="sendCode" hidden>
         <label class="sd-code-on"><input type="checkbox" id="sendCodeOn"><span>Pedir un código para firmar</span></label>
         <button type="button" class="sd-tip" id="sendCodeTip" aria-label="Cuándo usarlo" aria-describedby="sendCodeTipText" aria-expanded="false">${INFO_ICON}</button>
-        <span class="sd-tip-text" id="sendCodeTipText" role="tooltip" hidden></span>
+        <span class="sd-tip-text" id="sendCodeTipText" role="tooltip" hidden>Antes de firmar, la persona recibe un código de 6 cifras por SMS o correo. Confirma que firma quien dice ser. Todavía no está activado en esta versión.</span>
       </div>
       <div class="field" id="sendCodeField" hidden><label for="sendCodeTo">Móvil o correo</label><input id="sendCodeTo" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="email"></div>
       <div class="field" id="sendLinkField" hidden><label for="sendLink">${MODES[firstMode].link}</label><input id="sendLink" readonly></div>
