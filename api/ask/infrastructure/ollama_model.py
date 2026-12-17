@@ -23,6 +23,7 @@ from api.ask.infrastructure.prompts import (
     conversation_block,
     document_block,
     document_parts,
+    language_note,
 )
 
 MODEL = "qwen2.5:1.5b"
@@ -78,6 +79,7 @@ class OllamaModel:
         history: Sequence[Any] = (),
         history_summary: str = "",
         on_event: Any = None,
+        language: str = "",
     ) -> ModelReply:
         # Sin streaming: los avances no se envían y la respuesta llega entera al final.
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
@@ -96,6 +98,7 @@ class OllamaModel:
                                 added_block(items),
                                 conversation_block(history, history_summary),
                                 request,
+                                language_note(language),
                             )
                             if part
                         ),

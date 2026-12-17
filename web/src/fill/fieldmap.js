@@ -318,9 +318,19 @@ const yearFor = (d, m, today) => {
 
 const MONTH_WORD = '(ene\\w*|feb\\w*|mar\\w*|abr\\w*|may\\w*|jun\\w*|jul\\w*|ago\\w*|sep\\w*|set\\w*|oct\\w*|nov\\w*|dic\\w*)';
 
+/* English dates in the shape the Spanish rules read: «from 23 to 27 December» → «del 23 al 27 de diciembre», «December 3rd» → «3 de diciembre». */
+const MONTHS_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const EN_MONTH = `(${MONTHS_EN.join('|')}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?`;
+const esMonth = word => MONTHS_ES[MONTHS_EN.findIndex(m => m.startsWith(word.slice(0, 3)))];
+const spanishDates = t => t
+  .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${EN_MONTH}\\b`, 'g'), (m, d, month) => `${d} de ${esMonth(month)}`)
+  .replace(new RegExp(`\\b${EN_MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'g'), (m, month, d) => `${d} de ${esMonth(month)}`)
+  .replace(/\bfrom (?:the )?(\d{1,2})(?:st|nd|rd|th)?\b/g, 'del $1').replace(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|until|till)\s+(?:the )?(\d{1,2})\b/g, '$1 al $2');
+
 /* The dates in a text, in order: «del 23 al 27 de diciembre», «23/12 - 27/12/2027», «el 3 de enero de 2027». [{ value, at }] */
 export function findDates(text, today = new Date()) {
-  const t = fold(text);
+  const t = spanishDates(fold(text));
   const out = [];
   const add = (d, m, y, at) => {
     if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return;
@@ -446,19 +456,19 @@ export function parseAnswer(text, entries, { today = new Date(), current = [] } 
     if (after) put(open('date')[0], after);
   }
 
-  const nights = /\b(\d{1,3})\s+noches?\b/.exec(t);
+  const nights = /\b(\d{1,3})\s+(?:noches?|nights?)\b/.exec(t);
   if (nights) put(open('nights')[0], nights[1]);
-  const perNight = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur(?:os)?)?\s*(?:la|por|cada|\/|a la)\s*noche/.exec(t)
+  const perNight = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur(?:os)?)?\s*(?:(?:la|por|cada|\/|a la)\s*noche|(?:a|per|each|\/)\s*night)/.exec(t)
     ?? /(?:precio|tarifa)[^\d]{0,15}(\d+(?:[.,]\d{1,2})?)/.exec(t);
   if (perNight) put(open('price')[0], money(Number(perNight[1].replace(',', '.'))));
-  const deposit = /(?:fianza|deposito)[^\d]{0,15}(\d+(?:[.,]\d{1,2})?)/.exec(t);
+  const deposit = /(?:fianza|deposito|deposit)[^\d]{0,15}(\d+(?:[.,]\d{1,2})?)/.exec(t);
   if (deposit) put(open('deposit')[0], money(Number(deposit[1].replace(',', '.'))));
-  const adults = /\b(\d{1,2})\s+adult[oa]s?\b/.exec(t);
-  const kids = /\b(\d{1,2})\s+(?:nin[oa]s?|menores?|bebes?|hij[oa]s?)\b/.exec(t);
-  const people = /\b(?:somos|para)\s+(\d{1,2})\b(?!\s*(?:de|noches|€|eur))|\b(\d{1,2})\s+(?:personas|huespedes|ocupantes)\b/.exec(t);
+  const adults = /\b(\d{1,2})\s+adult(?:[oa]s?|s)?\b/.exec(t);
+  const kids = /\b(\d{1,2})\s+(?:nin[oa]s?|menores?|bebes?|hij[oa]s?|child(?:ren)?|kids?|bab(?:y|ies))\b/.exec(t);
+  const people = /\b(?:somos|para)\s+(\d{1,2})\b(?!\s*(?:de|noches|€|eur))|\b(\d{1,2})\s+(?:personas|huespedes|ocupantes|people|persons|guests)\b|\bwe(?: are|'re)\s+(\d{1,2})\b/.exec(t);
   const count = open('count')[0];
   if (count && (adults || kids || people)) {
-    const a = adults ? Number(adults[1]) : kids ? 0 : Number(people[1] ?? people[2]);
+    const a = adults ? Number(adults[1]) : kids ? 0 : Number(people[1] ?? people[2] ?? people[3]);
     const m = kids ? Number(kids[1]) : 0;
     put(count, /xa\b/.test(fold(count.label)) ? `${a}A + ${m}M = ${a + m}T` : String(a + m));
   }

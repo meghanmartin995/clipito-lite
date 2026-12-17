@@ -138,6 +138,8 @@ class MapCommand:
     pages: tuple[FieldPage, ...]
     spots: tuple[FieldSpot, ...]
     images: tuple[FieldImage, ...] = ()
+    # Idioma del chat («en»): las preguntas del mapa salen en él. Vacío, en español.
+    language: str = ""
 
     @classmethod
     def create(
@@ -148,6 +150,7 @@ class MapCommand:
         pages: Sequence[FieldPage],
         spots: Sequence[FieldSpot],
         images: Sequence[FieldImage] = (),
+        language: str = "",
     ) -> MapCommand:
         if len(images) > MAX_FIELD_IMAGES or not all(
             1 <= image.page <= page_count and valid_image(image) for image in images
@@ -166,7 +169,17 @@ class MapCommand:
         for page in pages:
             if not 1 <= page.page <= page_count:
                 raise invalid_request("Página fuera del documento")
-        return cls(client_id, ip, page_count, tuple(pages), tuple(spots), tuple(images))
+        if language not in ("", "es", "en"):
+            raise invalid_request("Idioma no admitido")
+        return cls(
+            client_id,
+            ip,
+            page_count,
+            tuple(pages),
+            tuple(spots),
+            tuple(images),
+            "" if language == "es" else language,
+        )
 
     @property
     def spot_ids(self) -> frozenset[str]:

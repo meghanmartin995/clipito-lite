@@ -541,9 +541,10 @@ export function readDate(text, today = new Date()) {
   const t = String(text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   const day0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const shift = n => new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + n);
-  if (/^(?:el\s+)?(?:dia\s+de\s+)?hoy\b/.test(t)) return day0;
+  if (/^(?:el\s+)?(?:dia\s+de\s+)?hoy\b|^today\b/.test(t)) return day0;
   if (/^(?:pasado\s+)?manana\b/.test(t)) return shift(/^pasado/.test(t) ? 2 : 1);
-  if (/^ayer\b/.test(t)) return shift(-1);
+  if (/^(?:the\s+day\s+after\s+)?tomorrow\b/.test(t)) return shift(/^the/.test(t) ? 2 : 1);
+  if (/^(?:ayer|yesterday)\b/.test(t)) return shift(-1);
   const make = (d, m, y) => {
     let year = y === undefined ? today.getFullYear() : Number(y);
     if (y !== undefined && String(y).length === 2) year += 2000;
@@ -554,6 +555,11 @@ export function readDate(text, today = new Date()) {
   if (num) return make(Number(num[1]), Number(num[2]) - 1, num[3]);
   const named = new RegExp(`(?:^|\\D)(\\d{1,2})\\s*(?:de\\s+)?(${MONTHS.es.join('|')}|setiembre)(?:\\s*(?:de|del|,)?\\s*(\\d{4}))?`).exec(t);
   if (named) return make(Number(named[1]), named[2] === 'setiembre' ? 8 : MONTHS.es.indexOf(named[2]), named[3]);
+  // in English: «3 January 2027», «the 3rd of January», «January 3, 2027»
+  const months = MONTHS.en.map(m => m.toLowerCase());
+  const en = new RegExp(`(?:^|\\D)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?(${months.join('|')})(?:,?\\s*(\\d{4}))?`).exec(t)
+    ?? (m => m && [m[0], m[2], m[1], m[3]])(new RegExp(`(${months.join('|')})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?`).exec(t));
+  if (en) return make(Number(en[1]), months.indexOf(en[2]), en[3]);
   return null;
 }
 

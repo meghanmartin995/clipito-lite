@@ -31,6 +31,7 @@ from api.ask.infrastructure.prompts import (
     conversation_blocks,
     document_block,
     document_parts,
+    language_note,
 )
 
 HAIKU = "claude-haiku-5-5"
@@ -190,6 +191,7 @@ class ClaudeModel:
         history: Sequence[Any] = (),
         history_summary: str = "",
         on_event: OnEvent | None = None,
+        language: str = "",
     ) -> ModelReply:
         head, tail = document_parts(page_text, extra_text, page_count, has_signature)
         document: dict[str, Any] = {"type": "text", "text": head}
@@ -215,6 +217,10 @@ class ClaudeModel:
             # Fuera de la caché del documento: cambia con cada elemento que se añade o quita.
             content.append({"type": "text", "text": added})
         content.append({"type": "text", "text": request})
+        note = language_note(language)
+        if note:
+            # Tras la petición y fuera de toda caché: cambiar de idioma no la invalida.
+            content.append({"type": "text", "text": note})
         request_args = {
             "max_tokens": MAX_OUTPUT_TOKENS,
             "system": [

@@ -5,14 +5,15 @@ import {
   contactFrom, contactIn, derive, fillFromContact, fillFromTemplate, fits, fold, nextQuestion, parseAnswer, pendingEntries, sideQuestion, spanishRole,
   spreadAnswer, templateFrom,
 } from './fieldmap.js';
+import { pickOption } from '../replies.js';
 import { GUIDE_CONTACT_SAVED, GUIDE_DONE, GUIDE_NOT_UNDERSTOOD, GUIDE_OTHER, GUIDE_SKIP, GUIDE_STOP, GUIDE_STOPPED, GUIDE_YES, guideFor } from './strings.js';
 
-const STOP = /^(para|parar|stop|basta|ya esta|ya|dejalo|nada mas|fin|terminar|termina)$/;
-const SKIP = /^(saltar|salta|siguiente|no se|ni idea|paso|omitir)$/;
-const YES = /^(si|sí|vale|ok|correcto|eso|exacto)\b/;
+const STOP = /^(para|parar|stop|basta|ya esta|ya|dejalo|nada mas|fin|terminar|termina|cancel|quit|enough|that's it|thats it|that's all|thats all|i'm done|im done|leave it)$/;
+const SKIP = /^(saltar|salta|siguiente|no se|ni idea|paso|omitir|skip|skip it|next|pass|i don't know|i dont know|no idea|dunno)$/;
+const YES = /^(si|sí|vale|ok|correcto|eso|exacto|yes|yeah|yep|sure|right|correct|okay)\b/;
 const MAX_CONTACT_BUTTONS = 3;
 /* A request to the box rather than an answer: it goes on to the box when the guide reads nothing in it. */
-const COMMAND = /^(y |firm|descarg|quita|borra|elimina|gira|traduc|busca|cambia|pon|añad|anad|envi|mand|compart|deshaz|deshac|rehaz|abre|abrir|mueve|mover|resum|rellen|complet|explica|dime|di |dame|ensena|muestra|lee|haz|hazme|ayuda|comprueba|revisa|imprime|guarda|que |cual|cuant|cuando|donde|por que|porque|quien|como |hay |tiene |puedes|podrias|necesito|quiero)/;
+const COMMAND = /^(y |firm|descarg|quita|borra|elimina|gira|traduc|busca|cambia|pon|añad|anad|envi|mand|compart|deshaz|deshac|rehaz|abre|abrir|mueve|mover|resum|rellen|complet|explica|dime|di |dame|ensena|muestra|lee|haz|hazme|ayuda|comprueba|revisa|imprime|guarda|que |cual|cuant|cuando|donde|por que|porque|quien|como |hay |tiene |puedes|podrias|necesito|quiero|sign|download|send|delete|remove|rotate|translate|undo|redo|open|move|explain|tell me|show me|give me|summari[sz]e|fill|complete|help|what |which |how |when |where |why |who |can you|could you|i want|i need|print|save)/;
 /* A question or a request of the person, not an answer: it goes to the ask box and the guide's question waits. «rellénalo para Ana» is
    still the guide's (a saved contact). */
 const notAnswer = (text, folded) => /[?¿]/.test(text) || COMMAND.test(folded);
@@ -145,7 +146,7 @@ export function createGuide(host) {
     if (SKIP.test(t)) { skip(); return true; }
     const current = state.current;
     if (current?.kind === 'side') {
-      const role = state.side.find(r => t.includes(fold(r)));
+      const role = state.side.find(r => t.includes(fold(r))) ?? state.side[pickOption(text, state.side)]; // «I'm the tenant» too
       if (!role) return false; // not a side: the ask box answers it, and the question waits
       chooseSide(role);
       return true;
