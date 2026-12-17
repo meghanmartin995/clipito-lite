@@ -42,3 +42,11 @@
 .answer.guide .guidebtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .answer.guide .guidebtns:empty { display: none; }
 .answer + .answer.guide { margin-top: 8px; } /* the guide's question again, under an answer of the box */
+
+/* Safari only (-apple-system-body is a Safari font keyword): the baseline flex row above can drop the value one line below its
+   label in some Safari versions. There the one-line value sits at the bottom of its box instead, with a line exactly 1 em
+   tall, so its baseline lands about .2 em above the box's bottom, on the label's line, whatever the line box does. */
+@supports (font: -apple-system-body) and (not (-moz-appearance: none)) {
+  .filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut) { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; line-height: 1; overflow: visible; }
+  .filllayer .blank.fillspot[data-kind="gap"]:not(.multi):not(.cut)::before { content: none; display: none; }
+}
