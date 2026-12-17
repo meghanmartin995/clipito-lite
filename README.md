@@ -4,7 +4,9 @@
 
 An assistant that does your paperwork. You drop in a document, it recognises it, asks in a chat for what is missing, fills it, signs it and sends it to whoever else has to sign.
 
-![Clipito Lite with the example storage contract open: the chat asks «¿Rellenas como arrendadora o como arrendatario?» with one button per side](docs/img/app-chat.png)
+[![Demo video of Clipito Lite (1:32): open a contract, fill it in the chat, sign, send it to Andrés Soto, who signs on his side, and download](docs/demo/clipito-demo.gif)](https://lite.clipito.app/demo/clipito-demo.mp4)
+
+▶ [Watch the demo video (1:32)](https://lite.clipito.app/demo/clipito-demo.mp4)
 
 - **App:** https://lite.clipito.app/app/ (open *Ejemplos › Contrato del trastero* and press *Rellenar por mí*)
 - **Landing:** https://lite.clipito.app
