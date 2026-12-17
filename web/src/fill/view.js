@@ -122,6 +122,25 @@ export function createFillView(host, root = document) {
     Object.assign(span.style, boxStyle(fitted.kind === 'field' ? fitted : { ...fitted, ...linesBox(fitted) }, geo, fitted.size));
   };
 
+  /* A one-line value is checked where the browser really put it: its text should end about .03 em under its box (the box ends
+     .2 em under the label's baseline, Helvetica's descent is .23 em). When it sits off by more than a third of a line (a Safari on
+     the author's Mac drew values one line below their labels, 17 Dec, which no other WebKit did), it is moved back by that much.
+     In em, so a zoom keeps it; never on a turned page or a value of several lines. */
+  const settle = span => {
+    if (!span.isConnected || span.dataset.kind !== 'gap' || span.classList.contains('multi') || span.classList.contains('cut') || span.style.transform) return;
+    span.style.translate = '';
+    if (!span.textContent.trim() || typeof root.createRange !== 'function') return;
+    const range = root.createRange();
+    range.selectNodeContents(span);
+    const text = range.getBoundingClientRect?.();
+    const box = span.getBoundingClientRect();
+    const em = parseFloat(root.defaultView?.getComputedStyle(span).fontSize) || 0;
+    if (!text?.height || !box.height || !em) return;
+    const off = text.bottom - (box.bottom + 0.03 * em);
+    if (Math.abs(off) > 0.35 * em) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
+  };
+  const settleSoon = span => (root.defaultView?.requestAnimationFrame ?? (f => setTimeout(f, 0)))(() => settle(span));
+
   const layerOf = sheet => {
     const content = sheet.firstElementChild;
     let layer = content.querySelector(':scope > .filllayer');
@@ -179,10 +198,13 @@ export function createFillView(host, root = document) {
         span.classList.toggle('missing', !value && !fill.theirs);
         hooks.input(fill, value);
         if (refit) layOut(span, value ? refit({ ...fill, value }) : { ...fill, value, size: fill.full ?? fill.size, lines: [value], lift: 0, cut: false }, geo);
+        settleSoon(span);
       });
       span.addEventListener('blur', () => { span._pushed = false; });
       span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });
       layer.appendChild(span);
+      settleSoon(span);
+      root.fonts?.ready?.then(() => settleSoon(span));
     }
   }
 
