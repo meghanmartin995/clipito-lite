@@ -271,13 +271,31 @@ describe('Rellenar por mí on real PDFs', () => {
     } finally { autoUse = true; }
   });
 
-  test('a detail left empty shows as missing and the button says how many', async () => {
+  test('details left with Terminar show as missing and the button says how many', async () => {
     await open(await flatPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await answerDetails({ d_name: 'Ana', d_dni: '', d_phone: '', d_iban: '' });
+    await answerDetails({ d_name: 'Ana', d_dni: null });
     await vi.waitFor(() => expect(label()).toBe('Faltan 3 datos'));
     expect($$('#pages .fillspot.missing').map(b => b.dataset.k)).toEqual(['dni', 'phone', 'iban']);
+  });
+
+  test('a detail skipped with Saltar stays blank on purpose: no «Falta», no mark, «He dejado … en blanco» and the next step', async () => {
+    await open(await flatPdf());
+    await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+    await press();
+    await answerDetails({ d_name: 'Ana', d_dni: ANA.d_dni, d_phone: '600123456', d_iban: '' });
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    expect($$('#pages .fillspot.missing')).toHaveLength(0);
+    expect($('#pages .fillspot[data-k="iban"]').textContent).toBe('');
+    expect(document.activeElement?.dataset?.k).not.toBe('iban');
+    await vi.waitFor(() => expect($('.ask').textContent).toContain('He dejado el IBAN en blanco.'));
+    await vi.waitFor(() => expect($('#nextStep').hidden).toBe(false));
+    // typing in it later is still possible, and emptying it again keeps it blank on purpose
+    const iban = $('#pages .fillspot[data-k="iban"]');
+    iban.textContent = 'ES00 0000 0000 0000 0000 0000';
+    iban.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(Object.fromEntries(spots()).iban).toBe('ES00 0000 0000 0000 0000 0000');
   });
 
   test('with details missing, Firmar por mí shows next to Faltan N datos and signs', async () => {
@@ -286,7 +304,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     expect($('#signToo').hidden).toBe(true);
     await press();
-    await answerDetails({ d_name: 'Ana', d_dni: '', d_phone: '' });
+    await answerDetails({ d_name: 'Ana', d_dni: null });
     await vi.waitFor(() => expect(label()).toBe('Faltan 2 datos'));
     expect($('#signToo').hidden).toBe(false);
     expect($('#signToo').getAttribute('aria-label')).toBe('Firmar por mí');

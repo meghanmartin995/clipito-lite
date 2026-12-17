@@ -279,7 +279,7 @@ describe('web app', () => {
         expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/firmar\/#SIGNER-TOKEN$/));
         $('#sendGo').click();
         expect($('#sendBtn').hidden).toBe(false);
-        expect($('#sendBtn').textContent).toBe('Esperando a Laura');
+        expect($('#sendBtn').textContent).toBe('Enviar');
         expect($('#main').textContent).not.toContain('Enviar');
         expect(JSON.parse(localStorage.getItem('clipito.sends'))).toBeTruthy();
         vi.unstubAllGlobals();

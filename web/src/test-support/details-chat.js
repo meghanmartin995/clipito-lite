@@ -41,6 +41,7 @@ export async function answerDetails(values = {}, { timeout = 4000, save = true }
       const key = keyOf(text);
       asked.push(key);
       if (by[key]) typeInBox(by[key]);
+      else if (by[key] === null) detailChip('Terminar').click(); // null: «Terminar» here, what is left stays missing
       else detailChip('Saltar').click();
     }
     await vi.waitFor(() => expect(detailQuestion()).not.toBe(text), { timeout });

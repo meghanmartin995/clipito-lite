@@ -47,6 +47,13 @@ export const GUIDE_STOP = 'Parar';
 export const GUIDE_YES = 'Sí';
 export const GUIDE_OTHER = 'Otra persona';
 export const GUIDE_DONE = 'Rellenado.';
+/* the details she skipped, said under «Rellenado.»: «He dejado el IBAN en blanco.» */
+const BLANK_NAMES = { name: 'el nombre', dni: 'el DNI', address: 'la dirección', email: 'el correo', phone: 'el teléfono', iban: 'el IBAN' };
+export const leftBlank = keys => {
+  const names = keys.map(key => BLANK_NAMES[key]).filter(Boolean);
+  if (!names.length) return '';
+  return `He dejado ${names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names.at(-1)}` : names[0]} en blanco.`;
+};
 export const GUIDE_STOPPED = 'Vale, lo dejo aquí.';
 export const GUIDE_NOT_UNDERSTOOD = 'No lo he entendido.';
 export const guideFor = name => `¿Es para ${name}?`;

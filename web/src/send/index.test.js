@@ -270,7 +270,7 @@ describe('after sending', () => {
     expect(send.statusOf('file-1')).toBe('Esperando a Laura');
     const button = document.createElement('button');
     send.paintButton(button);
-    expect(button.textContent).toBe('Esperando a Laura');
+    expect(button.textContent).toBe('Enviar');
     expect(button.dataset.send).toBe('waiting');
     expect(send.status()).toBe('waiting');
   });
@@ -1132,12 +1132,12 @@ describe('a signing link opened in the app on a computer', () => {
 describe('the code to sign', () => {
   const withChannels = (channels, extra = {}) => setup({ client: { codeChannels: vi.fn(async () => ({ ok: true, channels })), ...extra } });
 
-  test('without channels the code row shows but cannot be ticked', async () => {
+  test('without channels the code row shows and can be ticked, but no code is asked for', async () => {
     const { send } = setup();
     send.open('Laura');
     await vi.advanceTimersByTimeAsync(0);
     expect($('#sendCode').hidden).toBe(false);
-    expect($('#sendCode input[type="checkbox"]').disabled).toBe(true);
+    expect($('#sendCode input[type="checkbox"]').disabled).toBe(false);
   });
 
   test('with channels: one row, off by default, with a tip that says when to use it; only for Para que firme', async () => {

@@ -37,7 +37,7 @@ export function nextFor(mode, { canSend = true, photo = false, theirs = '', who 
   const withSend = list => list.filter(c => canSend || c !== SEND);
   // sent to sign: the chat says so, and says it again when it comes back signed
   const name = String(who || '').trim() || 'La otra persona';
-  if (theirs === 'waiting') return { placeholder: 'Pide algo o pulsa Descargar', line: `Enviado a ${name}. Te aviso cuando lo firme.`, chips: [DOWNLOAD] };
+  if (theirs === 'waiting') return { placeholder: 'Pide algo o pulsa Descargar', line: `Enlace para ${name} copiado. Cuando lo firme, lo verás aquí.`, chips: [DOWNLOAD] };
   if (theirs === 'signed') return { placeholder: 'Pide algo o pulsa Descargar', line: `${name} lo ha firmado. ¿Lo descargas?`, chips: [DOWNLOAD] };
   if (mode === 'fill') return { placeholder: 'Pregunta o pide algo sobre el documento', line: '', chips: [FILL, SIGN] };
   if (mode === 'missing') return { placeholder: 'Escribe el dato que falta', line: '', chips: [SIGN] };

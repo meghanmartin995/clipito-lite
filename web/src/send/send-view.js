@@ -103,11 +103,9 @@ export function createSendView(host) {
     const tipText = root.querySelector('#sendCodeTipText');
     let channels = [];
     function paintCode() {
-      const offered = channels.length > 0 && mode === 'sign';
-      codeRow.hidden = mode !== 'sign'; // the option always shows; without a provider switched on it can't be ticked
-      codeOn.disabled = !offered;
-      if (!offered) codeOn.checked = false;
-      codeField.hidden = !offered || !codeOn.checked;
+      codeRow.hidden = mode !== 'sign'; // the option always shows and can be ticked; without a provider switched on no code is asked for
+      codeOn.disabled = false;
+      codeField.hidden = mode !== 'sign' || !codeOn.checked;
     }
     const showTip = on => { tipText.hidden = !on; tip.setAttribute('aria-expanded', String(on)); };
     tip.onclick = () => showTip(tipText.hidden);
@@ -197,7 +195,7 @@ export function createSendView(host) {
         who.focus();
         return;
       }
-      const wantsCode = mode === 'sign' && !codeRow.hidden && codeOn.checked;
+      const wantsCode = mode === 'sign' && !codeRow.hidden && codeOn.checked && channels.length > 0;
       const code = wantsCode ? codeDestination(codeTo.value, channels) : null;
       if (wantsCode && !code) {
         showError(SEND_ERRORS.bad_destination);

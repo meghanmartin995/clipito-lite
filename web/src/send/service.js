@@ -201,7 +201,7 @@ export function signatureItem(at, png, { lines = [], size } = {}) {
 /* What a person who sent a document sees: the text of Enviar in the top bar for the state of the send. */
 export function buttonText(entry) {
   if (!entry) return 'Enviar';
-  if (entry.status === 'waiting') return `Esperando a ${entry.signer}`;
+  // waiting: the link was made, but it may never have been sent, so the button stays «Enviar» (she can copy it again)
   if (entry.status === 'signed') return `Firmado por ${entry.signer}`;
   if (entry.status === 'declined') return 'No firmado · Enviar de nuevo';
   return 'Enviar';

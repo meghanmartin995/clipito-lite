@@ -6,7 +6,7 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
@@ -126,7 +126,7 @@ export function startFill(host) {
       if (!scanned.has(pageKey(page))) lacking.add('scan');
       for (const spot of spotsOf(page)) {
         const fill = doc.fills?.[page.id]?.find(f => f.id === spot.id);
-        if (!fill?.theirs && isBlank(fill?.value)) lacking.add(spot.key);
+        if (!fill?.theirs && isBlank(fill?.value) && !doc.skipped?.includes(spot.key)) lacking.add(spot.key);
       }
     }
     return [...DETAIL_KEYS.filter(key => lacking.has(key)), ...[DATE_KEY, 'scan'].filter(key => lacking.has(key))];
@@ -157,7 +157,7 @@ export function startFill(host) {
       const added = more.map(spot => ({ ...spot, value: before.find(f => f.id === spot.id)?.value || spot.value }));
       fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, before), ...theirs, ...others, ...added];
     }
-    const lacking = Object.values(fills).flat().some(f => !f.theirs && isBlank(f.value));
+    const lacking = Object.values(fills).flat().some(f => !f.theirs && isBlank(f.value) && !doc.skipped?.includes(f.key));
     const cut = lacking ? null : firstCut(fills, textWidth);
     host.change(S => {
       S.fills = fills;
@@ -313,7 +313,7 @@ export function startFill(host) {
   const guide = createGuide({
     // while the box asks for the person's details, the guide's question waits and comes back after them
     ask: (text, buttons, opts) => { if (!detailAsk) host.askInBox?.(text, buttons, opts); },
-    say: text => { if (!detailAsk) host.sayInBox?.(text); },
+    say: text => { if (!detailAsk) host.sayInBox?.(doneText(text)); },
     apply: values => { if (guided) applyValues(guided, values); },
     remember: (contact, template) => {
       if (contact) contacts.saveContact(contact).then(refreshContacts);
@@ -429,11 +429,16 @@ export function startFill(host) {
     return new Promise(resolve => {
       confirmDetails(DETAIL_KEYS.filter(key => lacking.includes(key)), {
         onEach: next => finish(next, { quiet: true }),
-        onDone: next => {
+        onDone: (next, skipped = []) => {
+          // what she skipped stays empty on purpose: not «Falta 1 dato», no ring on it, and «Rellenado.» says it under
+          const blank = skipped.filter(key => DETAIL_KEYS.includes(key));
+          host.doc().skipped = blank;
+          skipNote = leftBlank(blank);
+          if (blank.length) filledWith = null; // drawn again: the skipped blanks lose their «falta» mark
           finish(next);
           // the guide asks what is left of the document and ends with «Listo»; without one, «Listo» comes here
           if (info && ask && !guide.active()) setTimeout(() => startGuide(info), 600);
-          else if (!guide.active()) host.sayInBox?.(GUIDE_DONE);
+          else if (!guide.active()) host.sayInBox?.(doneText(GUIDE_DONE));
           resolve(done());
         },
         onCancel: () => resolve(cancelled()),
@@ -443,6 +448,12 @@ export function startFill(host) {
 
   /* ---------- the person's details, asked in the ask box ---------- */
 
+  let skipNote = ''; // «He dejado el IBAN en blanco.»: said once, under the «Rellenado.» of the fill where she skipped it
+  const doneText = text => {
+    if (!skipNote || !String(text).startsWith(GUIDE_DONE)) return text;
+    const note = skipNote; skipNote = '';
+    return `${text}\n${note}`;
+  };
   let detailAsk = null; // { keys, known, hadSaved, phase: 'confirm' | 'change' | 'missing' | 'save', at, skipped, given, tries, hint, onEach, onDone, onCancel }
   const detailLine = (keys, values) => keys.map(key => values[key]).join(', ');
 
@@ -484,7 +495,7 @@ export function startFill(host) {
     }
     const next = valuesNow(a);
     endDetails();
-    a.onDone(next);
+    a.onDone(next, [...a.skipped]);
   }
 
   function keepGiven(a) {
@@ -902,7 +913,7 @@ export function startFill(host) {
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
       view.decorate(sheet, pageGeometry(page), {
-        fills: fills.map(f => fitFill(f, textWidth)), edits, refit: f => fitFill(f, textWidth),
+        fills: fills.map(f => fitFill(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f, textWidth)), edits, refit: f => fitFill(f, textWidth),
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);

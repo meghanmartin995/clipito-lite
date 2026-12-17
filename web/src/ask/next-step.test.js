@@ -106,7 +106,7 @@ describe('createNextStep', () => {
 
 describe('nextFor after sending to sign', () => {
   test('says it was sent, and that it came back signed', () => {
-    expect(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }).line).toBe('Enviado a Andrés Soto. Te aviso cuando lo firme.');
+    expect(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }).line).toBe('Enlace para Andrés Soto copiado. Cuando lo firme, lo verás aquí.');
     expect(nextFor('download', { theirs: 'signed', who: 'Andrés Soto' }).line).toBe('Andrés Soto lo ha firmado. ¿Lo descargas?');
     expect(nextFor('download', { theirs: 'signed', who: 'Andrés Soto' }).chips.map(c => c.label)).toEqual(['Descargar']);
   });
@@ -149,7 +149,7 @@ describe('the next step as a message of the chat', () => {
     document.body.insertAdjacentHTML('beforeend', '<div class="askthread"><article class="convo-ask"><div class="convo-chips"><button>Enviar</button></div></article></div>'); // the question as the chat shows it
     next.show(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }));
     vi.advanceTimersByTime(800);
-    expect(convo.ask.mock.calls.map(c => c[0])).toEqual(['Firmado. ¿Lo descargas o lo envías?', 'Enviado a Andrés Soto. Te aviso cuando lo firme.']);
+    expect(convo.ask.mock.calls.map(c => c[0])).toEqual(['Firmado. ¿Lo descargas o lo envías?', 'Enlace para Andrés Soto copiado. Cuando lo firme, lo verás aquí.']);
   });
 
   test('a state with no next step ends the one still open, its text stays', () => {

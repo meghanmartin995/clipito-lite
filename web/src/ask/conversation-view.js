@@ -285,7 +285,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     if (note.who === 'me') item.append(bubble(note.text));
     else {
       const p = root.createElement('p');
-      p.className = 'convo-ans';
+      p.className = /^Rellenado\.\n/.test(note.text) ? 'convo-ans convo-done' : 'convo-ans';
       richText(root, p, note.text);
       item.append(p);
     }

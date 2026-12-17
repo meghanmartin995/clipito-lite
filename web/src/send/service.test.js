@@ -196,7 +196,7 @@ describe('texts of the state', () => {
 
   test('the button, the main button and the card', () => {
     expect(buttonText(null)).toBe('Enviar');
-    expect(buttonText(entry('waiting'))).toBe('Esperando a Laura');
+    expect(buttonText(entry('waiting'))).toBe('Enviar');
     expect(buttonText(entry('signed'))).toBe('Firmado por Laura');
     expect(buttonText(entry('declined'))).toBe('No firmado · Enviar de nuevo');
     expect(mainText(null)).toBe('Enviar');
