@@ -29,7 +29,7 @@ const send = text => {
   $('#askForm').dispatchEvent(new Event('submit', { cancelable: true }));
 };
 const answerText = () => $('#askOut .answer span')?.textContent;
-const guideText = () => $('#askOut .guide .anstext')?.textContent;
+const guideText = () => { const el = $('#askOut .guide .anstext'); return el?.dataset.text ?? el?.textContent; };
 const guideChip = label => $$('#askOut .guide .guidebtns button').find(b => b.textContent === label);
 // The saved details are shown in the box before they go in («Voy a usar: …»); tests about other things press Usar at once.
 let autoUse = true;

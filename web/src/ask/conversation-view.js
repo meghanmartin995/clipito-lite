@@ -1,25 +1,25 @@
 /* The chat of the ask box (#211): one container, like a chatbot. The thread sits above the field, inside the same rounded box:
    what the person asked or answered on the right in small bubbles, what the app says on the left as plain text, the chips of a
    question under it, and the field at the foot. With no conversation yet the box is only the field. The thread scrolls, newest
-   last; «Ampliar» makes it taller and × folds it until the next message.
+   last; «Ampliar» makes it bigger and the chevron down hides it until the next message (the chevron up in the field shows it again).
    The thread is: the saved turns of this document (request, steps and answer), the notes of this visit (a question of the app
    and the answer the person gave, in the order they came), the question waiting for an answer, then #askOut (the last message)
    and #nextStep (the next step with its chips). Texts go in with textContent. */
 import { quoteList } from './view.js';
 
 const TEXTS = {
-  es: { expand: 'Ampliar', reduce: 'Reducir', fold: 'Cerrar conversación', reopen: 'Ver la conversación', clear: 'Borrar conversación', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
-  en: { expand: 'Expand', reduce: 'Reduce', fold: 'Close conversation', reopen: 'Show the conversation', clear: 'Clear conversation', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
+  es: { expand: 'Ampliar', reduce: 'Reducir', fold: 'Ocultar conversación', reopen: 'Ver conversación', clear: 'Borrar conversación', list: 'Conversación con el asistente sobre este documento', older: n => `${n} peticiones anteriores` },
+  en: { expand: 'Expand', reduce: 'Reduce', fold: 'Hide conversation', reopen: 'Show conversation', clear: 'Clear conversation', list: 'Conversation with the assistant about this document', older: n => `${n} earlier requests` },
 };
 
 const ICONS = {
   expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
   reduce: '<path d="M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5"/>',
-  fold: '<path d="M4 4l8 8M12 4l-8 8"/>',
-  reopen: '<path d="M4 10l4-4 4 4"/>',
+  fold: '<path d="M4 6.5l4 4 4-4"/>',
+  reopen: '<path d="M4 9.5l4-4 4 4"/>',
   clear: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>',
 };
-const icon = path => `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const icon = path => `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 
 // A message of the app that is not worth keeping in the thread once another comes: the line while the document is read.
 const PASSING = /^(Leyendo el documento…|Reading the document…)$/;
@@ -174,6 +174,11 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   toggle.addEventListener('click', () => {
     byApp = false;
     wide = !wide;
+    // a height dragged with the grabber gives way: Ampliar and Reducir are always the same two sizes
+    thread.style.removeProperty('max-height');
+    thread.style.removeProperty('height');
+    thread.style.removeProperty('padding-bottom');
+    try { sessionStorage.removeItem('clipito-thread-h'); } catch { /* storage refused */ }
     layout();
     toBottom();
     toggle.focus({ preventScroll: true });
@@ -355,7 +360,9 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     markShown();
     for (const card of [...(out?.querySelectorAll(':scope > .answer') ?? [])]) {
       if (card.classList.contains('convo-dup') || card.classList.contains('waiting') || card.classList.contains('waking')) continue;
-      note('app', card.querySelector('.anstext')?.textContent ?? '');
+      const el = card.querySelector('.anstext');
+      // a question of the app stays as its first line; its hint is for the moment it is asked
+      note('app', card.classList.contains('guide') ? String(el?.dataset.text ?? el?.textContent ?? '').split('\n')[0] : el?.textContent ?? '');
     }
     const line = nextRow && !nextRow.hidden ? nextRow.querySelector('.nsline')?.textContent : '';
     if (line) note('app', line);

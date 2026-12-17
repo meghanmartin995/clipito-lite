@@ -2,16 +2,17 @@
 import { expect, vi } from 'vitest';
 
 const KEYS = {
-  '¿Cómo te llamas? (nombre y apellidos)': 'name', '¿Tu DNI o NIE?': 'dni', '¿Tu dirección? (calle, número y ciudad)': 'address',
-  '¿Tu correo electrónico?': 'email', '¿Tu teléfono?': 'phone', '¿Tu IBAN? (la cuenta para los pagos)': 'iban',
-  'Falta tu nombre completo. ¿Cuál es?': 'name', 'Falta tu DNI o NIE. ¿Cuál es?': 'dni', 'Falta tu dirección. ¿Cuál es?': 'address',
-  'Falta tu correo. ¿Cuál es?': 'email', 'Falta tu teléfono. ¿Cuál es?': 'phone', 'Falta tu IBAN. ¿Cuál es?': 'iban',
+  '¿Cómo te llamas?': 'name', '¿Tu DNI o NIE?': 'dni', '¿Tu dirección?': 'address',
+  '¿Tu correo electrónico?': 'email', '¿Tu teléfono?': 'phone', '¿Tu IBAN?': 'iban',
+  '¿Cuál es tu nombre completo?': 'name', '¿Cuál es tu DNI o NIE?': 'dni', '¿Cuál es tu dirección?': 'address',
+  '¿Cuál es tu correo?': 'email', '¿Cuál es tu teléfono?': 'phone', '¿Cuál es tu IBAN?': 'iban',
 };
 export const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
 
-export const detailQuestion = () => document.querySelector('#askOut .guide .anstext')?.textContent ?? '';
+/* The question asked, as the app wrote it: its lines joined with a line break (question, then its hints). */
+export const detailQuestion = () => { const el = document.querySelector('#askOut .guide .anstext'); return el?.dataset.text ?? el?.textContent ?? ''; };
 export const detailChip = label => [...document.querySelectorAll('#askOut .guide .guidebtns button')].find(b => b.textContent === label);
-const keyOf = text => KEYS[text.replace(/^.*Si está bien, escríbelo otra vez\. /, '').replace(/^Ya tengo .*?\. (?=Falta)/, '').replace(/ \(También puedes pegar todos los datos juntos y los relleno\.\)$/, '')];
+const keyOf = text => KEYS[text.split('\n')[0]];
 const isList = text => /(Para rellenarlo necesito:|Me falta .* Escríbelos juntos)/.test(text);
 const isDetailStep = text => Boolean(keyOf(text)) || text.startsWith('Voy a usar') || text === SAVE_QUESTION || isList(text);
 

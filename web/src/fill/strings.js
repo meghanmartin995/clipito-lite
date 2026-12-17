@@ -33,7 +33,7 @@ export const DETAILS_OK = '¿Vale?';
 export const DETAILS_LEAVE = 'Terminar';
 export const DETAILS_ONE = 'Uno a uno';
 export const DETAILS_PASTE = 'Pega o escribe tus datos';
-export const DETAILS_PASTE_HINT = '(También puedes pegar todos los datos juntos y los relleno.)';
+export const DETAILS_PASTE_HINT = 'También puedes pegar todos los datos juntos.';
 export const SAVE_ASK = '¿Lo guardo para la próxima vez?';
 export const SAVE_YES = 'Guardar';
 export const SAVE_NO = 'No';
@@ -41,7 +41,7 @@ export const EMAIL_WRONG = 'A ese correo le falta algo (nombre@dominio.es). Si e
 export const DETAILS_USE = 'Usar';
 export const DETAILS_CHANGE = 'Cambiar';
 export const DETAILS_KEEP = 'Dejar';
-export const ID_WRONG = 'La letra de ese DNI/NIE no coincide. Si está bien, pulsa «Está bien»; si no, escríbelo otra vez.';
+export const ID_WRONG = 'La letra no coincide. Si está bien, pulsa «Está bien»; si no, escríbelo otra vez.';
 export const GUIDE_SKIP = 'Saltar';
 export const GUIDE_STOP = 'Parar';
 export const GUIDE_YES = 'Sí';
@@ -76,13 +76,13 @@ export const FILL_EN = {
   [DETAILS_LEAVE]: 'Leave it there',
   [DETAILS_ONE]: 'One by one',
   [DETAILS_PASTE]: 'Paste or type your details',
-  [DETAILS_PASTE_HINT]: '(You can also paste all the details at once and I fill them in.)',
+  [DETAILS_PASTE_HINT]: 'You can also paste all the details at once.',
   [SAVE_ASK]: 'Save it for next time?',
   [SAVE_YES]: 'Save',
   [EMAIL_WRONG]: "That email looks incomplete (name@domain.com). If it's right, type it again.",
   [DETAILS_USE]: 'Use',
   [DETAILS_KEEP]: 'Keep',
-  [ID_WRONG]: "That DNI/NIE letter doesn't match. If it's right, type it again.",
+  [ID_WRONG]: "The letter doesn't match. If it's right, press «Está bien»; if not, type it again.",
   ...DETAIL_QUESTIONS_EN,
   [GUIDE_STOP]: 'Stop',
   [GUIDE_OTHER]: 'Someone else',

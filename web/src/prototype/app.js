@@ -901,8 +901,11 @@ function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="an
   o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
 /* the guided fill (#224): one question at a time in the box, with its buttons; the answer is typed in the box itself */
 /* below: the question comes back under the answer the box just gave (a request made while it waited), which stays */
+/* a question of the chat: its first line is the question, the next ones what helps with it; «· » lines are a list */
+function qText(el,txt){ el.dataset.text=String(txt??''); const lines=String(txt??'').split('\n').map(l=>l.trim()).filter(Boolean); el.textContent=''; let ul=null;
+  for(const l of lines){ if(l.startsWith('· ')){ if(!ul){ ul=document.createElement('ul'); ul.className='convo-list-items'; el.append(ul); } const li=document.createElement('li'); li.textContent=l.slice(2); ul.append(li); } else { ul=null; const sp=document.createElement('span'); sp.className='convo-line'; sp.textContent=l; el.append(sp); } } }
 function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>';
-  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); g.querySelector('.anstext').textContent=txt;
+  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); qText(g.querySelector('.anstext'),txt);
   const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>{ answered(txt,b.label); b.fn(); }; row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 /* the end of a fill folds the chat the fill expanded: «Listo» or «Vale, lo dejo aquí» stays as the answer of the box */
@@ -911,11 +914,11 @@ function sayInBox(txt){ const end=txt.startsWith('Rellenado.')||txt==='Vale, lo 
 /* «Rellenado.» and the next step are one message: «Rellenado. ¿Lo firmas tú o se lo envías a alguien?» with its chips */
 function joinNext(){ const line=$('#nextStep:not([hidden]) .nsline'), card=$('#askOut .answer:not(.guide)'); if(!line||card?.querySelector('.anstext')?.textContent!=='Rellenado.'||line.textContent.startsWith('Rellenado.')) return; line.textContent=`Rellenado. ${line.textContent}`; card.remove(); }
 /* a question of the chat answered with a chip or by typing: the question and her answer stay in the thread, in that order */
-function answered(question,said){ chatNote('app',question); chatNote('me',said); }
+function answered(question,said){ chatNote('app',String(question??'').split('\n')[0]); chatNote('me',said); } // the question alone stays in the thread, its hint goes
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
 let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
-window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; const q=$('#askOut .guide .anstext')?.textContent||''; if(!fx.takeDetail(v)) return; /* not an answer: the box answers it and asks again */ e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); answered(q,v); },true);
+window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; const qe=$('#askOut .guide .anstext'), q=qe?.dataset.text??qe?.textContent??''; if(!fx.takeDetail(v)) return; /* not an answer: the box answers it and asks again */ e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); answered(q,v); },true);
 /* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */
 const READING='Leyendo el documento…';
 function readingDoc(on){ if(on){ if(!$('#askOut').innerHTML.trim()) askInBox(READING); } else if($('#askOut .guide .anstext')?.textContent===READING) $('#askOut').innerHTML=''; }
@@ -1231,7 +1234,7 @@ dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.m
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 // The box waits (isIdle) while a window is open, while signing or placing, and while a question at the foot of the page (a toast with gone) waits for its answer.
 const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
-startAsk({ intercept:text=>fx.take(text), resume:()=>fx.reaskQuestion(), undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
+startAsk({ intercept:text=>fx.take(text), resume:()=>fx.reaskQuestion(), asking:()=>Boolean(fx?.askingDetails()), undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
   sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!isChatAsking()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; },
   /* each document keeps its conversation with the box (#211): a saved file in IndexedDB with the file, a sample only in memory */
   documentKey:()=>FILES[curDoc]?`file:${FILES[curDoc]}`:`sample:${curDoc}`,

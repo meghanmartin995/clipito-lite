@@ -447,7 +447,7 @@ export function startFill(host) {
   const detailLine = (keys, values) => keys.map(key => values[key]).join(', ');
 
   /* Asks in the chat for the details keys of a document, one message at a time. With saved ones: «Voy a usar …. ¿Vale?» with Usar and
-     Cambiar (given: the keys the person just typed, which need no check), then «Falta tu teléfono. ¿Cuál es?» for each missing one, saved
+     Cambiar (given: the keys the person just typed, which need no check), then «¿Cuál es tu teléfono?» for each missing one, saved
      as they come. With none saved: only the questions the document needs, each short («¿Cómo te llamas? (nombre y apellidos)»), with
      Saltar and Dejarlo así, and at the end «¿Lo guardo para la próxima vez?»: Tus datos keep them only on Guardar. A DNI/NIE or an email
      that does not look right is asked once more with a hint; the second answer goes in as it is. onEach(next) after every answer once the
@@ -534,13 +534,11 @@ export function startFill(host) {
     const left = missingNow();
     const key = left[0];
     if (!key) { finishDetails(a); return; }
-    const ack = a.ack ? `${a.ack} ` : '';
-    const hint = a.hint ? `${a.hint} ` : '';
     const leave = Object.keys(a.given).length || a.skipped.size || a.ack ? [{ label: DETAILS_LEAVE, fn: () => { if (live(a)) finishDetails(a); } }] : [];
     // several missing: one message with all of them, answered in one go as it comes (pasted, in any order); «Uno a uno» asks them one by one
     a.many = a.mode !== 'one' && left.length >= 4;
     if (a.many) {
-      host.askInBox?.(`${ack}${hint}${askMany(left)}`, [{ label: DETAILS_ONE, fn: () => { if (!live(a)) return; a.mode = 'one'; a.ack = ''; a.hint = ''; askDetail(); } }, ...leave], opts);
+      host.askInBox?.([askMany(left), a.hint, a.ack].filter(Boolean).join('\n'), [{ label: DETAILS_ONE, fn: () => { if (!live(a)) return; a.mode = 'one'; a.ack = ''; a.hint = ''; askDetail(); } }, ...leave], opts);
       host.placeholder?.(DETAILS_PASTE);
       return;
     }
@@ -553,7 +551,8 @@ export function startFill(host) {
     // the first question says that everything can also come at once
     const first = !a.hinted && left.length >= 2 && !a.ack;
     if (first) a.hinted = true;
-    host.askInBox?.(`${ack}${hint}${question}${first ? ` ${DETAILS_PASTE_HINT}` : ''}`, buttons, opts);
+    // the question on its own line, then what helps with it (muted in the chat): the hint, what was just taken, that all can be pasted
+    host.askInBox?.([question, a.hint, a.ack, first ? DETAILS_PASTE_HINT : ''].filter(Boolean).join('\n'), buttons, opts);
     host.placeholder?.(DETAIL_PROMPTS[key]);
   }
 

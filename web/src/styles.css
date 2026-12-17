@@ -419,14 +419,19 @@ svg{flex:none}
 .ask.has-thread .askpanel{background:var(--surface);border-radius:20px;box-shadow:0 0 0 1px var(--line-strong),0 16px 40px -10px rgba(0,0,0,.6);animation:up2 .2s var(--ease-out)}
 .ask.has-thread .askpanel:focus-within{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 16px 40px -10px rgba(0,0,0,.6)}
 .ask.has-thread .convo-top:not([hidden]){display:flex;justify-content:flex-end;gap:2px;padding:6px 8px 0}
-.ask .convo-top button{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.ask .convo-top button{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ask .convo-top button:hover{color:var(--text);background:var(--fill)}
-.ask .askform .convo-reopen{width:24px;height:24px;flex:none;margin-left:-10px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.ask .askform .convo-reopen{width:28px;height:28px;flex:none;margin-left:-10px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .ask .askform .convo-reopen[hidden]{display:none}
 .ask .askform .convo-reopen:hover{color:var(--text);background:var(--fill)}
 .ask .convo-top .convo-clear{margin-right:auto}
 .ask.has-thread .askthread{display:flex;flex-direction:column;gap:12px;min-height:0;max-height:min(45vh,420px);overflow-y:auto;overscroll-behavior:contain;padding:0 16px 14px}
-.ask.convo-wide .askthread{max-height:min(80vh,calc(100dvh - 180px))}
+.ask{transition:width .18s var(--ease-out)}
+.ask.convo-wide{width:min(760px,calc(100% - 140px))}
+/* the top of the thread fades under the header row, never cut mid-line */
+.ask.has-thread .askthread{padding-top:8px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14px);mask-image:linear-gradient(to bottom,transparent 0,#000 14px)}
+.ask.convo-wide .askthread{height:min(70vh,calc(100dvh - 200px));max-height:none}
+@media (max-width:720px){ .ask.convo-wide{width:calc(100% - 32px - 52px)} }
 .ask.has-thread .askform,.ask.has-thread.first .askform,.ask.has-thread.asking .askform,.ask.has-thread .askform:focus-within{background:none;border-radius:0 0 20px 20px;box-shadow:none;border-top:1px solid var(--line)}
 .ask .convo{min-width:0}
 .ask .convo[hidden],.ask #askOut:empty{display:none}
@@ -608,7 +613,14 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .convo-turn{gap:8px}
 .convo-req{width:fit-content;max-width:78%;margin-left:auto;padding:8px 13px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.45;white-space:pre-wrap}
 .convo-ans{font-size:14px;line-height:1.55}
-.convo-ans.convo-q{font-weight:500}
+.convo-ans.convo-q{font-weight:600}
+/* a question: the question itself in semibold, what helps with it under it, muted and smaller */
+.answer.guide .anstext > .convo-line:first-child,.convo-ans.convo-q > .convo-line:first-child{font-weight:600;color:var(--text)}
+.answer.guide .anstext > .convo-line:not(:first-child),.convo-ans.convo-q > .convo-line:not(:first-child){font-weight:400;color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}
+.answer.guide .anstext .convo-line{display:block}
+.answer.guide .anstext .convo-list-items{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-weight:400;color:var(--text)}
+.answer.guide .anstext .convo-list-items li{position:relative;padding-left:14px}
+.answer.guide .anstext .convo-list-items li::before{content:"";position:absolute;left:2px;top:.62em;width:4px;height:4px;border-radius:50%;background:var(--muted)}
 .convo-ans .convo-line{display:block}
 .convo-ans .convo-line + .convo-list-items,.convo-ans .convo-list-items + .convo-line{margin-top:6px}
 .convo-ans .convo-list-items{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-weight:400;color:var(--text)}

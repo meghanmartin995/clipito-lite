@@ -4,21 +4,21 @@ import { validId } from './service.js';
 
 /* With nothing saved: one short question per detail, saying what it is for when it is not obvious. */
 export const DETAIL_QUESTIONS = {
-  name: '¿Cómo te llamas? (nombre y apellidos)', dni: '¿Tu DNI o NIE?', address: '¿Tu dirección? (calle, número y ciudad)',
-  email: '¿Tu correo electrónico?', phone: '¿Tu teléfono?', iban: '¿Tu IBAN? (la cuenta para los pagos)',
+  name: '¿Cómo te llamas?\nNombre y apellidos.', dni: '¿Tu DNI o NIE?', address: '¿Tu dirección?\nCalle, número y ciudad.',
+  email: '¿Tu correo electrónico?', phone: '¿Tu teléfono?', iban: '¿Tu IBAN?\nLa cuenta para los pagos.',
 };
 /* With some saved: the one that is missing. */
 export const DETAIL_MISSING = {
-  name: 'Falta tu nombre completo. ¿Cuál es?', dni: 'Falta tu DNI o NIE. ¿Cuál es?', address: 'Falta tu dirección. ¿Cuál es?',
-  email: 'Falta tu correo. ¿Cuál es?', phone: 'Falta tu teléfono. ¿Cuál es?', iban: 'Falta tu IBAN. ¿Cuál es?',
+  name: '¿Cuál es tu nombre completo?', dni: '¿Cuál es tu DNI o NIE?', address: '¿Cuál es tu dirección?',
+  email: '¿Cuál es tu correo?', phone: '¿Cuál es tu teléfono?', iban: '¿Cuál es tu IBAN?',
 };
 export const DETAIL_PROMPTS = {
   name: 'Nombre y apellidos', dni: 'DNI o NIE', address: 'Calle, número y ciudad', email: 'nombre@correo.es', phone: 'Tu teléfono', iban: 'ES00 0000 0000 …',
 };
 export const DETAIL_QUESTIONS_EN = {
-  [DETAIL_QUESTIONS.name]: "What's your name? (first and last)", [DETAIL_QUESTIONS.dni]: 'Your DNI or NIE?', [DETAIL_QUESTIONS.address]: 'Your address? (street, number and city)',
-  [DETAIL_QUESTIONS.email]: 'Your email?', [DETAIL_QUESTIONS.phone]: 'Your phone?', [DETAIL_QUESTIONS.iban]: 'Your IBAN? (the account for payments)',
-  [DETAIL_MISSING.name]: 'Your full name is missing. What is it?', [DETAIL_MISSING.dni]: 'Your DNI or NIE is missing. What is it?',
+  [DETAIL_QUESTIONS.name]: "What's your name?\nFirst and last name.", [DETAIL_QUESTIONS.dni]: 'Your DNI or NIE?', [DETAIL_QUESTIONS.address]: 'Your address?\nStreet, number and city.',
+  [DETAIL_QUESTIONS.email]: 'Your email?', [DETAIL_QUESTIONS.phone]: 'Your phone?', [DETAIL_QUESTIONS.iban]: 'Your IBAN?\nThe account for payments.',
+  [DETAIL_MISSING.name]: "What's your full name?", [DETAIL_MISSING.dni]: "What's your DNI or NIE?",
   [DETAIL_MISSING.address]: 'Your address is missing. What is it?', [DETAIL_MISSING.email]: 'Your email is missing. What is it?',
   [DETAIL_MISSING.phone]: 'Your phone is missing. What is it?', [DETAIL_MISSING.iban]: 'Your IBAN is missing. What is it?',
   'Nombre y apellidos': 'First and last name', 'DNI o NIE': 'DNI or NIE', 'Calle, número y ciudad': 'Street, number and city', 'Tu teléfono': 'Your phone',
@@ -147,7 +147,7 @@ const AND = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join
 /* One message for several details: a list from three, a sentence for two. */
 export function askMany(keys) {
   if (keys.length >= 3) return `Para rellenarlo necesito:\n${keys.map(key => `· ${DETAIL_ITEMS[key]}`).join('\n')}\nPégalo todo junto, como lo tengas.`;
-  return `Me falta ${AND(keys.map(key => DETAIL_YOUR[key]))}. Escríbelos juntos, como quieras.`;
+  return `Me falta ${AND(keys.map(key => DETAIL_YOUR[key]))}.\nEscríbelos juntos, como quieras.`;
 }
 
 /* «He puesto …»: what an answer gave, in the order of the document. */

@@ -1,7 +1,7 @@
 /* The next step in the chat: its line and one or two chips, all chips alike (neutral, a hairline outline). Scoped to .ask. */
 .ask .nextstep{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .ask .nextstep[hidden],.ask #askOut:has(.guide) ~ .nextstep,.ask.asking .nextstep,.ask:not(.has-thread) .nextstep{display:none}
-.ask .nextstep .nsline{flex-basis:100%;margin-bottom:2px;font-size:14px;line-height:1.6;color:var(--text)}
+.ask .nextstep .nsline{flex-basis:100%;margin-bottom:2px;font-size:14px;line-height:1.6;color:var(--text);font-weight:600}
 .ask .nextstep .nschip,.ask .convo-chips button,.ask .answer.guide .guidebtns button{height:28px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:500;color:var(--text);background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);transition:background .15s,box-shadow .15s,transform .15s}
 .ask .nextstep .nschip:hover,.ask .convo-chips button:hover,.ask .answer.guide .guidebtns button:hover{background:var(--hover)}
 .ask .nextstep .nschip:active,.ask .convo-chips button:active,.ask .answer.guide .guidebtns button:active{transform:scale(.96)}
