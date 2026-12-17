@@ -191,6 +191,12 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     hideFinished();
     send.disabled = true;
     waitLine('waiting', { text: READING_DOCUMENT, hint: LONG_HINT });
+    // what she sees is three soft dots, as in a chat; the words stay for screen readers
+    const dots = root.createElement('span');
+    dots.className = 'typing';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(root.createElement('i'), root.createElement('i'), root.createElement('i'));
+    out.querySelector('.waiting')?.prepend(dots);
   }
 
   function showThinking() {
