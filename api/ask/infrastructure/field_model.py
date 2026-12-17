@@ -87,6 +87,11 @@ MAP_PROMPT = (
     "las preguntas."
 )
 
+MAP_ENGLISH_NOTE = (
+    "The person writes in English: write every `question` in short, plain English "
+    "(«Check-in date?», «Price per night?»). Keep `party` as the document names it."
+)
+
 ANSWER_PROMPT = (
     "Eres el ayudante de Clipito que rellena huecos de un documento con la respuesta de la "
     "persona. Recibes la fecha de hoy, los huecos pendientes (id, tipo, etiqueta y pregunta) "
@@ -200,7 +205,7 @@ class FieldModelAdapter:
         self._model = model
 
     def map_fields(
-        self, document: str, images: Sequence[FieldImage] = ()
+        self, document: str, images: Sequence[FieldImage] = (), language: str = ""
     ) -> ModelReply:
         # Cada página en imagen va delante del texto, con su número: el modelo ve las celdas y los recuadros.
         pictures: list[dict[str, Any]] = []
@@ -216,6 +221,11 @@ class FieldModelAdapter:
                     },
                 }
             )
+        # Las preguntas en inglés si la persona escribe en inglés: una nota tras el documento,
+        # fuera del prompt de sistema, que sigue en caché.
+        if language == "en":
+            pictures.append({"type": "text", "text": document})
+            document = MAP_ENGLISH_NOTE
         reply = self._call(
             MAP_PROMPT,
             MAP_TOOL,

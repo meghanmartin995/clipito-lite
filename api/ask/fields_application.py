@@ -30,7 +30,7 @@ _MARKER = re.compile(r"\{\{[^{}]*\}\}")
 
 class FieldModel(Protocol):
     def map_fields(
-        self, document: str, images: Sequence[FieldImage] = ()
+        self, document: str, images: Sequence[FieldImage] = (), language: str = ""
     ) -> ModelReply: ...
 
     def answer_fields(self, request: str) -> ModelReply: ...
@@ -103,7 +103,11 @@ class MapFields:
                 command.client_id,
                 command.ip,
                 trace,
-                lambda: model.map_fields(document, command.images),
+                lambda: (
+                    model.map_fields(document, command.images, language=command.language)
+                    if command.language
+                    else model.map_fields(document, command.images)
+                ),
             )
             trace.model = reply.model
             trace.model_tool_calls = reply.tool_calls

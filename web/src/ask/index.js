@@ -23,6 +23,8 @@ import { setupThreadResize } from './resize.js';
 import { createNextStep, nextFor } from './next-step.js';
 export { NEXT_EN } from './next-step.js';
 import { noteAiChange } from '../pdf/index.js';
+import { chatLanguage } from '../chat-lang.js';
+export { chatLanguage } from '../chat-lang.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const GENERIC_WARNING = 'Algo ha fallado. Inténtalo de nuevo.';
@@ -111,7 +113,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
   const healthClient = createHealthClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
   const store = createUsageStore();
   const lang = document.documentElement.lang === 'en' ? 'en' : 'es';
-  const view = createAskView(document, { onTip: toast, lang });
+  const view = createAskView(document, { onTip: toast, lang: chatLanguage.current });
   const keyView = createOwnKeyView(document, {
     lang,
     hasKey: () => ownKeys.find() !== '',
@@ -184,7 +186,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
     : undefined;
   // Before set_detail saves: one question at the foot of the page, like the side question of signing. Esc or another message is a no.
   const confirmDetail = ({ key, value }) => new Promise(resolve => {
-    const question = detailQuestion(key, value, lang);
+    const question = detailQuestion(key, value, chatLanguage.current());
     if (!question) return resolve(true); // not one of the six details: set_detail itself refuses it
     toast(question, false, { buttons: [{ label: view.texts.cancel, fn: () => resolve(false) }, { label: view.texts.change, fn: () => resolve(true) }], stay: true, gone: () => resolve(false) });
   });
@@ -194,7 +196,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
   let forgets = 0;
   setupThreadResize(document);
   const convoView = createConversationView(document, {
-    lang,
+    lang: chatLanguage.current,
     stepNames: view.stepNames,
     cancelledName: step => {
       const [name] = view.stepNames([step]);
@@ -248,7 +250,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
     if (key === documentKey()) shown(next);
     try { await conversations?.save(key, next); } catch (error) { captureError(error); }
   }
-  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange, confirmDetail };
+  const deps = { lang: chatLanguage.forApi, client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange, confirmDetail };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
@@ -326,6 +328,8 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
     const action = quick?.request === request ? quick.action : null;
     quick = null;
     if (!request) return;
+    // what she types sets the chat's language (a chip or the main button says nothing about it)
+    if (!action) chatLanguage.note(request);
     // a request typed while the fill asks a detail (the fill is the request running): it runs beside it, and the question comes back
     if (sending) {
       if (!sideSending && asking()) { await sideRequest(request); return; }
@@ -353,7 +357,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
       }
       declined = Boolean(intercept);
       const features = await device.features();
-      const local = action ? null : await runOnDevice(request, { device, features, pageText: askText, lang });
+      const local = action ? null : await runOnDevice(request, { device, features, pageText: askText, lang: chatLanguage.current() });
       if (local) {
         await answerOnDevice(local);
         await keepTurn(key, request, local);
@@ -401,12 +405,13 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
   let sideSending = false;
   async function sideRequest(request) {
     sideSending = true;
+    chatLanguage.note(request);
     remember(request);
     convoView.note('me', request);
     view.clearInput();
     out: try {
       const features = await device.features();
-      const local = await runOnDevice(request, { device, features, pageText: askText, lang });
+      const local = await runOnDevice(request, { device, features, pageText: askText, lang: chatLanguage.current() });
       if (local) { await answerOnDevice(local); break out; }
       view.startWaiting();
       const key = documentKey();

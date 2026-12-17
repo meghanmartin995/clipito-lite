@@ -31,8 +31,9 @@ let button;
 const settle = () => new Promise(r => setTimeout(r, 0));
 
 async function panel(file) {
+  root.innerHTML = '';
   const p = cert.certificatePanel(root, button, file);
-  await settle();
+  await vi.waitFor(() => expect(root.querySelector('.certkey')).not.toBeNull()); // drawn once the saved certificates are read
   await settle();
   return p;
 }

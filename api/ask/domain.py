@@ -25,6 +25,8 @@ MONTHLY_BUDGET_USD = 10.0
 # Modelos que la persona elige en la caja (#216): Haiku, por defecto, o Sonnet. La API solo
 # acepta estos nombres; los ids de Anthropic de cada uno salen del entorno (`api/ask/wiring.py`).
 MODEL_CHOICES = ("sonnet", "haiku")
+# Idiomas del chat que la web detecta en lo que escribe la persona.
+CHAT_LANGUAGES = ("es", "en")
 # Haiku por defecto: en 27 casos medidos, Haiku 5.5 y Sonnet 5.5 resolvieron 26; Sonnet fue
 # 2,3 veces más lento y 24 veces más caro.
 DEFAULT_MODEL_CHOICE = "haiku"
@@ -519,6 +521,8 @@ class AskCommand:
     history_summary: str = ""
     # Modelo que pide la persona (`MODEL_CHOICES`); vacío, el de por defecto.
     model_choice: str = ""
+    # Idioma en que escribe la persona en el chat (`CHAT_LANGUAGES`); vacío, el de la petición.
+    language: str = ""
 
     @property
     def document_text(self) -> str:
@@ -549,6 +553,7 @@ class AskCommand:
         history: Sequence[HistoryTurn] | None = None,
         history_summary: str = "",
         model_choice: str = "",
+        language: str = "",
     ) -> AskCommand:
         """Valida la petición y arma el texto del documento que ve el modelo.
 
@@ -568,6 +573,8 @@ class AskCommand:
         _check_history(history or (), history_summary or "")
         if model_choice and model_choice not in MODEL_CHOICES:
             raise invalid_request("Modelo no admitido")
+        if language and language not in CHAT_LANGUAGES:
+            raise invalid_request("Idioma no admitido")
         command = cls(
             request,
             "",
@@ -580,6 +587,7 @@ class AskCommand:
             history=tuple(history or ()),
             history_summary=history_summary or "",
             model_choice=model_choice,
+            language=language,
         )
         note = _headed(compact_document(note or ""))[:MAX_DOCUMENT_CHARS]
         limit = MAX_DOCUMENT_CHARS - (len(note) + 2 if note else 0)
@@ -737,18 +745,21 @@ _DOUBT_WORDS = re.compile(
 )
 _STEP_SEPARATORS = re.compile(r",|;|\by\b|\band\b|\bthen\b")
 # Palabras que abren un paso sin cambiar la orden: «…, y luego descárgalo».
-_STEP_OPENERS = re.compile(r"^(?:luego|despues|tambien|ademas|then|also) ")
+_STEP_OPENERS = re.compile(
+    r"^(?:luego|despues|tambien|ademas|then|also|now|(?:can|could) you) "
+)
 _POLITE = re.compile(r"\b(por favor|porfa|porfi|please|pls|plz)\b")
 
 _DOC = r"(?: (?:el|la|este|esta) (?:documento|contrato|formulario|autorizacion|solicitud))?"
-_DOC_EN = r"(?: it| (?:the|this) (?:document|contract|form|authorization))?"
+_DOC_EN = r"(?: it| this| (?:the|this) (?:document|contract|form|authorization|pdf))?"
 _FILL_STEP = re.compile(
     rf"(?:rellen|complet)(?:a|alo|ala|ar|amelo|amela){_DOC}"
     r"(?: (?:con )?(?:mis|los) datos(?: guardados)?)?"
     r"|(?:pon|ponle|mete|metele|usa) (?:mis|los) datos(?: guardados)?"
     rf"|fill{_DOC_EN}(?: (?:in|out))?(?: the (?:form|contract|document))?"
-    r"(?: with my (?:details|data|information))?"
-    rf"|complete{_DOC_EN}(?: with my (?:details|data|information))?"
+    r"(?: with my (?:details|data|information))?(?: for me)?"
+    rf"|fill (?:in|out){_DOC_EN}(?: with my (?:details|data|information))?(?: for me)?"
+    rf"|complete{_DOC_EN}(?: with my (?:details|data|information))?(?: for me)?"
     r"|use my (?:saved )?details"
 )
 _SIGN_STEP = re.compile(
@@ -835,7 +846,8 @@ _OPEN_FILE_STEP = re.compile(
 # Enviar a firmar abre Enviar; la persona pulsa. El nombre va tal como lo escribió.
 _SEND_STEP = re.compile(
     r"(?:envialo|mandalo|enviar|mandar) (?:a|para) firmar"
-    r"|send (?:it|this|the document) (?:out )?(?:for (?:signature|signing)|to be signed)"
+    r"|send (?:it|this|the document) (?:out )?"
+    r"(?:for (?:signature|signing)|to be signed|to sign)"
     r"|(?:enviaselo|envialo|enviala|mandaselo|mandalo|mandala|pasaselo|pasalo|pasala)"
     r" a (?P<name>[^,;]+?) para que (?:lo |la )?firmen?(?: el| ella| ellos)?"
     r"|send (?:it|this|the document) to (?P<name_en>[^,;]+?)"
