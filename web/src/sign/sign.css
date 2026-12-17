@@ -61,3 +61,5 @@ body.marking.tool-redact #pages .sheet, body.marking.tool-redact #pages .sheet *
 .hlcolors { display: inline-flex !important; gap: 8px !important; margin-left: 10px; vertical-align: middle; }
 .hlcolors button { flex: none; min-width: 0 !important; width: 16px !important; height: 16px !important; margin: 0 !important; border-radius: 50%; border: 0; padding: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
 .hlcolors button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg, #1c1b22), 0 0 0 3.5px var(--c); }
+/* the five colours always fit: on a narrow screen they go on their own line under the notice */
+@media (max-width: 560px) { .toast:has(.hlcolors) { flex-wrap: wrap; justify-content: center; border-radius: 20px; row-gap: 8px; } .toast:has(.hlcolors) .hlcolors { margin-left: 0; } }

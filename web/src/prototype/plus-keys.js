@@ -33,4 +33,4 @@ export const pickTool = (on, kind) => (on && isSticky(on) && on === kind ? 'end'
 /* The status while a row is on: «Firma · Esc para terminar»; on a phone, the hint to tap (the chip has Listo to end).
    The marks are drawn, not tapped: on a phone, «Dibuja con el dedo» or «Arrastra sobre la página». */
 export const MARK_TOUCH = { ink: 'Dibuja con el dedo', hl: 'Arrastra sobre la página', white: 'Arrastra sobre la página', redact: 'Arrastra sobre la página' };
-export const toolStatus = (label, name, touch = false, kind = '') => (touch ? MARK_TOUCH[kind] || `Toca donde va ${name}` : `${label} · Esc para terminar`);
+export const toolStatus = (label, name, touch = false, kind = '') => (touch ? MARK_TOUCH[kind] || `Toca donde ${/^(tus|las|los) /.test(name) ? "van" : "va"} ${name}` : `${label} · Esc para terminar`);

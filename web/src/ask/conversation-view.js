@@ -428,7 +428,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     askedFrom = active && active !== root.body && !wrap.contains(active) ? active : askedFrom;
     // the same next step she just answered (a chip, then the same state again) is not asked a second time
     const lastApp = [...notes].reverse().find(n => n.who === 'app');
-    if (!asking && !request && lastApp?.text === text && notes.at(-1)?.who === 'me' && !pending) return;
+    if (!asking && !request && lastApp?.text === text && !pending) return;
     // a question left unanswered when another comes stays in the thread as a line, without its chips
     if (asking && asking.text !== text) { seq += 1; notes.push({ at: seq, who: 'app', text: asking.text }); }
     asking = { text, options, request };
