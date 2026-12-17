@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { boxFromDrag, inkFromPoints, inkPath, markHTML, markDrawable, hasRedaction, isMark, INK_WIDTH } from './marks.js';
+import { boxFromDrag, inkFromPoints, inkPath, markHTML, markDrawable, hasRedaction, isMark, INK_WIDTH, INK_COLOR, INK_COLORS, markStyle } from './marks.js';
 import { copyOf } from './items.js';
 
 describe('boxFromDrag', () => {
@@ -68,6 +68,21 @@ describe('what the page and the download show', () => {
   test('a copy keeps the line and the size', () => {
     const c = copyOf({ t: 'ink', x: 50, y: 50, w: 10, h: 5, pts: [[0, 0], [1, 1]], k: 1 }, { samePage: false });
     expect(c).toEqual({ t: 'ink', x: 50, y: 50, w: 10, h: 5, pts: [[0, 0], [1, 1]] });
+  });
+  test('Dibujar has five pen colours, navy first; each line keeps its own on the page and in the download', () => {
+    expect(INK_COLORS).toHaveLength(5);
+    expect(INK_COLORS[0]).toBe('#1d2138');
+    const line = { t: 'ink', x: 50, y: 40, w: 20, h: 10, pts: [[0, 0], [1, 1]] };
+    expect(markDrawable({ ...line, c: '#d33a2c' }).color).toBe('#d33a2c');
+    expect(markStyle({ ...line, c: '#d33a2c' })).toContain('--inkc:#d33a2c');
+    expect(copyOf({ ...line, c: '#d33a2c', k: 1 }, { samePage: false }).c).toBe('#d33a2c');
+  });
+  test('a line drawn before the colours, or with an unknown colour, stays navy', () => {
+    const line = { t: 'ink', x: 50, y: 40, w: 20, h: 10, pts: [[0, 0], [1, 1]] };
+    expect(markDrawable(line).color).toBe(INK_COLOR);
+    expect(markDrawable({ ...line, c: 'red;x:1' }).color).toBe(INK_COLOR);
+    expect(markStyle(line)).toContain(`--inkc:${INK_COLOR}`);
+    expect(markStyle({ ...line, c: 'red;x:1' })).not.toContain('red');
   });
   test('only the four tools are marks', () => {
     expect(['ink', 'hl', 'white', 'redact'].every(isMark)).toBe(true);

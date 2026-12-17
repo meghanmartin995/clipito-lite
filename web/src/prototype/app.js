@@ -12,8 +12,8 @@ import '../pdf/pdf.css';
 import { isMark, markHTML, markStyle, drawMark } from '../sign/index.js';
 import { setupSigning, changeSignature, signForMe, isSigning, showSignPreview, recallSigning, rememberSignature, rememberInitials, rememberStamp, stampSpec, stampArt, stampWidth, STAMP_INKS, forgetSigning, syncTextBar, textAttrs, pdfItems, findSignSite, askSignSite, isEmptySpot, keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany, fitPlaced, fitCertificateStamp, askItems, sideForFill, endQuestion, signSpotAt, signAtSpot, theirSpotAt, claimSide, revealSite, revealEl } from '../sign/index.js';
 import { SIGN_EN, SIGN_PATTERNS } from '../sign/strings.js';
-import { installCursors, setHighlightColor, buttonImage } from '../sign/cursors.js';
-import { HL_COLORS, hlRgba } from '../sign/marks.js';
+import { installCursors, setHighlightColor, setInkColor, buttonImage } from '../sign/cursors.js';
+import { HL_COLORS, hlRgba, INK_COLORS } from '../sign/marks.js';
 import { plusKey, plusLetter, isSticky, pickTool, toolStatus } from './plus-keys.js';
 import { watchVersion } from '../version.js';
 import '../sign/sign.css';
@@ -661,7 +661,7 @@ const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
 function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); document.body.classList.toggle('marking',isMark(t)); document.body.classList.remove('tool-ink','tool-hl','tool-white','tool-redact'); if(isMark(t)) document.body.classList.add('tool-'+t); placeHint(); }
 /* the hint while placing; a row that stays on (issue #213) says so until it ends: «Firma · Esc para terminar», on a phone with Listo */
 function placeHint(){ const t=placing.t; if(!placing.sticky) return toast(`${TAPW} donde va ${placeName[t]}`,false,{label:'Cancelar',fn:()=>cancelPlace()});
-  toast(toolStatus(placeLabel[t],placeName[t],TAPW==='Toca',t),false,TAPW==='Toca'?{label:'Listo',fn:()=>cancelPlace(),stay:true}:{buttons:[],stay:true}); $('.toast')._tool=true; if(t==='hl') hlDots($('.toast')); }
+  toast(toolStatus(placeLabel[t],placeName[t],TAPW==='Toca',t),false,TAPW==='Toca'?{label:'Listo',fn:()=>cancelPlace(),stay:true}:{buttons:[],stay:true}); $('.toast')._tool=true; if(t==='hl'||t==='ink') hlDots($('.toast'),t); }
 function cancelPlace(silent){ if(!placing) return; const sticky=placing.sticky; placing.resolve?.(null); placing=null; $('#placeTag').hidden=true; document.body.classList.remove('placing','marking','tool-ink','tool-hl','tool-white','tool-redact'); const t=$('.toast'); if(!silent||(sticky&&t?._tool)) t?.remove(); }
 /* a dialog or another document ends a row that stays on */
 function endTool(){ if(placing?.sticky) cancelPlace(); }
@@ -680,7 +680,7 @@ let markPressAt=0;
 $('#pages').addEventListener('pointerdown',e=>{ if(!placing||!isMark(placing.t)||(e.pointerType==='mouse'&&e.button!==0)) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
   e.preventDefault(); e.stopPropagation(); markPressAt=Date.now(); getSelection()?.removeAllRanges(); document.activeElement?.closest?.('#pages')&&document.activeElement.blur(); select(null); const kind=placing.t, i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement);
   drawMark(e,{content:c,kind,toPct:(X,Y)=>localPct(c,X,Y)}).then(m=>{ markPressAt=Date.now(); if(placing?.t!==kind||!m) return;
-    push(); const a={...m,k:Date.now(),...(kind==='hl'?{c:hlNow()}:{})}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null; if(!$('.toast')?._tool) placeHint(); }); },true);
+    push(); const a={...m,k:Date.now(),...(kind==='hl'?{c:hlNow()}:kind==='ink'?{c:inkNow()}:{})}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null; if(!$('.toast')?._tool) placeHint(); }); },true);
 $('#pages').addEventListener('click',e=>{
   if((placing&&isMark(placing.t))||Date.now()-markPressAt<600){ e.stopPropagation(); return; } // the press drew (or was a plain click); its click places nothing
   // a click on a signature site (the room by its label, its line of underscores, a signature field) signs there; elsewhere on an empty spot it starts a text
@@ -1267,14 +1267,18 @@ else if(SHARE_TOKEN) openShared(SHARE_TOKEN).finally(doneOpening);
 else doneOpening();
 }
 
-/* Resaltar's colours, as in Clipito for the Mac: kept in this browser; the pen in the hand, the + menu row and what is drawn next follow it */
-function hlNow(){ try{ const c=localStorage.getItem('clipito.hlColor'); return HL_COLORS.includes(c)?c:HL_COLORS[0]; }catch{ return HL_COLORS[0]; } }
-function hlPaint(c){ document.documentElement.style.setProperty('--hlc',hlRgba(c)); setHighlightColor(c); const row=document.querySelector('#addMenu [data-add="hl"]'); if(row) buttonImage('highlight',c).then(src=>{ const img=row.querySelector('img.tool-pic'); if(img) img.src=src; }).catch(()=>{}); }
-function hlDots(host){ if(!host) return; const box=document.createElement('span'); box.className='hlcolors'; const names=['Amarillo','Verde','Azul','Rosa','Naranja'];
-  HL_COLORS.forEach((c,i)=>{ const b=document.createElement('button'); b.type='button'; b.style.setProperty('--c',c); b.title=names[i]; b.setAttribute('aria-label',names[i]); b.setAttribute('aria-pressed',String(c===hlNow()));
-    b.addEventListener('click',e=>{ e.stopPropagation(); try{ localStorage.setItem('clipito.hlColor',c); }catch{} box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); hlPaint(c); }); box.append(b); });
+/* Resaltar's and Dibujar's colours, as in Clipito for the Mac: kept in this browser; the pen in the hand, the + menu row and what is drawn next follow it */
+const PENS={hl:{key:'clipito.hlColor',list:HL_COLORS,names:['Amarillo','Verde','Azul','Rosa','Naranja'],paint:c=>hlPaint(c)},ink:{key:'clipito.inkColor',list:INK_COLORS,names:['Negro','Azul','Rojo','Verde','Morado'],paint:c=>inkPaint(c)}};
+function penNow(t){ const {key,list}=PENS[t]; try{ const c=localStorage.getItem(key); return list.includes(c)?c:list[0]; }catch{ return list[0]; } }
+const hlNow=()=>penNow('hl'), inkNow=()=>penNow('ink');
+function rowPic(k,n,c){ const row=document.querySelector(`#addMenu [data-add="${k}"]`); if(row) buttonImage(n,c).then(src=>{ const img=row.querySelector('img.tool-pic'); if(img) img.src=src; }).catch(()=>{}); }
+function hlPaint(c){ document.documentElement.style.setProperty('--hlc',hlRgba(c)); setHighlightColor(c); rowPic('hl','highlight',c); }
+function inkPaint(c){ document.documentElement.style.setProperty('--inknow',c); setInkColor(c); rowPic('ink','ink',c); }
+function hlDots(host,t='hl'){ if(!host) return; const {key,list,names,paint}=PENS[t], box=document.createElement('span'); box.className='hlcolors'+(t==='ink'?' inkcolors':'');
+  list.forEach((c,i)=>{ const b=document.createElement('button'); b.type='button'; b.style.setProperty('--c',c); b.title=names[i]; b.setAttribute('aria-label',names[i]); b.setAttribute('aria-pressed',String(c===penNow(t)));
+    b.addEventListener('click',e=>{ e.stopPropagation(); try{ localStorage.setItem(key,c); }catch{} box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); paint(c); }); box.append(b); });
   (host.querySelector('.msg,span,p')||host).after?.(box) ?? host.append(box); }
 /* the + menu rows of the four pens show the pens themselves */
-(async()=>{ try{ await installCursors(hlNow()); hlPaint(hlNow());
+(async()=>{ try{ await installCursors(hlNow(),inkNow()); hlPaint(hlNow()); inkPaint(inkNow());
   for(const [k,n] of [['ink','ink'],['hl','highlight'],['white','whiteout'],['redact','redact']]){ const row=document.querySelector(`#addMenu [data-add="${k}"]`), svg=row?.querySelector('svg'); if(!svg) continue;
-    const img=document.createElement('img'); img.className='tool-pic'; img.alt=''; img.src=await buttonImage(n,k==='hl'?hlNow():null); svg.replaceWith(img); } }catch(e){ console.warn('pens',e); } })();
+    const img=document.createElement('img'); img.className='tool-pic'; img.alt=''; img.src=await buttonImage(n,k==='hl'?hlNow():k==='ink'?inkNow():null); svg.replaceWith(img); } }catch(e){ console.warn('pens',e); } })();

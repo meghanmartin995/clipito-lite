@@ -39,7 +39,8 @@ body.placing #pages [contenteditable], body.placing #pages [contenteditable] * {
    over the page like a highlighter, white and black. The same while being drawn (.marklive). The pen's width follows the page (cqw). */
 .pl.pl-ink, .pl.pl-hl, .pl.pl-white, .pl.pl-redact { padding: 0; border-radius: 0; }
 .pl-ink svg, .marklive.mark-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.pl-ink path, .marklive.mark-ink path { fill: none; stroke: #1d2138; stroke-width: .3cqw; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pl-ink path, .marklive.mark-ink path { fill: none; stroke: var(--inkc, #1d2138); stroke-width: .3cqw; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.marklive.mark-ink path { stroke: var(--inknow, #1d2138); } /* the line being drawn has the chosen pen colour; a drawn line keeps its own (--inkc) */
 .pl-hl, .marklive.mark-hl { background: var(--hlc, rgba(255, 224, 0, .55)); mix-blend-mode: multiply; }
 .pl-white, .marklive.mark-white { background: #fff; }
 .pl-redact, .marklive.mark-redact { background: #000; }
@@ -61,5 +62,8 @@ body.marking.tool-redact #pages .sheet, body.marking.tool-redact #pages .sheet *
 .hlcolors, .toast span.hlcolors { display: inline-flex !important; gap: 8px !important; margin-left: 6px; vertical-align: middle; overflow: visible; padding: 4px; -webkit-line-clamp: none; }
 .hlcolors button { flex: none; min-width: 0 !important; width: 16px !important; height: 16px !important; margin: 0 !important; border-radius: 50%; border: 0; padding: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
 .hlcolors button[aria-pressed="true"] { outline: 1.5px solid var(--c); outline-offset: 2px; }
+/* the pen's inks are dark: a faint light edge and a lighter ring keep navy visible on the dark bar */
+.inkcolors button { box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.inkcolors button[aria-pressed="true"] { outline-color: color-mix(in srgb, var(--c), #fff 40%); }
 /* the five colours always fit: on a narrow screen they go on their own line under the notice */
 @media (max-width: 560px) { .toast:has(.hlcolors) { flex-wrap: wrap; justify-content: center; border-radius: 20px; row-gap: 8px; } .toast:has(.hlcolors) .hlcolors { margin-left: 0; } }

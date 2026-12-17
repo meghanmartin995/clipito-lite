@@ -36,7 +36,10 @@ const SPEC = {
 };
 // A highlighter in the chosen colour: the tip is the ink, the body a lighter shade of it.
 const mix = (hex, to, k) => { const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16); const c = (s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k); return `#${((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, '0')}`; };
-const spec = (name, color) => (name === 'highlight' && color ? { ...SPEC.highlight, ink: color, bodyFill: mix(color, '#ffffff', 0.4) } : SPEC[name]);
+// A pen in the chosen colour: the barrel is the ink (navy, the default, stays as drawn).
+const NAVY = '#1d2138';
+const spec = (name, color) => (name === 'highlight' && color ? { ...SPEC.highlight, ink: color, bodyFill: mix(color, '#ffffff', 0.4) }
+  : name === 'ink' && color && color !== NAVY ? { ...SPEC.ink, bodyFill: color, outline: mix(color, '#000000', 0.45) } : SPEC[name]);
 const DEFS = Object.fromEntries(Object.keys(SPEC).map((k) => [k, marker(SPEC[k])]));
 const BUTTONS = { highlight: 'btnToolHighlight', ink: 'btnToolDraw', whiteout: 'btnToolWhiteout', redact: 'btnToolRedact' };
 
@@ -59,8 +62,10 @@ const REAL = {
       <rect x="42.6" y="-4.6" width="4.6" height="1.2" rx=".6" fill="#fff" opacity=".45"/>
     </g>`;
   },
-  ink: () => `<defs>
-      <linearGradient id="br" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f26"/><stop offset=".2" stop-color="#3f4f99"/><stop offset=".34" stop-color="#8395e0"/><stop offset=".5" stop-color="#2c3878"/><stop offset="1" stop-color="#070a1c"/></linearGradient>
+  ink: (c) => {
+    const br = c && c !== NAVY ? [mix(c, '#000000', 0.6), mix(c, '#000000', 0.1), mix(c, '#ffffff', 0.45), mix(c, '#000000', 0.3), mix(c, '#000000', 0.7)] : ['#0b0f26', '#3f4f99', '#8395e0', '#2c3878', '#070a1c'];
+    return `<defs>
+      <linearGradient id="br" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${br[0]}"/><stop offset=".2" stop-color="${br[1]}"/><stop offset=".34" stop-color="${br[2]}"/><stop offset=".5" stop-color="${br[3]}"/><stop offset="1" stop-color="${br[4]}"/></linearGradient>
       <linearGradient id="se" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a20"/><stop offset=".3" stop-color="#6b6b78"/><stop offset=".5" stop-color="#25252c"/><stop offset="1" stop-color="#0c0c10"/></linearGradient>
       <linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8c6a26"/><stop offset=".3" stop-color="#f6dc95"/><stop offset=".55" stop-color="#c99a40"/><stop offset="1" stop-color="#7a5a1c"/></linearGradient>
     </defs><g transform="translate(3 50) rotate(-40)">
@@ -71,7 +76,8 @@ const REAL = {
       <rect x="19.2" y="-5.1" width="28.5" height="10.2" rx="5.1" fill="url(#br)"/>
       <rect x="21.5" y="-3.7" width="22" height="1.1" rx=".55" fill="#fff" opacity=".5"/>
       <rect x="41.5" y="-5.15" width="1.5" height="10.3" fill="url(#gd)"/>
-    </g>`,
+    </g>`;
+  },
 };
 
 async function toPng(inner, view = `0 0 ${S} ${S}`) {
@@ -115,15 +121,20 @@ async function setButton(name, color) {
 /** The tool's drawing for a button (the browser editor uses this): a PNG data URL. */
 export async function buttonImage(name, color) { return toPng(marker(spec(name, color), false), '1.5 8 23 23'); }
 
-export async function installCursors(hlColor) {
+export async function installCursors(hlColor, inkColor) {
   for (const name of Object.keys(SPEC)) {
-    try { await setCursor(name, name === 'highlight' ? hlColor : null); } catch (e) { console.warn('cursor', name, e); }
+    try { await setCursor(name, name === 'highlight' ? hlColor : name === 'ink' ? inkColor : null); } catch (e) { console.warn('cursor', name, e); }
   }
 }
 
 /** The highlighter in the hand and on its button follow the colour that's chosen. */
 export async function setHighlightColor(color) {
   try { await setCursor('highlight', color); } catch (e) { console.warn('cursor', e); }
+}
+
+/** The pen in the hand follows the colour that's chosen for Dibujar. */
+export async function setInkColor(color) {
+  try { await setCursor('ink', color); } catch (e) { console.warn('cursor', e); }
 }
 
 // For tests and the shortcuts panel: the cursor images themselves.
