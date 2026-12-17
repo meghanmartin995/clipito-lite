@@ -1,5 +1,6 @@
 /* IndexedDB access for the saved certificate: one record in its own database. Infrastructure: no business rules. */
 import { storageFailed } from './errors.js';
+import { openIdb, timed } from '../files/idb.js';
 
 const DB_NAME = 'clipito-certificate';
 const DB_VERSION = 1;
@@ -11,12 +12,8 @@ let dbPromise = null;
 
 function openDb() {
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB is not available'));
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => { req.result.createObjectStore(STORE, { keyPath: 'id' }); };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+    dbPromise = openIdb(globalThis.indexedDB, DB_NAME, DB_VERSION, db => {
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
     }).catch(e => { dbPromise = null; throw storageFailed(e); });
   }
   return dbPromise;
@@ -24,7 +21,7 @@ function openDb() {
 
 async function run(mode, fn) {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  return timed(new Promise((resolve, reject) => {
     let req;
     let t;
     try {
@@ -34,7 +31,7 @@ async function run(mode, fn) {
     t.oncomplete = () => resolve(req?.result);
     t.onerror = () => reject(storageFailed(t.error));
     t.onabort = () => reject(storageFailed(t.error));
-  });
+  })).catch(e => { throw e?.code === 'storage_failed' ? e : storageFailed(e); });
 }
 
 const isBytes = v => v instanceof Uint8Array || ArrayBuffer.isView(v);

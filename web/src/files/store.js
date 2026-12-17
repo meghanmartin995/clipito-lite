@@ -1,4 +1,5 @@
 /* IndexedDB access for saved files. Infrastructure: no business rules. */
+import { openIdb, timed } from './idb.js';
 const DB_NAME = 'clipito';
 const DB_VERSION = 3;
 const FILES = 'files';
@@ -16,17 +17,11 @@ let dbPromise = null;
 
 function openDb() {
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB is not available'));
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        /* Only creates what is missing: an older database keeps its files and originals. */
-        for (const name of [FILES, SOURCES, SIGNED, CONVERSATIONS]) {
-          if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+    dbPromise = openIdb(globalThis.indexedDB, DB_NAME, DB_VERSION, db => {
+      /* Only creates what is missing: an older database keeps its files and originals. */
+      for (const name of [FILES, SOURCES, SIGNED, CONVERSATIONS]) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+      }
     }).catch(e => { dbPromise = null; throw storageError(e); });
   }
   return dbPromise;
@@ -35,7 +30,7 @@ function openDb() {
 /* Runs fn(stores) in one transaction and resolves with its result once the transaction completes. */
 async function tx(names, mode, fn) {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  return timed(new Promise((resolve, reject) => {
     let result;
     let t;
     try {
@@ -45,7 +40,7 @@ async function tx(names, mode, fn) {
     t.oncomplete = () => resolve(result?.__req ? result.__req.result : result);
     t.onerror = () => reject(storageError(t.error));
     t.onabort = () => reject(storageError(t.error));
-  });
+  })).catch(e => { throw e?.code === 'storage_failed' ? e : storageError(e); });
 }
 
 const get = req => ({ __req: req });

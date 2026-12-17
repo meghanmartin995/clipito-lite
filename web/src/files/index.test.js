@@ -267,3 +267,26 @@ describe('conversation of the box (#211)', () => {
     expect(await files.findConversation('c2')).toBeNull();
   });
 });
+
+describe('a stuck IndexedDB', () => {
+  test('never hangs saving an original: it fails within seconds so the document opens in memory', async () => {
+    vi.resetModules();
+    const real = globalThis.indexedDB;
+    globalThis.indexedDB = { open: () => ({}) }; // the open never answers
+    vi.useFakeTimers();
+    try {
+      const files = await import('./index.js');
+      const saving = files.saveSource('a.pdf', new Uint8Array([1])).then(() => 'saved', e => e.code);
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(await saving).toBe('storage_failed');
+      // the next call fails at once, without another wait
+      const again = files.saveSource('b.pdf', new Uint8Array([1])).then(() => 'saved', e => e.code);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await again).toBe('storage_failed');
+    } finally {
+      vi.useRealTimers();
+      globalThis.indexedDB = real;
+      vi.resetModules();
+    }
+  });
+});

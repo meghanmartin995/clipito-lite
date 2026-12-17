@@ -25,10 +25,9 @@ export function boxFromDrag(a, b, kind, ratio = 1.294) {
   const x0 = clamp(Math.min(a.x, b.x), 0, 100), x1 = clamp(Math.max(a.x, b.x), 0, 100);
   let y0 = clamp(Math.min(a.y, b.y), 0, 100), y1 = clamp(Math.max(a.y, b.y), 0, 100);
   if (x1 - x0 < MIN_BOX) return null;
-  if (kind === 'hl') {
-    const min = MIN_HL / ratio;
-    if (y1 - y0 < min) { const c = (y0 + y1) / 2; y0 = clamp(c - min / 2, 0, 100 - min); y1 = y0 + min; }
-  } else if (y1 - y0 < MIN_BOX) return null;
+  // a flat drag along a line of text covers that line: as tall as a marker stroke (Resaltar, Tapar and Tachar alike)
+  const min = MIN_HL / ratio;
+  if (y1 - y0 < min) { const c = (y0 + y1) / 2; y0 = clamp(c - min / 2, 0, 100 - min); y1 = y0 + min; }
   return { t: kind, x: round((x0 + x1) / 2), y: round((y0 + y1) / 2), w: round(x1 - x0), h: round(y1 - y0) };
 }
 

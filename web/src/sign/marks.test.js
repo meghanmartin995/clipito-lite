@@ -11,7 +11,13 @@ describe('boxFromDrag', () => {
   });
   test('a click is no box', () => {
     expect(boxFromDrag({ x: 20, y: 20 }, { x: 20.1, y: 20.1 }, 'white')).toBeNull();
-    expect(boxFromDrag({ x: 20, y: 20 }, { x: 40, y: 20 }, 'redact')).toBeNull();
+  });
+  test('a flat drag of Tachar or Tapar along a line covers the line, as tall as a marker', () => {
+    for (const kind of ['redact', 'white']) {
+      const b = boxFromDrag({ x: 20, y: 20 }, { x: 40, y: 20 }, kind, 792 / 612);
+      expect(b.w).toBe(20);
+      expect(b.h * 792 / 100).toBeCloseTo(12, 0);
+    }
   });
   test('a flat highlighter stroke is as tall as a marker (12 pt on a 612 pt page)', () => {
     const b = boxFromDrag({ x: 10, y: 50 }, { x: 50, y: 50 }, 'hl', 792 / 612);

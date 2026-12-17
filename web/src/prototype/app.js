@@ -420,6 +420,8 @@ $('#fname').addEventListener('blur',saveName);
 
 /* ---------- real PDFs: the logic lives in ../pdf and ../files; these are the calls ---------- */
 const FILES={}, SAVET={}, GONE={}, SENDS={};
+/* storage that fails (a private window, a stuck IndexedDB) is said once per visit: the work goes on in memory */
+let noSaveSaid=false; function noSaveToast(){ if(noSaveSaid) return; noSaveSaid=true; toast('No se puede guardar en este navegador'); }
 /* the id of the open file in Archivos; a file that could not be saved has only this visit's key */
 const fileIdOf=k=>FILES[k]||'session:'+k;
 const isReal=()=>S.pages.some(p=>p.src);
@@ -446,7 +448,7 @@ async function openReal(f){
   let r; try{ r=await opening(f,()=>openPdf(f,{askPassword})); }catch(e){ return pdfFail(e); }
   const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages}; if(r.saved) FILES[key]=r.srcId; addCard(key); openDoc(key);
   if(r.signed) toast(SIGNED_PDF);
-  if(!r.saved) setTimeout(()=>toast('No se ha podido guardar en este navegador'),r.signed?3000:0);
+  if(!r.saved) setTimeout(()=>noSaveToast(),r.signed?3000:0);
   if(r.scanned) noticeReading(r.pages[0]);
   if(r.notice) setTimeout(()=>toast(r.notice),r.signed?3000:0); // a dynamic XFA form or a repaired file: one line on what it means
 }
@@ -473,10 +475,10 @@ async function openCard(k){
 /* every render of a real document saves its page list; the original never changes */
 function realRecord(){ const id=FILES[curDoc]; if(!id||!isReal()) return null; return {id,...recordOf(S)}; }
 function saveReal(){ const k=curDoc, rec=realRecord(); if(!rec) return;
-  clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile({...rec,name:NAMES[k]}).catch(()=>toast('No se ha podido guardar en este navegador')); },400); }
-function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>toast('No se ha podido guardar en este navegador')); }
+  clearTimeout(SAVET[k]); SAVET[k]=setTimeout(()=>{ if(!REMOVED.has(k)) saveFile({...rec,name:NAMES[k]}).catch(()=>noSaveToast()); },400); }
+function renameReal(k){ if(FILES[k]) renameFile(FILES[k],NAMES[k]).catch(()=>noSaveToast()); }
 function dropReal(k){ if(!FILES[k]) return; clearTimeout(SAVET[k]); GONE[k]=removeFile(FILES[k]).catch(()=>null); }
-function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(restoreFile).catch(()=>toast('No se ha podido guardar en este navegador')); }
+function backReal(k){ const g=GONE[k]; if(!g) return; delete GONE[k]; g.then(restoreFile).catch(()=>noSaveToast()); }
 /* The file of one download choice, prepared but not saved: the signature record alone, or the chosen pages as a PDF with its options,
    as images or as text (see prepareExport). A demo document has no file: only its name. */
 async function prepareDownload(choice){
@@ -526,7 +528,7 @@ async function withExportOptions(bytes){
 }
 /* what the certificate module needs from this page */
 const docKey=()=>JSON.stringify([S.pages.map(({id,rot,src,n,adds})=>[id,rot,src,n,adds]),S.fills||{},S.pdfEdits||{},S.textEdits||{},S.fields]);
-const keepSigned=async({key,bytes})=>{ const job=certExport; if(job){ const c=job.choice, name=NAMES[curDoc]+' (firmado)'; job.result=({blob:new Blob([bytes],{type:'application/pdf'}),filename:`${c.gov?plainName(name):name}.pdf`,skipped:0}); } const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ toast('No se ha podido guardar en este navegador'); } };
+const keepSigned=async({key,bytes})=>{ const job=certExport; if(job){ const c=job.choice, name=NAMES[curDoc]+' (firmado)'; job.result=({blob:new Blob([bytes],{type:'application/pdf'}),filename:`${c.gov?plainName(name):name}.pdf`,skipped:0}); } const id=FILES[curDoc]; if(!id) return; try{ await saveSignedCopy(id,{key,bytes}); }catch{ noSaveToast(); } };
 setupCertificate({ isReal, docKey, keepSigned, docId:()=>curDoc, askFirst:()=>certAskFirst(), toast:(m,u)=>toast(m,u), modal:h=>modal(h), close:()=>close(), signSite:async()=>(await findSignSite())??(close(),askSignSite()), // the side question shows over the page, so the window closes first, as placeStamp does
   placeStamp:()=>{ close(); return new Promise(resolve=>startPlace('cert',{resolve})); },
   fitStamp:(at,lines)=>fitCertificateStamp(at,lines), reveal:at=>revealSite(at),
@@ -645,7 +647,7 @@ function stampHTML(a,inWindow){ const sp=stampSpec(a), empty=!sp.name; const art
   return `<img class="stamp-art${empty?' empty':''}" src="${art.src}" alt="${esc(sp.name||'Sello de empresa')}" draggable="false" style="--w:${stampWidth(art).toFixed(2)}">`; }
 const placeName={stamp:'el sello',sig:'tu firma',ini:'tus iniciales',cert:'la firma digital',text:'el texto',date:'la fecha',check:'la marca',ink:'el dibujo',hl:'el resaltado',white:'lo tapado',redact:'lo tachado'};
 const placeLabel={stamp:'Sello',sig:'Firma',ini:'Iniciales',cert:'Firma digital',text:'Texto',date:'Fecha',check:'Marca',ink:'Dibujar',hl:'Resaltar',white:'Tapar',redact:'Tachar'};
-document.addEventListener('mousemove',e=>{ const g=$('#placeTag'); if(!placing){ g.hidden=true; return; } g.hidden=!e.target.closest?.('#pages .sheet'); g.style.transform=`translate(${e.clientX+14}px,${e.clientY+14}px)`; });
+/* no label follows the pointer while a row is on: the cursor and the notice at the bottom say it (#placeTag stays hidden) */
 const TAPW=mm('(pointer: coarse)').matches?'Toca':'Haz clic';
 function startPlace(t,data={}){ endEditText(); $('#placeTag').textContent=placeLabel[t]; placing={t,...data}; document.body.classList.add('placing'); document.body.classList.toggle('marking',isMark(t)); document.body.classList.remove('tool-ink','tool-hl','tool-white','tool-redact'); if(isMark(t)) document.body.classList.add('tool-'+t); placeHint(); }
 /* the hint while placing; a row that stays on (issue #213) says so until it ends: «Firma · Esc para terminar», on a phone with Listo */
@@ -662,13 +664,16 @@ $('#pages').addEventListener('pointerdown',e=>{ BUSY=editingText||!!selPl||GROUP
   SIGNDOWN=null; if(BUSY&&!editingText&&!GROUP.size&&!placing&&e.button===0&&siteTarget(e.target)){ const spot=spotClicked(e); if(spot) SIGNDOWN={spot,x:e.clientX,y:e.clientY}; } },true);
 document.addEventListener('pointerup',e=>{ const d=SIGNDOWN; SIGNDOWN=null; if(d&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<4) signAtSpot(d.spot).catch(captureError); },true);
 /* Dibujar, Resaltar, Tapar and Tachar (sign/marks.js): with the row on, a press on a page draws the line or the box, over what is there too;
-   each mark is its own Deshacer step and the row stays on. A click without a drag ends the row, as in Clipito for Mac. */
+   each mark is its own Deshacer step and the row stays on. A click without a drag does nothing and the row stays on (Esc or Listo end it):
+   it never falls through to a text or a signature. */
+let markPressAt=0;
+['selectstart','dragstart'].forEach(t=>$('#pages').addEventListener(t,e=>{ if(placing&&isMark(placing.t)) e.preventDefault(); },true));
 $('#pages').addEventListener('pointerdown',e=>{ if(!placing||!isMark(placing.t)||(e.pointerType==='mouse'&&e.button!==0)) return; const c=e.target.closest?.('.sheet .content'); if(!c) return;
-  e.preventDefault(); e.stopPropagation(); select(null); const kind=placing.t, i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement);
-  drawMark(e,{content:c,kind,toPct:(X,Y)=>localPct(c,X,Y)}).then(m=>{ if(placing?.t!==kind) return; if(!m) return cancelPlace();
+  e.preventDefault(); e.stopPropagation(); markPressAt=Date.now(); getSelection()?.removeAllRanges(); document.activeElement?.closest?.('#pages')&&document.activeElement.blur(); select(null); const kind=placing.t, i=[...document.querySelectorAll('#pages .sheet')].indexOf(c.parentElement);
+  drawMark(e,{content:c,kind,toPct:(X,Y)=>localPct(c,X,Y)}).then(m=>{ markPressAt=Date.now(); if(placing?.t!==kind||!m) return;
     push(); const a={...m,k:Date.now(),...(kind==='hl'?{c:hlNow()}:{})}; (S.pages[i].adds||=[]).push(a); JUSTADD=a.k; render(); JUSTADD=null; if(!$('.toast')?._tool) placeHint(); }); },true);
 $('#pages').addEventListener('click',e=>{
-  if(placing&&isMark(placing.t)){ e.stopPropagation(); return; } // the press drew; its click places nothing
+  if((placing&&isMark(placing.t))||Date.now()-markPressAt<600){ e.stopPropagation(); return; } // the press drew (or was a plain click); its click places nothing
   // a click on a signature site (the room by its label, its line of underscores, a signature field) signs there; elsewhere on an empty spot it starts a text
   const empty=isEmptySpot(e.target), onRule=!empty&&Boolean(e.target.closest?.('#pages .pdftext span[data-item]'))&&/^[\s_.…-]+$/.test(e.target.textContent||'');
   // your own site signs at once, even with a text open (the pointerdown has just closed it); the other party's site says whose it is and offers to send it, never an empty text
@@ -1101,7 +1106,7 @@ function setTheirs(p){
 }
 /* the signed copy came with its own original: the file is saved with it now, and only then are the originals it replaced deleted from IndexedDB */
 async function dropReplaced(k,old){ const d=k===curDoc?S:DOCS[k], rec=FILES[k]&&d?{id:FILES[k],...recordOf(d)}:null; if(!rec||REMOVED.has(k)||!old.length) return; clearTimeout(SAVET[k]);
-  try{ await saveFile({...rec,name:NAMES[k]}); await removeUnusedSources(old); }catch{ toast('No se ha podido guardar en este navegador'); } }
+  try{ await saveFile({...rec,name:NAMES[k]}); await removeUnusedSources(old); }catch{ noSaveToast(); } }
 /* the signed copy arrives: it becomes the content of the file fileId, open or in Archivos. What was filled in and added is already written in it. */
 async function applySigned({fileId,bytes,name,record,changed}){
   const k=fileId===undefined?curDoc:Object.keys(NAMES).find(x=>!REMOVED.has(x)&&(x===curDoc?isReal():DOCS[x]?.pages?.some(p=>p.src))&&fileIdOf(x)===fileId);
@@ -1211,7 +1216,7 @@ show(location.hash.slice(1)||'start');
 setLang(LANG);
 fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
-  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); forgetConversations(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>toast('No se ha podido guardar en este navegador')); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx?.hasSavedData(); }, askUserOther, askInBox, sayInBox, clearAskInBox:()=>$('#askOut .guide')?.remove(), openChat, placeholder:askPlaceholder, claimSide, reading:readingDoc, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
+  forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); forgetConversations(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>noSaveToast()); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx?.hasSavedData(); }, askUserOther, askInBox, sayInBox, clearAskInBox:()=>$('#askOut .guide')?.remove(), openChat, placeholder:askPlaceholder, claimSide, reading:readingDoc, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 /* a tab left open across a deploy runs the older code: say so, and reload only when the person presses it (#198) */
 watchVersion({ onNew:()=>toast('Hay una versión nueva',false,{label:'Recargar',fn:()=>location.reload(),stay:true}) });

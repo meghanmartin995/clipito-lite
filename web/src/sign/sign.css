@@ -46,6 +46,8 @@ body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: non
 /* while a mark tool is on, a finger or a pencil draws instead of scrolling (Listo or Esc ends the tool) */
 body.marking #pages .sheet .content, body.marking #pages .sheet .content * { touch-action: none; }
 body.marking #pages .sheet { cursor: crosshair; }
+/* a pen draws over the text: the press never selects it, drags it or opens it for editing */
+body.marking #pages, body.marking #pages * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* the + menu has more rows than a short phone screen: it scrolls inside */
 .addmenu { max-height: calc(100dvh - 96px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
 

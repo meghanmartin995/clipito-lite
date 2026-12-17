@@ -91,3 +91,28 @@ describe('placed elements', () => {
     expect(items()).toHaveLength(before + 1);
   });
 });
+
+describe('pens of the + menu', () => {
+  const press = (type, target) => {
+    const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 60, clientY: 60, button: 0 });
+    Object.defineProperty(e, 'pointerId', { value: 1 });
+    Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+    target.dispatchEvent(e);
+  };
+  for (const kind of ['redact', 'white', 'hl', 'ink']) {
+    test(`a click without a drag with ${kind} on places nothing, never a text, and the pen stays on until Esc`, async () => {
+      $(`[data-add="${kind}"]`).click();
+      expect(document.body.classList.contains('marking')).toBe(true);
+      const content = $('#pages .sheet .content');
+      const before = items().length;
+      press('pointerdown', content);
+      press('pointerup', window);
+      await new Promise(r => setTimeout(r, 0));
+      content.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 60, clientY: 60, detail: 1 }));
+      expect(items()).toHaveLength(before);
+      expect(document.body.classList.contains('marking')).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(document.body.classList.contains('marking')).toBe(false);
+    });
+  }
+});
