@@ -349,6 +349,7 @@ describe('web app', () => {
       test('quitar el archivo borra su envío y Deshacer lo trae de vuelta', () => {
         const sends = () => Object.keys(JSON.parse(localStorage.getItem('clipito.sends') ?? '{}'));
         expect(sends()).toHaveLength(1);
+        expect($('[data-open] .frm').getAttribute('aria-label')).toBe('Eliminar');
         $('[data-open] .frm').click();
         expect(sends()).toHaveLength(0);
         $('.toast button').click();
