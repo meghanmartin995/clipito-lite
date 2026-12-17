@@ -58,7 +58,7 @@ const TECH = {
   cards: [
     ['IA', 'Claude Haiku responde en el chat; Claude Sonnet lee qué va en cada hueco.'],
     ['Servidor', 'API en FastAPI, en Render. La web, en Netlify.'],
-    ['Calidad', '4.342 tests en CI en cada cambio.'], // the README's count (web, API, evals, scripts, load test, e2e)
+    ['Calidad', '4.427 tests automáticos en cada cambio.'], // the README's count (web, API, evals, scripts, load test, e2e)
     ['Firma digital', 'PAdES con tu certificado, sin instalar nada.'],
   ],
   secs: 6.2,
@@ -305,7 +305,7 @@ async function takeFinish(d, raw) {
 
   r.mark('Más'); r.cue('En + hay más: dibujar, resaltar, tapar, sello');
   // the chat steps aside so the page shows
-  const close = p.locator('.askpanel button[aria-label*="errar"], .askpanel button[aria-label*="inimiz"]').first();
+  const close = p.getByRole('button', { name: 'Ocultar conversación' }).first();
   if (await close.isVisible().catch(() => false)) await r.click(close, { after: 500 });
   await p.locator('#pages .sheet').first().evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   await r.wait(700);
