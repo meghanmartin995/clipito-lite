@@ -25,11 +25,11 @@ export const DETAIL_QUESTIONS_EN = {
 };
 
 const LABELS = [
-  ['name', /\b(?:me llamo|mi nombre(?: completo)?(?: es)?|nombre(?: completo)?(?: es)?)(?![\p{L}])\s*:?\s*/giu],
-  ['dni', /\b(?:mi )?(?:dni|nie|nif)(?:\s*\/\s*nie)?(?: es)?(?![\p{L}])\s*:?\s*/giu],
-  ['address', /\b(?:mi )?(?:domicilio|direcci[oó]n)(?: es)?(?![\p{L}])\s*:?\s*|\bvivo en\s+/giu],
-  ['email', /\b(?:mi )?(?:correo(?: electr[oó]nico)?|e-?mail)(?: es)?(?![\p{L}])\s*:?\s*/giu],
-  ['phone', /\b(?:mi )?(?:tel[eé]fono|m[oó]vil)(?: es)?(?![\p{L}])\s*:?\s*/giu],
+  ['name', /\b(?:me llamo|mi nombre(?: completo)?(?: es)?|nombre(?: completo)?(?: es)?|my (?:full )?name is|(?:full )?name)(?![\p{L}])\s*:?\s*/giu],
+  ['dni', /\b(?:mi |my )?(?:dni|nie|nif)(?:\s*\/\s*nie)?(?: es| is)?(?![\p{L}])\s*:?\s*/giu],
+  ['address', /\b(?:mi )?(?:domicilio|direcci[oó]n)(?: es)?(?![\p{L}])\s*:?\s*|\bvivo en\s+|\b(?:my )?address(?: is)?(?![\p{L}])\s*:?\s*|\bi live (?:at|in)\s+/giu],
+  ['email', /\b(?:mi |my )?(?:correo(?: electr[oó]nico)?|e-?mail)(?: es| is)?(?![\p{L}])\s*:?\s*/giu],
+  ['phone', /\b(?:mi )?(?:tel[eé]fono|m[oó]vil)(?: es)?(?![\p{L}])\s*:?\s*|\b(?:my )?(?:phone|mobile)(?: number)?(?: is)?(?![\p{L}])\s*:?\s*/giu],
   ['iban', /\b(?:mi )?iban(?: es)?(?![\p{L}])\s*:?\s*/giu],
 ];
 const ID = /\b([XYZxyz]?\d{7,8}[\s-]?[A-Za-z])\b/;
