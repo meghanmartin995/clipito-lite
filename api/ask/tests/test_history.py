@@ -176,6 +176,21 @@ def test_a_clear_order_with_history_still_goes_by_rules(harness):
     assert h.model.calls == []
 
 
+@pytest.mark.parametrize("request_", ["add date", "añade la fecha", "Add the date"])
+def test_a_date_order_after_a_fill_conversation_adds_the_date_by_rules(harness, request_):
+    """Con la conversación de un relleno detrás, «add date» sigue siendo poner la fecha:
+    la ruta de reglas, nunca rellenar ni pedir los datos."""
+    h = harness()
+    turns = [
+        HistoryTurn("rellénalo", "Pasos: Rellenar. ¿Tu nombre y apellidos?"),
+        HistoryTurn("¿qué es esto?", "Respuesta: un contrato de alquiler."),
+    ]
+    answer = h.use_case.answer(_command(request_, turns))
+    assert answer.route == "rules"
+    assert answer.tool_calls == [{"name": "add_item", "input": {"type": "date"}}]
+    assert h.model.calls == []
+
+
 def test_without_history_the_model_gets_none(harness):
     h = harness(model=FakeModel(reply(("answer", {"text": "Vale."}))))
     h.use_case.answer(_command("¿cuánto es la renta?", []))

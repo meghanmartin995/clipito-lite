@@ -389,6 +389,8 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
       toast(GENERIC_WARNING);
     } finally {
       sending = false;
+      // the dots never outlive the request, whatever path it took (an answer, a notice, an error or a step that stopped)
+      if (!sideSending) view.stopWaiting();
       convoView.settle();
       // the guided fill's question comes back once, under the answer; so does a question of the app with chips
       if (declined) resume();
@@ -428,6 +430,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
       toast(GENERIC_WARNING);
     } finally {
       sideSending = false;
+      view.stopWaiting();
       view.hideSteps();
       resume();
     }
