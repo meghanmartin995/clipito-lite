@@ -1,6 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
 import { FORM } from '../fixtures/samples.js';
-import { DETAILS, askBox, fillFirstTime, openApp, openPdf, drawSignature } from '../fixtures/app.js';
+import { DETAILS, askBox, detailAsk, fillFirstTime, openApp, openPdf, drawSignature } from '../fixtures/app.js';
 
 const ask = async (page, text) => {
   await askBox(page).fill(text);
@@ -14,6 +14,10 @@ test('set_detail asks «¿Cambiar tu DNI a 4471?»: Cancelar keeps the DNI, Camb
   await openApp(page);
   await openPdf(page, FORM);
   await fillFirstTime(page);
+  // the form has a date: the fill asks for it after the details, and a request typed meanwhile would be read as the date
+  await expect(detailAsk(page)).toContainText('¿Pongo la fecha de hoy?');
+  await detailAsk(page).getByRole('button', { name: 'Sí', exact: true }).click();
+  await expect(detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' })).toHaveCount(0);
   const sheets = page.locator('#pages');
   await expect(sheets).toContainText(DETAILS['DNI / NIE']);
 

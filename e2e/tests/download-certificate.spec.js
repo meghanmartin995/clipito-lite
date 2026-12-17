@@ -69,7 +69,7 @@ test('Firma digital in Descargar asks for the password at the signature site and
   await openMore(dialog);
   await dialog.getByLabel('Números de página').selectOption('es');
   await firma.check();
-  await expect(dialog.getByLabel('Contraseña')).toBeDisabled();
+  await expect(dialog.getByRole('textbox', { name: /^Contraseña/ })).toBeDisabled(); // the eye beside it is «Mostrar contraseña»
   await openMore(dialog);
   await expect(dialog.getByRole('switch', { name: 'Bloqueado' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
@@ -100,8 +100,9 @@ test('Firma digital in Descargar asks for the password at the signature site and
 });
 
 /* The live bug: the field at the signature site goes away while the signature is under way (the page draws the stamp), and with a
-   time-stamping authority that takes a moment the download used to give up before the signed PDF existed. Firma digital is ticked by default. */
-test('with a slow timestamp the signed PDF still downloads, and Firma digital starts ticked', async ({ page, api }) => {
+   time-stamping authority that takes a moment the download used to give up before the signed PDF existed. Firma digital starts unticked
+   on a document without her firma digital. */
+test('with a slow timestamp the signed PDF still downloads, and Firma digital starts unticked on an unsigned document', async ({ page, api }) => {
   test.setTimeout(60_000);
   await serveTimestamps(page, { delay: 2500 });
   await openApp(page);
@@ -114,7 +115,9 @@ test('with a slow timestamp the signed PDF still downloads, and Firma digital st
 
   await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ })).toBeChecked();
+  const firma = dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ });
+  await expect(firma).not.toBeChecked();
+  await firma.check();
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
   await answerSide(page);
   const field = page.locator('#pages .certquick');
@@ -129,6 +132,7 @@ test('with a slow timestamp the signed PDF still downloads, and Firma digital st
   await expect(page.locator('.toast').filter({ hasText: /^Descargado · contrato-lento \(firmado\)\.pdf/ })).toBeVisible();
 });
 
+/* Firma digital starts ticked on a document that carries her firma digital, and the download is that signed PDF, not a second signature. */
 test('a document already signed with the certificate downloads its signed PDF without asking the password again', async ({ page, api }) => {
   test.setTimeout(60_000);
   await serveTimestamps(page);
@@ -137,7 +141,7 @@ test('a document already signed with the certificate downloads its signed PDF wi
   await saveCertificate(page, api);
   await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /^Firma digital · PRUEBA ADA/ })).toBeChecked();
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
   const file = await download;
