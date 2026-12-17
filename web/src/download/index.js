@@ -75,7 +75,7 @@ export function startDownload(host) {
     const count = { all: host.pageCount(), selected: host.selectedCount() };
     const showSelected = count.selected > 1;
     const holder = host.certificate?.() || '';
-    const signs = false; // never ticked by default: a document already signed with the certificate downloads signed as it is, and one without stays unsigned unless she ticks it
+    const signs = Boolean(holder) && Boolean(host.hasCertSignature?.()); // ticked when the document carries her firma digital; never on a document without it
     const lang = host.lang() === 'en' ? 'en' : 'es';
     const c = plain({ format: format === 'record' && record ? 'record' : lastFormat, pages: showSelected && !signs ? 'selected' : 'all', certificate: signs });
     let busy = false;
