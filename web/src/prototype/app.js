@@ -1065,7 +1065,7 @@ async function returnSigned(){
       const item=at&&sig?.png?await sg.signing.signatureItem(all,at,sig.png):null;
       if(at&&!item) throw new Error('the signature could not be drawn');
       if(item) items[at.page-1].push(item);
-      else if(!at){ sg.busy=false; $('#main').disabled=false; $('.toast')?.remove(); act('sign',{}); return; } // no site from the sender: she places it, then presses again
+      else if(!at){ sg.busy=false; $('#main').disabled=false; $('.toast')?.remove(); act('sign',{}).then(()=>{ if(SIGNER===sg&&!sg.done&&S.pages.some(p=>p.adds?.some(a=>a.t==='sig'))&&!$('#layer .modal')) returnSigned(); }); return; } // no site from the sender: her signature goes where Firmar por mí puts it and it goes back; when she has to choose the place, she presses again
     }
     const {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items});
     result=await sg.signing.sign(bytes,{consent:sg.consent===true});
