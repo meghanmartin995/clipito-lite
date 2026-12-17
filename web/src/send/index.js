@@ -11,7 +11,7 @@ import { createPhoneView, PHONE_ERRORS } from './phone-view.js';
 import { qrSvg } from './qr.js';
 import { lineOfSite } from './site-fit.js';
 import {
-  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, cleanReason, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, sendContext, sendModes,
+  MAX_DOCUMENT_BYTES, PHONE_POLL_MS, blanksOf, blocksSend, cardText, cleanName, cleanReason, mainText, offersSend, pendingSends, phoneSignatureUrl, pickSignerSpot, sendAction, signerSpotOf, sendContext, sendModes,
   signLink, signatureItem, viewLink,
 } from './service.js';
 
@@ -186,12 +186,12 @@ export function startSend(host, deps = {}) {
     const pdf = await pdfToSend(onStage);
     if (!pdf.bytes) return pdf;
     const { bytes } = pdf;
-    let sites = { spots: [], mine: null };
+    let sites = { spots: [], mine: null, signed: null };
     try { sites = await host.signSites(); } catch (error) { host.onError(error); }
     const { pages, fills } = host.blanks();
     const result = await client.sendForSignature({
       document: bytes, documentName: String(host.docName()).slice(0, 200), signerName: signer, senderName: cleanName(host.senderName()),
-      spot: pickSignerSpot(sites), blanks: blanksOf(pages, fills),
+      spot: signerSpotOf(sites), blanks: blanksOf(pages, fills),
     });
     if (!result.ok) return result;
     let withCode = null;

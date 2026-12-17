@@ -174,6 +174,19 @@ describe('signing a real pdf in the app', () => {
     expect(sideText()).not.toContain('¿Firmas');
   }, 20000);
 
+  test('a request typed while ¿Rellenas como…? is open goes with one Enter: the question ends and the request runs', async () => {
+    for (const [k, v] of Object.entries(ANA)) await actions.run('set_detail', { key: k, value: v });
+    await openPdfFile(contract, 'contrato-enter-una-vez.pdf', 3);
+    document.querySelector('#main').click(); // Rellenar por mí, through the box
+    await vi.waitFor(() => expect(sideText()).toContain('¿Rellenas como cliente o como profesional?'), { timeout: 4000 });
+    const input = document.querySelector('#askIn');
+    input.value = '¿qué fecha tiene?';
+    document.querySelector('#askForm').requestSubmit();
+    await vi.waitFor(() => expect(input.value).toBe(''), { timeout: 4000 });
+    expect(sideText()).not.toContain('¿Rellenas');
+    expect([...document.querySelectorAll('.convo-req')].map(p => p.textContent)).toContain('¿qué fecha tiene?');
+  }, 20000);
+
   test('Firmar por mí first: its answer stays for Rellenar por mí, which leaves the other party\'s blanks empty and not missing', async () => {
     for (const [k, v] of Object.entries(ANA)) await actions.run('set_detail', { key: k, value: v });
     await openPdfFile(contract, 'contrato-firmar-antes.pdf', 3);
@@ -201,7 +214,6 @@ describe('signing a real pdf in the app', () => {
 
   /* Every way the question ends takes its previews away and answers cancelled. */
   const closings = {
-    'a click outside it': () => document.querySelector('#pages .sheet').click(),
     'going back to Archivos': () => document.querySelector('[data-go="start"]').click(),
     'Deshacer': () => key('z'),
     'a request sent from the ask box': () => document.querySelector('#askForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
@@ -221,6 +233,19 @@ describe('signing a real pdf in the app', () => {
       document.querySelector('[data-go="doc"]')?.click();
     });
   }
+
+  test('a click outside the question in the chat (the page, the dark area) leaves it open; Esc then closes it', async () => {
+    await openPdfFile(contract, 'contrato-clic-fuera.pdf', 3);
+    const out = actions.run('sign', {});
+    await vi.waitFor(() => expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2), { timeout: 4000 });
+    document.querySelector('#pages .sheet').click();
+    document.body.click();
+    await new Promise(r => setTimeout(r, 50));
+    expect(sideText()).toContain('¿Firmas');
+    expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await out).toEqual({ ok: false, reason: 'cancelled' });
+  });
 
   test('after the signature is removed or undone, no preview stays at its site', async () => {
     await openPdfFile(contract, 'contrato-quitar.pdf', 3);

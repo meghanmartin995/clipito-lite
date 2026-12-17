@@ -238,7 +238,7 @@ export function createSignerView(host) {
       mark.style.left = `${point.x}%`;
       mark.style.top = `${point.y}%`;
       content.appendChild(mark);
-      if (!instant && !prefersReducedMotion()) mark.animate?.([{ transform: 'translate(-50%,-50%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 220 });
+      if (!instant && !prefersReducedMotion()) mark.animate?.([{ transform: 'translate(-50%,-20%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-20%)', opacity: 1 }], { duration: 220 });
     };
     if (spot) place(spot, true);
     else root.querySelector('#sgTapHint').hidden = false;
@@ -303,7 +303,7 @@ export function createSignerView(host) {
       const png = pad.png();
       if (!png) { shake(root.querySelector('#sgPad')); return showError('Dibuja tu firma'); }
       const at = spot ?? tap;
-      if (!at) { root.querySelector('#sgTapHint').hidden = false; shake(root.querySelector('#sgTapHint')); return showError('Toca en el documento donde quieres firmar'); }
+      if (!at) { const hint = root.querySelector('#sgTapHint'); hint.hidden = false; shake(hint); return showError(''); } // the line under the pad says it once, shaken (never again in red)
       const consent = root.querySelector('#sgConsent');
       if (!consent.checked) { shake(consent.parentElement); consent.focus(); return showError(SEND_FAILED.consent_required); }
       busy = true;
@@ -402,10 +402,11 @@ export function createSignerView(host) {
   /* "Firmado": the sender gets the PDF; she can download her copy. */
   function showSigned({ senderName, onDownload }) {
     const who = senderName || 'Quien te lo envió';
-    frame({}, `<main class="sg-body sg-center"><div class="signed-ok" role="status"><div class="tick">${TICK}</div><b>${text('¡Firmado!')}</b>
+    frame({ headline: 'Firmado' }, `<main class="sg-body sg-center"><div class="signed-ok" role="status"><div class="tick">${TICK}</div><b>${text('¡Firmado!')}</b>
       <span class="muted">${esc(t(`${who} recibe el PDF firmado.`))}</span>
       <button class="btn g" type="button" id="sgCopy">${text('Descargar tu copia')}</button></div></main>`);
     root.querySelector('#sgCopy').onclick = onDownload;
+    document.title = t('Firmado');
     setTimeout(() => celebrate(root.querySelector('.tick')), 200);
   }
 

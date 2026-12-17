@@ -52,6 +52,21 @@ export function pickSignerSpot({ spots, mine } = {}) {
   return { page: other.page + 1, x: round2(x), y: round2(other.y) };
 }
 
+/* The site sent with the document: the other site (pickSignerSpot); when the document has only her site and her signature is on the page,
+   a place beside that signature (to its right, or under it when the page has no room), so the two signatures never land on top of each other.
+   sites.signed: { page (0-based), x, y } the centre of her signature in % of the page, or null. Otherwise null: the signer chooses. */
+const BESIDE = 35; // % of the page width between the two centres: the widest signature (SIGNATURE_MAX_WIDTH) fits between them
+const BELOW = 10; // % of the page height
+const NEAR = 12; // % of the page height: her signature this close to her site is on it
+export function signerSpotOf(sites) {
+  const spot = pickSignerSpot(sites);
+  const sig = sites?.signed;
+  if (spot || !sites?.mine || !sig) return spot;
+  if (sig.page !== sites.mine.page || Math.abs(sig.y - sites.mine.y) > NEAR) return null; // she signed somewhere else: her site is still free, the signer chooses
+  if (sig.x + BESIDE + (SIGNATURE_MAX_WIDTH * 100) / 2 <= 99) return { page: sig.page + 1, x: round2(sig.x + BESIDE), y: round2(sig.y) };
+  return { page: sig.page + 1, x: round2(sig.x), y: round2(Math.min(95, sig.y + BELOW)) };
+}
+
 /* The blanks left empty for the signer, as the API takes them: page 1-based, x and the baseline y, the width and the size in PDF points.
    pages: the pages of the PDF that is sent, in order; fills: the fills of the document by page id. */
 export function blanksOf(pages, fills) {

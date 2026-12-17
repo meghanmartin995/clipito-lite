@@ -159,7 +159,8 @@ function setMain(){
   /* the new label slides in only on a page that is shown: a hidden tab does not run the animation, and its first frame would leave the pill empty when it comes back (QA 16 Dec, 05-normas) */
   $('#main').classList.remove('swap'); if(lastLabel&&lastLabel!==L[0]&&document.visibilityState==='visible'){ void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
-  showNext(mainMode,{canSend:LATER.send,photo:!!S.photo,theirs:isReal()&&mainMode!=='fill'?S.theirs:'',who:S.who}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
+  const gaveBack=Boolean(SIGNER?.done&&SIGNER.key===curDoc); /* she signed a document sent to her: «¡Firmado!» said it; the chat offers no next step (no Enviar) */
+  showNext(mainMode,{canSend:LATER.send&&!gaveBack,photo:!!S.photo||gaveBack,theirs:isReal()&&mainMode!=='fill'?S.theirs:'',who:S.who}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
 }
 function toMissing(){ const b=document.querySelector('#pages .blank.missing')||[...document.querySelectorAll('#pages .blank[data-k]')].find(x=>!x.textContent.trim()&&NEED.some(([n])=>n===x.dataset.k)); if(!b) return; b.scrollIntoView({behavior:scrollBehavior(),block:'center'}); b.classList.add('hl'); setTimeout(()=>b.classList.remove('hl'),1500); b.focus(); }
 const SELP=new Set(); let lastPick=null;
@@ -895,7 +896,7 @@ function findText(term){ document.querySelectorAll('#pages mark.hit').forEach(m=
     nodes.forEach(nd=>{ const span=document.createElement('span'); span.innerHTML=esc(nd.nodeValue).replace(new RegExp(re.source,'gi'),m=>{ n++; return `<mark class="hit">${m}</mark>`; }); nd.replaceWith(...span.childNodes); }); });
   first=document.querySelector('#pages mark.hit'); first?.scrollIntoView({behavior:scrollBehavior(),block:'center'}); toast(n?`${n} resultado${n>1?'s':''}`:'No aparece en el documento'); }
 /* an answer in the box; the ask module adds the IA label when a model answered (never on a blocked answer or a message of the app) */
-function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="answer glass"><div class="ansbody"><span class="anstext"></span></div><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('.anstext').textContent=txt;
+function answer(txt,evidence){ const o=$('#askOut'); keepAnswers(o); o.innerHTML='<div class="answer glass"><div class="ansbody"><span class="anstext"></span></div><button class="ansx" type="button" aria-label="Cerrar" title="Cerrar"><svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></div>'; o.querySelector('.anstext').textContent=txt;
   /* the quotes the API checked, each in its block under the answer: a click scrolls to their page. The IA label and the thumbs go in the meta row (ask/view.js) */
   const q=quoteList(document,evidence,{onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'})}); if(q) o.querySelector('.ansbody').append(q);
   o.querySelector('.ansx').onclick=()=>o.innerHTML=''; aiTip(o); }
@@ -904,8 +905,10 @@ function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="an
 /* a question of the chat: its first line is the question, the next ones what helps with it; «· » lines are a list */
 function qText(el,txt){ el.dataset.text=String(txt??''); const lines=String(txt??'').split('\n').map(l=>l.trim()).filter(Boolean); el.textContent=''; let ul=null;
   for(const l of lines){ if(l.startsWith('· ')){ if(!ul){ ul=document.createElement('ul'); ul.className='convo-list-items'; el.append(ul); } const li=document.createElement('li'); li.textContent=l.slice(2); ul.append(li); } else { ul=null; const sp=document.createElement('span'); sp.className='convo-line'; sp.textContent=l; el.append(sp); } } }
+/* an answer on screen stays in the thread when the box shows something else (an answer given while the fill asked, then «Rellenado.») */
+function keepAnswers(o,{remove=false}={}){ o.querySelectorAll(':scope > .answer:not(.guide):not(.convo-dup):not(.waiting):not(.waking)').forEach(c=>{ const t=c.querySelector('.anstext')?.textContent?.trim(); if(t&&t!==READING){ chatNote('app',t); if(remove) c.remove(); } }); }
 function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>';
-  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else { o.querySelectorAll(':scope > .answer:not(.guide):not(.convo-dup):not(.waiting):not(.waking)').forEach(c=>{ const t=c.querySelector('.anstext')?.textContent?.trim(); if(t&&t!==READING) chatNote('app',t); }); o.innerHTML=html; } /* an answer on screen stays in the thread */ const g=o.querySelector('.guide'); qText(g.querySelector('.anstext'),txt);
+  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else { keepAnswers(o); o.innerHTML=html; } /* an answer on screen stays in the thread */ const g=o.querySelector('.guide'); qText(g.querySelector('.anstext'),txt);
   const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>{ answered(txt,b.label); b.fn(); }; row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 /* the end of a fill folds the chat the fill expanded: «Listo» or «Vale, lo dejo aquí» stays as the answer of the box */
@@ -914,7 +917,7 @@ function sayInBox(txt){ const end=txt.startsWith('Rellenado.')||txt==='Vale, lo 
 /* «Rellenado.» and the next step are one message: «Rellenado. ¿Lo firmas tú o se lo envías a alguien?» with its chips */
 function joinNext(){ const line=$('#nextStep:not([hidden]) .nsline'), card=$('#askOut .answer:not(.guide)'); if(!line||card?.querySelector('.anstext')?.textContent!=='Rellenado.'||line.textContent.startsWith('Rellenado.')) return; line.textContent=`Rellenado. ${line.textContent}`; card.remove(); }
 /* a question of the chat answered with a chip or by typing: the question and her answer stay in the thread, in that order */
-function answered(question,said){ chatNote('app',String(question??'').split('\n')[0]); chatNote('me',said); } // the question alone stays in the thread, its hint goes
+function answered(question,said){ keepAnswers($('#askOut'),{remove:true}); /* an answer above the question goes first, in its place */ chatNote('app',String(question??'').split('\n')[0]); chatNote('me',said); } // the question alone stays in the thread, its hint goes
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
 let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
@@ -1226,7 +1229,7 @@ Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();
 watchVersion({ onNew:()=>toast('Hay una versión nueva',false,{label:'Recargar',fn:()=>location.reload(),stay:true}) });
 send=startSend({ fileId:()=>isReal()?fileIdOf(curDoc):null, isReal, hasCert, signed:()=>S.stage==='done', docName:()=>NAMES[curDoc], senderName:()=>ME.name||'', lang:()=>LANG,
   sentPdf:async()=>{ const all=S.pages.filter(p=>p.src), items=await pdfItems(all), {bytes}=await buildPdfBytes(all,{...fx.marksFor(S),items}); return bytes; }, shrinkPdf:shrinkToFit,
-  signSites:async()=>{ const all=S.pages.filter(p=>p.src), [found,mine]=await Promise.all([findSignSpots(all),findSignSite()]); return {spots:found.spots,mine}; },
+  signSites:async()=>{ const all=S.pages.filter(p=>p.src), [found,mine]=await Promise.all([findSignSpots(all),findSignSite()]); const k=all.findIndex(p=>p.adds?.some(a=>a.t==='sig')), sig=k<0?null:all[k].adds.find(a=>a.t==='sig'); return {spots:found.spots,mine,signed:sig?{page:k,x:sig.x,y:sig.y}:null}; }, /* signed: where her signature is, so the other one never lands on it */
   blanks:()=>({pages:S.pages.filter(p=>p.src),fills:S.fills||{}}), pagesKey:()=>JSON.stringify(S.pages.map(p=>[p.src,p.n,p.rot])), contentKey:docKey,
   applySigned, setTheirs, toast, modal, close, save:saveDownload, onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 watchCards();

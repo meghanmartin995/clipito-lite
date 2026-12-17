@@ -131,6 +131,24 @@ describe('ask box with the real actions', () => {
     await actions.run('set_detail', { key: 'name', value: 'Ana Pérez Ruiz' }); // the name the next tests expect
   });
 
+  test('a question answered while the fill asks: the answer stays in the thread before the question and its answer', async () => {
+    autoUse = false;
+    await new Promise(resolve => setTimeout(resolve, 500)); // the button ignores clicks closer than 450 ms
+    $('#main').click();
+    await vi.waitFor(() => expect(guideText()).toMatch(/^Voy a usar/));
+    stubApi(ok([{ name: 'answer', input: { text: 'La renta es de 420 € al mes.' } }]));
+    send('¿cuánto es la renta?');
+    await vi.waitFor(() => expect(answerText()).toBe('La renta es de 420 € al mes.'), { timeout: 3000 });
+    await vi.waitFor(() => expect(guideText()).toMatch(/^Voy a usar/)); // the question comes back under the answer
+    guideChip('Usar').click();
+    await vi.waitFor(() => expect(mainLabel()).toBe('Firmar por mí'));
+    const thread = $('#convoList').textContent;
+    expect(thread).toContain('La renta es de 420 € al mes.');
+    expect(thread.indexOf('La renta es de 420 € al mes.')).toBeLessThan(thread.lastIndexOf('Voy a usar'));
+    await actions.run('undo', {});
+    await vi.waitFor(() => expect(mainLabel()).toBe('Rellenar por mí'));
+  });
+
   test('runs three steps in order with the AI tag and gives each its own undo entry', async () => {
     const fetchFake = stubApi(ok([
       { name: 'fill', input: {} },

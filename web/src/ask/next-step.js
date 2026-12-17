@@ -84,12 +84,17 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     paint(next);
     // the next step is a message of the chat, with its chips, once per state (never a row above the box)
     const key = next.line ? next.line + next.chips.map(c => c.label).join() : '';
-    if (!key) posted = ''; // a state with no question (another document, a fill): the next question is asked again
+    if (!key) { // a state with no question (another document, a fill): the next question is asked again; the last one keeps its text, without its chips
+      if (posted && !asked) convo.endAsk?.({ answered: true });
+      posted = '';
+    }
     if (!key || asked || key === posted) return;
-    // another question is still open in the chat (¿Lo guardo…?, a detail): the next step waits until it is answered
-    if (!show.settled || document.querySelector('.askthread .convo-ask .convo-chips button, #askOut .guide .guidebtns button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
+    // another question is still open in the chat (¿Lo guardo…?, a detail) or a request is running: the next step waits until they end.
+    // An earlier next step still open is not a question to wait for: the new one takes its place and the old one stays as a line, without its chips
+    if (!show.settled || pending() || document.querySelector('#askOut .guide .guidebtns button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
     posted = key; show.settled = false;
-    convo.ask?.(QUESTION[next.line] || next.line, next.chips.map(chip => ({ label: chip.label, fn: () => { convo.endAsk?.({ answered: true }); send(chip.request, chip.action); } })), '');
+    // a suggestion: it does not open a chat she folded
+    convo.ask?.(QUESTION[next.line] || next.line, next.chips.map(chip => ({ label: chip.label, fn: () => { convo.endAsk?.({ answered: true }); send(chip.request, chip.action); } })), '', { quiet: true });
   }
 
   /* A question in the conversation with one chip per answer: options [{ label, fn }]; close runs when it ends without one

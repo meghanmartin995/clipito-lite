@@ -148,7 +148,8 @@ export function createConversationView(root = document, { lang = 'es', stepNames
       toBottom();
     };
     if (out) new MutationObserver(seen).observe(out, { childList: true, subtree: true, characterData: true });
-    if (nextRow) new MutationObserver(seen).observe(nextRow, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+    // the row of the next step is never shown (its question comes as a message, ask): a change there leaves a folded thread folded
+    if (nextRow) new MutationObserver(() => layout()).observe(nextRow, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   }
 
   function close() {
@@ -424,7 +425,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
 
   /* A question of the app inside the conversation (the side to fill or sign as): it shows last in the thread with one chip per
      answer, options [{ label, fn }]. endAsk takes it away; answered: the question stays in the thread as a note. */
-  function ask(text, options, request = '') {
+  function ask(text, options, request = '', { quiet = false } = {}) {
     const active = root.activeElement;
     askedFrom = active && active !== root.body && !wrap.contains(active) ? active : askedFrom;
     // the same next step she just answered (a chip, then the same state again) is not asked a second time
@@ -433,6 +434,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     // a question left unanswered when another comes stays in the thread as a line, without its chips
     if (asking && asking.text !== text) { seq += 1; notes.push({ at: seq, who: 'app', text: asking.text }); }
     asking = { text, options, request };
+    if (quiet && folded) { render(); return; } // the next step, while she keeps the chat folded: it waits there, folded
     folded = false;
     render();
     layout();

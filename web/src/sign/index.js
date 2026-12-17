@@ -52,10 +52,10 @@ export function setupSigning(given) {
     else host.askUser(window);
     return ok();
   });
-  // a click outside the question and its previews closes it; so does a request sent from the ask box. Capture: before the click does anything else.
-  // On the pages the click only closes it: it does not also start a text there
+  // a click outside a question at the foot of the page (Elige dónde firmar) closes it; so does a request sent from the ask box. Capture: before the click does anything else.
+  // On the pages the click only closes it: it does not also start a text there. A question in the chat stays until it is answered, Esc or a request
   document.addEventListener('click', e => {
-    if (!asking || e.target.closest?.('.toast, .signprev, #layer, .ask')) return;
+    if (!asking || asking.chat || e.target.closest?.('.toast, .signprev, #layer, .ask')) return;
     if (e.target.closest?.('#pages')) { e.stopPropagation(); e.preventDefault(); }
     endQuestion();
   }, true);
@@ -423,7 +423,7 @@ function question(choice, preview, ask = askSide) {
     const text = ask(choice.roles.map(r => r.name));
     // In the conversation of the box when the app has it: one chip per party, or the party typed in the box.
     stopChat = host.chatQuestion?.(text, buttons, close) ?? null;
-    if (stopChat) return undefined;
+    if (stopChat) { end.chat = true; return undefined; }
     return host.toast(text, false, { buttons, stay: true, gone: close });
   });
 }

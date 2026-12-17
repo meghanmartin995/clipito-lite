@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createNextStep, nextFor } from './next-step.js';
 
 const html = `<div class="ask"><div id="nextStep" hidden></div><form id="f"><input id="i"><button type="submit">go</button></form></div>`;
@@ -109,5 +109,54 @@ describe('nextFor after sending to sign', () => {
     expect(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }).line).toBe('Enviado a Andrés Soto. Te aviso cuando lo firme.');
     expect(nextFor('download', { theirs: 'signed', who: 'Andrés Soto' }).line).toBe('Andrés Soto lo ha firmado. ¿Lo descargas?');
     expect(nextFor('download', { theirs: 'signed', who: 'Andrés Soto' }).chips.map(c => c.label)).toEqual(['Descargar']);
+  });
+});
+
+describe('the next step as a message of the chat', () => {
+  function setupLive() {
+    document.body.innerHTML = html;
+    const convo = { ask: vi.fn(), endAsk: vi.fn() };
+    let running = '';
+    const next = createNextStep(document, { form: document.querySelector('#f'), input: document.querySelector('#i'), convo, send: vi.fn(), pending: () => running });
+    return { next, convo, run: r => { running = r; } };
+  }
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test('waits while a request runs (¿Lo guardo…? and a question typed meanwhile), then comes once, after them', () => {
+    const { next, convo, run } = setupLive();
+    run('Rellénalo');
+    next.show(nextFor('sign'));
+    vi.advanceTimersByTime(3000);
+    expect(convo.ask).not.toHaveBeenCalled();
+    run('');
+    vi.advanceTimersByTime(800);
+    expect(convo.ask).toHaveBeenCalledTimes(1);
+    expect(convo.ask.mock.calls[0][0]).toBe('¿Lo firmas tú o se lo envías a alguien?');
+  });
+
+  test('is a suggestion: it does not open a folded chat (quiet)', () => {
+    const { next, convo } = setupLive();
+    next.show(nextFor('sign'));
+    vi.advanceTimersByTime(800);
+    expect(convo.ask.mock.calls[0][3]).toEqual({ quiet: true });
+  });
+
+  test('a new state takes the place of the next step still open: its chips go, the new one comes', () => {
+    const { next, convo } = setupLive();
+    next.show(nextFor('download'));
+    vi.advanceTimersByTime(800);
+    document.body.insertAdjacentHTML('beforeend', '<div class="askthread"><article class="convo-ask"><div class="convo-chips"><button>Enviar</button></div></article></div>'); // the question as the chat shows it
+    next.show(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }));
+    vi.advanceTimersByTime(800);
+    expect(convo.ask.mock.calls.map(c => c[0])).toEqual(['Firmado. ¿Lo descargas o lo envías?', 'Enviado a Andrés Soto. Te aviso cuando lo firme.']);
+  });
+
+  test('a state with no next step ends the one still open, its text stays', () => {
+    const { next, convo } = setupLive();
+    next.show(nextFor('sign'));
+    vi.advanceTimersByTime(800);
+    next.show(nextFor('fill'));
+    expect(convo.endAsk).toHaveBeenCalledWith({ answered: true });
   });
 });

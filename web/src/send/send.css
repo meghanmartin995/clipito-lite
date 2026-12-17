@@ -44,7 +44,8 @@
 .sg-blank:not(.filled) { animation: sgPulse 1.6s ease-in-out infinite; }
 .sg-blank.filled { background: rgba(108, 99, 230, .05); }
 /* the mark where she signs: the «Firma aquí» button (.signpill in styles.css); pressing it is Firmar */
-.sg-spot { position: absolute; z-index: 2; transform: translate(-50%, -50%); }
+/* its top a little above the centre of the signature: on the line, below the label over it («Fdo. …») */
+.sg-spot { position: absolute; z-index: 2; transform: translate(-50%, -20%); }
 @keyframes sgPulse { 50% { opacity: .65; } }
 @media (prefers-reduced-motion: reduce) {
   .sg-blank:not(.filled), #sendBtn[data-send="waiting"] svg { animation: none; }

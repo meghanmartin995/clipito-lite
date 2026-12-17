@@ -348,6 +348,16 @@ describe('web app', () => {
   });
 });
 
+describe('the answers of the box', () => {
+  test('an answer the box replaces stays in the thread (an answer given while the fill asked, then «Rellenado.»)', async () => {
+    await actions.run('answer', { text: 'La renta es de 420 € al mes.' });
+    await actions.run('answer', { text: 'Rellenado.' });
+    expect($('#convoList').textContent).toContain('La renta es de 420 € al mes.');
+    expect($('#askOut').textContent).toContain('Rellenado.');
+  });
+
+});
+
 describe('forgetting', () => {
   test('forget removes the own key', async () => {
     localStorage.setItem('clipito.own-key', 'sk-ant-propia-123456');

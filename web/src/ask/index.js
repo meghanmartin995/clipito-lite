@@ -27,6 +27,7 @@ import { noteAiChange } from '../pdf/index.js';
 const DEFAULT_API_URL = 'http://localhost:8000';
 const GENERIC_WARNING = 'Algo ha fallado. Inténtalo de nuevo.';
 const POLL_MS = 300;
+const IDLE_WAIT_MS = 3000; // how long a request typed during a question of the app waits for the step that asked it to end
 
 let active = null; // what startAsk set up, for the translate action: the app asks for a translation after the box ran
 
@@ -317,7 +318,12 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
     quick = null;
     if (!request) return;
     // a request typed while the fill asks a detail (the fill is the request running): it runs beside it, and the question comes back
-    if (sending) { if (!sideSending && asking()) await sideRequest(request); return; }
+    if (sending) {
+      if (!sideSending && asking()) { await sideRequest(request); return; }
+      // a request typed while a question of the app was open (¿Rellenas como…?): the request ends the question, and it runs as soon as
+      // the step that waited for the answer has ended; one Enter. Still running after a few seconds: it stays in the field, as before
+      if (sideSending || !await idleWithin(IDLE_WAIT_MS)) return;
+    }
     sending = true;
     running = request;
     remember(request);
@@ -375,6 +381,12 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
       if (declined) resume();
       next.reask();
     }
+  }
+
+  // true once no request runs, checked every 50 ms for at most ms
+  async function idleWithin(ms) {
+    for (let waited = 0; sending && waited < ms; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
+    return !sending;
   }
 
   let sideSending = false;

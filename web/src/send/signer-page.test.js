@@ -146,6 +146,7 @@ describe('the screen of who signs', () => {
     // the signed PDF is built before it goes: slow on a busy runner, and nothing may still run once the test ends
     await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1), 15000);
     await waitFor(() => expect(root.textContent).toContain('¡Firmado!'), 15000);
+    expect($('.sg-head b').textContent).toBe('Firmado'); // no longer «Te piden que firmes»
   }, 30000);
 
   test('without the sender name it still asks', async () => {
@@ -183,7 +184,10 @@ describe('the screen of who signs', () => {
     agree();
     $('#sgDone').click();
     expect(client.signDocument).not.toHaveBeenCalled();
-    expect($('#sgError').textContent).toContain('Toca en el documento');
+    // said once: the grey line under the pad, not again in red
+    expect($('#sgTapHint').hidden).toBe(false);
+    expect($('#sgError').hidden).toBe(true);
+    expect(root.textContent.split('Toca en el documento donde quieres firmar')).toHaveLength(2);
     $('.sheet .content').dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 10, bubbles: true }));
     expect($('.sg-spot')).not.toBeNull();
     expect($('#sgTapHint').hidden).toBe(true);
