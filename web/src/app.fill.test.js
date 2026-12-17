@@ -236,6 +236,27 @@ describe('Rellenar por mí on real PDFs', () => {
     } finally { autoUse = true; }
   });
 
+  test('a request typed while a detail is asked is never written in a blank; a real name is', async () => {
+    autoUse = false;
+    try {
+      await open(await formPdf());
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Cómo te llamas|necesito/));
+      if (detailChip('Uno a uno')) detailChip('Uno a uno').click();
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Cómo te llamas/));
+      typeInBox('rellénalo y fírmalo');
+      await new Promise(r => setTimeout(r, 300));
+      expect(spots().filter(([, v]) => /rell|firm/i.test(v))).toEqual([]);
+      expect(detailQuestion()).toMatch(/Cómo te llamas/);
+      typeInBox(ANA.d_name);
+      await vi.waitFor(() => expect(spots()).toContainEqual(['name', ANA.d_name]));
+    } finally {
+      autoUse = true;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }
+  });
+
   test('details typed in one message with the role are saved and filled at once, without asking again', async () => {
     autoUse = false;
     try {

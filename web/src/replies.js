@@ -21,6 +21,21 @@ export function replyKind(text) {
   return '';
 }
 
+/* A typed request to the app («rellénalo y fírmalo», «ahora descárgalo», «pon la fecha», «gira la página 2»), never a detail:
+   its first word (after «ahora», «vale», «por favor»…) is a verb of the app, as an order or an infinitive, with or without «lo», «la», «me».
+   'fill' for the verbs of filling in (the questions already are the filling), 'other' for the rest, '' for anything else. */
+const FILL_VERB = /^(?:rellena|rellenar|completa|completar)(?:lo|la|los|las|me)?$/;
+const VERB = /^(?:(?:firm|envi|mand|descarg|borr|quit|gir|añad|anad|traduc|resum|ayud|abr|cierr|imprim|compart|explic|elimin|sell|tach|resalt|tap|dibuj|baj|sub)(?:a|e|ar|er|ir)(?:lo|la|los|las|me|nos|selo|sela)?|pon(?:lo|la|los|las|me)?|poner(?:lo|la|me)?|haz(?:lo|me)?|hacer(?:lo)?|deshaz(?:lo)?|deshacer|rehaz(?:lo)?|dime|dame|traeme|puedes|quiero|necesito)$/;
+const FILLER = /^(?:ahora|vale|ok|venga|bueno|pues|y|tambien|luego|despues|porfa|por favor|oye|hola)\s+/;
+export function commandKind(text) {
+  let t = plain(text);
+  for (let i = 0; i < 3 && FILLER.test(t); i++) t = t.replace(FILLER, '');
+  const first = t.split(' ')[0] ?? '';
+  if (FILL_VERB.test(first)) return 'fill';
+  if (VERB.test(first)) return 'other';
+  return '';
+}
+
 /* The names people use for a party, by the role's stem: each list goes to the role whose name contains the stem. */
 const PARTY_WORDS = [
   ['arrendatari', ['arrendatario', 'arrendataria', 'inquilino', 'inquilina', 'el que alquila', 'la que alquila', 'alquilo yo', 'el que paga', 'la que paga', 'el que vive', 'la que vive', 'vivo yo', 'pago yo']],

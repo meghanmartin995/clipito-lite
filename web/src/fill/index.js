@@ -16,7 +16,7 @@ import { createContactsStore } from './contacts-store.js';
 import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
 import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, askMany, labeledDetails, putLine, readAll, readDetails, roleIn } from './details-chat.js';
-import { replyKind } from '../replies.js';
+import { commandKind, replyKind } from '../replies.js';
 import { extractLocal } from './extract.js';
 import {
   fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
@@ -626,6 +626,11 @@ export function startFill(host) {
       if (kind === 'skip') { a.skipped.add(current); a.hint = ''; askDetail(); return true; }
       if (kind === 'stop') { if (Object.keys(a.given).length) finishDetails(a); else stopDetails(); return true; }
     }
+    // a request typed while a detail is asked is never taken as the detail: «rellénalo» asks the same question again (this is the
+    // filling), any other request goes to the box, and the question comes back under its answer
+    const command = commandKind(text);
+    if (command === 'fill') { askDetail({ below: true }); return true; }
+    if (command) return false;
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
     a.ack = '';
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
