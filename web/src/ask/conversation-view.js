@@ -413,6 +413,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     docKey = key;
     notes = kept?.notes ?? [];
     pending = null;
+    asking = null; // a question of the other document does not follow her to this one
     placed.clear();
     for (const [k, v] of kept?.placed ?? []) placed.set(k, v);
     folded = false;

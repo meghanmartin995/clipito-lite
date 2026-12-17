@@ -84,6 +84,7 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     paint(next);
     // the next step is a message of the chat, with its chips, once per state (never a row above the box)
     const key = next.line ? next.line + next.chips.map(c => c.label).join() : '';
+    if (!key) posted = ''; // a state with no question (another document, a fill): the next question is asked again
     if (!key || asked || key === posted) return;
     // another question is still open in the chat (¿Lo guardo…?, a detail): the next step waits until it is answered
     if (!show.settled || document.querySelector('.askthread .convo-ask .convo-chips button, #askOut .guide .guidebtns button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
