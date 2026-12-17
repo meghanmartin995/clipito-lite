@@ -7,11 +7,11 @@ Spanish version: [PRD.es.md](PRD.es.md)
 
 ## TL;DR
 
-- **What:** a free, open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
+- **What:** an open-source web app that fills, signs and sends PDFs in one flow. You drop in a PDF, a Word file or a photo, and one button does the next step: Fill → Sign → Send → Download.
 - **For whom:** anyone in Spain with PDF paperwork, both people doing their own forms and freelancers sending contracts to clients.
 - **Why it's different:** no tool grid. The other person signs from a link on their phone or computer, with no account. FNMT certificate signing works without AutoFirma. Files stay in the browser.
 - **Features, in build order:** open any document and edit pages, sign and add things, fill and edit text, send by link to sign or just to read, ask in plain words, and firma digital.
-- **Cost:** free for users. The only cost is a $10 cap on the AI ask box. Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
+- **Cost:** the planned pricing is a cap of 20 AI requests to try it and Clipito Plus at €4.99 a month or €39 a year. AI costs about €0.05 per whole document (estimate). The demo's only cost is a $10 cap on the AI ask box. Everything else runs on free plans: the web app on Netlify at lite.clipito.app and the API on Render (Frankfurt).
 - **AI ops (Module 8):** every ask-box request is traced in Langfuse, passes three guardrails and is measured against a 45-case eval set and 275 realistic requests. One guardrail uses a local model (Ollama) in `docker compose`, and `docker compose up` starts it all; in production that guardrail uses only rules.
 - **Main risks:** finding where to fill and sign on flat PDFs, a drawn signature carries less legal weight, the AI can make mistakes (everything can be undone), and 7 days is tight.
 
@@ -44,7 +44,7 @@ What people actually use today. Most use the free, built-in options, so those ar
 | AutoFirma | Free | Hard to install, and it can't fill or edit |
 | Phone or Mac markup (iPhone Markup, Mac Preview) | Free, built in | Fine for one signature. No filling, no signing link, and the client has to do the same |
 | WhatsApp + printer | Free, plus printing | The result is a photo, not a PDF |
-| **Clipito Lite** | **Free and open source** | |
+| **Clipito Lite** | **20 AI requests to try it; Clipito Plus €4.99/month or €39/year. Open source (MIT)** | |
 
 **Differentiators**
 1. One button that changes with the document: Fill → Sign → Send → Download.

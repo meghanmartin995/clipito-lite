@@ -7,11 +7,11 @@ Versión en inglés: [PRD.md](PRD.md)
 
 ## Resumen
 
-- **Qué es:** una app web gratis y de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF, un Word o una foto y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
+- **Qué es:** una app web de código abierto que rellena, firma y envía PDF en un solo flujo. Sueltas un PDF, un Word o una foto y un botón hace el siguiente paso: Rellenar → Firmar → Enviar → Descargar.
 - **Para quién:** cualquier persona en España con papeleo en PDF, tanto quien hace sus propios trámites como autónomos que envían contratos a sus clientes.
 - **Qué la hace distinta:** no hay cuadrícula de herramientas. La otra persona firma desde un enlace en el móvil o el ordenador, sin cuenta. La firma con certificado de la FNMT funciona sin AutoFirma. Los archivos se quedan en el navegador.
 - **Funciones, en orden de desarrollo:** abrir cualquier documento y editar páginas, firmar y añadir cosas, rellenar y editar texto, enviar con un enlace para firmar o solo para ver, pedir con tus palabras y firma digital.
-- **Coste:** gratis para el usuario. El único gasto es un tope de 10 $ para la caja de peticiones con IA. Todo lo demás va en planes gratis: la app web en Netlify en lite.clipito.app y la API en Render (Fráncfort).
+- **Coste:** el plan previsto es un tope de 20 peticiones con IA para probarlo y Clipito Plus a 4,99 €/mes o 39 €/año. La IA cuesta unos 0,05 € por documento entero (estimación). El único gasto de la demo es un tope de 10 $ para la caja de peticiones con IA. Todo lo demás va en planes gratis: la app web en Netlify en lite.clipito.app y la API en Render (Fráncfort).
 - **Operación de la IA (módulo 8):** cada petición de la caja queda trazada en Langfuse, pasa tres guardrails y se mide con un conjunto de evaluación de 45 casos y 275 peticiones realistas. Un guardrail usa un modelo local (Ollama) en `docker compose`, y `docker compose up` lo arranca todo; en producción ese guardrail usa solo reglas.
 - **Riesgos principales:** encontrar dónde rellenar y firmar en PDF planos, una firma dibujada tiene menos peso legal, la IA puede equivocarse (todo se puede deshacer) y 7 días es muy justo.
 
@@ -44,7 +44,7 @@ Lo que la gente usa de verdad hoy. La mayoría tira de las opciones gratuitas qu
 | AutoFirma | Gratis | Difícil de instalar, y no rellena ni edita |
 | Marcado del móvil o del Mac (Marcación del iPhone, Vista Previa) | Gratis, ya viene instalado | Sirve para una firma suelta. No rellena, no hay enlace para firmar y el cliente tiene que hacer lo mismo |
 | WhatsApp + impresora | Gratis, más la impresión | El resultado es una foto, no un PDF |
-| **Clipito Lite** | **Gratis y de código abierto** | |
+| **Clipito Lite** | **20 peticiones con IA para probarlo; Clipito Plus, 4,99 €/mes o 39 €/año. Código abierto (MIT)** | |
 
 **Diferenciadores**
 1. Un botón que cambia con el documento: Rellenar → Firmar → Enviar → Descargar.

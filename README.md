@@ -61,7 +61,7 @@ Dónde está cada requisito del curso en este repositorio.
 - **Send.** *Enviar* shows *Para que firme* and *Solo enviar*. A document signed with a certificate can only be sent to read (*Solo enviar*), with the reason next to the other option, because a second signature would break the certificate one.
 - **Send for signature.** A link for WhatsApp or email; the signer needs no account and ticks «Acepto firmar este documento de forma electrónica». Each step is logged with time, IP and browser, and the signing record downloads apart from the signed PDF.
 - **Optional signing code.** A 6-digit code by SMS or email before signing. It is built and tested; it can be switched on once a provider key is set (`RESEND_API_KEY`, `LLEIDA_USER` + `LLEIDA_KEY_SMS`, or `SMS_PROVIDER` + `SMS_KEY`). The hosted demo has none set.
-- **Ask box.** Plain requests such as «quita la página 2», «firma y pon la fecha» or «¿cuánto es la fianza?». Answers about the content quote the sentence and page they come from. Common orders are planned by rules at no cost.
+- **Ask box.** Plain requests such as «quita la página 2», «firma y pon la fecha» or «¿cuánto es la fianza?». Answers about the content quote the sentence and page they come from. Common orders are planned by rules, without calling the model.
 - **Download.** PDF, JPG, PNG, Word, Excel, PowerPoint, Text, Markdown, HTML or EPUB, with compression, page numbers, watermark, password, OCR text layer, *Government upload* size limits and split.
 - **Hard files.** Password-protected, damaged, XFA, PDF/A, signed, long and rotated PDFs, HEIC photos and scans ([test corpus](docs/samples/corpus/)).
 
@@ -214,7 +214,7 @@ A pull request passes CI before it is merged. [Dependabot](.github/dependabot.ym
 
 ## Costs
 
-The hosted demo charges nobody. Estimated AI cost per unit, at Claude's prices per million tokens:
+Estimated AI cost per unit, at Claude's prices per million tokens:
 
 | What | Model | Cost |
 |---|---|---|
@@ -222,7 +222,7 @@ The hosted demo charges nobody. Estimated AI cost per unit, at Claude's prices p
 | Reading a new document's blanks (field map), once per document | Claude Sonnet 5.5 ($2 in, $10 out) | about €0.03–0.05 |
 | A whole document: read, fill, a few questions, sign | both | about €0.05 |
 
-Signing, downloading and sending use no AI, and plain orders («rellénalo», «fírmalo») are planned by rules at no cost. The planned pricing is a usage cap of 20 AI requests without paying, and Clipito Plus at €4.99 a month or €39 a year for more (not built yet). Ways to make it cheaper: Haiku for the field map of simple forms (20 times cheaper than Sonnet), one field map per form kept by its hash on the server so the same form is never read twice (today it is kept per template only in each browser), and the document text cached across chat turns (cache reads cost 10%).
+Signing, downloading and sending use no AI, and plain orders («rellénalo», «fírmalo») are planned by rules without calling the model. The planned pricing is a cap of 20 AI requests to try it, and Clipito Plus at €4.99 a month or €39 a year for more (not built yet). Ways to make it cheaper: Haiku for the field map of simple forms (20 times cheaper than Sonnet), one field map per form kept by its hash on the server so the same form is never read twice (today it is kept per template only in each browser), and the document text cached across chat turns (cache reads cost 10%).
 
 The ask box has a hard $10 budget: prepaid API credit with auto-reload off and 500 requests per app each day, which is what caps the spend; per person it is 50 a day (the demo's limit; a real product would use a subscription, Clipito Plus, or the person's own Anthropic key) and 300 per IP on the hosted demo; orders planned by the rules route don't count. The web app runs on Netlify's free plan at a subdomain of clipito.app; the API and the Gotenberg converter on Render's free plan, as two web services in one free workspace that share its 750 free hours a month: the monitor keeps the API awake 22 hours a day, up to about 687 hours in a 31-day month, which leaves about 63 for the converter. Keeping the API awake 24/7 needs a paid Render instance, $7 a month on render.com/pricing (checked on 15 Dec 2026); that is the author's decision. The sent documents and the counters live in Render's free Postgres, which expires 30 days after it is created (this one on 14 Jan 2027, with a GitHub issue a week before) and is recreated by syncing the Blueprint. Langfuse and Sentry run on their free plans too. The $10 of AI credit is the only cost.
 
