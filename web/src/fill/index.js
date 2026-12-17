@@ -440,13 +440,14 @@ export function startFill(host) {
         onDone: (next, skipped = [], chosen = null) => {
           if (chosen) date = chosen;
           // what she skipped stays empty on purpose: not «Falta 1 dato», no ring on it, and «Rellenado.» says it under
-          const blank = skipped.filter(key => DETAIL_KEYS.includes(key));
+          const blank = skipped.filter(key => DETAIL_KEYS.includes(key) || key === DATE_KEY);
           host.doc().skipped = blank;
           skipNote = leftBlank(blank);
           if (blank.length) filledWith = null; // drawn again: the skipped blanks lose their «falta» mark
           finish(next);
           // the guide asks what is left of the document and ends with «Listo»; without one, «Listo» comes here
-          if (info && ask && !guide.active()) setTimeout(() => startGuide(info), 600);
+          // the guide's «Rellenado.» says what was left blank; when it has nothing to ask and says nothing, it is said here
+          if (info && ask && !guide.active()) setTimeout(() => Promise.resolve(startGuide(info)).finally(() => {  if (skipNote && !guide.active()) host.sayInBox?.(doneText(GUIDE_DONE)); }), 600);
           else if (!guide.active()) host.sayInBox?.(doneText(GUIDE_DONE));
           resolve(done());
         },
@@ -560,6 +561,7 @@ export function startFill(host) {
       else host.askInBox?.([DATE_ASK, a.hint || longDate(today)].join('\n'), [
         { label: DATE_YES, fn: () => pick(today) },
         { label: DATE_OTHER, fn: () => { if (!live(a)) return; a.dateOther = true; a.hint = ''; askDetail(); } },
+        { label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(DATE_KEY); finishDetails(a); } },
       ], opts);
       host.placeholder?.(DATE_PROMPT);
       return;
@@ -651,7 +653,7 @@ export function startFill(host) {
       if (typed) { a.date = typed; finishDetails(a); return true; }
       if (kind === 'yes') { a.date = new Date(); finishDetails(a); return true; }
       if (kind === 'no' && !a.dateOther) { a.dateOther = true; a.hint = ''; askDetail(); return true; }
-      if (kind === 'skip' || kind === 'stop') { finishDetails(a); return true; }
+      if (kind === 'skip' || kind === 'stop') { a.skipped.add(DATE_KEY); finishDetails(a); return true; }
       if (/[?¿]/.test(text) || commandKind(text)) return false; // a question or a request: the box answers it, the date is asked again under it
       a.hint = DATE_BAD; // not a date: asked again
       askDetail();

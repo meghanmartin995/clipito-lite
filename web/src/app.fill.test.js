@@ -417,6 +417,20 @@ describe('Rellenar por mí on real PDFs', () => {
     } finally { autoUse = true; }
   });
 
+  test('«¿Pongo la fecha de hoy?» with Saltar leaves the date blank on purpose, said under «Rellenado.»', async () => {
+    autoUse = false;
+    try {
+      await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/^¿Pongo la fecha de hoy\?/));
+      detailChip('Saltar').click();
+      await vi.waitFor(() => expect($$('#pages .fillspot.missing')).toHaveLength(0));
+      expect(spots().filter(([, v]) => v)).toEqual([]);
+      await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    } finally { autoUse = true; }
+  });
+
   test('«¿Pongo la fecha de hoy?» answered by typing a date: 20/01/2027 goes in the blanks\' own format', async () => {
     autoUse = false;
     try {

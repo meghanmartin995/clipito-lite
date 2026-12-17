@@ -55,7 +55,7 @@ export const DATE_OTHER = 'Otra fecha';
 export const DATE_BAD = 'Escríbela como 20/01/2027.';
 export const DATE_PROMPT = 'Escribe la fecha';
 /* the details she skipped, said under «Rellenado.»: «He dejado el IBAN en blanco.» */
-const BLANK_NAMES = { name: 'el nombre', dni: 'el DNI', address: 'la dirección', email: 'el correo', phone: 'el teléfono', iban: 'el IBAN' };
+const BLANK_NAMES = { name: 'el nombre', dni: 'el DNI', address: 'la dirección', email: 'el correo', phone: 'el teléfono', iban: 'el IBAN', date: 'la fecha' };
 export const leftBlank = keys => {
   const names = keys.map(key => BLANK_NAMES[key]).filter(Boolean);
   if (!names.length) return '';
