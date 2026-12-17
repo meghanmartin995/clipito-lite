@@ -905,7 +905,7 @@ function answer(txt,evidence){ const o=$('#askOut'); o.innerHTML='<div class="an
 function qText(el,txt){ el.dataset.text=String(txt??''); const lines=String(txt??'').split('\n').map(l=>l.trim()).filter(Boolean); el.textContent=''; let ul=null;
   for(const l of lines){ if(l.startsWith('· ')){ if(!ul){ ul=document.createElement('ul'); ul.className='convo-list-items'; el.append(ul); } const li=document.createElement('li'); li.textContent=l.slice(2); ul.append(li); } else { ul=null; const sp=document.createElement('span'); sp.className='convo-line'; sp.textContent=l; el.append(sp); } } }
 function askInBox(txt,buttons=[],{below=false}={}){ const o=$('#askOut'), html='<div class="answer glass guide"><div class="ansbody"><span class="anstext"></span><div class="guidebtns"></div></div></div>';
-  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else o.innerHTML=html; const g=o.querySelector('.guide'); qText(g.querySelector('.anstext'),txt);
+  o.querySelector('.guide')?.remove(); if(below&&o.querySelector('.answer')) o.insertAdjacentHTML('beforeend',html); else { o.querySelectorAll(':scope > .answer:not(.guide):not(.convo-dup):not(.waiting):not(.waking)').forEach(c=>{ const t=c.querySelector('.anstext')?.textContent?.trim(); if(t&&t!==READING) chatNote('app',t); }); o.innerHTML=html; } /* an answer on screen stays in the thread */ const g=o.querySelector('.guide'); qText(g.querySelector('.anstext'),txt);
   const row=g.querySelector('.guidebtns'); buttons.forEach(b=>{ const x=document.createElement('button'); x.type='button'; x.className='btn g sm'; x.textContent=b.label; x.onclick=()=>{ answered(txt,b.label); b.fn(); }; row.append(x); });
   if(!mm('(pointer: coarse)').matches) $('#askIn').focus({preventScroll:true}); }
 /* the end of a fill folds the chat the fill expanded: «Listo» or «Vale, lo dejo aquí» stays as the answer of the box */
@@ -1036,7 +1036,7 @@ function setSignerMain(){
   const fill=Boolean(fx)&&S.stage==='fill'&&(fx.needed(S)||[]).length>0, too=$('#signToo');
   too.hidden=!fill; too.dataset.m='fill'; too.setAttribute('aria-label','Rellenar por mí'); too.querySelector('span').textContent='Rellenar por mí';
   $('#main').innerHTML=IC.pen+'<span>Firmar y devolver</span>'; $('#main').title=`Firmar y devolver a ${senderOf()}`;
-  lastLabel='Firmar y devolver'; paintSend(); $('#dlSplit').hidden=false;
+  lastLabel='Firmar y devolver'; paintSend(); $('#dlSplit').hidden=false; $('#askIn').placeholder='Pregunta algo sobre el documento';
 }
 /* Before the first Firmar y devolver she ticks that she agrees to sign electronically, as on /firmar/; the API records it with her IP and browser. */
 function askConsent(then){
@@ -1153,7 +1153,7 @@ function openSigPad(opts={}){
     if(m==='cert'){ if(S.theirs==='waiting'&&!opts.certAsked){ close(); certAskFirst().then(ok=>{ if(!ok) return; openSigPad({...opts,certAsked:true}); $('#layer .seg3 [data-m="cert"]')?.click(); }); return; } // the question shows over the page, so the window closes and opens again on the tab
       certP=certificatePanel(body,ps,null); return; }
     if(m==='write'){ body.innerHTML=`<div class="field"><label for="sigTxt">Tu nombre</label><input id="sigTxt" value="${esc(opts.signer?'':SIGTXT||ME.name||S.fields.name||'')}" placeholder="Tu nombre y apellidos"></div><div class="sigprev" id="sigPrev"></div>`; const i=body.querySelector('#sigTxt'), pv=body.querySelector('#sigPrev'); const up=()=>{ pv.textContent=i.value||' '; pv.style.color=ink; fitSig(pv); ps.disabled=!i.value.trim(); }; up(); document.fonts?.ready.then(()=>{ if(pv.isConnected) fitSig(pv); }); i.oninput=up; i.focus(); }
-    if(m==='draw'){ body.innerHTML=`<div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div>`; p=pad(body.querySelector('#mp'),()=>{ body.querySelector('#mp .hint').hidden=true; ps.disabled=false; },()=>ps.disabled=true,ink); requestAnimationFrame(p.size); ps.disabled=true; }
+    if(m==='draw'){ body.innerHTML=`<div class="pad" id="mp"><canvas></canvas><div class="hint">Dibuja aquí</div></div>`; p=pad(body.querySelector('#mp'),()=>{ body.querySelector('#mp .hint').hidden=true; ps.disabled=false; ps.title=''; },()=>{ ps.disabled=true; ps.title='Dibuja tu firma primero'; },ink); requestAnimationFrame(p.size); ps.disabled=true; ps.title='Dibuja tu firma primero'; }
     if(m==='phone'){ ps.hidden=true; phoneH=send.phoneTab(body,url=>{ phoneH=null; mySig=url; finish('Firma del móvil guardada'); }); } // the phone draws it; it arrives as the signature drawn here
   };
   s.querySelectorAll('.seg3 button').forEach(b=>b.onclick=()=>show(b.dataset.m));

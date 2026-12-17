@@ -29,6 +29,7 @@
 body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: none; }
 .toast.bare { padding: 6px; }
 .pl { -webkit-touch-callout: none; }
+body.placing #pages [contenteditable], body.placing #pages [contenteditable] * { user-select: text; -webkit-user-select: text; }
 /* the site where Firmar por mí is about to sign: a brief ring, gone with the signature in place */
 .signspot { position: absolute; transform: translate(-50%, -50%); width: 26%; height: 7cqw; border-radius: 6px; pointer-events: none; z-index: 1;
   box-shadow: 0 0 0 2px var(--accent); background: var(--accent-ring); animation: signspot 1.6s var(--ease-out, ease) both; }
@@ -47,7 +48,7 @@ body.marqueeing, body.marqueeing * { user-select: none; -webkit-user-select: non
 body.marking #pages .sheet .content, body.marking #pages .sheet .content * { touch-action: none; }
 body.marking #pages .sheet { cursor: crosshair; }
 /* a pen draws over the text: the press never selects it, drags it or opens it for editing */
-body.marking #pages, body.marking #pages * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+body.marking #pages, body.marking #pages *, body.placing #pages .sheet, body.placing #pages .sheet * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* the + menu has more rows than a short phone screen: it scrolls inside */
 .addmenu { max-height: calc(100dvh - 96px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
 
