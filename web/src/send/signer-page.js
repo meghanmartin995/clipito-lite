@@ -76,8 +76,9 @@ export async function startSignerPage({ root, hash = globalThis.location?.hash, 
     }
     if (info.kind !== 'document') return view.showProblem('not_found');
     // the sender asked for a code: it comes to her mobile or email, and the document opens once she types it
-    const code = await api.findCode(token);
-    if (!code.ok) return problem(code.reason);
+    // a server without the code step (404) or a failed check never blocks the document: no code is asked then
+    const code = await api.findCode(token).catch(() => ({ ok: false, reason: 'network' }));
+    if (!code.ok) return openDocument(info);
     if (code.needed && !code.verified) {
       return codeView.showCode({
         info, status: code,
