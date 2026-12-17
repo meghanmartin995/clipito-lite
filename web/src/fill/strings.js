@@ -33,7 +33,7 @@ export const DETAILS_OK = '¿Vale?';
 export const DETAILS_LEAVE = 'Terminar';
 export const DETAILS_ONE = 'Uno a uno';
 export const DETAILS_PASTE = 'Pega o escribe tus datos';
-export const DETAILS_PASTE_HINT = 'También puedes pegar todos los datos juntos.';
+export const DETAILS_PASTE_HINT = 'También puedes pegar todos los datos juntos o adjuntar una captura.';
 export const SAVE_ASK = '¿Lo guardo para la próxima vez?';
 export const SAVE_YES = 'Guardar';
 export const SAVE_NO = 'No';
@@ -83,7 +83,7 @@ export const FILL_EN = {
   [DETAILS_LEAVE]: 'Leave it there',
   [DETAILS_ONE]: 'One by one',
   [DETAILS_PASTE]: 'Paste or type your details',
-  [DETAILS_PASTE_HINT]: 'You can also paste all the details at once.',
+  [DETAILS_PASTE_HINT]: 'You can also paste all the details at once or attach a screenshot.',
   [SAVE_ASK]: 'Save it for next time?',
   [SAVE_YES]: 'Save',
   [EMAIL_WRONG]: "That email looks incomplete (name@domain.com). If it's right, type it again.",

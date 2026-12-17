@@ -127,7 +127,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto, como lo tengas.'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto o adjunta una captura.'));
     expect($('#askIn').placeholder).toBe('Pega o escribe tus datos');
     escape();
     expect(spots()).toEqual([]);
@@ -139,11 +139,11 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     const byWord = actions.run('fill', {});
-    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto, como lo tengas.'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto o adjunta una captura.'));
     typeInBox('para');
     await expect(byWord).resolves.toEqual({ ok: false, reason: 'cancelled' });
     const byEscape = actions.run('fill', {});
-    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto, como lo tengas.'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto o adjunta una captura.'));
     escape();
     await expect(byEscape).resolves.toEqual({ ok: false, reason: 'cancelled' });
     const filled = actions.run('fill', {});
@@ -182,7 +182,7 @@ describe('Rellenar por mí on real PDFs', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto, como lo tengas.'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto o adjunta una captura.'));
     typeInBox(`Nombre ${ANA.d_name}, DNI ${ANA.d_dni}, domicilio ${ANA.d_address}, correo ${ANA.d_email}`);
     await vi.waitFor(() => expect(spots()).toHaveLength(4));
     await actions.run('undo', {});
@@ -469,7 +469,7 @@ describe('Tus datos', () => {
     await open(await formPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
     await press();
-    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto, como lo tengas.'));
+    await vi.waitFor(() => expect(detailQuestion()).toBe('Para rellenarlo necesito:\n· Nombre y apellidos\n· DNI o NIE\n· Dirección\n· Correo electrónico\nPégalo todo junto o adjunta una captura.'));
     expect($('#layer .modal')).toBeNull();
     escape();
   });

@@ -10,6 +10,7 @@ export const OPENING_PHOTO = 'Abriendo la foto…';
 export const CONVERTING = 'Convirtiendo a PDF…';
 export const READING_TEXT = 'Leyendo el texto de la página…';
 export const READING_DOCUMENT = 'Leyendo el documento…';
+export const READING_DETAILS = 'Leyendo tus datos…';
 export const THINKING = 'Pensando la respuesta…';
 export const WAKING = 'Despertando el servidor…';
 export const CHECKING_CERTIFICATE = 'Comprobando el certificado…';
@@ -41,6 +42,7 @@ export const STATUS_EN = {
   [CONVERTING]: 'Converting to PDF…',
   [READING_TEXT]: 'Reading the text on the page…',
   [READING_DOCUMENT]: 'Reading the document…',
+  [READING_DETAILS]: 'Reading your details…',
   [THINKING]: 'Working out the answer…',
   [WAKING]: 'Waking up the server…',
   [CHECKING_CERTIFICATE]: 'Checking the certificate…',

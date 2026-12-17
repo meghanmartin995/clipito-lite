@@ -233,6 +233,23 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     return p;
   }
 
+  /* An attached screenshot or file in her message: the picture itself, or a chip with the file's name. Nothing of it is kept. */
+  function fileBubble(file) {
+    const box = root.createElement('p');
+    box.className = `convo-req convo-file${file.thumb ? ' pic' : ''}`;
+    if (file.thumb) {
+      const img = root.createElement('img');
+      img.src = file.thumb;
+      img.alt = file.name || '';
+      box.append(img);
+    } else {
+      const name = root.createElement('span');
+      name.textContent = file.name || '';
+      box.append(name);
+    }
+    return box;
+  }
+
   function turnItem(turn, { request = true } = {}) {
     const item = root.createElement('article');
     item.className = 'convo-turn';
@@ -282,8 +299,10 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   function noteItem(note) {
     const item = root.createElement('article');
     item.className = `convo-turn convo-note ${note.who === 'me' ? 'me' : 'app'}`;
-    if (note.who === 'me') item.append(bubble(note.text));
-    else {
+    if (note.who === 'me') {
+      if (note.file) item.append(fileBubble(note.file));
+      if (note.text) item.append(bubble(note.text));
+    } else {
       const p = root.createElement('p');
       p.className = /^Rellenado\.\n/.test(note.text) ? 'convo-ans convo-done' : 'convo-ans';
       richText(root, p, note.text);
@@ -353,13 +372,13 @@ export function createConversationView(root = document, { lang = 'es', stepNames
 
   /* A message of this visit in the thread: who 'me' (what the person typed or chose) or 'app' (a question or a message the app
      gave, kept once the next one replaces it). */
-  function note(who, text) {
+  function note(who, text, { file = null } = {}) {
     const t = String(text ?? '').trim();
-    if (!t || (who === 'app' && PASSING.test(t))) return;
+    if ((!t && !file) || (who === 'app' && PASSING.test(t))) return;
     const last = notes.at(-1);
-    if (last && last.who === who && last.text === t && last.at === seq) return;
+    if (!file && last && last.who === who && last.text === t && last.at === seq) return;
     seq += 1;
-    notes.push({ at: seq, who, text: t });
+    notes.push({ at: seq, who, text: t, ...(file && who === 'me' ? { file: { name: String(file.name ?? ''), thumb: typeof file.thumb === 'string' && file.thumb.startsWith('data:image/') ? file.thumb : '' } } : {}) });
     folded = false;
     render();
     layout();

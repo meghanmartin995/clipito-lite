@@ -146,7 +146,7 @@ const AND = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join
 
 /* One message for several details: a list from three, a sentence for two. */
 export function askMany(keys) {
-  if (keys.length >= 3) return `Para rellenarlo necesito:\n${keys.map(key => `· ${DETAIL_ITEMS[key]}`).join('\n')}\nPégalo todo junto, como lo tengas.`;
+  if (keys.length >= 3) return `Para rellenarlo necesito:\n${keys.map(key => `· ${DETAIL_ITEMS[key]}`).join('\n')}\nPégalo todo junto o adjunta una captura.`;
   return `Me falta ${AND(keys.map(key => DETAIL_YOUR[key]))}.\nEscríbelos juntos, como quieras.`;
 }
 

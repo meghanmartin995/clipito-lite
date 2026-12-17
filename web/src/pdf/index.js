@@ -18,6 +18,7 @@ import { isPhoto, convertPhoto, findImageText, HEIC_UNSUPPORTED } from '../ocr/i
 import { saveSource, findSource, keepStorage, onSourcesRemoved, markSourceAi } from '../files/index.js';
 
 export * from './errors.js';
+export { attachedImage, attachedThumb, readAttachedPdf } from './attached.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 export const MAX_CONVERT_BYTES = 20 * 1024 * 1024;

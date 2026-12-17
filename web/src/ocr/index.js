@@ -1,9 +1,9 @@
 /* Photos and scans: public API of the module. Connects the service, the photo conversion and the recognizer. */
 import { MAX_OCR_SIDE, SHARPNESS_SIDE, isBlurry, isPhoto, measureSharpness, toPageItems } from './service.js';
-import { HEIC_UNSUPPORTED, grayCopy, photoPdf, scaledCopy } from './photo.js';
+import { HEIC_UNSUPPORTED, decodePhoto, grayCopy, photoPdf, scaledCopy } from './photo.js';
 import { recognizeWords } from './recognizer.js';
 
-export { isPhoto, HEIC_UNSUPPORTED };
+export { isPhoto, HEIC_UNSUPPORTED, decodePhoto };
 
 /* One-page PDF made from a photo: { bytes, name } with the name of the photo without its extension and .pdf. */
 export async function convertPhoto(file) {

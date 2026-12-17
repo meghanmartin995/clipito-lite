@@ -62,9 +62,9 @@ export function foldChat() {
 }
 
 /* A message of this visit in the chat: who 'me' (what the person answered, typed or chosen) or 'app' (a question of the app,
-   kept in the thread once it is answered). */
-export function chatNote(who, text) {
-  active?.note(who, text);
+   kept in the thread once it is answered). opts: { file: { name, thumb } } for a screenshot or file she attached. */
+export function chatNote(who, text, opts) {
+  active?.note(who, text, opts);
 }
 
 /* The next step in the box: the placeholder, one short line and its chips for the state of the main button
@@ -300,7 +300,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
     if (result?.ok === false && result.reason === 'cancelled') return { kind: 'stopped', ran: [], cancelled: { name: action, input }, result: { toolCalls: [] } };
     return { kind: 'done', steps: 1, ran: [{ name: action, input }], result: { toolCalls: [] } };
   }
-  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next, openChat: () => convoView.open({ force: true }), foldChat: () => convoView.foldIfApp(), note: (who, text) => convoView.note(who, text) };
+  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next, openChat: () => convoView.open({ force: true }), foldChat: () => convoView.foldIfApp(), note: (who, text, opts) => convoView.note(who, text, opts) };
 
   // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {

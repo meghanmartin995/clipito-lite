@@ -19,6 +19,7 @@ type = forbidden
 source_modules =
     api.ask.domain
     api.ask.fields_domain
+    api.ask.details_domain
 forbidden_modules =
     fastapi
     pydantic
@@ -34,10 +35,12 @@ source_modules =
     api.ask.application
     api.ask.fields_application
     api.ask.fields_schema
+    api.ask.details_application
 forbidden_modules =
     api.ask.infrastructure
     api.ask.router
     api.ask.fields_router
+    api.ask.details_router
     fastapi
     anthropic
     langfuse

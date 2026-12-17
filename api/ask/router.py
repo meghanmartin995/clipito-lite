@@ -30,6 +30,7 @@ from api.ask.application import (
     ModelUnavailable,
     PageText,
 )
+from api.ask.details_router import router as details_router
 from api.ask.fields_router import router as fields_router
 from api.ask.wiring import get_answer_ask, own_key_answer_ask
 
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 EVENT_STREAM = "text/event-stream"
 router.include_router(fields_router)
+router.include_router(details_router)
 
 _STATUS_BY_KIND = {
     "VALIDATION": 422,

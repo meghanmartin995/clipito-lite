@@ -2,7 +2,7 @@
 import { register } from '../actions.js';
 import { getClientId } from '../client-id.js';
 import { captureError } from '../sentry.js';
-import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, renderPage, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
+import { attachedImage, attachedThumb, readAttachedPdf, findCovers, findPageText, findFormFields, findPageBlanks, findPageCells, pageGeometry, renderPage, textWidth, DAMAGED, NOT_PDF } from '../pdf/index.js';
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
@@ -14,6 +14,8 @@ import {
 import { DETAIL_LABELS, createFillView } from './view.js';
 import { createContactsStore } from './contacts-store.js';
 import { createFieldsClient } from './fields-client.js';
+import { createDetailsClient } from './details-client.js';
+import { ATTACH, ATTACH_EN, detailsLine, readAttachment } from './attach.js';
 import { createGuide } from './guide.js';
 import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, askMany, labeledDetails, putLine, readAll, readDetails, roleIn } from './details-chat.js';
 import { commandKind, replyKind } from '../replies.js';
@@ -23,7 +25,9 @@ import {
   rulesMap, textHash, withSide,
 } from './fieldmap.js';
 
-export { FILL_EN } from './strings.js';
+import { FILL_EN as STRINGS_EN } from './strings.js';
+export { setupAttach } from './attach-view.js';
+export const FILL_EN = { ...STRINGS_EN, ...ATTACH_EN };
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const invalid = () => ({ ok: false, reason: 'invalid_input' });
@@ -172,6 +176,7 @@ export function startFill(host) {
   /* ---------- the field map and the guided fill (#224) ---------- */
 
   const fields = createFieldsClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: () => host.ownKey?.() ?? '' });
+  const detailsReader = createDetailsClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: () => host.ownKey?.() ?? '' });
   const contacts = createContactsStore();
   let contactList = [];
   const refreshContacts = () => contacts.contacts().then(list => { contactList = list; host.savedChanged?.(); });
@@ -609,7 +614,7 @@ export function startFill(host) {
   /* What the person typed while a detail is asked: true when it was an answer. Forgiving: «sí», «vale», «usa esos», «cambiar»,
      «salta», «no lo sé», «déjalo así». A question or a request that answers nothing is left to the box (false), which answers it;
      the same question comes back under its answer. */
-  function takeDetail(text) {
+  function takeDetail(text, { attached = false } = {}) {
     const a = detailAsk;
     if (!a) return false;
     if (a.doc && host.doc?.() !== a.doc) { stopDetails({ quiet: true }); return false; }
@@ -659,7 +664,7 @@ export function startFill(host) {
     }
     if (a.phase === 'confirm' && !Object.keys(values).length) return false;
     // a DNI/NIE or an email that does not look right: once with a hint, the second time it goes in as typed
-    const odd = !a.many && !(current in values) && (bad.includes(current) || (current === 'email' && !values.email));
+    const odd = !attached && !a.many && !(current in values) && (bad.includes(current) || (current === 'email' && !values.email));
     if (odd && HINTS[current]) {
       a.tries[current] = (a.tries[current] ?? 0) + 1;
       if (a.tries[current] < 2) { a.hint = HINTS[current]; a.pendingOdd = { key: current, text: text.trim() }; askDetail(); return true; }
@@ -682,6 +687,33 @@ export function startFill(host) {
     return true;
   }
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && detailAsk) stopDetails(); });
+
+  /* ---------- a screenshot, photo or file instead of typing ---------- */
+
+  /* Whether the chat asks something an attached file can answer: the person's details or a question of the guide. */
+  const canAttach = () => (detailAsk ? detailAsk.phase !== 'save' : guide.active() && guidedDoc === host.doc());
+
+  /* Reads an attached file (pre: what the chip already read of a PDF): { ok, kind, text, values? } or { ok: false, error }. */
+  const readAttached = (file, pre = null) => readAttachment(file, {
+    readText: f => f.text(), readPdf: f => readAttachedPdf(f, { maxPages: 3 }), image: (f, opts) => attachedImage(f, opts), client: detailsReader, pre,
+  });
+
+  /* What an attached file gave goes the way a typed answer goes (the same «Ya tengo …» and «¿Lo guardo?»). typed: what she wrote with it.
+     Resolves with '' when it was taken, or the line that says why not. */
+  async function takeAttached(read, typed = '') {
+    const nothing = read.values ? ATTACH.nothing.image : ATTACH.nothing.file;
+    const said = String(typed ?? '').replace(/[?¿]/g, ' ').trim();
+    if (detailAsk) {
+      const values = read.values && Object.keys(read.values).length ? read.values : readPasted(read.text, DETAIL_KEYS).values;
+      if (!Object.keys(values).length) return nothing;
+      return takeDetail([said, detailsLine(values)].filter(Boolean).join('. '), { attached: true }) ? '' : nothing;
+    }
+    if (guide.active() && guidedDoc === host.doc()) {
+      const text = [said, read.text || detailsLine(read.values)].filter(Boolean).join('\n').slice(0, 600);
+      return text && await guide.take(text) ? '' : nothing;
+    }
+    return nothing;
+  }
 
   /* «Soy el arrendatario. Nombre Ana Ruiz, DNI …, domicilio …»: the details go to Tus datos as they are and the document is filled
      with them, on the side the person names, without asking it again. true when the text was such a message. */
@@ -905,7 +937,7 @@ export function startFill(host) {
 
   return {
     scan, needed, missing, details, openDetails, confirmDetails, hasSavedData, putDate, prepare, take,
-    askingDetails: () => detailAsk !== null, takeDetail,
+    askingDetails: () => detailAsk !== null, takeDetail, canAttach, readAttached, takeAttached, prereadPdf: file => readAttachedPdf(file, { maxPages: 3 }), thumb: file => attachedThumb(file),
     guiding: () => guide.active(), reaskQuestion: () => reaskDetail() || (guide.active() && guidedDoc === host.doc() && guide.reask()), skipQuestion: () => guide.skip(), stopGuide: () => guide.stop(),
     marksFor: doc => toMarks(doc, textWidth),
     decorate(sheet, page, doc) {

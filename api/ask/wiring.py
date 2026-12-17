@@ -396,3 +396,47 @@ def own_key_fields(api_key: str):
             client.close()
         except Exception:  # noqa: BLE001 - cerrar no debe cambiar la respuesta
             logger.warning("No se pudo cerrar el cliente de la clave propia")
+
+
+# Datos de una imagen adjunta en el chat de Rellenar: Claude Haiku 5.5, con la clave del servidor o la propia.
+def _details_model(client):
+    from api.ask.infrastructure.field_model import DETAILS_MODEL, FieldModelAdapter
+
+    return FieldModelAdapter(client, model=DETAILS_MODEL)
+
+
+@lru_cache(maxsize=1)
+def _server_details_model():
+    api_key = (os.environ.get("ANTHROPIC_API_KEY") or "").strip()
+    return _details_model(build_client(api_key)) if api_key else None
+
+
+def get_read_details():
+    from api.ask.details_application import ReadDetails
+
+    return ReadDetails(get_answer_ask(), _server_details_model())
+
+
+@contextmanager
+def own_key_read_details(api_key: str):
+    """El caso de uso con un cliente de la clave propia y sus límites, cerrado al salir."""
+    from api.ask.details_application import ReadDetails
+
+    client = build_client(api_key)
+    try:
+        meter = AnswerAsk(
+            model=_anthropic().HaikuModel(
+                client,
+                prompt_version=prompt_version_from_env(os.environ),
+                model=anthropic_model_from_env(os.environ),
+            ),
+            usage=_own_key_usage(),
+            limits=own_key_limits_from_env(os.environ),
+            **_shared_parts(),
+        )
+        yield ReadDetails(meter, _details_model(client))
+    finally:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001 - cerrar no debe cambiar la respuesta
+            logger.warning("No se pudo cerrar el cliente de la clave propia")

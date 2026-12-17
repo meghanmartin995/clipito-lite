@@ -2,7 +2,7 @@ import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
 import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, chatNote, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN } from '../ask/index.js';
-import { startFill, FILL_EN } from '../fill/index.js';
+import { startFill, setupAttach, FILL_EN } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
 import { shrinkToFit, findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, buildPdfBytes, prepareExport, compressedSize, drawCompression, plainName, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
@@ -547,7 +547,7 @@ listFiles().then(files=>{ if(!files.length) return;
 
 /* ---------- drop a certificate on the document ---------- */
 ['dragenter','dragover'].forEach(ev=>$('#doc').addEventListener(ev,e=>{ if([...(e.dataTransfer?.items||[])].some(i=>i.kind==='file')) e.preventDefault(); }));
-$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(!f) return; if(isCertificateName(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(f); } else if(OPENABLE.test(f.name)&&!e.target.closest?.('.addpdf,.filebox')){ e.preventDefault(); e.stopPropagation(); addFile(f); } },true);
+$('#doc').addEventListener('drop',e=>{ const f=e.dataTransfer?.files?.[0]; if(!f) return; if(isCertificateName(f.name)){ e.preventDefault(); e.stopPropagation(); openCert(f); } else if(OPENABLE.test(f.name)&&!e.target.closest?.('.addpdf,.filebox,.askpanel.canattach')){ e.preventDefault(); e.stopPropagation(); addFile(f); } },true);
 
 /* ---------- add to page ---------- */
 let placing=null, selPl=null;
@@ -920,6 +920,11 @@ function joinNext(){ const line=$('#nextStep:not([hidden]) .nsline'), card=$('#a
 function answered(question,said){ keepAnswers($('#askOut'),{remove:true}); /* an answer above the question goes first, in its place */ chatNote('app',String(question??'').split('\n')[0]); chatNote('me',said); } // the question alone stays in the thread, its hint goes
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
 let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
+/* a screenshot, photo or file instead of typing the details: it goes the way a typed answer goes; registered before the typed answer's
+   listener, so a waiting file goes first (with what was typed) */
+setupAttach(document,{ lang:LANG, canAttach:()=>Boolean(fx?.canAttach?.()), thumb:f=>fx.thumb(f), preread:f=>fx.prereadPdf(f), read:(f,pre)=>fx.readAttached(f,pre), take:(r,typed)=>fx.takeAttached(r,typed),
+  sent:({file,typed})=>{ const qe=$('#askOut .guide .anstext'), q=qe?.dataset.text??qe?.textContent??''; keepAnswers($('#askOut'),{remove:true}); chatNote('app',String(q).split('\n')[0]); chatNote('me',typed,{file}); },
+  failed:line=>{ chatNote('app',line); if(!$('#askOut .guide')) fx?.reaskQuestion?.(); } });
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
 window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; const qe=$('#askOut .guide .anstext'), q=qe?.dataset.text??qe?.textContent??''; if(!fx.takeDetail(v)) return; /* not an answer: the box answers it and asks again */ e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); answered(q,v); },true);
 /* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */
