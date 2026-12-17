@@ -384,6 +384,22 @@ svg{flex:none}
 .filebox small{color:var(--muted);font-size:12px}
 .filebox.has small{color:#a6a3b1} /* 4.5:1 on the tinted box */
 #sigBody,.certbody{display:grid;gap:12px}
+.certlist{border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--line-strong);overflow:hidden}
+.certrow{display:flex;align-items:center;gap:4px;padding-right:6px}
+.certrow+.certrow{border-top:1px solid var(--line-strong)}
+.certrow:has(input:checked){background:var(--accent-soft)}
+.certrow label{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 0 10px 12px;cursor:pointer}
+.certrow input{accent-color:var(--accent);width:15px;height:15px;margin:0;flex:none}
+.certwho{display:grid;min-width:0}
+.certwho b{font-weight:500;font-size:13.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.certwho small{display:flex;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap;min-width:0}
+.certwho small>span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.certwho small>span:last-child{flex:none}
+.certdel{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:16px;line-height:1;color:var(--muted);opacity:.7}
+.certdel:hover,.certdel:focus-visible{opacity:1;color:var(--text);background:var(--hover)}
+.certgone{margin:-4px 0 0;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.certgone .linkbtn{font-size:12.5px;color:var(--accent)}
+.certlist+.certchg{justify-self:start;font-size:12px;margin-top:-4px}
 .certhelp{justify-self:start;font-size:12px;margin-top:-4px}
 .certsteps{margin:-6px 0 0;font-size:12px;line-height:1.5}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}

@@ -378,6 +378,25 @@ describe('firma digital', () => {
     expect(toasts[0].text).toBe('Descargado · doc (firmado).pdf');
   });
 
+  test('already signed with the certificate as it is: Descargar downloads that PDF and signs nothing again', async () => {
+    start({ certificate: () => 'LAURA', hasCertSignature: () => true, signedHere: () => true, signExport: vi.fn() }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(true);
+    go().click();
+    await flush();
+    expect(host.signExport).not.toHaveBeenCalled();
+    expect(choice()).toMatchObject({ certificate: false, pages: 'all' });
+    expect(saved).toHaveLength(1);
+  });
+
+  test('already signed, but a choice that rewrites the PDF signs again', async () => {
+    start({ certificate: () => 'LAURA', hasCertSignature: () => true, signedHere: () => true, signExport: vi.fn(() => new Promise(() => {})) }).openDownload('pdf');
+    change(opt('watermark'), 'COPIA');
+    go().click();
+    await flush();
+    expect(host.signExport).toHaveBeenCalled();
+    expect(host.prepare).not.toHaveBeenCalled();
+  });
+
   test('closing the password field downloads nothing', async () => {
     start({ certificate: () => 'LAURA', signExport: vi.fn(async () => null) }).openDownload('pdf');
     change(opt('certificate'), true);

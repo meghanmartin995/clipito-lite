@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createPanelView, createQuickView } from './view.js';
 import { exportSteps } from './service.js';
-import { NEED_P12, ON_MAC, ON_WINDOWS, STORED, REMEMBER_TOUCH, SIGN_TOUCH, USE_PASSWORD, PASSWORD } from './strings.js';
+import { NEED_P12, ON_MAC, ON_WINDOWS, STORED, ADD_ANOTHER, REMEMBER_TOUCH, SIGN_TOUCH, USE_PASSWORD, PASSWORD } from './strings.js';
 
 let root;
 let ready;
@@ -161,6 +161,98 @@ describe('certificate panel view', () => {
     choose(p12('otro.p12'));
     expect(root.querySelector('#p12touch').checked).toBe(true);
     expect(view.current().touch).toBe(false);
+  });
+});
+
+describe('choosing among saved certificates', () => {
+  const two = (over = {}) => [
+    { id: 'cert:a', fileName: 'ada.p12', holder: 'MARTIN RUIZ LAURA', issuer: 'AC FNMT Usuarios', notAfter: new Date(2027, 4, 6), ...over.a },
+    { id: 'cert:b', fileName: 'empresa.pfx', holder: 'EMPRESA PRUEBA SL', issuer: 'AC Representación', notAfter: new Date(2028, 0, 2), ...over.b },
+  ];
+  const rows = () => [...root.querySelectorAll('.certrow')];
+  const pick = i => { const r = rows()[i].querySelector('input'); r.checked = true; r.dispatchEvent(new Event('change')); };
+
+  test('one saved certificate shows as before: no list', () => {
+    make().show({ stored: two().slice(0, 1) });
+    expect(root.querySelector('.certlist')).toBeNull();
+    expect(root.querySelector('.filebox.has').textContent).toContain('MARTIN RUIZ LAURA');
+    expect(root.querySelector('#p12pw')).not.toBeNull();
+  });
+
+  test('several show as a list with holder, issuer short and expiry, the chosen one ticked', () => {
+    const view = make();
+    view.show({ stored: two(), chosen: 'cert:a' });
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].textContent).toContain('MARTIN RUIZ LAURA');
+    expect(rows()[0].textContent).toContain('FNMT');
+    expect(rows()[0].textContent).toContain('Caduca el 06/05/2027');
+    expect(rows()[1].textContent).toContain('Representación');
+    expect(rows()[0].querySelector('input').checked).toBe(true);
+    expect(root.querySelector('.certchg').textContent).toBe(ADD_ANOTHER);
+    type('abc');
+    expect(view.current()).toMatchObject({ file: null, certId: 'cert:a', password: 'abc' });
+  });
+
+  test('without a choice the last one is ticked; picking another changes the certificate and keeps the list', () => {
+    const view = make();
+    view.show({ stored: two() });
+    expect(rows()[1].querySelector('input').checked).toBe(true);
+    const list = root.querySelector('.certlist');
+    pick(0);
+    expect(root.querySelector('.certlist')).toBe(list); // only the password part is drawn again
+    expect(view.current().certId).toBe('cert:a');
+  });
+
+  test('each certificate has its own Touch ID', () => {
+    const view = make();
+    view.show({ stored: two({ a: { touch: true } }), chosen: 'cert:b', offerTouch: true });
+    expect(root.querySelector('#p12pw')).not.toBeNull();
+    expect(ready).toHaveBeenLastCalledWith(false);
+    pick(0);
+    expect(root.querySelector('#p12pw')).toBeNull();
+    expect(ready).toHaveBeenLastCalledWith(true);
+    expect(view.current()).toMatchObject({ certId: 'cert:a', touch: true, password: '' });
+    pick(1);
+    expect(view.current()).toMatchObject({ certId: 'cert:b', touch: false });
+    expect(root.querySelector('#p12touch').checked).toBe(true);
+  });
+
+  test('× takes one out at once and tells; with one left it is the box of one certificate', () => {
+    const onRemove = vi.fn();
+    const view = createPanelView(root, { platform: 'mac', onReady: ok => ready(ok), onRemove });
+    view.show({ stored: two(), chosen: 'cert:b' });
+    rows()[1].querySelector('.certdel').click();
+    expect(onRemove).toHaveBeenCalledWith('cert:b');
+    expect(root.querySelector('.certlist')).toBeNull();
+    expect(root.textContent).toContain('MARTIN RUIZ LAURA');
+    type('abc');
+    expect(view.current().certId).toBe('cert:a');
+    expect(root.querySelector('.certgone').textContent).toContain('Certificado quitado');
+  });
+
+  test('Deshacer under the list calls onUndo and goes away', () => {
+    const onUndo = vi.fn();
+    const view = createPanelView(root, { platform: 'mac', onReady: ok => ready(ok), onRemove: vi.fn(), onUndo });
+    view.show({ stored: two() });
+    rows()[0].querySelector('.certdel').click();
+    root.querySelector('.certundo').click();
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.certgone')).toBeNull();
+  });
+
+  test('Añadir otro certificado shows the file box; the new file signs, not a saved one', () => {
+    const view = make();
+    view.show({ stored: two() });
+    root.querySelector('.certchg').click();
+    expect(root.querySelector('.certlist')).toBeNull();
+    choose(p12('nuevo.p12'));
+    type('abc');
+    expect(view.current()).toMatchObject({ file: expect.objectContaining({ name: 'nuevo.p12' }), certId: undefined });
+  });
+
+  test('holders are escaped', () => {
+    make().show({ stored: two({ a: { holder: '<img src=x onerror=alert(1)>' } }) });
+    expect(root.querySelector('img')).toBeNull();
   });
 });
 

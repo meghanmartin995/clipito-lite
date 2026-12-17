@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { checkValidity, stampLines, certificateSummary, exportSteps, isCertificateName, stillSigned } from './service.js';
+import { checkValidity, stampLines, certificateSummary, exportSteps, isCertificateName, stillSigned, issuerShort } from './service.js';
 import { CertificateError } from './errors.js';
 
 describe('certificate service', () => {
@@ -43,5 +43,11 @@ describe('certificate service', () => {
     expect(stillSigned('k1', 'k2')).toBe(false);
     expect(stillSigned(null, null)).toBe(false);
     expect(stillSigned(undefined, undefined)).toBe(false);
+  });
+  test('the issuer in a few letters: FNMT for the Fábrica, else its name without AC', () => {
+    expect(issuerShort('AC FNMT Usuarios')).toBe('FNMT');
+    expect(issuerShort('AC Representación')).toBe('Representación');
+    expect(issuerShort('Camerfirma Corporate Server II - 2015 Extra Long')).toBe('Camerfirma Corporate Se…');
+    expect(issuerShort('')).toBe('');
   });
 });
