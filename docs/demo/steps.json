@@ -1,184 +1,144 @@
 {
- "duration": 120.85,
+ "duration": 105.78,
  "gif": {
-  "start": 13.2,
-  "length": 12.7
+  "start": 15,
+  "length": 14
  },
  "steps": [
   {
    "step": "Abrir un PDF",
-   "t": 7.1
+   "t": 7.2
   },
   {
    "step": "Rellenar por mí",
-   "t": 9.2
+   "t": 9.9
   },
   {
    "step": "Pegar los datos",
-   "t": 13.2
+   "t": 15
   },
   {
    "step": "Rellenado",
-   "t": 21.9
+   "t": 25.9
   },
   {
-   "step": "Firmar",
-   "t": 26.7
+   "step": "Resaltar",
+   "t": 31.8
+  },
+  {
+   "step": "Iniciales",
+   "t": 40.7
   },
   {
    "step": "Enviar",
-   "t": 40.1
+   "t": 54.6
   },
   {
    "step": "Quien firma",
-   "t": 47.9
+   "t": 63.3
   },
   {
    "step": "Ha firmado",
-   "t": 57.5
-  },
-  {
-   "step": "Descargar",
-   "t": 59.4
-  },
-  {
-   "step": "Más",
-   "t": 63.4
+   "t": 75.3
   },
   {
    "step": "Firma digital",
-   "t": 96.7
+   "t": 77.7
   },
   {
-   "step": "Descargar con firma digital",
-   "t": 108.6
+   "step": "Firmado",
+   "t": 90.2
+  },
+  {
+   "step": "Descargar",
+   "t": 93.1
   }
  ],
  "captions": [
   {
    "text": "Abre un PDF de tu ordenador",
-   "start": 7.09,
-   "end": 9.23
+   "start": 7.22,
+   "end": 9.88
   },
   {
    "text": "«Rellenar por mí» abre el chat",
-   "start": 9.23,
-   "end": 10.85
+   "start": 9.88,
+   "end": 11.95
   },
   {
    "text": "Pregunta de qué lado firmas",
-   "start": 10.85,
-   "end": 13.24
+   "start": 11.95,
+   "end": 14.95
   },
   {
    "text": "Pega tus datos como los tengas",
-   "start": 13.24,
-   "end": 19.74
+   "start": 14.95,
+   "end": 23.16
   },
   {
    "text": "Pregunta si pone la fecha de hoy",
-   "start": 19.74,
-   "end": 21.92
+   "start": 23.16,
+   "end": 25.91
   },
   {
    "text": "Cada dato va a su línea",
-   "start": 21.92,
-   "end": 26.75
+   "start": 25.91,
+   "end": 31.8
   },
   {
-   "text": "Te pregunta si lo firmas o lo envías",
-   "start": 26.75,
-   "end": 28.79
+   "text": "Resalta el precio, para que lo vea",
+   "start": 31.8,
+   "end": 40.73
   },
   {
-   "text": "Firma con el ratón",
-   "start": 28.79,
-   "end": 35.73
+   "text": "Y tus iniciales en cada página",
+   "start": 40.73,
+   "end": 54.65
   },
   {
-   "text": "La firma va a su línea",
-   "start": 35.73,
-   "end": 40.07
+   "text": "Primero firma la otra parte",
+   "start": 54.65,
+   "end": 61.38
   },
   {
-   "text": "Envía un enlace a quien tiene que firmar",
-   "start": 40.07,
-   "end": 46.26
-  },
-  {
-   "text": "Cuando firme, te avisa aquí",
-   "start": 46.26,
-   "end": 47.98
+   "text": "El enlace va por WhatsApp o correo",
+   "start": 61.38,
+   "end": 63.28
   },
   {
    "text": "Quien firma abre el enlace, sin cuenta",
-   "start": 47.92,
-   "end": 54.52
+   "start": 63.31,
+   "end": 71.56
   },
   {
    "text": "Acepta y firma",
-   "start": 54.52,
-   "end": 57.57
+   "start": 71.56,
+   "end": 75.36
   },
   {
    "text": "Te avisa cuando ha firmado",
-   "start": 57.46,
-   "end": 59.41
+   "start": 75.34,
+   "end": 77.72
   },
   {
-   "text": "Descarga el PDF firmado",
-   "start": 59.41,
-   "end": 63.41
-  },
-  {
-   "text": "En + hay más herramientas",
-   "start": 63.41,
-   "end": 68.71
-  },
-  {
-   "text": "Resalta, en el color que quieras",
-   "start": 68.71,
-   "end": 71.85
-  },
-  {
-   "text": "Tacha un dato: se borra del PDF",
-   "start": 71.85,
-   "end": 75.56
-  },
-  {
-   "text": "Escribe donde quieras, del tamaño que quieras",
-   "start": 75.56,
-   "end": 81.57
-  },
-  {
-   "text": "La fecha de hoy y una marca, con un clic",
-   "start": 81.57,
-   "end": 88.19
-  },
-  {
-   "text": "Y el sello de tu empresa",
-   "start": 88.19,
-   "end": 96.63
-  },
-  {
-   "text": "Firma digital con tu certificado",
-   "start": 96.66,
-   "end": 102.66
+   "text": "Ahora firmas tú, con tu certificado",
+   "start": 77.72,
+   "end": 85.2
   },
   {
    "text": "Eliges el archivo .p12 y pones su contraseña",
-   "start": 102.66,
-   "end": 106.66
+   "start": 85.2,
+   "end": 90.21
   },
   {
-   "text": "La firma con certificado queda en la página",
-   "start": 106.66,
-   "end": 108.57
+   "text": "Las dos firmas, y la tuya con certificado",
+   "start": 90.21,
+   "end": 93.08
   },
   {
-   "text": "Al descargar, «Firma digital» ya va marcada",
-   "start": 108.57,
-   "end": 112.59
+   "text": "Al descargar, la firma digital ya va marcada",
+   "start": 93.08,
+   "end": 97.56
   }
  ]
 }

@@ -1,24 +1,22 @@
 // Records the public demo video of Clipito Lite, headless.
 //
-//   cd e2e && npm ci && node demo/record-demo.mjs            build, record, compose (everything against a local build and a fake API)
-//   node demo/record-demo.mjs --no-build                     reuse web/dist
-//   node demo/record-demo.mjs --compose-only                 compose again from the last takes
-//   DEMO_URL=https://lite.clipito.app node demo/record-demo.mjs   record the live app (real API; sends a real link); the certificate take stays local
+//   cd e2e && npm ci && node demo/record-demo.mjs   build, record, compose: a local build (`vite preview` on localhost) and a fake API
+//   node demo/record-demo.mjs --no-build            reuse web/dist
+//   node demo/record-demo.mjs --compose-only        compose again from the last takes
 //
-// The video (1920×1080, about 1:50): the logo, two cards with the problem, a real screen recording of the app framed on the deck's
-// background (open a PDF, the chat asks the side, pasted details fill the lines, the date, sign, send a link, who signs opens it in
-// another browser and signs, the news, Descargar, the + tools, then a firma digital with a test certificate and Descargar with Firma
-// digital ticked) with plain Spanish subtitles, and the tech cards. The camera moves in on the part being used (r.zoom) and the waits
-// on the network are cut (r.pause / r.resume).
+// The video (1920×1080, about 1:45): the logo, two short cards with the problem, a real screen recording of the app framed on the
+// deck's background, with plain Spanish subtitles, then the tech cards. The story is one contract: open it, the chat asks the side,
+// pasted details fill the lines, highlight the price and add initials, send a link, the other party signs in another browser, the
+// news, then she signs last with her firma digital (the app asks for the certificate signature to go last) and Descargar opens with
+// «Firma digital» ticked. The camera moves in on the part being used (r.zoom) and the waits are cut (r.pause / r.resume).
 // Outputs: web/public/demo/clipito-demo.mp4 and poster.png (served at lite.clipito.app/demo/), docs/demo/clipito-demo.gif,
 // poster.png and steps.json (the time of each step).
-// The firma digital take always runs on a local build (`vite preview` on localhost) with a fake API, a test time-stamping authority
-// and a throwaway certificate made by web/src/test-support/test-certificate.js; no real certificate or password is ever typed.
-// Only fictitious details are typed.
+// It always runs locally, because it types a certificate password: a fake API, a test time-stamping authority and a throwaway
+// certificate made by web/src/test-support/test-certificate.js. No real certificate or password is ever used; only fictitious
+// details are typed. (DEMO_URL=… records takes against another origin, but the certificate step needs the fake API.)
 //
-// The chat changes often. Its steps are in takeSender(), takeSigner(), takeFinish() and takeCertificate() below, each found by its
-// visible text (chips, «Pégalo…», «Rellenado.», «Firmado.»): when a line changes, change it there. Captions are r.cue(...); the
-// cards are in drawStills().
+// The chat changes often. Its steps are in takeSender(), takeSigner() and takeFinish() below, each found by its visible text
+// (chips, «Pégalo…», «Rellenado.»): when a line changes, change it there. Captions are r.cue(...); the cards are in drawStills().
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,7 +45,6 @@ const SIDE = /^arrendatario$/i;
 const PASTE = 'Lucía Gómez Pardo, DNI 48392716A. Vivo en Calle Mayor 3 2ºB, 28013 Madrid. lucia.gomez@ejemplo.es, tel 612 345 678, cuenta ES91 2100 0418 4502 0005 1332';
 const MISSING = { IBAN: 'ES91 2100 0418 4502 0005 1332', DNI: '48392716A', direcci: 'Calle Mayor 3 2ºB, 28013 Madrid', correo: 'lucia.gomez@ejemplo.es', tel: '612 345 678', nombre: 'Lucía Gómez Pardo' };
 const SIGNER = 'Andrés Soto'; // the other party (fictitious)
-const STAMP = 'Estudio Gómez, S.L.';
 // A throwaway test certificate (self-made chain «Raiz de prueba» › «Intermedia de prueba»), never a real one.
 const CERT = makeTestCertificate({ cn: 'GOMEZ PARDO LUCIA - 48392716A', chain: 3 });
 const TSA = makeTestTsa();
@@ -58,13 +55,14 @@ const WIN = { x: 160, y: 40, w: 1600, h: 900, r: 14 };  // the app's window insi
 const CAP_Y = 1010;
 // the deck's colours and type (Inter; 72 px titles, 32 px text)
 const BG = '#120f26', INK = '#f1effb', MUTED = '#ada7cf', SURFACE = '#1d1938', ACCENT = '#8a83ff';
-const SPEED = 1.45;
+const SPEED = 1.15;
 const ZMAX = 1.75, MOVE = 0.8; // the camera: the most it moves in, and how long a move takes (s)
 const flags = new Set(process.argv.slice(2));
 
+// two lines a card, each rising in after the other
 const INTRO = [
-  { big: 'Rellenar, firmar y enviar un PDF', small: 'todavía es imprimir, escribir, firmar, escanear y enviar.', secs: 3.2 },
-  { big: 'Clipito Lite lo hace en una conversación.', small: 'Abres el documento y le das tus datos como los tengas.', secs: 2.8 },
+  { lines: ['Un contrato. Seis huecos.', 'Imprimir, rellenar, firmar, escanear.'], secs: 3.0 },
+  { lines: ['Clipito lo rellena por ti.', 'Lo firmáis los dos, sin imprimir.'], secs: 3.0 },
 ];
 const TECH = {
   title: 'Cómo está hecho',
@@ -160,6 +158,7 @@ async function takeSender(d, raw) {
   const { r, page: p } = d;
   await p.goto(ORIGIN + '/app/', { waitUntil: 'networkidle' });
   await p.locator('#drop').waitFor();
+  await p.evaluate(() => document.fonts.load('36px Allura')); // the hand font of signatures and initials, before it is first drawn
   await r.wait(600);
   await r.start(raw);
   await r.wait(600);
@@ -228,46 +227,86 @@ async function takeSender(d, raw) {
   }
   await r.wait(500);
 
-  r.mark('Firmar'); r.cue('Te pregunta si lo firmas o lo envías');
-  r.zoom(await chatBox(p));
+  // before sending: what a person would do to this contract, on page 2 (the price)
   const lastTurn = () => p.locator('#convoList > .convo-turn').last();
-  await r.hover(lastTurn(), { dx: 0.3, dy: 0.3, settle: 900 });
-  await r.click(chip(p, /^Firmar$/), { after: 600 });
   const dlg = p.getByRole('dialog');
-  await dlg.waitFor();
-  r.cue('Firma con el ratón');
-  await r.wait(300);
-  r.zoom(await dialogBox(p));
-  await r.wait(700);
-  const pad = await r.box(dlg.locator('canvas').first());
-  const inset = { x: pad.x + pad.width * 0.06, y: pad.y + pad.height * 0.1, width: pad.width * 0.88, height: pad.height * 0.8 };
-  await r.moveTo(inset.x + 10, inset.y + inset.height * 0.8, { ms: 500 });
-  await r.draw(signaturePath(inset), { ms: 1800 });
-  await r.wait(400);
-  await r.click(dlg.getByRole('button', { name: 'Firmar', exact: true }), { after: 300 });
-  await dlg.waitFor({ state: 'hidden' });
-  r.cue('La firma va a su línea');
-  await p.locator('#pages .pl-sig').first().waitFor({ timeout: 10000 });
   r.zoom(null);
-  await r.wait(500);
-  // the chat covers the lower half of the page: bring the signature above it
-  await p.locator('#pages .pl-sig').first().evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-  await r.wait(700);
-  await r.moveTo(640, 200, { ms: 450 });
-  await r.scroll(-110, { ms: 450 });
-  await r.wait(400);
-  const sig = await boxOf(p.locator('#pages .pl-sig').first());
-  if (sig) {
-    r.zoom({ x: sig.x - 220, y: sig.y - 60, width: sig.width + 300, height: sig.height + 100 });
-    await r.moveTo(sig.x + sig.width + 60, sig.y + sig.height + 30);
-  }
-  await r.wait(1300);
+  r.mark('Resaltar'); r.cue('Resalta el precio, para que lo vea');
+  const hide = p.getByRole('button', { name: 'Ocultar conversación' }).first();
+  if (await hide.isVisible().catch(() => false)) await r.click(hide, { after: 400 });
+  await r.click(p.locator('.thumb').nth(1), { after: 500 });
+  const page2 = p.locator('#pages .sheet').nth(1);
+  await page2.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  await r.wait(800);
+  const span2 = re => page2.locator('.pdftext span').filter({ hasText: re }).first();
+  const s2 = await boxOf(page2);
+  const pick = async k => {
+    if (!(await p.locator('#addMenu').isVisible().catch(() => false))) await r.click('#fab', { after: 350 });
+    await r.click(`#addMenu [data-add="${k}"]`, { after: 450 });
+  };
+  const sweep = async (b, ms = 700) => {
+    await r.moveTo(b.x - 3, b.y + b.height / 2, { ms: 450 });
+    await r.draw([0, 0.25, 0.5, 0.75, 1].map(k => ({ x: b.x - 3 + (b.width + 6) * k, y: b.y + b.height / 2 })), { ms });
+  };
 
-  r.mark('Enviar'); r.cue('Envía un enlace a quien tiene que firmar');
-  await until(p, async () => /descargas o lo envías/.test(await lastLine(p)) && await chip(p, /^Enviar$/).isVisible());
-  r.zoom(await chatBox(p));
-  await r.hover(lastTurn(), { dx: 0.3, dy: 0.3, settle: 900 });
-  await r.click(chip(p, /^Enviar$/), { after: 500 });
+  const rent = await boxOf(span2(/La renta es de 49/));
+  if (rent) r.zoom({ x: rent.x - 30, y: rent.y - 90, width: rent.width + 60, height: rent.height + 180 });
+  await r.click('#fab', { after: 350 });
+  await r.wait(300);
+  await pick('hl');
+  if (rent) await sweep(rent, 900);
+  await r.wait(600);
+  await p.keyboard.press('Escape');
+  await r.wait(300);
+
+  r.mark('Iniciales'); r.cue('Y tus iniciales en cada página');
+  await pick('ini');
+  await p.waitForTimeout(300);
+  if (await dlg.isVisible().catch(() => false)) {
+    r.zoom(await dialogBox(p));
+    await r.wait(300);
+    await r.type(dlg.getByLabel('Iniciales'), 'LGP', { delay: 90 });
+    await r.wait(300);
+    await r.click(dlg.getByRole('button', { name: 'Guardar' }), { after: 400 });
+    await dlg.waitFor({ state: 'hidden' }).catch(() => {});
+  }
+  // the foot of pages 2 and 1, on the right
+  const foot = async sheet => {
+    await sheet.evaluate(el => el.scrollIntoView({ block: 'end', behavior: 'smooth' }));
+    await r.wait(700);
+    await r.moveTo(800, 360, { ms: 300 });
+    await r.scroll(220, { ms: 450 }); // the page's foot above the ask bar
+    await r.wait(400);
+    const b = await boxOf(sheet);
+    const at = { x: b.x + b.width * 0.84, y: b.y + b.height - 80 };
+    r.zoom({ x: at.x - 260, y: at.y - 110, width: 380, height: 190 });
+    await r.wait(300);
+    await r.moveTo(at.x, at.y, { ms: 500 });
+    // placing an item here re-renders the pages and the view jumps to the first page (an app quirk, reported):
+    // the jump is cut, and the view put back where it was
+    const top = async () => sheet.evaluate(el => el.getBoundingClientRect().top);
+    const was = await top();
+    r.pause();
+    await p.mouse.down(); await p.waitForTimeout(60); await p.mouse.up();
+    await p.waitForTimeout(250);
+    await sheet.evaluate((el, was) => {
+      let s = el.parentElement;
+      while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+      (s || document.scrollingElement).scrollTop += el.getBoundingClientRect().top - was;
+    }, was);
+    await p.waitForTimeout(250);
+    r.resume();
+    await r.wait(900);
+  };
+  await foot(page2);
+  await foot(p.locator('#pages .sheet').first());
+  await p.keyboard.press('Escape');
+  await r.wait(500);
+
+  r.mark('Enviar'); r.cue('Primero firma la otra parte');
+  r.zoom(null);
+  await r.wait(300);
+  await r.click('#sendBtn', { after: 500 });
   await dlg.waitFor();
   r.zoom(await dialogBox(p));
   await r.wait(600);
@@ -276,14 +315,16 @@ async function takeSender(d, raw) {
   await r.click(dlg.getByRole('button', { name: 'Copiar enlace' }), { after: 200 });
   // the link goes to the clipboard; the window closes and the chat says «Enlace para … copiado. Cuando lo firme, lo verás aquí.»
   const link = dlg.getByLabel('Enlace para firmar');
-  await cut(r, () => until(p, async () => /copiado/i.test(await lastLine(p)) || await link.isVisible().catch(() => false), 120000));
+  await cut(r, () => until(p, async () => /copiado/i.test(await lastLine(p)) || await link.isVisible().catch(() => false)
+    || await p.getByText(/copiado/i).first().isVisible().catch(() => false), 120000));
   let href = await link.isVisible().catch(() => false) ? await link.inputValue() : '';
   if (!href) href = await p.evaluate(() => navigator.clipboard.readText());
   if (!LIVE) fake.holdSender = true;
   if (await link.isVisible().catch(() => false)) await r.click(dlg.getByRole('button', { name: /Listo|Cerrar/ }).first(), { after: 400 });
-  r.cue('Cuando firme, te avisa aquí');
-  r.zoom(await chatBox(p));
-  await r.hover(lastTurn(), { dx: 0.3, dy: 0.3, settle: 1700 });
+  r.cue('El enlace va por WhatsApp o correo');
+  await dlg.waitFor({ state: 'hidden' }).catch(() => {});
+  await r.moveTo(700, 420, { ms: 500 });
+  await r.wait(1500);
   r.cueEnd();
   await r.stop();
   return href;
@@ -344,173 +385,59 @@ async function takeSigner(s, href, raw) {
   await r.stop();
 }
 
-// C: back with the sender: the news, Descargar, and the + tools.
+// C: back with the sender: the news, then her firma digital (the local build; a test certificate), last, as the app asks.
 async function takeFinish(d, raw) {
   const { r, page: p } = d;
+  const p12 = path.join(WORK, 'lucia-prueba.p12');
+  fs.writeFileSync(p12, Buffer.from(CERT.bytes));
   await r.start(raw);
   await r.wait(300);
   r.mark('Ha firmado'); r.cue('Te avisa cuando ha firmado');
-  r.zoom(await chatBox(p));
   await r.moveTo(700, 330, { ms: 600 });
   if (!LIVE) fake.holdSender = false;
   await cut(r, async () => {
     await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await p.getByText(/ha firmado/).first().waitFor({ timeout: 120000 });
   });
-  await r.wait(2000);
+  const news = await boxOf(p.getByText(/ha firmado/).first());
+  if (news) r.zoom({ x: news.x - 80, y: news.y - 60, width: news.width + 160, height: news.height + 120 }, { pad: 1.6 });
+  await r.wait(1900);
 
-  r.mark('Descargar'); r.cue('Descarga el PDF firmado');
+  r.mark('Firma digital'); r.cue('Ahora firmas tú, con tu certificado');
   r.zoom(null);
-  await r.click(p.locator('#main, #dlBtn').filter({ hasText: 'Descargar' }).locator('visible=true').first(), { after: 500 });
-  const dlg = p.getByRole('dialog');
-  await dlg.waitFor();
-  await r.wait(700);
-  const download = p.waitForEvent('download');
-  await r.click(dlg.getByRole('button', { name: 'Descargar', exact: true }), { after: 300 });
-  const file = await download;
-  const saved = path.join(WORK, 'dl', file.suggestedFilename());
-  fs.mkdirSync(path.dirname(saved), { recursive: true });
-  await file.saveAs(saved);
-  await dlg.waitFor({ state: 'hidden' }).catch(() => {});
-  await r.wait(800);
-
-  // the + tools, each tried once on the first page
-  r.mark('Más'); r.cue('En + hay más herramientas');
-  const close = p.getByRole('button', { name: 'Ocultar conversación' }).first();
-  if (await close.isVisible().catch(() => false)) await r.click(close, { after: 400 });
-  await p.locator('#pages .sheet').first().evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-  await r.wait(700);
-  const sheet = p.locator('#pages .sheet').first();
-  const span = re => sheet.locator('.pdftext span').filter({ hasText: re }).first();
-  const sb = await boxOf(sheet);
-  await r.click('#fab', { after: 400 });
-  const menu = await boxOf(p.locator('#addMenu'));
-  if (menu) r.zoom({ x: menu.x - 40, y: menu.y - 20, width: menu.width + 80, height: menu.height + 40 }, { pad: 1.1 });
-  await r.wait(500);
-  for (const k of ['sig', 'stamp', 'text', 'hl', 'redact']) await r.hover(`#addMenu [data-add="${k}"]`, { settle: 150 });
-  await r.wait(200);
-  const pick = async k => {
-    if (!(await p.locator('#addMenu').isVisible().catch(() => false))) await r.click('#fab', { after: 350 });
-    await r.click(`#addMenu [data-add="${k}"]`, { after: 450 });
-  };
-  const sweep = async (b, ms = 700) => {
-    await r.moveTo(b.x - 3, b.y + b.height / 2, { ms: 450 });
-    await r.draw([0, 0.25, 0.5, 0.75, 1].map(k => ({ x: b.x - 3 + (b.width + 6) * k, y: b.y + b.height / 2 })), { ms });
-  };
-  const near = (b, h = 150) => ({ x: sb.x + 40, y: b.y - h / 2 + b.height / 2, width: Math.min(560, sb.width - 80), height: h });
-
-  // Resaltar, in a colour
-  r.cue('Resalta, en el color que quieras');
-  const hlLine = await boxOf(span(/Uso exclusivo/));
-  await pick('hl');
-  if (hlLine) r.zoom(near(hlLine, 200));
-  const pink = p.locator('.hlcolors button[aria-label="Rosa"]:visible').first();
-  if (await pink.isVisible().catch(() => false)) await r.click(pink, { after: 300 });
-  if (hlLine) await sweep(hlLine);
-  await r.wait(500);
-  await p.keyboard.press('Escape');
-  await r.wait(300);
-
-  // Tachar: the text under it goes when the PDF is downloaded
-  r.cue('Tacha un dato: se borra del PDF');
-  const dni = await boxOf(span(/12345678Z/));
-  await pick('redact');
-  if (dni) { r.zoom(near(dni, 200)); await sweep(dni, 600); }
-  await r.wait(600);
-  await p.keyboard.press('Escape');
-  await r.wait(300);
-
-  // Texto, then a bigger size with A+
-  r.cue('Escribe donde quieras, del tamaño que quieras');
-  const both = await boxOf(span(/Ambas partes/));
-  const left = both ? both.x : sb.x + 62; // the text's left margin; a placed item is centred on the click
-  const row = { x: left + 90, y: both ? both.y + 62 : sb.y + 420 };
-  r.zoom({ x: left - 30, y: row.y - 90, width: 520, height: 230 });
-  await pick('text');
-  await r.moveTo(row.x, row.y, { ms: 450 });
-  await p.mouse.down(); await r.wait(60); await p.mouse.up();
-  await r.wait(400);
-  await p.keyboard.type('Llaves entregadas', { delay: 55 });
-  await r.wait(300);
-  const bigger = p.getByRole('button', { name: 'Texto más grande' }).first();
-  if (await bigger.isVisible().catch(() => false)) { await r.click(bigger, { after: 350 }); await r.click(bigger, { after: 500 }); }
-  await p.keyboard.press('Escape');
-  await r.wait(200);
-  await p.keyboard.press('Escape');
-  await r.wait(300);
-
-  // Fecha and Marca
-  r.cue('La fecha de hoy y una marca, con un clic');
-  const at = async (k, x, y) => {
-    await pick(k);
-    await r.moveTo(x, y, { ms: 450 });
-    await p.mouse.down(); await r.wait(60); await p.mouse.up();
-    await r.wait(500);
-    await p.keyboard.press('Escape');
-    await r.wait(250);
-  };
-  r.zoom({ x: left - 30, y: row.y - 40, width: 520, height: 230 });
-  await at('date', left + 90, row.y + 60);
-  await at('check', left + 10, row.y + 110);
-  await r.wait(500);
-
-  // Sello de empresa
-  r.cue('Y el sello de tu empresa');
-  await pick('stamp');
-  await dlg.waitFor();
-  r.zoom(await dialogBox(p));
-  await r.wait(300);
-  await r.type(dlg.getByLabel('Nombre de la empresa'), STAMP, { delay: 28 });
-  await r.wait(400);
-  await r.click(dlg.getByRole('button', { name: 'Colocar sello' }), { after: 400 });
-  await dlg.waitFor({ state: 'hidden' }).catch(() => {});
-  if (await p.evaluate(() => document.body.classList.contains('placing'))) {
-    await r.moveTo(row.x + 330, row.y + 70, { ms: 500 });
-    await p.mouse.down(); await r.wait(60); await p.mouse.up();
-    await r.wait(400);
-  }
-  await p.keyboard.press('Escape');
-  r.zoom({ x: sb.x + 20, y: (hlLine?.y ?? row.y - 300) - 40, width: sb.width - 40, height: row.y + 170 - (hlLine?.y ?? row.y - 300) });
-  await r.moveTo(sb.x + sb.width - 30, row.y + 200, { ms: 600 });
-  await r.wait(1700);
-  r.cueEnd();
-  await r.stop();
-  return saved;
-}
-
-// D: firma digital, on a local build (a test certificate and its password are typed only there), on the PDF downloaded in C.
-async function takeCertificate(c, pdf, raw) {
-  const { r, page: p } = c;
-  const p12 = path.join(WORK, 'lucia-prueba.p12');
-  fs.writeFileSync(p12, Buffer.from(CERT.bytes));
-  await p.goto(LOCAL + '/app/', { waitUntil: 'networkidle' });
-  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#drop')]);
-  await fc.setFiles(pdf);
-  await p.locator('#pages .sheet').nth(2).waitFor();
-  await p.waitForTimeout(1500);
-  await r.start(raw);
-  await r.wait(500);
-  r.mark('Firma digital'); r.cue('Firma digital con tu certificado');
-  // to the last page, where the two signatures are
-  await r.click(p.locator('.thumb').nth(2), { after: 900 });
-  await p.locator('#pages .sheet').nth(2).evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  const page3 = p.locator('#pages .sheet').nth(2);
+  await r.click(p.locator('.thumb').nth(2), { after: 500 });
+  await page3.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   await r.wait(700);
   await r.click('#fab', { after: 400 });
   const menu = await boxOf(p.locator('#addMenu'));
   if (menu) r.zoom({ x: menu.x - 40, y: menu.y - 20, width: menu.width + 80, height: menu.height + 40 }, { pad: 1.1 });
-  await r.wait(400);
+  await r.wait(500);
   await r.click('#addMenu [data-add="cert"]', { after: 400 });
   r.zoom(null);
-  const sigs = await boxOf(p.locator('#pages .sheet').nth(2).locator('.pdftext span').filter({ hasText: /arrendatario/ }).first());
-  const sb = await boxOf(p.locator('#pages .sheet').nth(2));
-  const spot = sigs && sigs.y > 40 && sigs.y < 560 ? { x: sigs.x + 40, y: sigs.y + 150 } : { x: sb.x + sb.width * 0.62, y: Math.max(sb.y, 60) + 260 };
+  // the words «Fdo. El arrendatario» (their span may hold the other side's words too)
+  const line = await page3.evaluate(el => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const i = n.data.indexOf('Fdo. El arrendatario');
+      if (i < 0) continue;
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 'Fdo. El arrendatario'.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.x, y: b.y, width: b.width, height: b.height };
+    }
+    return null;
+  });
+  const lineBox = await boxOf(page3.locator('.pdftext span').filter({ hasText: /Fdo\. El arrendatario/ }).first());
+  const sb = await boxOf(page3);
+  // the stamp's corner goes where the click is
+  const spot = line && line.y > 40 && line.y < 600 ? { x: line.x - line.width * 0.6, y: (lineBox?.y ?? line.y) + 18 } : { x: sb.x + sb.width * 0.62, y: Math.max(sb.y, 60) + 220 };
   await r.moveTo(spot.x, spot.y, { ms: 700 });
   await r.wait(300);
   await p.mouse.down(); await r.wait(60); await p.mouse.up();
   const dlg = p.getByRole('dialog');
   await dlg.waitFor();
   r.zoom(await dialogBox(p));
-  await r.wait(700);
+  await r.wait(600);
   r.cue('Eliges el archivo .p12 y pones su contraseña');
   await r.chooseFile(dlg.getByText('Elige tu certificado'), p12, { after: 600 });
   await r.type(dlg.getByLabel('Contraseña del certificado'), CERT.password, { delay: 40 });
@@ -520,13 +447,15 @@ async function takeCertificate(c, pdf, raw) {
   const stamp = p.locator('#pages .pl-cert').first();
   await stamp.waitFor({ timeout: 10000 });
   await r.wait(300);
-  r.cue('La firma con certificado queda en la página');
+  r.mark('Firmado'); r.cue('Las dos firmas, y la tuya con certificado');
   const st = await boxOf(stamp);
-  if (st) r.zoom({ x: st.x - 340, y: st.y - 130, width: st.width + 380, height: st.height + 170 });
+  const both = union([st, line]);
+  if (both) r.zoom({ x: both.x - 330, y: both.y - 70, width: both.width + 360, height: both.height + 120 });
   await r.moveTo(st ? st.x + st.width + 40 : 900, st ? st.y + st.height + 30 : 400, { ms: 600 });
-  await r.wait(2000);
+  await r.wait(2600);
 
-  r.mark('Descargar con firma digital'); r.cue('Al descargar, «Firma digital» ya va marcada');
+  // Descargar: «Firma digital» comes ticked. The window is closed again: pressing Descargar here would sign once more.
+  r.mark('Descargar'); r.cue('Al descargar, la firma digital ya va marcada');
   r.zoom(null);
   await r.click(p.getByRole('button', { name: 'Descargar', exact: true }).first(), { after: 400 });
   await dlg.waitFor();
@@ -534,10 +463,9 @@ async function takeCertificate(c, pdf, raw) {
   await firma.waitFor();
   const fb = await boxOf(firma), db = await dialogBox(p);
   if (fb && db) r.zoom({ x: db.x, y: fb.y - 120, width: db.width, height: db.y + db.height - fb.y + 130 });
-  await r.wait(900);
-  // the take ends on the ticked option. (Pressing Descargar here signs once more at the chosen side's line.)
-  if (fb) await r.moveTo(fb.x + 330, fb.y + fb.height + 26, { ms: 600 }); // beside the ticked box, not over it
-  await r.wait(2000);
+  await r.wait(700);
+  if (fb) await r.moveTo(fb.x + 330, fb.y + fb.height + 26, { ms: 600 });
+  await r.wait(1800);
   r.cueEnd();
   await r.stop();
 }
@@ -560,12 +488,29 @@ async function drawStills() {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: file });
   };
-  const card = (big, small) => `<div class="s" style="justify-content:center;gap:24px"><p class="h">${big}</p><p class="lead">${small}</p></div>`;
+  const card = (big, small) => `<div class="s" style="align-items:center;justify-content:center;gap:24px;text-align:center"><p class="h">${big}</p><p class="lead">${small}</p></div>`;
   const stills = { intro: [], tech: [] };
   stills.logo = { f: path.join(WORK, 'logo.png'), secs: 1.8 };
   await shot(stills.logo.f, `<div class="s" style="align-items:center;justify-content:center"><div style="display:flex;align-items:center;gap:30px">
     <img src="file://${LOGO}" width="112" height="88" alt=""><span style="font-weight:600;font-size:80px;letter-spacing:-2.6px">Clipito Lite</span></div></div>`);
-  for (const [i, c] of INTRO.entries()) { const f = path.join(WORK, `intro${i}.png`); await shot(f, card(c.big, c.small)); stills.intro.push({ f, secs: c.secs }); }
+  // the intro cards move: each line fades in and rises a little, one after the other (frames taken at set animation times)
+  for (const [i, c] of INTRO.entries()) {
+    const dir = path.join(WORK, `intro${i}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(WORK, 'still.html'), `<!doctype html><meta charset="utf-8"><style>${css}
+      @keyframes up{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+      .l{animation:up .7s cubic-bezier(.2,.7,.2,1) both;animation-play-state:paused}</style>
+      <div class="s" style="align-items:center;justify-content:center;gap:18px;text-align:center">
+      ${c.lines.map((t, j) => `<p class="h l" style="color:${j ? MUTED : INK};animation-delay:${0.25 + j * 0.75}s">${t}</p>`).join('')}</div>`);
+    await page.goto('file://' + path.join(WORK, 'still.html'));
+    await page.evaluate(() => document.fonts.ready);
+    const n = Math.round(c.secs * FPS);
+    for (let k = 0; k < n; k++) {
+      await page.evaluate(ms => document.getAnimations().forEach(a => { a.currentTime = ms; }), (k / FPS) * 1000);
+      await page.screenshot({ path: path.join(dir, `${String(k).padStart(5, '0')}.png`) });
+    }
+    stills.intro.push({ dir, secs: c.secs });
+  }
   // tech: the cards show one after another (one still per step)
   for (let k = 1; k <= TECH.cards.length; k++) {
     const f = path.join(WORK, `tech${k}.png`);
@@ -686,7 +631,11 @@ async function compose() {
   // cards → clips, then everything joined with short fades
   const parts = [];
   const logo = path.join(WORK, 'p-logo.mp4'); stillClip(st.logo.f, st.logo.secs, logo); parts.push({ f: logo, secs: st.logo.secs, fade: 0 });
-  st.intro.forEach((c, i) => { const o = path.join(WORK, `p-intro${i}.mp4`); stillClip(c.f, c.secs, o); parts.push({ f: o, secs: c.secs, fade: 0.4 }); });
+  st.intro.forEach((c, i) => {
+    const o = path.join(WORK, `p-intro${i}.mp4`);
+    ff(['-framerate', String(FPS), '-i', path.join(c.dir, '%05d.png'), '-vf', 'format=yuv420p,setsar=1', '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-r', String(FPS), o]);
+    parts.push({ f: o, secs: c.secs, fade: 0.4 });
+  });
   takes.forEach(t => { t.part = parts.length; parts.push({ f: t.framed, secs: t.dur, fade: 0.4 }); });
   const techClips = st.tech.map((c, i) => { const o = path.join(WORK, `p-tech${i}.mp4`); stillClip(c.f, c.secs, o); return o; });
   const tech = path.join(WORK, 'p-tech.mp4');
@@ -718,7 +667,7 @@ async function compose() {
   // poster: the filled contract
   const poster = path.join(PUBLIC, 'poster.png');
   const filled = marks.find(m => m.step === 'Rellenado').t;
-  ff(['-ss', (filled + 2.2).toFixed(2), '-i', mp4, '-frames:v', '1', poster]);
+  ff(['-ss', (filled + 5.3).toFixed(2), '-i', mp4, '-frames:v', '1', poster]);
   fs.copyFileSync(poster, path.join(DOCS, 'poster.png'));
   // GIF for the README: from the paste to the filled lines, 960 px, 12 fps
   const gs = marks.find(m => m.step === 'Pegar los datos').t, gd = Math.min(14, filled + 4 - gs);
@@ -734,25 +683,7 @@ async function compose() {
 }
 
 // ---------- run ----------
-if (flags.has('--retake-d')) {
-  // record the firma digital take again, keeping the takes A–C of the last run
-  const { takes, signed } = JSON.parse(fs.readFileSync(path.join(WORK, 'takes-abc.json'), 'utf8'));
-  const server = await startServer();
-  const c = await open(VIEW);
-  await serve(c.ctx);
-  try {
-    await takeCertificate(c, signed, path.join(WORK, 'raw-d'));
-    const meta = encodeFrames(path.join(WORK, 'raw-d'), path.join(WORK, 'd.mp4'));
-    takes.push({ mp4: path.join(WORK, 'd.mp4'), cues: meta.cues, marks: meta.marks, zooms: meta.zooms, view: meta.view, size: meta.size });
-    fs.writeFileSync(path.join(WORK, 'takes.json'), JSON.stringify(takes));
-  } catch (e) {
-    await c.page.screenshot({ path: path.join(WORK, 'error-d.png') }).catch(() => {});
-    throw e;
-  } finally {
-    await c.browser.close();
-    if (server) stopServer(server);
-  }
-} else if (!flags.has('--compose-only')) {
+if (!flags.has('--compose-only')) {
   fs.rmSync(WORK, { recursive: true, force: true });
   fs.mkdirSync(WORK, { recursive: true });
   const server = await startServer();
@@ -762,7 +693,7 @@ if (flags.has('--retake-d')) {
   const d = await open(VIEW);
   if (!LIVE) await serve(d.ctx);
   d.page.on('pageerror', e => errors.push(e.message));
-  let s = null, c = null;
+  let s = null;
   try {
     const href = await takeSender(d, path.join(WORK, 'raw-a'));
     take('a', path.join(WORK, 'raw-a'));
@@ -773,21 +704,14 @@ if (flags.has('--retake-d')) {
     take('b', path.join(WORK, 'raw-b'));
     await s.browser.close(); s = null;
     await d.page.bringToFront();
-    const signed = await takeFinish(d, path.join(WORK, 'raw-c'));
+    await takeFinish(d, path.join(WORK, 'raw-c'));
     take('c', path.join(WORK, 'raw-c'));
-    fs.writeFileSync(path.join(WORK, 'takes-abc.json'), JSON.stringify({ takes, signed }));
-    await d.browser.close();
-    c = await open(VIEW); // the certificate: always the local build
-    await serve(c.ctx);
-    c.page.on('pageerror', e => errors.push(e.message));
-    await takeCertificate(c, signed, path.join(WORK, 'raw-d'));
-    take('d', path.join(WORK, 'raw-d'));
     fs.writeFileSync(path.join(WORK, 'takes.json'), JSON.stringify(takes));
   } catch (e) {
-    for (const [n, x] of [['a', d], ['b', s], ['d', c]]) if (x) await x.page.screenshot({ path: path.join(WORK, `error-${n}.png`) }).catch(() => {});
+    for (const [n, x] of [['a', d], ['b', s]]) if (x) await x.page.screenshot({ path: path.join(WORK, `error-${n}.png`) }).catch(() => {});
     throw e;
   } finally {
-    for (const x of [d, s, c]) if (x) await x.browser.close().catch(() => {});
+    for (const x of [d, s]) if (x) await x.browser.close().catch(() => {});
     if (server) stopServer(server);
     if (fake.unknown.length) console.warn('unknown API calls:', fake.unknown);
     if (errors.length) console.warn('page errors:', errors);
