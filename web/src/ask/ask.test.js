@@ -510,8 +510,8 @@ describe('ask box in the app', () => {
     expect(sentBody(fetchFake)).toMatchObject({ request: 'primera', page_count: expect.any(Number) });
     expect(Array.isArray(sentBody(fetchFake).pages)).toBe(true);
     expect(sentBody(fetchFake).page_count).toBeGreaterThanOrEqual(1);
-    // history and history_summary (#211) come with the conversation of earlier tests on this document, lang once an earlier test typed English
-    expect(Object.keys(sentBody(fetchFake)).filter(key => !key.startsWith('history') && key !== 'lang').sort()).toEqual(['current_page', 'has_signature', 'items', 'model', 'page_count', 'pages', 'request', 'translate_on_server']);
+    // history and history_summary (#211) come with the conversation of earlier tests on this document
+    expect(Object.keys(sentBody(fetchFake)).filter(key => !key.startsWith('history')).sort()).toEqual(['current_page', 'has_signature', 'items', 'model', 'page_count', 'pages', 'request', 'translate_on_server']);
     // Haiku unless the person chose Sonnet; the answer comes as a stream
     expect(sentBody(fetchFake).model).toBe('haiku');
     expect(init.headers.Accept).toBe('text/event-stream');

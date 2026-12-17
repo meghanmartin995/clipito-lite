@@ -289,6 +289,14 @@ export function startDownload(host) {
       // what is being prepared, in the window, while it takes longer than a moment
       const status = host.preparing?.(choice, root.querySelector('.dl-status'));
       try {
+        // already signed with the certificate as it is, and nothing rewrites the PDF: the download is that signed PDF, not a second signature
+        if (choice.certificate && host.signedHere?.() && !rewrites({ ...choice, password: '', locked: false, split: null })) {
+          const result = await host.prepare({ ...choice, certificate: false });
+          status?.close();
+          host.close(root);
+          finish(result, choice.gov);
+          return;
+        }
         if (choice.certificate && host.signExport) {
           status?.close();
           host.close();

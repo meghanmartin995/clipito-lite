@@ -17,14 +17,13 @@ import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
 import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, askMany, labeledDetails, putLine, readAll, readDetails, roleIn } from './details-chat.js';
 import { commandKind, replyKind } from '../replies.js';
-import { chatLanguage } from '../chat-lang.js';
 import { extractLocal } from './extract.js';
 import {
   fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
   rulesMap, textHash, withSide,
 } from './fieldmap.js';
 
-export { FILL_EN, FILL_PATTERNS } from './strings.js';
+export { FILL_EN } from './strings.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const invalid = () => ({ ok: false, reason: 'invalid_input' });
@@ -200,10 +199,7 @@ export function startFill(host) {
     const keyed = new Map(spots.filter(s => lookup[s.id].spot.key && lookup[s.id].spot.key !== TEXT_KEY).map(s => [s.id, lookup[s.id].spot.key]));
     const rules = rulesMap(spots, keyed);
     const hash = textHash(`${read.map(r => (r.items ?? []).map(it => it.str).join(' ')).join('\n')}|${spots.map(s => s.id).join(',')}`);
-    // the questions of the map are in the chat's language: an English chat keeps its own map
-    const english = chatLanguage.current() === 'en';
-    const mapKey = english ? `${hash}:en` : hash;
-    let ai = await contacts.map(mapKey, MAP_VERSION);
+    let ai = await contacts.map(hash, MAP_VERSION);
     // The API reads documents with drawn blanks or more than one party; a plain form with known labels is left to the rules.
     if (!ai && (spots.some(s => BLANK_KINDS.includes(s.kind)) || rules.parties.length)) {
       const saved = details();
@@ -214,11 +210,10 @@ export function startFill(host) {
         pages: mapPages(read, mask),
         spots: spots.map(s => ({ ...s, label: mask(s.label).slice(0, 200), heading: mask(s.heading).slice(0, 120) })),
         images: await pageImages(pages, read, spots, saved),
-        ...(english ? { lang: 'en' } : {}),
       }).finally(() => host.reading?.(false));
       if (result.ok) {
         ai = result.map;
-        contacts.saveMap(mapKey, MAP_VERSION, ai);
+        contacts.saveMap(hash, MAP_VERSION, ai);
       }
     }
     return { map: mergeMap(ai, rules), lookup, hash, pageIds: pages.map(p => p.id), spots: Object.fromEntries(spots.map(s => [s.id, s])) };

@@ -37,7 +37,6 @@ class FakeModel:
         history: Sequence[Any] = (),
         history_summary: str = "",
         on_event: Any = None,
-        language: str = "",
     ) -> ModelReply:
         # Sin streaming: los avances no se envían y la respuesta llega entera al final.
         # Una copia nueva en cada llamada: nadie muta la constante.

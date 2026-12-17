@@ -92,8 +92,6 @@ class MapBody(BaseModel):
     images: list[ImageIn] = Field(default_factory=list, max_length=MAX_FIELD_IMAGES)
     pages: list[FieldPageIn] = Field(max_length=MAX_FIELD_PAGES)
     spots: list[SpotIn] = Field(min_length=1, max_length=MAX_SPOTS)
-    # Idioma del chat: con «en», las preguntas del mapa salen en inglés.
-    lang: Literal["es", "en"] | None = None
 
 
 class SpotMapOut(BaseModel):
@@ -193,7 +191,6 @@ def map_fields(
                 for s in body.spots
             ],
             [FieldImage(i.page, i.media_type, i.data) for i in body.images],
-            language=body.lang or "",
         )
         if own_key:
             with own_key_fields(own_key) as (own_map, _):

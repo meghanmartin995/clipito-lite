@@ -9,7 +9,7 @@ import { createTimestampClient } from './timestamp-client.js';
 import { createCertStatusClient } from './cert-status-client.js';
 import { createRevocationCheck, UNCHECKED } from './revocation.js';
 import { getClientId } from '../client-id.js';
-import { findStoredCertificate, storeCertificate, forgetCertificate as forgetStored, findWrappedKey, storeWrappedKey } from './certificate-store.js';
+import { findStoredCertificate, listCertificates, listSaved, findChosenId, chooseCertificate, storeCertificate, forgetCertificate as forgetStored, restoreCertificate, findWrappedKey, storeWrappedKey } from './certificate-store.js';
 import { touchIdAvailable, createPasskey, unlockPasskey } from './passkey.js';
 import { wrapKey, unwrapKey } from './key-wrap.js';
 import { notCertificate, touchFailed, CertificateError, STORAGE_FAILED, TOUCH_CANCELLED, TOUCH_FAILED } from './errors.js';
@@ -66,23 +66,42 @@ export function noticeChange(docKey, docId) {
   host.toast(INVALID, true);
 }
 
-/* The line of Tus datos: holder, issuer and expiry of the saved certificate, or ''. */
+/* The line of Tus datos: holder, issuer and expiry of the certificate used last, or ''. */
 export const findCertificateSummary = () => summary;
 
+/* Olvidar todo: every saved certificate and its encrypted key leave this browser. */
 export async function forgetCertificate() {
   summary = '';
   try { await forgetStored(); } catch (e) { captureError(e); }
 }
 
-async function keep(source, cert) {
-  if (!source.fresh) return true;
+/* The × of one certificate in the list: it leaves this browser with its encrypted key. Returns what Deshacer puts back (null: nothing deleted). */
+async function removeOne(id) {
   try {
-    await storeCertificate({ bytes: source.bytes, fileName: source.fileName, holder: cert.holder, issuer: cert.issuer, notAfter: cert.notAfter });
+    const gone = await forgetStored(id);
     await refreshSummary();
-    return true;
+    return gone;
+  } catch (e) { captureError(e); return null; }
+}
+
+/* Deshacer of the ×: the certificate and its encrypted key come back as they were. */
+async function undoRemove(gone) {
+  try { await restoreCertificate(await gone); } catch (e) { captureError(e); }
+  await refreshSummary();
+}
+
+/* Keeps a new certificate, or marks the saved one as used last. Returns { stored, id }: stored is false when this browser could not keep it. */
+async function keep(source, cert) {
+  try {
+    const id = source.fresh
+      ? await storeCertificate({ bytes: source.bytes, fileName: source.fileName, holder: cert.holder, issuer: cert.issuer, notAfter: cert.notAfter })
+      : source.id ?? null;
+    if (!source.fresh && id) await chooseCertificate(id);
+    await refreshSummary();
+    return { stored: true, id };
   } catch (e) {
     if (!(e instanceof CertificateError) || e.code !== STORAGE_FAILED) throw e;
-    return false;
+    return { stored: !source.fresh, id: null };
   }
 }
 
@@ -105,15 +124,15 @@ const checkRevocation = createRevocationCheck(createCertStatusClient({
   clientId: getClientId,
 }));
 
-/* The encrypted key of the saved certificate, or null (none, or storage failed). */
-async function findWrapped() {
-  try { return await findWrappedKey(); } catch { return null; }
+/* The encrypted key of a saved certificate (id, or the one used last), or null (none, or storage failed). */
+async function findWrapped(id) {
+  try { return await findWrappedKey(id); } catch { return null; }
 }
 
 /* Touch ID: unlocks the encrypted key in memory and returns the certificate as readCertificate does. The plain bytes are zeroed here.
    Throws touch_cancelled (nothing to report) or touch_failed. */
-async function unlockCertificate(given) {
-  const wrapped = given ?? (await findWrapped());
+async function unlockCertificate(given, id) {
+  const wrapped = given ?? (await findWrapped(id));
   if (!wrapped) throw touchFailed();
   const prf = await unlockPasskey(wrapped.credentialId);
   let plain;
@@ -163,10 +182,10 @@ async function rememberKey(made, cert) {
   }
 }
 
-/* Keeps the encrypted key after the certificate is kept (keeping a new certificate deletes the old one's). */
-async function keepWrapped(record, stored) {
-  if (!record || !stored) return;
-  try { await storeWrappedKey(record); } catch (e) { if (!(e instanceof CertificateError) || e.code !== STORAGE_FAILED) captureError(e); }
+/* Keeps the encrypted key after the certificate is kept, next to it (saving the same certificate again deletes its old one). */
+async function keepWrapped(record, kept) {
+  if (!record || !kept.stored || !kept.id) return;
+  try { await storeWrappedKey(record, kept.id); } catch (e) { if (!(e instanceof CertificateError) || e.code !== STORAGE_FAILED) captureError(e); }
 }
 
 /* The status line while signing, in the window (mount) or floating (null): say(text, hint) shows or changes it, say() removes it. */
@@ -179,28 +198,28 @@ function signingStatus(mount) {
 
 let signing = 0; // signatures under way: the field or window that started one may be gone (the page drew again), but it is not over
 
-/* touch: true, or the encrypted key already read, to sign with Touch ID instead of the password.
+/* certId: the saved certificate to sign with (the one used last without it). touch: true, or the encrypted key already read, to sign with Touch ID instead of the password.
    say(text, hint) tells each step (checking the certificate, signing, the timestamp); say() while it waits for the person. */
 async function signWith(options) {
   signing++;
   try { return await signOnce(options); } finally { signing--; }
 }
 
-async function signOnce({ file, password, at, placeByHand, remember, touch, say = () => {} }) {
+async function signOnce({ file, certId, password, at, placeByHand, remember, touch, say = () => {} }) {
   let source;
   let cert;
   let wrapped = null;
   // Touch ID first, while the click is fresh (Safari asks for one); the key is encrypted with it once the password has opened it
   const passkey = remember && !touch ? await makePasskey() : null;
   if (touch) {
-    source = { fresh: false };
-    cert = await unlockCertificate(touch === true ? null : touch);
+    source = { fresh: false, id: certId ?? (await findChosenId().catch(() => null)) };
+    cert = await unlockCertificate(touch === true ? null : touch, source.id);
   } else {
     if (file) source = { bytes: new Uint8Array(await file.arrayBuffer()), fileName: file.name, fresh: true };
     else {
-      const saved = await findStoredCertificate();
+      const saved = await findStoredCertificate(certId);
       if (!saved) throw notCertificate();
-      source = { bytes: saved.bytes, fileName: saved.fileName, fresh: false };
+      source = { bytes: saved.bytes, fileName: saved.fileName, fresh: false, id: saved.id };
     }
     if (!isCertificateName(source.fileName)) throw notCertificate();
     cert = readCertificate(source.bytes, password);
@@ -213,9 +232,9 @@ async function signOnce({ file, password, at, placeByHand, remember, touch, say 
   say();
   if (passkey) wrapped = await rememberKey(passkey, cert);
   if (!host.isReal()) {
-    const stored = await keep(source, cert);
-    await keepWrapped(wrapped, stored);
-    if (!stored) host.toast(SIGNED_NOT_SAVED);
+    const kept = await keep(source, cert);
+    await keepWrapped(wrapped, kept);
+    if (!kept.stored) host.toast(SIGNED_NOT_SAVED);
     host.signProto(placeByHand);
     return true;
   }
@@ -243,8 +262,9 @@ async function signOnce({ file, password, at, placeByHand, remember, touch, say 
     throw e;
   }
   try { await host.keepSigned?.({ key: signed.key, bytes: signed.bytes }); } catch (e) { captureError(e); }
-  const stored = await keep(source, cert);
-  await keepWrapped(wrapped, stored);
+  const kept = await keep(source, cert);
+  const stored = kept.stored;
+  await keepWrapped(wrapped, kept);
   const notice = timestamped ? (stored ? SIGNED : SIGNED_NOT_SAVED) : (stored ? SIGNED_NO_TIMESTAMP : SIGNED_NOT_SAVED_NO_TIMESTAMP);
   host.toast(unchecked ? `${notice}. ${UNCHECKED}` : notice, true);
   return true;
@@ -261,23 +281,30 @@ async function fitAtClick(lines) {
 export function certificatePanel(root, button, file, opts = {}) {
   let ready = false;
   let busy = false;
-  let remembered = null;
-  const view = createPanelView(root, { platform: platform(), onReady: ok => { ready = ok; button.disabled = !ok || busy; } });
-  Promise.all([
-    findStoredCertificate().then(saved => saved && { fileName: saved.fileName, holder: saved.holder }, () => null),
-    touchIdAvailable(),
-    findWrapped(),
-  ]).then(([saved, offerTouch, wrapped]) => (remembered = wrapped, view.show({ stored: saved, file: file ?? null, offerTouch, touch: offerTouch && Boolean(saved && wrapped) })));
+  let remembered = new Map(); // id -> the encrypted key of that saved certificate
+  let gone = null; // what the last × deleted, until Deshacer
+  const view = createPanelView(root, {
+    platform: platform(),
+    onReady: ok => { ready = ok; button.disabled = !ok || busy; },
+    onRemove: id => { gone = removeOne(id); },
+    onUndo: () => { const back = gone; gone = null; if (back) undoRemove(back).then(() => { if (root.isConnected) load(null); }); },
+  });
+  /* The saved certificates, the one used last ticked; given: a file dropped, which goes first. */
+  const load = given => Promise.all([savedList(), touchIdAvailable()]).then(([{ list, chosen }, offerTouch]) => {
+    remembered = new Map(list.filter(c => c.wrapped).map(c => [c.id, c.wrapped]));
+    view.show({ stored: list.map(({ id, fileName, holder, issuer, notAfter, wrapped }) => ({ id, fileName, holder, issuer, notAfter, touch: offerTouch && Boolean(wrapped) })), chosen, file: given ?? null, offerTouch });
+  });
+  load(file);
 
   async function submit() {
     if (busy || !ready) return false;
     busy = true;
     button.disabled = true;
     view.clearError();
-    const { file: chosen, password, remember, touch } = view.current();
+    const { file: chosen, certId, password, remember, touch } = view.current();
     const say = signingStatus(root);
     try {
-      const ok = await signWith({ file: chosen, password, at: opts.at, placeByHand: opts.placeByHand, remember, touch: touch && (remembered ?? true), say });
+      const ok = await signWith({ file: chosen, certId, password, at: opts.at, placeByHand: opts.placeByHand, remember, touch: touch && (remembered.get(certId) ?? true), say });
       if (ok) { view.clearPassword(); if (root.isConnected) host.close(); }
       return ok;
     } catch (e) {
@@ -296,6 +323,11 @@ export function certificatePanel(root, button, file, opts = {}) {
     }
   }
   return { submit };
+}
+
+/* The saved certificates, each with its encrypted key or null, and the id of the one used last. Storage failing reads as none. */
+async function savedList() {
+  try { return await listSaved(); } catch { return { list: [], chosen: null }; }
 }
 
 /* The window of the certificate. opts: { file (dropped), fromMenu (+ Firma digital), asked (the question before signing was already answered) }. */
@@ -344,13 +376,16 @@ export const isAskingCertificate = () => Boolean(asking?.open()) || signing > 0;
    with a certificate saved in this browser and a real PDF, a compact password field shows at the person's signature site
    (or where they place it), and typing the password and pressing Enter or Firmar is their confirmation. With the key
    remembered, the field is one Firmar con Touch ID button, and Touch ID is the confirmation. Escape cancels.
-   Without a saved certificate, or on the sample document, the full window opens as before. */
+   Without a saved certificate, or on the sample document, the full window opens as before; with several saved, too, to pick one. */
 export async function askCertificate() {
   if (!(await host.askFirst())) return;
   let saved = null;
   let wrapped = null;
   let offerTouch = false;
   if (host.isReal()) {
+    let count = 0;
+    try { count = (await listCertificates()).length; } catch { count = 0; }
+    if (count > 1) return openCertificate({ asked: true });
     try { saved = await findStoredCertificate(); } catch { saved = null; }
     offerTouch = Boolean(saved) && (await touchIdAvailable());
     if (offerTouch) wrapped = await findWrapped();
@@ -370,7 +405,7 @@ export async function askCertificate() {
     view.setBusy(true);
     const say = signingStatus(null);
     try {
-      const ok = await signWith({ file: null, at, ...how, say });
+      const ok = await signWith({ file: null, certId: saved.id, at, ...how, say });
       if (ok) finish();
     } catch (e) {
       if (e instanceof CertificateError && e.code === TOUCH_CANCELLED) return; // nothing signed, the field stays as it was

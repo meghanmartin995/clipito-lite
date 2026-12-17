@@ -44,8 +44,7 @@ function richText(root, el, text) {
 }
 
 export function createConversationView(root = document, { lang = 'es', stepNames = () => [], cancelledName = () => '', onPage = () => {}, onClear = () => {} } = {}) {
-  const langOf = typeof lang === 'function' ? lang : () => lang;
-  const texts = new Proxy({}, { get: (_, key) => TEXTS[langOf() === 'en' ? 'en' : 'es'][key] });
+  const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   const box = root.querySelector('.ask');
   const out = root.querySelector('#askOut');
   const nextRow = root.querySelector('#nextStep');
@@ -276,7 +275,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     if (!turn.answer?.text && names.length && changed) {
       const done = root.createElement('p');
       done.className = 'convo-ans convo-done';
-      done.textContent = `${langOf() === 'en' ? 'Done' : 'Hecho'}: ${names.map(n => n.charAt(0).toLowerCase() + n.slice(1)).join(', ')}.`;
+      done.textContent = `${lang === 'en' ? 'Done' : 'Hecho'}: ${names.map(n => n.charAt(0).toLowerCase() + n.slice(1)).join(', ')}.`;
       item.append(done);
     }
     if (turn.answer?.text) {

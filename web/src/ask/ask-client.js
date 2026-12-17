@@ -81,7 +81,7 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
 
   /* With onEvent, asks for the answer as a stream: steps and the draft of the answer reach onEvent while the model writes,
      and only the final, validated result is returned. model is 'sonnet' or 'haiku'; the API's default without it. */
-  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, history, historySummary, translateOnServer = false, model, lang }, { timeoutMs, onEvent } = {}) {
+  async function ask({ request, pageText, pageCount, pages, currentPage, note, hasSignature, items, history, historySummary, translateOnServer = false, model }, { timeoutMs, onEvent } = {}) {
     const controller = new AbortController();
     const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -108,7 +108,6 @@ export function createAskClient({ baseUrl, fetch, clientId, ownKey = () => '' })
             ...(Array.isArray(history) && history.length ? { history: history.map(t => ({ request: t.request, result: t.result })) } : {}),
             ...(typeof historySummary === 'string' && historySummary ? { history_summary: historySummary } : {}),
             ...(MODELS.includes(model) ? { model } : {}),
-            ...(lang === 'en' || lang === 'es' ? { lang } : {}),
           }),
           signal: controller.signal,
         });

@@ -96,22 +96,7 @@ export const FILL_EN = {
   [EMAIL_WRONG]: "That email looks incomplete (name@domain.com). If it's right, type it again.",
   [DETAILS_USE]: 'Use',
   [DETAILS_KEEP]: 'Keep',
-  [ID_WRONG]: "The letter doesn't match. If it's right, press «It's right»; if not, type it again.",
-  'Está bien': "It's right",
-  [GUIDE_YES]: 'Yes',
-  [DATE_ASK]: "Add today's date?",
-  [DATE_WHICH]: 'Which date?',
-  [DATE_OTHER]: 'Another date',
-  [DATE_BAD]: 'Type it like 20/01/2027.',
-  [DATE_PROMPT]: 'Type the date',
-  Hoy: 'Today',
-  'Responde sí o no': 'Answer yes or no',
-  'Para rellenarlo necesito:': 'To fill it in I need:',
-  'Pégalo todo junto, como lo tengas.': 'Paste it all together, however you have it.',
-  'Escríbelos juntos, como quieras.': 'Type them together, however you like.',
-  '· Nombre y apellidos': '· Full name', '· DNI o NIE': '· DNI or NIE', '· Dirección': '· Address', '· Correo electrónico': '· Email',
-  '· Teléfono': '· Phone', '· IBAN': '· IBAN',
-  'Nombre y apellidos': 'Full name', 'DNI o NIE': 'DNI or NIE', 'Correo electrónico': 'Email',
+  [ID_WRONG]: "The letter doesn't match. If it's right, press «Está bien»; if not, type it again.",
   ...DETAIL_QUESTIONS_EN,
   [GUIDE_STOP]: 'Stop',
   [GUIDE_OTHER]: 'Someone else',
@@ -122,53 +107,3 @@ export const FILL_EN = {
   [CONTACTS_EMPTY]: 'No contacts',
   [CONTACT_FORGET]: 'Remove',
 };
-
-/* The chat in English (chat-lang.js): the lines of the fill that carry a name, a value or a role, as [pattern, replacement]
-   for the prototype's translator. Roles and fields the document names are said in English when known. */
-const ROLE_EN = {
-  arrendatario: 'tenant', arrendataria: 'tenant', inquilino: 'tenant', inquilina: 'tenant', arrendador: 'landlord', arrendadora: 'landlord',
-  propietario: 'owner', propietaria: 'owner', huésped: 'guest', huesped: 'guest', comprador: 'buyer', compradora: 'buyer', vendedor: 'seller',
-  vendedora: 'seller', cliente: 'client', trabajador: 'employee', trabajadora: 'employee', empresa: 'company', titular: 'holder',
-  proveedor: 'supplier', proveedora: 'supplier', 'otra parte': 'other party', profesional: 'professional', ocupante: 'occupant', paciente: 'patient',
-};
-const roleEn = role => ROLE_EN[role.toLowerCase()] ?? role;
-const theRole = text => text.replace(/^(?:el |la |l )/i, '');
-const FIELD_EN = { nombre: 'name', dni: 'DNI', domicilio: 'address', correo: 'email', teléfono: 'phone', iban: 'IBAN' };
-const listEn = text => text.split(/, | y /).map(w => FIELD_EN[w.toLowerCase()] ?? w).join(', ').replace(/, ([^,]+)$/, ' and $1');
-const SAID_EN = { 'el nombre': 'the name', 'el DNI': 'the DNI', 'la dirección': 'the address', 'el correo': 'the email', 'el teléfono': 'the phone', 'el IBAN': 'the IBAN', 'la fecha': 'the date' };
-const YOUR_EN = { 'tu nombre completo': 'your full name', 'tu DNI o NIE': 'your DNI or NIE', 'tu dirección': 'your address', 'tu correo': 'your email', 'tu teléfono': 'your phone', 'tu IBAN': 'your IBAN' };
-const andEn = (text, words) => text.split(/, | y /).map(w => words[w] ?? w).join(', ').replace(/, ([^,]+)$/, ' and $1');
-const MONTHS_EN = { enero: 'January', febrero: 'February', marzo: 'March', abril: 'April', mayo: 'May', junio: 'June', julio: 'July', agosto: 'August', septiembre: 'September', octubre: 'October', noviembre: 'November', diciembre: 'December' };
-const QUESTION_EN = {
-  '¿Nombre y apellidos?': 'Full name?', '¿DNI, NIE o pasaporte?': 'DNI, NIE or passport?', '¿Domicilio?': 'Address?', '¿Correo electrónico?': 'Email?',
-  '¿Teléfono?': 'Phone?', '¿IBAN?': 'IBAN?', '¿Qué fecha?': 'Which date?', '¿Qué fecha y hora?': 'Which date and time?', '¿Fecha de entrada?': 'Check-in date?',
-  '¿Fecha de salida?': 'Check-out date?', '¿Fechas de entrada y salida?': 'Check-in and check-out dates?', '¿Cuántas noches?': 'How many nights?',
-  '¿Precio por noche?': 'Price per night?', '¿Suplementos?': 'Extras?', '¿Importe total?': 'Total amount?', '¿Depósito?': 'Deposit?',
-  '¿Cuántas personas? (adultos y menores)': 'How many people? (adults and children)', '¿Qué pongo aquí?': 'What goes here?',
-};
-/* A question of the guided fill in English, or null when it is not one of the known shapes. */
-export function questionEn(text) {
-  const t = String(text ?? '').trim();
-  if (QUESTION_EN[t]) return QUESTION_EN[t];
-  let m = /^¿Quién es (?:el|la) (.+?)\?(?: \((.+)\))?$/.exec(t);
-  if (m) return `Who is the ${roleEn(m[1])}?${m[2] ? ` (${listEn(m[2])})` : ''}`;
-  m = /^¿Quién es la otra parte\?$/.exec(t);
-  if (m) return 'Who is the other party?';
-  m = /^¿(.+?) de(?:l| la) (.+)\?$/.exec(t);
-  if (m && (FIELD_EN[m[1].split(/, | y /)[0].toLowerCase()] || m[1] === 'DNI')) return `The ${roleEn(theRole(m[2]))}'s ${listEn(m[1])}?`;
-  m = /^¿Eres (.+)\?$/.exec(t);
-  if (m) return `Are you the ${m[1].split(/, | o /).map(r => roleEn(theRole(r))).join(', ').replace(/, ([^,]+)$/, ' or the $1')}?`;
-  return null;
-}
-export const FILL_PATTERNS = [
-  [/^He dejado (.+) en blanco\.$/, (m, a) => `I left ${andEn(a, SAID_EN)} blank.`],
-  [/^Me falta (.+)\.$/, (m, a) => `I still need ${andEn(a, YOUR_EN)}.`],
-  [/^Ya tengo (.+)\.$/, (m, a) => `Got ${a.replace(/ y ([^,]+)$/, ' and $1')}.`],
-  [/^¿Es para (.+)\?$/, 'Is it for $1?'],
-  [/^Rellenado\. (.+) queda en Contactos\.$/, 'Filled in. $1 is saved in Contacts.'],
-  [/^Voy a usar (.+)\. ¿Vale\?$/, "I'll use $1. OK?"],
-  [/^(\d{1,2}) de ([a-z]+) de (\d{4})$/, (m, d, month, y) => (MONTHS_EN[month] ? `${d} ${MONTHS_EN[month]} ${y}` : m)],
-  [/^(Nombre|DNI \/ NIE|Domicilio|Correo|Teléfono|IBAN): (.+)$/, (m, label, value) => `${{ Nombre: 'Name', Domicilio: 'Address', Correo: 'Email', Teléfono: 'Phone' }[label] ?? label}: ${value}`],
-  [/^No lo he entendido\. (¿.+)$/, (m, q) => `I didn't get that. ${questionEn(q) ?? q}`],
-  [/^¿.+\?(?: \(.+\))?$/, m => questionEn(m) ?? m],
-];

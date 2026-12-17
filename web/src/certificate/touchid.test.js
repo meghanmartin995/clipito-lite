@@ -153,6 +153,32 @@ describe('signing with Touch ID', () => {
     expect(authenticator.creates).toBe(0);
   });
 
+  test('with two saved, each keeps its own key: Touch ID for the one remembered, the password for the other, and the signature is of the one picked', async () => {
+    const second = makeTestCertificate({ cn: 'Bea Prueba', password: 'bea-clave', keySlot: 3 });
+    let p = await panel(p12());
+    type(made.password);
+    expect(await p.submit()).toBe(true); // Ada, remembered with Touch ID
+    p = await panel(new File([second.bytes], 'bea.p12'));
+    root.querySelector('#p12touch').checked = false;
+    type(second.password);
+    expect(await p.submit()).toBe(true); // Bea, with the password only
+    const list = await store.listCertificates();
+    expect(list.map(c => c.holder)).toEqual(['Ada Prueba', 'Bea Prueba']);
+    expect(await store.findWrappedKey(list[0].id)).not.toBeNull();
+    expect(await store.findWrappedKey(list[1].id)).toBeNull();
+    p = await panel();
+    const rows = [...root.querySelectorAll('.certrow')];
+    expect(rows).toHaveLength(2);
+    expect(rows[1].querySelector('input').checked).toBe(true); // Bea, the last used
+    expect(root.querySelector('#p12pw')).not.toBeNull();
+    rows[0].querySelector('input').checked = true;
+    rows[0].querySelector('input').dispatchEvent(new Event('change'));
+    expect(root.querySelector('#p12pw')).toBeNull(); // Ada unlocks with Touch ID
+    expect(await p.submit()).toBe(true);
+    expect(authenticator.unlocks).toBe(1);
+    expect((await store.findStoredCertificate()).holder).toBe('Ada Prueba'); // now the last used
+  });
+
   test('Olvidar deletes the encrypted key with the certificate', async () => {
     const p = await panel(p12());
     type(made.password);

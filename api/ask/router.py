@@ -119,8 +119,6 @@ class AskBody(BaseModel):
         return self
     # Modelo que elige la persona; solo estos dos nombres. Sin él, Haiku.
     model: Literal["sonnet", "haiku"] | None = None
-    # Idioma en que escribe la persona en el chat; el modelo responde en él.
-    lang: Literal["es", "en"] | None = None
 
 
 class ToolCall(BaseModel):
@@ -187,7 +185,6 @@ def ask(
             history=[HistoryTurn(t.request, t.result) for t in body.history or []],
             history_summary=body.history_summary,
             model_choice=body.model or "",
-            language=body.lang or "",
         )
     except AskError as error:
         return _error_response(error)

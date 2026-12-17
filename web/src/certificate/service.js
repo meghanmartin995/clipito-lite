@@ -24,6 +24,14 @@ export const stampLines = (holder, issuer, signedAt) => [`Firmado por ${holder} 
 /* The line Tus datos shows for the saved certificate, with the day as dd/mm/yyyy. */
 export const certificateSummary = ({ holder, issuer, notAfter }) => `${holder} (${issuer}), caduca ${formatAutoFirmaDay(new Date(notAfter))}`;
 
+/* The issuer in a few letters for the list of certificates: FNMT for any of the Fábrica's authorities, else its name without «AC». */
+export const issuerShort = issuer => {
+  const name = String(issuer ?? '').trim();
+  if (/FNMT/i.test(name)) return 'FNMT';
+  const plain = name.replace(/^AC\s+/i, '');
+  return plain.length > 24 ? `${plain.slice(0, 23)}…` : plain;
+};
+
 const STEPS = {
   mac: [
     'Abre Acceso a Llaveros.',

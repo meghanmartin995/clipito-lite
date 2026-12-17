@@ -5,6 +5,13 @@ export const PICK_HINT = 'Archivo .p12 o .pfx';
 export const STORED = 'Guardado en este navegador';
 export const WILL_STORE = 'Se guardará en este navegador';
 export const CHANGE = 'Cambiar';
+export const ADD_SHORT = 'Añadir otro';
+export const ADD_ANOTHER = 'Añadir otro certificado';
+export const CERTIFICATES = 'Certificados';
+export const REMOVE = 'Quitar';
+export const REMOVED = 'Certificado quitado';
+export const UNDO = 'Deshacer';
+export const EXPIRES = 'Caduca el'; // «Caduca el 06/05/2027»: English by the pattern of the prototype
 export const WHERE = '¿Dónde está mi certificado?';
 export const ON_MAC = 'En el Mac';
 export const ON_WINDOWS = 'En Windows';
@@ -41,6 +48,12 @@ export const CERT_EN = {
   [STORED]: 'Saved in this browser',
   [WILL_STORE]: 'It will be saved in this browser',
   [CHANGE]: 'Change',
+  [ADD_SHORT]: 'Add another',
+  [ADD_ANOTHER]: 'Add another certificate',
+  [CERTIFICATES]: 'Certificates',
+  [REMOVE]: 'Remove',
+  [REMOVED]: 'Certificate removed',
+  [UNDO]: 'Undo',
   [WHERE]: 'Where is my certificate?',
   [ON_MAC]: 'On a Mac',
   [ON_WINDOWS]: 'On Windows',
