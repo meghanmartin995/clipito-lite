@@ -58,12 +58,12 @@ const TECH = {
   cards: [
     ['IA', 'Claude Haiku responde en el chat; Claude Sonnet lee qué va en cada hueco.'],
     ['Servidor', 'API en FastAPI, en Render. La web, en Netlify.'],
-    ['Calidad', '4.851 tests en CI en cada cambio.'],
+    ['Calidad', '4.342 tests en CI en cada cambio.'], // the README's count (web, API, evals, scripts, load test, e2e)
     ['Firma digital', 'PAdES con tu certificado, sin instalar nada.'],
   ],
   secs: 6.2,
 };
-const OUTRO = { big: 'lite.clipito.app', small: 'Gratis. Código abierto en GitHub.', secs: 2.8 };
+const OUTRO = { big: 'lite.clipito.app', small: 'Código abierto en GitHub.', secs: 2.8 };
 
 // ---------- local server and fake API ----------
 const SIGN = '/api/sign-requests';
@@ -239,9 +239,11 @@ async function takeSender(d, raw) {
   return href;
 }
 
-// B: who signs, in another browser: the link opens the document with «Firma aquí».
+// B: who signs, in another browser: the link shows the document with «Firma aquí». (A new tab of the same browser
+// would reuse the sender's saved signature, so both lines would carry the same one.)
 async function takeSigner(s, href, raw) {
   const { r, page: q } = s;
+  await q.bringToFront();
   await q.goto(LIVE ? href : href.replace(/^https?:\/\/[^/]+/, ORIGIN), { waitUntil: 'networkidle' });
   await q.locator('#doc').waitFor({ timeout: 30000 });
   await q.waitForTimeout(2500); // the page scrolls itself to where she signs
@@ -461,9 +463,12 @@ if (!flags.has('--compose-only')) {
   fs.mkdirSync(WORK, { recursive: true });
   const server = LIVE ? null : await startServer();
   const d = await open(VIEW);
-  const s = await open(VIEW); // who signs: another browser, nothing of the sender's in it
   const errors = [];
-  for (const x of [d, s]) { if (!LIVE) await serve(x.ctx); x.page.on('pageerror', e => errors.push(e.message)); }
+  if (!LIVE) await serve(d.ctx);
+  d.page.on('pageerror', e => errors.push(e.message));
+  const s = await open(VIEW); // who signs: another browser, nothing of the sender's in it
+  if (!LIVE) await serve(s.ctx);
+  s.page.on('pageerror', e => errors.push(e.message));
   const takes = [];
   const take = (name, raw) => { const meta = encodeFrames(raw, path.join(WORK, name + '.mp4')); takes.push({ mp4: path.join(WORK, name + '.mp4'), cues: meta.cues, marks: meta.marks }); };
   try {
@@ -471,6 +476,7 @@ if (!flags.has('--compose-only')) {
     take('a', path.join(WORK, 'raw-a'));
     await takeSigner(s, href, path.join(WORK, 'raw-b'));
     take('b', path.join(WORK, 'raw-b'));
+    await d.page.bringToFront();
     await takeFinish(d, path.join(WORK, 'raw-c'));
     take('c', path.join(WORK, 'raw-c'));
     fs.writeFileSync(path.join(WORK, 'takes.json'), JSON.stringify(takes));

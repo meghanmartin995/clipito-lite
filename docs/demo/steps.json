@@ -1,7 +1,7 @@
 {
- "duration": 91.06,
+ "duration": 93.55,
  "gif": {
-  "start": 13.2,
+  "start": 13.3,
   "length": 14
  },
  "steps": [
@@ -11,121 +11,121 @@
   },
   {
    "step": "Rellenar por mí",
-   "t": 8.7
+   "t": 8.8
   },
   {
    "step": "Pegar los datos",
-   "t": 13.2
+   "t": 13.3
   },
   {
    "step": "Rellenado",
-   "t": 24.3
+   "t": 24.7
   },
   {
    "step": "Firmar",
-   "t": 30.4
+   "t": 30.9
   },
   {
    "step": "Enviar",
-   "t": 42.7
+   "t": 43.5
   },
   {
    "step": "Quien firma",
-   "t": 52.3
+   "t": 53.5
   },
   {
    "step": "Ha firmado",
-   "t": 62.5
+   "t": 64.5
   },
   {
    "step": "Descargar",
-   "t": 65.6
+   "t": 67.7
   },
   {
    "step": "Más",
-   "t": 69.5
+   "t": 71.7
   }
  ],
  "captions": [
   {
    "text": "Abre un PDF de tu ordenador",
-   "start": 5.9,
-   "end": 8.66
+   "start": 5.88,
+   "end": 8.82
   },
   {
    "text": "«Rellenar por mí» abre el chat",
-   "start": 8.66,
-   "end": 10.23
+   "start": 8.82,
+   "end": 10.41
   },
   {
    "text": "Pregunta de qué lado firmas",
-   "start": 10.23,
-   "end": 13.16
+   "start": 10.41,
+   "end": 13.33
   },
   {
    "text": "Pega tus datos como los tengas",
-   "start": 13.16,
-   "end": 18.29
+   "start": 13.33,
+   "end": 18.58
   },
   {
    "text": "Lo que falta, lo pregunta",
-   "start": 18.29,
-   "end": 24.34
+   "start": 18.58,
+   "end": 24.7
   },
   {
    "text": "Cada dato va a su línea",
-   "start": 24.34,
-   "end": 30.36
+   "start": 24.7,
+   "end": 30.89
   },
   {
    "text": "Te pregunta si lo firmas o lo envías",
-   "start": 30.36,
-   "end": 33.1
+   "start": 30.89,
+   "end": 33.65
   },
   {
    "text": "Firma con el ratón",
-   "start": 33.1,
-   "end": 37.94
+   "start": 33.65,
+   "end": 38.6
   },
   {
    "text": "La firma va a su línea",
-   "start": 37.94,
-   "end": 42.71
+   "start": 38.6,
+   "end": 43.54
   },
   {
    "text": "Envía un enlace a quien tiene que firmar",
-   "start": 42.71,
-   "end": 52.21
+   "start": 43.54,
+   "end": 53.43
   },
   {
    "text": "Quien firma abre el enlace, sin cuenta",
-   "start": 52.3,
-   "end": 59.09
+   "start": 53.52,
+   "end": 60.42
   },
   {
    "text": "Acepta y firma",
-   "start": 59.09,
-   "end": 62.54
+   "start": 60.42,
+   "end": 64.6
   },
   {
    "text": "Te avisa cuando ha firmado",
-   "start": 62.48,
-   "end": 65.63
+   "start": 64.53,
+   "end": 67.72
   },
   {
    "text": "Descarga el PDF firmado",
-   "start": 65.63,
-   "end": 69.51
+   "start": 67.72,
+   "end": 71.69
   },
   {
-   "text": "En + hay más: plumas, resaltador, sello",
-   "start": 69.51,
-   "end": 77.11
+   "text": "En + hay más: dibujar, resaltar, tapar, sello",
+   "start": 71.69,
+   "end": 79.47
   },
   {
    "text": "Elige el color y resalta",
-   "start": 77.11,
-   "end": 82.81
+   "start": 79.47,
+   "end": 85.3
   }
  ]
 }
