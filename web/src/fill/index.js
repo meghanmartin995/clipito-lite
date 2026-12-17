@@ -6,9 +6,9 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, DATE_ASK, DATE_WHICH, DATE_YES, DATE_OTHER, DATE_BAD, DATE_PROMPT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, readDate, longDate, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -142,7 +142,7 @@ export function startFill(host) {
 
   /* Puts the details in every spot of the person's (keep, see side in the host); a value the person typed in a spot stays.
      The blanks of another party stay empty, marked theirs: they are not missing, and whoever signs for that party fills them. */
-  function apply(next, keep = () => true, extra = {}, { quiet = false } = {}) {
+  function apply(next, keep = () => true, extra = {}, { quiet = false, date = null } = {}) {
     const doc = host.doc();
     const fills = { ...(doc.fills ?? {}) };
     for (const page of realPages(doc)) {
@@ -155,7 +155,7 @@ export function startFill(host) {
       // The guided fill's values in other blanks stay; the person's details go in the blanks of the map that are theirs (extra).
       const others = before.filter(f => !ids.has(f.id));
       const added = more.map(spot => ({ ...spot, value: before.find(f => f.id === spot.id)?.value || spot.value }));
-      fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, before), ...theirs, ...others, ...added];
+      fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, before, date), ...theirs, ...others, ...added];
     }
     const lacking = Object.values(fills).flat().some(f => !f.theirs && isBlank(f.value) && !doc.skipped?.includes(f.key));
     const cut = lacking ? null : firstCut(fills, textWidth);
@@ -416,20 +416,29 @@ export function startFill(host) {
     const spots = realPages(doc).flatMap(page => spotsOf(page).filter(spot => keep(page, spot)));
     const lacking = [...new Set([...neededKeys(spots), ...(mine?.keys ?? [])])].filter(key => DETAIL_KEYS.includes(key));
     let filledWith = null; // the details last put in: the end fills again only when they changed
+    let date = null; // the date she chose for her date blanks; none until the chat asked
     const finish = (next, { quiet = false } = {}) => {
-      const now = JSON.stringify(DETAIL_KEYS.map(key => next[key] ?? ''));
+      const now = JSON.stringify([...DETAIL_KEYS.map(key => next[key] ?? ''), date ? date.toDateString() : '']);
       if (now === filledWith) {
         if (!quiet && missing(host.doc()).some(key => DETAIL_KEYS.includes(key))) setTimeout(host.toMissing, 500);
         return;
       }
       filledWith = now;
-      apply(next, keep, mine ? mine.extra(next) : {}, { quiet });
+      apply(next, keep, mine ? mine.extra(next) : {}, { quiet, date });
+    };
+    // a date blank of hers still empty: the chat asks for the date at the end
+    const wantsDate = () => {
+      const now = host.doc();
+      return realPages(now).some(page => spotsOf(page).some(spot => spot.key === DATE_KEY && keep(page, spot)
+        && isBlank(now.fills?.[page.id]?.find(f => f.id === spot.id)?.value)));
     };
     // Nothing goes in before the person sees it: the saved details are shown first (Usar / Cambiar), the missing ones asked one by one.
     return new Promise(resolve => {
       confirmDetails(DETAIL_KEYS.filter(key => lacking.includes(key)), {
         onEach: next => finish(next, { quiet: true }),
-        onDone: (next, skipped = []) => {
+        date: wantsDate,
+        onDone: (next, skipped = [], chosen = null) => {
+          if (chosen) date = chosen;
           // what she skipped stays empty on purpose: not «Falta 1 dato», no ring on it, and «Rellenado.» says it under
           const blank = skipped.filter(key => DETAIL_KEYS.includes(key));
           host.doc().skipped = blank;
@@ -463,13 +472,15 @@ export function startFill(host) {
      Saltar and Dejarlo así, and at the end «¿Lo guardo para la próxima vez?»: Tus datos keep them only on Guardar. A DNI/NIE or an email
      that does not look right is asked once more with a hint; the second answer goes in as it is. onEach(next) after every answer once the
      saved ones are accepted (each value shows on its line at once), onDone(next) at the end, onCancel() when the person stops. */
-  function confirmDetails(keys, { given = justGiven, saved: read = details, onEach = () => {}, onDone = () => {}, onCancel = () => {} } = {}) {
+  /* date (optional): () => true while a date blank of hers is empty: after the details (and «¿Lo guardo?») the chat asks
+     «¿Pongo la fecha de hoy?» (Sí, Otra fecha, or a date typed), and onDone gets the date as its third argument (null: none). */
+  function confirmDetails(keys, { given = justGiven, saved: read = details, onEach = () => {}, onDone = () => {}, onCancel = () => {}, date = null } = {}) {
     if (detailAsk) stopDetails(); // a new request for details ends the one before, which answers cancelled
     const saved = read();
     const known = keys.filter(key => !isBlank(saved[key]) && !given.includes(key));
     const hadSaved = DETAIL_KEYS.some(key => !isBlank(saved[key]));
     host.openChat?.();
-    detailAsk = { read, keys, known, hadSaved, phase: known.length ? 'confirm' : 'missing', at: 0, skipped: new Set(), given: {}, tries: {}, hint: '', ack: '', mode: '', many: false, onEach, onDone, onCancel, doc: host.doc?.() };
+    detailAsk = { read, keys, known, hadSaved, phase: known.length ? 'confirm' : 'missing', at: 0, skipped: new Set(), given: {}, tries: {}, hint: '', ack: '', mode: '', many: false, onEach, onDone, onCancel, doc: host.doc?.(), wantsDate: date, date: null, dateAsked: false };
     askDetail();
   }
 
@@ -488,14 +499,22 @@ export function startFill(host) {
   // the end of the questions: what was given is offered to Tus datos when none were saved, then the document is filled
   function finishDetails(a) {
     if (!live(a)) return;
-    if (!a.hadSaved && Object.keys(a.given).length && a.phase !== 'save') {
+    if (!a.hadSaved && Object.keys(a.given).length && a.phase !== 'save' && a.phase !== 'date') {
       a.phase = 'save';
+      askDetail();
+      return;
+    }
+    if (!a.dateAsked && a.wantsDate?.()) {
+      a.dateAsked = true;
+      a.phase = 'date';
+      a.hint = '';
+      a.dateOther = false;
       askDetail();
       return;
     }
     const next = valuesNow(a);
     endDetails();
-    a.onDone(next, [...a.skipped]);
+    a.onDone(next, [...a.skipped], a.date);
   }
 
   function keepGiven(a) {
@@ -532,6 +551,17 @@ export function startFill(host) {
         { label: DETAILS_KEEP, fn: () => { if (!live(a)) return; a.at += 1; a.hint = ''; askDetail(); } },
       ], opts);
       host.placeholder?.(DETAIL_PROMPTS[key]);
+      return;
+    }
+    if (a.phase === 'date') {
+      const today = new Date();
+      const pick = d => { if (!live(a)) return; a.date = d; finishDetails(a); };
+      if (a.dateOther) host.askInBox?.([DATE_WHICH, a.hint].filter(Boolean).join('\n'), [{ label: 'Hoy', fn: () => pick(today) }], opts);
+      else host.askInBox?.([DATE_ASK, a.hint || longDate(today)].join('\n'), [
+        { label: DATE_YES, fn: () => pick(today) },
+        { label: DATE_OTHER, fn: () => { if (!live(a)) return; a.dateOther = true; a.hint = ''; askDetail(); } },
+      ], opts);
+      host.placeholder?.(DATE_PROMPT);
       return;
     }
     if (a.phase === 'save') {
@@ -616,6 +646,17 @@ export function startFill(host) {
     const kind = replyKind(text);
     // «déjalo así», «sí», «está bien» after «la letra no coincide»: the value she typed goes in as it is, and the questions go on
     if (a.pendingOdd && a.phase === 'missing' && (kind === 'stop' || kind === 'yes' || /^\s*est[aá] bien\b/i.test(text))) { acceptOdd(a); return true; }
+    if (a.phase === 'date') {
+      const typed = readDate(text);
+      if (typed) { a.date = typed; finishDetails(a); return true; }
+      if (kind === 'yes') { a.date = new Date(); finishDetails(a); return true; }
+      if (kind === 'no' && !a.dateOther) { a.dateOther = true; a.hint = ''; askDetail(); return true; }
+      if (kind === 'skip' || kind === 'stop') { finishDetails(a); return true; }
+      if (/[?¿]/.test(text) || commandKind(text)) return false; // a question or a request: the box answers it, the date is asked again under it
+      a.hint = DATE_BAD; // not a date: asked again
+      askDetail();
+      return true;
+    }
     if (a.phase === 'save') {
       if (kind === 'yes') { keepGiven(a); finishDetails(a); return true; }
       if (kind === 'no' || kind === 'skip' || kind === 'stop') { a.hadSaved = true; finishDetails(a); return true; }

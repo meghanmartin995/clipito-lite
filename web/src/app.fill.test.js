@@ -375,6 +375,37 @@ describe('Rellenar por mí on real PDFs', () => {
     expect($('#layer .modal')).toBeNull();
   });
 
+  test('a date blank is never filled silently: «¿Pongo la fecha de hoy?» with today under it; Otra fecha takes a typed one, asked again when it is not a date', async () => {
+    autoUse = false;
+    try {
+      const now = new Date();
+      await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toBe(`¿Pongo la fecha de hoy?\n${now.getDate()} de ${now.toLocaleDateString('es-ES', { month: 'long' })} de ${now.getFullYear()}`));
+      expect(spots().filter(([, v]) => v)).toEqual([]); // nothing written before she answers
+      detailChip('Otra fecha').click();
+      await vi.waitFor(() => expect(detailQuestion()).toBe('¿Qué fecha pongo?'));
+      typeInBox('el martes que viene quizá');
+      await vi.waitFor(() => expect(detailQuestion()).toBe('¿Qué fecha pongo?\nEscríbela como 20/01/2027.'));
+      typeInBox('el 20 de enero');
+      await vi.waitFor(() => expect(spots()).toEqual([['date', '20'], ['date', 'enero']]));
+      await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    } finally { autoUse = true; }
+  });
+
+  test('«¿Pongo la fecha de hoy?» answered by typing a date: 20/01/2027 goes in the blanks\' own format', async () => {
+    autoUse = false;
+    try {
+      await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/^¿Pongo la fecha de hoy\?/));
+      typeInBox('20/01/2027');
+      await vi.waitFor(() => expect(spots()).toEqual([['date', '20'], ['date', 'enero']]));
+    } finally { autoUse = true; }
+  });
+
   test('typing in a filled spot changes its value and Deshacer brings the old one back', async () => {
     localStorage.setItem('clipito.details', JSON.stringify({ name: 'Ana', dni: ANA.d_dni, address: 'x', email: 'a@b.es', phone: '', iban: '' }));
     await open(await formPdf());

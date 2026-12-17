@@ -535,20 +535,46 @@ export function dateValue(s, today = new Date()) {
   return s.lang === 'en' ? `${d} ${MONTHS.en[m]} ${today.getFullYear()}` : `${pad(d)}/${pad(m + 1)}/${today.getFullYear()}`;
 }
 
+/* A date typed in the chat: «20/01/2027», «20-1-27», «el 20 de enero», «20 enero 2027», «hoy», «mañana», «ayer». null when it is none.
+   Without a year it is this year's. */
+export function readDate(text, today = new Date()) {
+  const t = String(text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const day0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const shift = n => new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + n);
+  if (/^(?:el\s+)?(?:dia\s+de\s+)?hoy\b/.test(t)) return day0;
+  if (/^(?:pasado\s+)?manana\b/.test(t)) return shift(/^pasado/.test(t) ? 2 : 1);
+  if (/^ayer\b/.test(t)) return shift(-1);
+  const make = (d, m, y) => {
+    let year = y === undefined ? today.getFullYear() : Number(y);
+    if (y !== undefined && String(y).length === 2) year += 2000;
+    const date = new Date(year, m, d);
+    return date.getFullYear() === year && date.getMonth() === m && date.getDate() === d ? date : null;
+  };
+  const num = /(?:^|\D)(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{4}|\d{2}))?(?!\d)/.exec(t);
+  if (num) return make(Number(num[1]), Number(num[2]) - 1, num[3]);
+  const named = new RegExp(`(?:^|\\D)(\\d{1,2})\\s*(?:de\\s+)?(${MONTHS.es.join('|')}|setiembre)(?:\\s*(?:de|del|,)?\\s*(\\d{4}))?`).exec(t);
+  if (named) return make(Number(named[1]), named[2] === 'setiembre' ? 8 : MONTHS.es.indexOf(named[2]), named[3]);
+  return null;
+}
+
+/* «17 de diciembre de 2026» */
+export const longDate = date => `${date.getDate()} de ${MONTHS.es[date.getMonth()]} de ${date.getFullYear()}`;
+
 /* True when the saved DNI/NIE is the kind the box names. */
 function ticks(s, details) {
   const id = String(details?.dni ?? '').toUpperCase().replace(/[\s-]/g, '');
   return validId(id) && (s.test === 'nie' ? /^[XYZ]/.test(id) : /^\d/.test(id));
 }
 
-/* Fills for the spots; a value the person already typed in the same spot stays. A date spot takes today's date;
+/* Fills for the spots; a value the person already typed in the same spot stays. A date spot takes the date given (today's by default;
+   null leaves it empty until the chat asks «¿Pongo la fecha de hoy?»);
    a box is ticked with «X» only when it names the saved DNI/NIE, and is left out otherwise. */
 export function fillSpots(spots, details, previous = [], today = new Date()) {
   return spots.flatMap(s => {
     const kept = previous.find(p => p.id === s.id)?.value;
     if (s.key === TEXT_KEY) return []; // free text: the chat asks it by its label
     if (s.key === CHECK_KEY) return ticks(s, details) ? [{ ...s, value: kept ?? 'X' }] : [];
-    if (s.key === DATE_KEY) return [{ ...s, value: kept || dateValue(s, today) }];
+    if (s.key === DATE_KEY) return [{ ...s, value: kept || (today ? dateValue(s, today) : '') }];
     return [{ ...s, value: kept || (isBlank(details?.[s.key]) ? '' : details[s.key].trim()) }];
   });
 }

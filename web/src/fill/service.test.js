@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
+import { readDate, longDate,
   LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
@@ -586,5 +586,24 @@ describe('blanks drawn as table cells, boxes and titled blocks', () => {
     expect(mark.x).toBeGreaterThan(c.x);
     expect(mark.y).toBeGreaterThan(c.y);
     expect(mark.y + mark.size).toBeLessThan(c.y + c.h);
+  });
+});
+
+describe('readDate', () => {
+  const T = new Date(2026, 11, 17);
+  const day = text => readDate(text, T)?.toDateString() ?? null;
+  test('reads the ways a date is typed, and nothing else', () => {
+    expect(day('20/01/2027')).toBe(new Date(2027, 0, 20).toDateString());
+    expect(day('20-1-27')).toBe(new Date(2027, 0, 20).toDateString());
+    expect(day('el 20 de enero')).toBe(new Date(2026, 0, 20).toDateString());
+    expect(day('3 de marzo de 2027')).toBe(new Date(2027, 2, 3).toDateString());
+    expect(day('hoy')).toBe(T.toDateString());
+    expect(day('mañana')).toBe(new Date(2026, 11, 18).toDateString());
+    expect(day('31/02')).toBeNull();
+    expect(day('no sé')).toBeNull();
+    expect(longDate(T)).toBe('17 de diciembre de 2026');
+  });
+  test('a date spot stays empty with no date', () => {
+    expect(fillSpots([{ id: 'd', key: 'date', part: 'day' }], {}, [], null)[0].value).toBe('');
   });
 });

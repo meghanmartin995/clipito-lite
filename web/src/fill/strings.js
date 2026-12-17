@@ -47,6 +47,13 @@ export const GUIDE_STOP = 'Parar';
 export const GUIDE_YES = 'Sí';
 export const GUIDE_OTHER = 'Otra persona';
 export const GUIDE_DONE = 'Rellenado.';
+/* the date blanks: asked, never filled silently */
+export const DATE_ASK = '¿Pongo la fecha de hoy?';
+export const DATE_WHICH = '¿Qué fecha pongo?';
+export const DATE_YES = 'Sí';
+export const DATE_OTHER = 'Otra fecha';
+export const DATE_BAD = 'Escríbela como 20/01/2027.';
+export const DATE_PROMPT = 'Escribe la fecha';
 /* the details she skipped, said under «Rellenado.»: «He dejado el IBAN en blanco.» */
 const BLANK_NAMES = { name: 'el nombre', dni: 'el DNI', address: 'la dirección', email: 'el correo', phone: 'el teléfono', iban: 'el IBAN' };
 export const leftBlank = keys => {

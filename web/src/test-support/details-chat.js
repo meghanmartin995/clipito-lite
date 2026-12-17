@@ -8,13 +8,14 @@ const KEYS = {
   '¿Cuál es tu correo?': 'email', '¿Cuál es tu teléfono?': 'phone', '¿Cuál es tu IBAN?': 'iban',
 };
 export const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
+export const DATE_QUESTION = '¿Pongo la fecha de hoy?';
 
 /* The question asked, as the app wrote it: its lines joined with a line break (question, then its hints). */
 export const detailQuestion = () => { const el = document.querySelector('#askOut .guide .anstext'); return el?.dataset.text ?? el?.textContent ?? ''; };
 export const detailChip = label => [...document.querySelectorAll('#askOut .guide .guidebtns button')].find(b => b.textContent === label);
 const keyOf = text => KEYS[text.split('\n')[0]];
 const isList = text => /(Para rellenarlo necesito:|Me falta .* Escríbelos juntos)/.test(text);
-const isDetailStep = text => Boolean(keyOf(text)) || text.startsWith('Voy a usar') || text === SAVE_QUESTION || isList(text);
+const isDetailStep = text => Boolean(keyOf(text)) || text.startsWith('Voy a usar') || text === SAVE_QUESTION || text.startsWith(DATE_QUESTION) || isList(text);
 
 /* Types text in the box and sends it. */
 export function typeInBox(text) {
@@ -37,6 +38,7 @@ export async function answerDetails(values = {}, { timeout = 4000, save = true }
     if (isList(text)) detailChip('Uno a uno')?.click(); // the tests answer one by one; the list is tested on its own
     else if (text.startsWith('Voy a usar')) detailChip('Usar')?.click();
     else if (text === SAVE_QUESTION) detailChip(save ? 'Guardar' : 'No')?.click();
+    else if (text.startsWith(DATE_QUESTION)) detailChip('Sí')?.click(); // today's date, as the tests expect
     else {
       const key = keyOf(text);
       asked.push(key);
@@ -51,7 +53,7 @@ export async function answerDetails(values = {}, { timeout = 4000, save = true }
 
 /* Presses Usar whenever the box shows the saved details it will use, while on() says so. Returns the observer. */
 export function pressUseWhile(on = () => true) {
-  const watch = new MutationObserver(() => { if (on()) (detailChip('Usar') ?? detailChip('Guardar'))?.click(); });
+  const watch = new MutationObserver(() => { if (on()) (detailChip('Usar') ?? detailChip('Guardar') ?? (detailQuestion().startsWith(DATE_QUESTION) ? detailChip('Sí') : null))?.click(); });
   watch.observe(document.querySelector('#askOut'), { childList: true, subtree: true });
   return watch;
 }
