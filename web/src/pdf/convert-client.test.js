@@ -35,6 +35,14 @@ describe('convert client', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
+  test('an upload the server got empty is sent once more with the same bytes', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(json(422, { error: 'empty_file' })).mockResolvedValueOnce(pdf());
+    const bytes = await clientWith(fetch).convert(docx());
+    expect([...bytes]).toEqual([...PDF]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await fetch.mock.calls[1][1].body.get('file').text()).toBe('contenido');
+  });
+
   test.each([
     ['file_too_large', FILE_TOO_LARGE],
     ['unsupported_type', UNSUPPORTED_TYPE],

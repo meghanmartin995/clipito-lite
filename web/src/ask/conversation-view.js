@@ -258,6 +258,15 @@ export function createConversationView(root = document, { lang = 'es', stepNames
       }
       item.append(steps);
     }
+    // a request that only changed the document (no answer, not a chip of the next step): one plain line says it was done
+    const QUICK = ['fill', 'sign', 'send', 'download', 'share', 'answer'];
+    const changed = (turn.steps ?? []).some(step => !QUICK.includes(typeof step === 'string' ? step : step?.name));
+    if (!turn.answer?.text && names.length && changed) {
+      const done = root.createElement('p');
+      done.className = 'convo-ans convo-done';
+      done.textContent = `${lang === 'en' ? 'Done' : 'Hecho'}: ${names.map(n => n.charAt(0).toLowerCase() + n.slice(1)).join(', ')}.`;
+      item.append(done);
+    }
     if (turn.answer?.text) {
       const answer = root.createElement('p');
       answer.className = 'convo-ans';
