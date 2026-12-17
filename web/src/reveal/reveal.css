@@ -1,0 +1,5 @@
+.reveal-wrap{position:relative;display:block;min-width:0}
+.reveal-wrap > input{width:100%;box-sizing:border-box;padding-right:38px!important}
+.reveal-btn{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--muted);background:none;border:0;cursor:pointer}
+.reveal-btn:hover{color:var(--text);background:var(--hover)}
+.reveal-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

@@ -109,7 +109,7 @@ const openPanel = async () => {
 /* the ask box's compact password field, shown when a certificate is saved */
 const quick = () => document.querySelector('#pages .certquick');
 const typeQuick = value => { const i = quick().querySelector('input'); i.value = value; i.dispatchEvent(new Event('input')); };
-const pressFirmar = () => quick().querySelector('button').click();
+const pressFirmar = () => quick().querySelector('button[type=submit]').click();
 /* signs through ask_user: the full window without a saved certificate, the compact field with one */
 const sign = async (c = made, password = c.password) => {
   expect(await actions.run('ask_user', { window: 'certificate' })).toEqual({ ok: true });
@@ -213,12 +213,12 @@ describe('signing with a certificate in the app', () => {
     expect(quick().closest('#pages .sheet')).toBe(document.querySelectorAll('#pages .sheet')[2]); // the person's signature site, page 3
     expect(quick().querySelectorAll('input')).toHaveLength(1);
     expect(quick().querySelector('input').type).toBe('password');
-    expect(quick().querySelector('button').textContent).toBe('Firmar');
-    expect(quick().querySelector('button').disabled).toBe(true);
+    expect(quick().querySelector('button[type=submit]').textContent).toBe('Firmar');
+    expect(quick().querySelector('button[type=submit]').disabled).toBe(true);
     expect(placed(2)).toHaveLength(0); // the AI never signs by itself: nothing is signed until the person types and presses
     expect(hasSignature(await download())).toBe(false);
     typeQuick(made.password);
-    expect(quick().querySelector('button').disabled).toBe(false);
+    expect(quick().querySelector('button[type=submit]').disabled).toBe(false);
     pressFirmar();
     await vi.waitFor(() => expect(quick()).toBeNull(), { timeout: 15000 });
     expect(placed(2)).toHaveLength(1);
