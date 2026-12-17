@@ -65,20 +65,21 @@ export async function fillDetails(page, details = DETAILS) {
 /* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
 export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
-/* The question of the box that asks for one of the person's details (no window): «¿Cómo te llamas? (nombre y apellidos)» with none
-   saved, «Falta tu teléfono. ¿Cuál es?» when others are, «Voy a usar …. ¿Vale?» with the saved ones, the list «Para rellenarlo
+/* The question of the box that asks for one of the person's details (no window): «¿Cómo te llamas?» with none
+   saved, «¿Cuál es tu teléfono?» when others are, «Voy a usar …. ¿Vale?» with the saved ones, the list «Para rellenarlo
    necesito: …» for four or more (answered with Uno a uno here) and «¿Lo guardo para la próxima vez?» at the end (Guardar). */
 const QUESTION_OF = {
-  Nombre: ['¿Cómo te llamas? (nombre y apellidos)', 'Falta tu nombre completo. ¿Cuál es?'],
-  'DNI / NIE': ['¿Tu DNI o NIE?', 'Falta tu DNI o NIE. ¿Cuál es?'],
-  Domicilio: ['¿Tu dirección? (calle, número y ciudad)', 'Falta tu dirección. ¿Cuál es?'],
-  Correo: ['¿Tu correo electrónico?', 'Falta tu correo. ¿Cuál es?'],
-  Teléfono: ['¿Tu teléfono?', 'Falta tu teléfono. ¿Cuál es?'],
-  IBAN: ['¿Tu IBAN? (la cuenta para los pagos)', 'Falta tu IBAN. ¿Cuál es?'],
+  Nombre: ['¿Cómo te llamas?', '¿Cuál es tu nombre completo?'],
+  'DNI / NIE': ['¿Tu DNI o NIE?', '¿Cuál es tu DNI o NIE?'],
+  Domicilio: ['¿Tu dirección?', '¿Cuál es tu dirección?'],
+  Correo: ['¿Tu correo electrónico?', '¿Cuál es tu correo?'],
+  Teléfono: ['¿Tu teléfono?', '¿Cuál es tu teléfono?'],
+  IBAN: ['¿Tu IBAN?', '¿Cuál es tu IBAN?'],
 };
+const QUESTIONS = Object.values(QUESTION_OF).flat().sort((a, b) => b.length - a.length);
 const LABEL_OF = Object.fromEntries(Object.entries(QUESTION_OF).flatMap(([label, questions]) => questions.map(q => [q, label])));
 const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
-const bare = t => t.replace(/^.*Si está bien, escríbelo otra vez\. /, '').replace(/^Ya tengo .*?\. (?=Falta)/, '').replace(/ \(También puedes pegar todos los datos juntos y los relleno\.\)$/, '');
+const bare = t => QUESTIONS.find(q => t.startsWith(q)) ?? t;
 const isList = t => /^(Para rellenarlo necesito:|Me falta )/.test(t);
 export const detailAsk = page => page.locator('#askOut .guide');
 
