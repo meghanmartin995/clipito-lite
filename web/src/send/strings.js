@@ -43,6 +43,7 @@ export const SEND_EN = {
   'Enlace copiado. Caduca en 7 días.': 'Link copied. It expires in 7 days.',
   'Te han enviado un documento': 'You were sent a document',
   'Descargar': 'Download',
+  'Abrir en Clipito': 'Open in Clipito',
   'Los cambios hechos después de enviar no están en la copia firmada': "Changes made after sending are not in the signed copy",
   // the tab Móvil of the signature window
   'Preparando el código…': 'Getting the code ready…',

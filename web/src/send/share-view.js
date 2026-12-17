@@ -25,7 +25,7 @@ export function createShareView({ root, t, lang, logo = '' }) {
     const title = info.senderName ? t(`${info.senderName} te ha enviado un documento`) : t('Te han enviado un documento');
     const expires = info.expiresAt && dateText(info.expiresAt, lang);
     const sub = [info.documentName, expires ? t(`Caduca el ${expires}`) : ''].filter(Boolean).join(' · ');
-    root.innerHTML = `<header class="sv-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div class="sv-title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${info.download ? `<button class="btn primary" type="button" id="svDownload">${DOWNLOAD_ICON}<span>${text('Descargar')}</span></button>` : ''}</header>
+    root.innerHTML = `<header class="sv-head"><img src="${esc(logo)}" alt="" width="22" height="17"><div class="sv-title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${info.appLink ? `<a class="btn g" id="svApp" href="${esc(info.appLink)}">${text('Abrir en Clipito')}</a>` : ''}${info.download ? `<button class="btn primary" type="button" id="svDownload">${DOWNLOAD_ICON}<span>${text('Descargar')}</span></button>` : ''}</header>
       ${body}`;
   };
 
@@ -43,8 +43,8 @@ export function createShareView({ root, t, lang, logo = '' }) {
   }
 
   /* info: { documentName, senderName, expiresAt }; pages: [{ page, size }] as pdf/ opens them; onDownload() saves the PDF as it came. */
-  function showDocument({ info, pages, onDownload }) {
-    frame({ ...info, download: true }, `<main class="sv-body" id="svScroll"></main>`);
+  function showDocument({ info, pages, onDownload, appLink = '' }) {
+    frame({ ...info, download: true, appLink }, `<main class="sv-body" id="svScroll"></main>`);
     const scroll = root.querySelector('#svScroll');
     for (const { page, size } of pages) {
       const sheet = document.createElement('div');

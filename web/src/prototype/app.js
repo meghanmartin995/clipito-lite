@@ -22,7 +22,7 @@ import '../motion/motion.css';
 import { setupCertificate, openCertificate, askCertificate, isAskingCertificate, certificatePanel, findSignedPdf, rememberSignedPdf, noticeChange, findCertificateSummary, forgetCertificate, isCertificateName, CERT_EN } from '../certificate/index.js';
 import { RESIGN } from '../certificate/strings.js';
 import { listFiles, saveFile, renameFile, removeFile, restoreFile, removeUnusedSources, forgetFiles, saveSignedCopy, findSignedCopy, saveConversation, findConversation, recordOf, docOf } from '../files/index.js';
-import { startSend, startSigning, forgetSends, hasSends, recordPdf, SEND_EN, SEND_PATTERNS, SIGNING_PROBLEMS, SIGNING_FAILED } from '../send/index.js';
+import { startSend, startSigning, loadShared, forgetSends, hasSends, recordPdf, SEND_EN, SEND_PATTERNS, SIGNING_PROBLEMS, SIGNING_FAILED } from '../send/index.js';
 import '../send/send.css';
 import { showStatus, STATUS_EN, OPENING, OPENING_PHOTO, CONVERTING as CONVERTING_TO_PDF, CONVERT_HINT, READING_TEXT, PHOTO_HINT, LONG_HINT, PREPARING_PDF, COMPRESSING, LOCKING, PREPARING_IMAGES, PREPARING_RECORD } from '../status/index.js';
 import '../status/status.css';
@@ -1220,6 +1220,11 @@ function show(v){
 const sentCards=()=>Object.keys(FILES).filter(k=>!REMOVED.has(k)).map(k=>FILES[k]);
 function watchCards(){ send?.watchFiles($('#start').classList.contains('on')?sentCards:null,minis); }
 /* A signing link opened on a computer comes as /app/#firmar=<token> (send/signer-page.js): the token is read and leaves the address at once. */
+/* «Abrir en Clipito» on /ver/ comes as /app/#ver=<token>: the document opens as a new file of this browser, with the whole app. */
+const SHARE_TOKEN=(()=>{ const m=/^#ver=(.+)$/.exec(location.hash); if(!m) return null; try{ window.history.replaceState(null,'','#start'); }catch(e){} try{ return decodeURIComponent(m[1]); }catch{ return null; } })();
+async function openShared(token){ toast('Abriendo el documento…'); let got; try{ got=await loadShared(token); }catch{ got={ok:false,reason:'network'}; }
+  if(!got.ok){ const [title,hint]=SIGNING_PROBLEMS[got.reason]??SIGNING_PROBLEMS.unavailable; return toast(`${title} ${hint}`); }
+  $('.toast')?.remove(); openFile(new File([got.bytes],`${got.name}.pdf`,{type:'application/pdf'})); }
 const SIGN_TOKEN=(()=>{ const m=/^#firmar=(.+)$/.exec(location.hash); if(!m) return null; try{ window.history.replaceState(null,'','#start'); }catch(e){} try{ return decodeURIComponent(m[1]); }catch{ return null; } })();
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) minis(); });
@@ -1249,6 +1254,7 @@ startAsk({ intercept:text=>fx.take(text), resume:()=>fx.reaskQuestion(), asking:
   conversations:{ find:key=>key.startsWith('file:')?findConversation(key.slice(5)):null, save:(key,c)=>key.startsWith('file:')?saveConversation(key.slice(5),c):undefined },
   onPage:n=>document.querySelectorAll('#pages .sheet')[n-1]?.scrollIntoView({behavior:scrollBehavior(),block:'start'}) });
 if(SIGN_TOKEN) openToSign(SIGN_TOKEN);
+if(SHARE_TOKEN) openShared(SHARE_TOKEN);
 }
 
 /* Resaltar's colours, as in Clipito for the Mac: kept in this browser; the pen in the hand, the + menu row and what is drawn next follow it */
