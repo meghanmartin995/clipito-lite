@@ -8,7 +8,7 @@ An assistant that does your paperwork. You drop in a document, it recognises it,
 
 - **App:** https://lite.clipito.app/app/ (open *Ejemplos › Contrato del trastero* and press *Rellenar por mí*)
 - **Landing:** https://lite.clipito.app
-- **Demo video (1:33):** https://lite.clipito.app/demo/clipito-demo.mp4
+- **Demo video (1:32):** https://lite.clipito.app/demo/clipito-demo.mp4
 - **Presentation:** [online](https://claude.ai/artifact/FrCbwe3WpbYLEKWHgvZT19) · [PDF](docs/presentacion.pdf)
 - **Product requirements:** [PRD.md](PRD.md) · [PRD.es.md](PRD.es.md)
 - **Docs:** [demo script](docs/demo.md) · [model card and evals](docs/model-card.md) · [AI usage](docs/ai-usage.md) · [load test](docs/load-test.md) · [operations](docs/operations.md) · [security](docs/security.md) · [issues](https://github.com/meghanmartin995/clipito-lite/issues?q=is%3Aissue)
@@ -45,7 +45,7 @@ Dónde está cada requisito del curso en este repositorio.
 | Avisos de terceros | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): licencias de las dependencias y datos que se distribuyen, generado con `python scripts/third_party_notices.py` |
 | Código de conducta | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
 | Presentación adjunta | [docs/presentacion.pdf](docs/presentacion.pdf) |
-| Vídeo (12 min + 3 min de preguntas) | La presentación se entrega aparte del repositorio. Vídeo de la demo (1:33): https://lite.clipito.app/demo/clipito-demo.mp4. Guion minuto a minuto: [docs/demo.md](docs/demo.md) |
+| Vídeo (12 min + 3 min de preguntas) | La presentación se entrega aparte del repositorio. Vídeo de la demo (1:32): https://lite.clipito.app/demo/clipito-demo.mp4. Guion minuto a minuto: [docs/demo.md](docs/demo.md) |
 
 ## Features
 

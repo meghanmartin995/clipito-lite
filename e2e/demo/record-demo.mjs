@@ -37,9 +37,9 @@ const CONTRACT = path.join(ROOT, 'docs', 'samples', 'funny', 'alquiler-trastero-
 const CONSENT = 'Acepto firmar este documento de forma electrónica';
 const SIDE = /^arrendatario$/i;
 // Fictitious details, pasted the way people have them: in one go, out of order, with words around them.
-const PASTE = 'Leonor Churruca Pimiento, DNI 00000000T. Vivo en Calle de la Siesta 7, 28013 Madrid. leonor@ejemplo.es, tel 600 000 000, cuenta ES00 0000 0000 0000 0000 0000';
-const MISSING = { IBAN: 'ES00 0000 0000 0000 0000 0000', DNI: '00000000T', direcci: 'Calle de la Siesta 7, 28013 Madrid', correo: 'leonor@ejemplo.es', tel: '600 000 000', nombre: 'Leonor Churruca Pimiento' };
-const SIGNER = 'Remedios Ordóñez Gil'; // the landlord printed in the example contract
+const PASTE = 'Lucía Gómez Pardo, DNI 48392716A. Vivo en Calle Mayor 3 2ºB, 28013 Madrid. lucia.gomez@ejemplo.es, tel 612 345 678, cuenta ES91 2100 0418 4502 0005 1332';
+const MISSING = { IBAN: 'ES91 2100 0418 4502 0005 1332', DNI: '48392716A', direcci: 'Calle Mayor 3 2ºB, 28013 Madrid', correo: 'lucia.gomez@ejemplo.es', tel: '612 345 678', nombre: 'Lucía Gómez Pardo' };
+const SIGNER = 'Andrés Soto'; // the other party (fictitious)
 
 const VIEW = { width: 1280, height: 720, scale: 1.5 }; // → 1920×1080 frames
 const W = 1920, H = 1080;
@@ -163,6 +163,10 @@ async function takeSender(d, raw) {
       await r.wait(1500);
       await say(r, PASTE, { delay: 12 });
       pasted = true;
+    } else if (/fecha/i.test(line) && await chip(p, /^Sí/).isVisible().catch(() => false)) {
+      r.cue('Pregunta si pone la fecha de hoy');
+      await r.wait(1400);
+      await r.click(chip(p, /^Sí/), { after: 500 });
     } else if (/Está bien/.test(await p.locator('.askthread').innerText()) && await chip(p, /^Está bien$/).isVisible().catch(() => false)) {
       await r.click(chip(p, /^Está bien$/), { after: 500 });
     } else {
@@ -225,15 +229,19 @@ async function takeSender(d, raw) {
   await r.wait(400);
   await r.type(dlg.getByLabel('Quién firma'), SIGNER, { delay: 40 });
   await r.click(dlg.getByRole('button', { name: 'Copiar enlace' }), { after: 400 });
+  // the link goes to the clipboard; the window closes and the chat says «Enlace para … copiado. Cuando lo firme, lo verás aquí.»
   const link = dlg.getByLabel('Enlace para firmar');
-  await link.waitFor({ timeout: 20000 });
-  const href = await link.inputValue();
-  // a local build's link starts with localhost; on screen it shows the address the live app gives
-  if (!LIVE) await link.evaluate((el, o) => { el.value = el.value.replace(o, 'https://lite.clipito.app'); }, ORIGIN);
-  await r.wait(1800);
+  await until(p, async () => /copiado/i.test(await lastLine(p)) || await link.isVisible().catch(() => false), 20000);
+  let href = await link.isVisible().catch(() => false) ? await link.inputValue() : '';
+  if (!href) href = await p.evaluate(() => navigator.clipboard.readText());
   if (!LIVE) fake.holdSender = true;
-  await r.click(dlg.getByRole('button', { name: /Listo|Cerrar/ }).first(), { after: 500 });
-  await r.hover(p.getByRole('button', { name: /^Esperando a/ }), { settle: 1200 }).catch(() => {});
+  if (await link.isVisible().catch(() => false)) {
+    await r.wait(1800);
+    await r.click(dlg.getByRole('button', { name: /Listo|Cerrar/ }).first(), { after: 500 });
+  }
+  await r.hover(lastTurn(), { dx: 0.3, dy: 0.3, settle: 1600 });
+  // the top button stays «Enviar»
+  await r.hover(p.getByRole('button', { name: /^Enviar$/ }).first(), { settle: 1400 }).catch(() => {});
   r.cueEnd();
   await r.stop();
   return href;
