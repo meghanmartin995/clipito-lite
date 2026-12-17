@@ -311,7 +311,8 @@ test('a click under «Fdo. El arrendatario» puts the saved signature on its lin
   await page.getByRole('button', { name: 'Deshacer' }).click();
   await expect(page.locator('#pages .pl-sig')).toHaveCount(0);
 
-  // far from any site: a text, as before
+  // far from any site: a text, as before (once the «Deshecho · Rehacer» notice is gone: on a phone it floats over that part of the page)
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   const box = await page.locator('#pages .sheet').nth(1).boundingBox();
   await page.mouse.click(box.x + box.width * 0.2, rule.y + rule.height + 60);
   await expect(page.locator('#pages .pltext')).toHaveCount(1);
