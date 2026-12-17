@@ -192,3 +192,14 @@ def test_a_long_answer_is_clipped_instead_of_dropped(harness):
     h = harness(model=FakeModel(reply(("answer", {"text": long}))))
     answer = h.use_case.answer(command("¿qué pone?"))
     assert [c["name"] for c in answer.tool_calls] == ["answer"]
+
+
+def test_a_long_answer_ends_at_its_last_whole_sentence_without_dots():
+    from api.ask.domain import ANSWER_MAX_CHARS, clip_answers
+
+    long = "La renta es de 49 € al mes y se paga por transferencia. " * 15
+    (call,) = clip_answers([{"name": "answer", "input": {"text": long, "evidence": []}}])
+    text = call["input"]["text"]
+    assert len(text) < ANSWER_MAX_CHARS
+    assert text.endswith("transferencia.")
+    assert "…" not in text

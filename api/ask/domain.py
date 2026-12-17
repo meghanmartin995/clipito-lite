@@ -1415,7 +1415,7 @@ def clip_answers(
 ) -> list[dict]:
     """Copias de las llamadas con el texto de cada `answer` por debajo de `limit`.
 
-    Un resumen largo se corta en una palabra y acaba en «…», como hace la web, en vez de
+    Un resumen largo se corta al final de su última frase entera (sin frases, en una palabra y con «…»), en vez de
     perderse entero en el guardrail de salida (#169). Lo demás no cambia.
     """
     clipped = []
@@ -1426,8 +1426,13 @@ def clip_answers(
             clipped.append(call)
             continue
         cut = text[: limit - 2]
-        space = cut.rfind(" ")
-        short = (cut[:space] if space > limit // 2 else cut).rstrip(" ,;:") + "…"
+        # at the end of the last whole sentence, so the answer never stops halfway
+        ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", cut)]
+        if ends and ends[-1] > limit // 3:
+            short = cut[: ends[-1]].rstrip()
+        else:
+            space = cut.rfind(" ")
+            short = (cut[:space] if space > limit // 2 else cut).rstrip(" ,;:") + "…"
         clipped.append({**call, "input": {**inputs, "text": short}})
     return clipped
 
