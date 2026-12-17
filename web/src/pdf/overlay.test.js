@@ -157,6 +157,14 @@ describe('marks: Dibujar, Resaltar, Tapar and Tachar', () => {
     expect(text).toMatch(/\bS\b/);
   });
 
+  test('the pen line is stroked in its own colour', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const ink = { kind: 'ink', x: 0.5, y: 0.5, w: 0.4, h: 0.2, pts: [[0, 0], [1, 1]], width: 0.003, color: '#d33a2c' };
+    const { text } = await contentOf(await buildPdf([pg(0)], { a: { bytes } }, { items: [[ink]] }));
+    const [, r, g, b] = text.match(/(\d*\.?\d+) (\d*\.?\d+) (\d*\.?\d+) RG/).map(Number);
+    expect([r, g, b].map(v => Math.round(v * 255))).toEqual([0xd3, 0x3a, 0x2c]);
+  });
+
   test('Resaltar is filled translucent and multiplied; Tapar and Tachar are opaque', async () => {
     const bytes = await makePdf({ pages: 1 });
     const hl = await contentOf(await buildPdf([pg(0)], { a: { bytes } }, { items: [[box({ color: '#ffe000', opacity: 0.55, multiply: true })]] }));
