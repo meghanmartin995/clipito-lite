@@ -4,6 +4,7 @@
    No DOM, no network. */
 export const REQUEST_KINDS = ['question', 'summary', 'translate', 'off_topic', 'action'];
 export const CLASSIFY_TIMEOUT_MS = 30000;
+export const SUMMARY_TIMEOUT_MS = 20000;
 const LANGUAGES = ['en', 'es'];
 const MIN_DETECTION_CONFIDENCE = 0.5;
 const DETECTION_SAMPLE_CHARS = 2000;
@@ -93,22 +94,36 @@ export function createOnDeviceClient(scope = globalThis, { onDownloadProgress = 
     }
   }
 
+  /* The summary of the browser, or null. A summary that has not come within SUMMARY_TIMEOUT_MS gives null too (the caller then asks
+     the API): the box never waits on it for ever. */
   async function summarize(text, lang) {
-    let summarizer = null;
+    const controller = new AbortController();
+    let timer = null;
+    const late = new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, SUMMARY_TIMEOUT_MS); });
+    const run = async () => {
+      let summarizer = null;
+      try {
+        summarizer = await scope.Summarizer.create({
+          type: 'tldr',
+          format: 'plain-text',
+          length: 'medium',
+          outputLanguage: lang === 'en' ? 'en' : 'es',
+          monitor,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return null;
+        const summary = await summarizer.summarize(text, { signal: controller.signal });
+        return typeof summary === 'string' && summary.trim() ? summary.trim() : null;
+      } catch {
+        return null;
+      } finally {
+        try { summarizer?.destroy?.(); } catch { /* nothing to free */ }
+      }
+    };
     try {
-      summarizer = await scope.Summarizer.create({
-        type: 'tldr',
-        format: 'plain-text',
-        length: 'medium',
-        outputLanguage: lang === 'en' ? 'en' : 'es',
-        monitor,
-      });
-      const summary = await summarizer.summarize(text);
-      return typeof summary === 'string' && summary.trim() ? summary.trim() : null;
-    } catch {
-      return null;
+      return await Promise.race([run(), late]);
     } finally {
-      try { summarizer?.destroy?.(); } catch { /* nothing to free */ }
+      clearTimeout(timer);
     }
   }
 

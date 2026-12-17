@@ -257,6 +257,76 @@ describe('Rellenar por mí on real PDFs', () => {
     }
   });
 
+  // A question to the box earlier in the chat, the name still asked, then a date order: the date goes in and the reply is not
+  // «Your full name?» (the question used to come back as the only answer to the order, in the chat's new language).
+  const replyWith = toolCalls => vi.fn(async () => ({ status: 200, json: async () => ({ blocked: false, message: '', model: 'claude-haiku-5-5', route: 'rules', tool_calls: toolCalls }) }));
+  for (const order of ['add date', 'añade la fecha']) {
+    test(`«${order}» typed while the name is asked adds the date and ends the questions, also after chatting`, async () => {
+      autoUse = false;
+      try {
+        await open(await makePdf({ pages: 1, fields: [{ name: 'nombre' }] }));
+        await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+        await press();
+        await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre y apellidos?'));
+        vi.stubGlobal('fetch', replyWith([{ name: 'answer', input: { text: 'Es un formulario.' } }]));
+        typeInBox('¿qué es esto?');
+        await vi.waitFor(() => expect($('#askOut').textContent).toContain('Es un formulario.'));
+        await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre y apellidos?')); // a question: the detail comes back under it
+        const dates = $$('#pages .pl-date').length;
+        vi.stubGlobal('fetch', replyWith([{ name: 'add_item', input: { type: 'date' } }]));
+        typeInBox(order);
+        await vi.waitFor(() => expect($$('#pages .pl-date')).toHaveLength(dates + 1), { timeout: 4000 });
+        await vi.waitFor(() => expect($('#askOut .waiting')).toBeNull());
+        await new Promise(r => setTimeout(r, 400));
+        expect(detailQuestion()).toBe('');
+        expect($('#askOut').textContent).not.toMatch(/Your full name|Tu nombre y apellidos/);
+        expect($('#askIn').placeholder).not.toMatch(/nombre|name/i);
+        expect(spots().filter(([, v]) => v)).toEqual([]); // the order is never written as the name
+      } finally {
+        autoUse = true;
+        vi.unstubAllGlobals();
+      }
+    });
+  }
+
+  test('«pon la fecha» typed while «¿Pongo la fecha de hoy?» is asked puts today\'s date', async () => {
+    autoUse = false;
+    try {
+      const now = new Date();
+      await open(await makePdf({ pages: 1, size: [595, 842], lines: [{ text: 'En Madrid, a ____ de ______________ de 2026.', x: 60, y: 400, size: 11 }] }));
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/^¿Pongo la fecha de hoy\?/));
+      typeInBox('pon la fecha');
+      await vi.waitFor(() => expect(spots()).toEqual([['date', String(now.getDate())], ['date', now.toLocaleDateString('es-ES', { month: 'long' })]]));
+    } finally { autoUse = true; }
+  });
+
+  test('a request typed while the name is asked goes to the box as any request: its answer shows and the dots end', async () => {
+    autoUse = false;
+    try {
+      await open(await makePdf({ pages: 1, fields: [{ name: 'nombre' }] }));
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toBe('¿Tu nombre y apellidos?'));
+      expect($('#askIn').placeholder).toBe('Escribe tu nombre y apellidos');
+      const fake = replyWith([{ name: 'answer', input: { text: 'Un formulario con tu nombre.' } }]);
+      vi.stubGlobal('fetch', fake);
+      typeInBox('resume lo que estoy firmando');
+      await vi.waitFor(() => expect($('#askOut').textContent).toContain('Un formulario con tu nombre.'), { timeout: 4000 });
+      expect(JSON.parse(fake.mock.calls[0][1].body).request).toBe('resume lo que estoy firmando');
+      await new Promise(r => setTimeout(r, 400));
+      expect($('#askOut .waiting')).toBeNull();
+      expect($('#askOut .typing')).toBeNull();
+      expect(detailQuestion()).toBe('');
+      expect($$('.convo-req').map(p => p.textContent)).toContain('resume lo que estoy firmando');
+      expect(spots().filter(([, v]) => v)).toEqual([]);
+    } finally {
+      autoUse = true;
+      vi.unstubAllGlobals();
+    }
+  });
+
   test('details typed in one message with the role are saved and filled at once, without asking again', async () => {
     autoUse = false;
     try {

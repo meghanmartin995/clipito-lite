@@ -16,7 +16,7 @@ import { createContactsStore } from './contacts-store.js';
 import { createFieldsClient } from './fields-client.js';
 import { createGuide } from './guide.js';
 import { DETAIL_MISSING, DETAIL_PROMPTS, DETAIL_QUESTIONS, askMany, labeledDetails, putLine, readAll, readDetails, roleIn } from './details-chat.js';
-import { commandKind, replyKind } from '../replies.js';
+import { commandKind, plain, replyKind } from '../replies.js';
 import { chatLanguage } from '../chat-lang.js';
 import { extractLocal } from './extract.js';
 import {
@@ -32,6 +32,8 @@ const done = () => ({ ok: true });
 /* What an action answers when the person closes the window it opened without going on: the ask box stops there. */
 const cancelled = () => ({ ok: false, reason: 'cancelled' });
 const isBlank = value => typeof value !== 'string' || !value.trim();
+// «pon la fecha», «añade la fecha de hoy», «add date», «put today's date»: an order that names the date (text already plain())
+const DATE_ORDER = /\b(?:fecha|date)\b/;
 const emptyDetails = () => Object.fromEntries(DETAIL_KEYS.map(key => [key, '']));
 const pageKey = page => `${page.src}:${page.n}`;
 const realPages = doc => {
@@ -647,13 +649,16 @@ export function startFill(host) {
   }
 
   /* What the person typed while a detail is asked: true when it was an answer. Forgiving: «sí», «vale», «usa esos», «cambiar»,
-     «salta», «no lo sé», «déjalo así». A question or a request that answers nothing is left to the box (false), which answers it;
-     the same question comes back under its answer. */
+     «salta», «no lo sé», «déjalo así». A question is left to the box (false), which answers it, and the same question comes back
+     under its answer. Another request («añade la fecha», «resume lo que firmo») ends the questions quietly and goes to the box as
+     any request: the question never comes back as the reply to it. */
   function takeDetail(text) {
     const a = detailAsk;
     if (!a) return false;
     if (a.doc && host.doc?.() !== a.doc) { stopDetails({ quiet: true }); return false; }
     const kind = replyKind(text);
+    const command = kind ? '' : commandKind(text);
+    const moveOn = () => { stopDetails({ quiet: true }); return false; };
     // «déjalo así», «sí», «está bien» after «la letra no coincide»: the value she typed goes in as it is, and the questions go on
     if (a.pendingOdd && a.phase === 'missing' && (kind === 'stop' || kind === 'yes' || /^\s*est[aá] bien\b/i.test(text))) { acceptOdd(a); return true; }
     if (a.phase === 'date') {
@@ -662,7 +667,11 @@ export function startFill(host) {
       if (kind === 'yes') { a.date = new Date(); finishDetails(a); return true; }
       if (kind === 'no' && !a.dateOther) { a.dateOther = true; a.hint = ''; askDetail(); return true; }
       if (kind === 'skip' || kind === 'stop') { a.skipped.add(DATE_KEY); finishDetails(a); return true; }
-      if (/[?¿]/.test(text) || commandKind(text)) return false; // a question or a request: the box answers it, the date is asked again under it
+      // «pon la fecha», «add date»: what the question offers, today's date
+      if (command === 'other' && DATE_ORDER.test(plain(text))) { a.date = new Date(); finishDetails(a); return true; }
+      if (/[?¿]/.test(text)) return false; // a question: the box answers it, the date is asked again under it
+      if (command === 'fill') { askDetail({ below: true }); return true; }
+      if (command) return moveOn();
       a.hint = DATE_BAD; // not a date: asked again
       askDetail();
       return true;
@@ -670,7 +679,7 @@ export function startFill(host) {
     if (a.phase === 'save') {
       if (kind === 'yes') { keepGiven(a); finishDetails(a); return true; }
       if (kind === 'no' || kind === 'skip' || kind === 'stop') { a.hadSaved = true; finishDetails(a); return true; }
-      return false;
+      return command === 'other' && !/[?¿]/.test(text) ? moveOn() : false;
     }
     if (a.phase === 'confirm') {
       if (kind === 'yes') { toMissingPhase(a); return true; }
@@ -688,11 +697,10 @@ export function startFill(host) {
       if (kind === 'stop') { if (Object.keys(a.given).length) finishDetails(a); else stopDetails(); return true; }
     }
     // a request typed while a detail is asked is never taken as the detail: «rellénalo» asks the same question again (this is the
-    // filling), any other request goes to the box, and the question comes back under its answer
-    const command = commandKind(text);
+    // filling), a question goes to the box and the question comes back under its answer, any other request ends the questions
     if (command === 'fill') { askDetail({ below: true }); return true; }
-    if (command) return false;
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
+    if (command) return moveOn();
     a.ack = '';
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
     const pasted = a.phase === 'missing' ? readPasted(text, DETAIL_KEYS) : null;
