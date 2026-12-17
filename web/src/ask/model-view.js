@@ -69,9 +69,22 @@ export function createModelView(root = document, { lang = 'es', current = () => 
     chip.setAttribute('aria-expanded', 'false');
   }
 
+  // the menu opens right above the chip, its right edge on the chip's (the panel around it changes with the chat, so it is measured each time)
+  function place() {
+    const win = root.defaultView;
+    const at = chip.getBoundingClientRect?.();
+    if (!win || !at || !at.width) return;
+    Object.assign(menu.style, { position: 'fixed', zIndex: '60', right: `${Math.max(8, win.innerWidth - at.right)}px`, bottom: `${win.innerHeight - at.top + 6}px`, left: 'auto', top: 'auto' });
+    // an ancestor with a filter or transform makes «fixed» relative to it: what is left over is measured and taken away
+    const got = menu.getBoundingClientRect();
+    const dx = got.right - at.right, dy = got.bottom - (at.top - 6);
+    if (Math.abs(dx) > 1) menu.style.right = `${parseFloat(menu.style.right) + dx}px`;
+    if (Math.abs(dy) > 1) menu.style.bottom = `${parseFloat(menu.style.bottom) + dy}px`;
+  }
   function open() {
     refresh();
     menu.hidden = false;
+    place();
     chip.setAttribute('aria-expanded', 'true');
     (items.find(item => item.getAttribute('aria-checked') === 'true') ?? items[0]).focus();
   }
