@@ -160,3 +160,13 @@ describe('the next step as a message of the chat', () => {
     expect(convo.endAsk).toHaveBeenCalledWith({ answered: true });
   });
 });
+
+describe('nextFor when signed with blanks still empty', () => {
+  test('filling is the next step, not «Firmado»', () => {
+    const step = nextFor('download', { lacking: true });
+    expect(step.line).toBe('¿Relleno lo que falta?');
+    expect(step.chips.map(c => c.label)).toEqual(['Rellenar', 'Descargar']);
+    expect(nextFor('send', { lacking: true }).chips.map(c => c.label)).toEqual(['Rellenar', 'Enviar']);
+    expect(nextFor('download').line).not.toBe('¿Relleno lo que falta?');
+  });
+});

@@ -619,6 +619,7 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .answer.guide .anstext > .convo-line:not(:first-child),.convo-ans.convo-q > .convo-line:not(:first-child){font-weight:400;color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}
 .answer.guide .anstext .convo-line{display:block}
 .answer:not(.guide) .anstext > .convo-line{display:block}
+html.opening #start{visibility:hidden}
 .convo-ans.convo-done > .convo-line:not(:first-child){color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}
 .answer:not(.guide) .anstext > .convo-line:not(:first-child){color:var(--muted);font-size:13px;line-height:1.5;margin-top:2px}
 .answer.guide .anstext .convo-list-items{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-weight:400;color:var(--text)}

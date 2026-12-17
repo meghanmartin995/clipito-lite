@@ -202,12 +202,21 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
     },
     onPage,
     // «Borrar conversación»: the saved turns of this document go too
-    onClear: () => {
+    onClear: restoreView => {
       const key = documentKey();
+      const before = talks.get(key) ?? null;
       const empty = emptyConversation();
       talks.set(key, empty);
       convoView.show([]);
       conversations?.save(key, empty)?.catch?.(captureError);
+      // Deshacer brings it back, as it was
+      toast(view.texts.cleared ?? 'Conversación borrada', false, { label: view.texts.undo ?? 'Deshacer', fn: () => {
+        if (documentKey() !== key || !before) return;
+        talks.set(key, before);
+        conversations?.save(key, before)?.catch?.(captureError);
+        restoreView?.();
+        shown(before);
+      } });
     },
   });
   const shown = conversation => {

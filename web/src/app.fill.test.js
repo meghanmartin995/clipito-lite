@@ -280,6 +280,25 @@ describe('Rellenar por mí on real PDFs', () => {
     expect($$('#pages .fillspot.missing').map(b => b.dataset.k)).toEqual(['dni', 'phone', 'iban']);
   });
 
+  test('pasting more details than the document asks for: Guardar keeps all of them in Tus datos', async () => {
+    autoUse = false;
+    try {
+      const lines = [['Nombre:', 700], ['DNI/NIE:', 680]];
+      await open(await makePdf({ pages: 1, size: [595, 842], lines: lines.map(([text, y]) => ({ text, x: 60, y, size: 10 })) }));
+      await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
+      await press();
+      await vi.waitFor(() => expect(detailQuestion()).toMatch(/Tu nombre y apellidos|necesito/));
+      typeInBox('Lucía Gómez Pardo, DNI 11111111H, Calle Mayor 3, 28013 Madrid, lucia@correo.es, 600123456, ES91 2100 0418 4502 0005 1332');
+      await vi.waitFor(() => expect(detailQuestion()).toBe('¿Lo guardo para la próxima vez?'));
+      detailChip('Guardar').click();
+      await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.details') || '{}')).toMatchObject({ name: 'Lucía Gómez Pardo', dni: '11111111H', email: 'lucia@correo.es' }));
+      const saved = JSON.parse(localStorage.getItem('clipito.details'));
+      expect(saved.phone.replace(/\s/g, '')).toBe('600123456');
+      expect(saved.iban.replace(/\s/g, '')).toBe('ES9121000418450200051332');
+      expect(saved.address).toMatch(/Calle Mayor 3/);
+    } finally { autoUse = true; localStorage.removeItem('clipito.details'); }
+  });
+
   test('a detail skipped with Saltar stays blank on purpose: no «Falta», no mark, «He dejado … en blanco» and the next step', async () => {
     await open(await flatPdf());
     await vi.waitFor(() => expect(label()).toBe('Rellenar por mí'));
@@ -315,8 +334,12 @@ describe('Rellenar por mí on real PDFs', () => {
       if ($('#layer #mp')) drawSignature();
       expect($$('#pages .pl-sig')).toHaveLength(1);
     });
-    expect($('#signToo').hidden).toBe(true);
+    // signed with blanks still empty: not «Firmado» as if done; Rellenar por mí stays beside the button
+    await vi.waitFor(() => expect($('#signToo').getAttribute('aria-label')).toBe('Rellenar por mí'));
+    expect($('#signToo').hidden).toBe(false);
+    expect($('#nextStep').textContent).not.toContain('Firmado');
     await actions.run('undo', {});
+    await vi.waitFor(() => expect($('#signToo').getAttribute('aria-label')).toBe('Firmar por mí'));
     await vi.waitFor(() => expect(label()).toBe('Faltan 2 datos'));
     expect($('#signToo').hidden).toBe(false);
     localStorage.removeItem('clipito.signing'); // the next tests start with nothing saved

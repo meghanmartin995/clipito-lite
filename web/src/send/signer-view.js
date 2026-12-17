@@ -231,7 +231,8 @@ export function createSignerView(host) {
     mark.type = 'button';
     mark.className = 'sg-spot signpill';
     mark.innerHTML = `${PEN}<span>${text('Firma aquí')}</span>`;
-    mark.onclick = e => { e.stopPropagation(); done.click(); };
+    // with nothing drawn yet, pressing it takes her to the pad (no error): the pad lights up, ready for her finger
+    mark.onclick = e => { e.stopPropagation(); if (pad.png()) return done.click(); toPad(); };
     const place = (point, instant) => {
       const content = sheets[point.page - 1];
       if (!content) return;
@@ -241,7 +242,11 @@ export function createSignerView(host) {
       if (!instant && !prefersReducedMotion()) mark.animate?.([{ transform: 'translate(-50%,-20%) scale(.8)', opacity: 0 }, { transform: 'translate(-50%,-20%)', opacity: 1 }], { duration: 220 });
     };
     if (spot) place(spot, true);
-    else root.querySelector('#sgTapHint').hidden = false;
+    else if (sheets.length) { // no site from the sender: a mark at the end of the last page from the start, which a tap moves
+      tap = { page: sheets.length, x: 70, y: 86 };
+      place(tap, true);
+      root.querySelector('#sgTapHint').hidden = false;
+    }
     sheets.forEach((content, i) => content.addEventListener('click', e => {
       if (spot || e.target.closest('.sg-blank')) return;
       const r = content.getBoundingClientRect();
@@ -284,6 +289,15 @@ export function createSignerView(host) {
       onClear() {},
     });
     requestAnimationFrame(() => pad.size());
+    const toPad = () => {
+      const el = root.querySelector('#sgPad');
+      el.scrollIntoView?.({ block: 'nearest', behavior: scrollBehavior() });
+      el.classList.remove('sg-ready');
+      void el.offsetWidth;
+      el.classList.add('sg-ready');
+      setTimeout(() => el.classList.remove('sg-ready'), 1400);
+      showError('');
+    };
 
     /* Opens at the first blank of hers, or at the mark where to sign. */
     const first = firstEmptyBlank(blanks, values);

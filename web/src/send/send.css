@@ -66,6 +66,8 @@
 .sv-title b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sv-title small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sv-head .btn { flex: none; }
+/* /firmar/: «Firma aquí» pressed with nothing drawn: the pad lights up once */
+.pad.sg-ready { box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px var(--accent-soft); transition: box-shadow .2s; }
 .sv-head a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .sv-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .sv-body .sheet { flex: none; width: min(640px, 100%); }

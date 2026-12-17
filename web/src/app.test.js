@@ -67,6 +67,16 @@ describe('web app', () => {
     expect($('#noFiles').hidden).toBe(true);
   });
 
+  test('a file over 50 MB is refused before it is read, in one short line', async () => {
+    const input = $('#fileIn');
+    const big = new File([new Uint8Array(8)], 'enorme.pdf', { type: 'application/pdf' });
+    Object.defineProperty(big, 'size', { value: 126 * 1024 * 1024 });
+    Object.defineProperty(input, 'files', { value: [big], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Máximo 50 MB'));
+    expect($$('#rail .thumb')).toHaveLength(0);
+  });
+
   test('prototype registers valid tool names', () => {
     const names = actions.registered();
     expect(names.length).toBeGreaterThan(0);

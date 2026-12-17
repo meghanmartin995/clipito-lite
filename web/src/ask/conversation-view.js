@@ -203,12 +203,22 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   form?.querySelector('input')?.addEventListener('pointerdown', unfold);
   form?.querySelector('input')?.addEventListener('input', unfold);
   clear.addEventListener('click', () => {
+    // what was shown, for Deshacer: the notes of this visit and the places of the turns
+    const before = { key: docKey, notes, placed: new Map(placed) };
+    const restore = () => {
+      if (docKey !== before.key) return;
+      notes = before.notes;
+      for (const [k, v] of before.placed) placed.set(k, v);
+      render();
+      layout();
+      toBottom();
+    };
     notes = [];
     pending = null;
     placed.clear();
     byDoc.delete(docKey);
     for (const el of [...(out?.children ?? [])]) el.remove();
-    onClear();
+    onClear(restore);
     render();
     layout();
     form?.querySelector('input')?.focus({ preventScroll: true });

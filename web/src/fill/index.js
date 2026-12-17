@@ -518,7 +518,7 @@ export function startFill(host) {
   }
 
   function keepGiven(a) {
-    const next = { ...a.read(), ...a.given };
+    const next = { ...a.read(), ...(a.more ?? {}), ...a.given };
     if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500);
     a.given = {};
   }
@@ -685,10 +685,16 @@ export function startFill(host) {
     if (/[?¿]/.test(text)) return false; // a question: the box answers it
     a.ack = '';
     let { values, bad } = a.phase === 'confirm' ? labeledDetails(text) : readDetails(text, current);
-    const pasted = a.phase === 'missing' ? readPasted(text, a.keys) : null;
+    const pasted = a.phase === 'missing' ? readPasted(text, DETAIL_KEYS) : null;
     if (pasted && (a.many || Object.keys(pasted.values).length >= 2)) {
-      // everything at once: each detail where it fits, only the ones this document asks for
+      // everything at once: each detail where it fits, only the ones this document asks for; the others she gave are kept for Tus datos
       const all = pasted;
+      const saved = a.read();
+      const more = Object.fromEntries(Object.entries(all.values).filter(([key]) => !a.keys.includes(key) && isBlank(saved[key])));
+      if (Object.keys(more).length) {
+        if (a.hadSaved) { if (!persist({ ...saved, ...more })) setTimeout(() => host.toast(NOT_SAVED), 1500); }
+        else a.more = { ...(a.more ?? {}), ...more };
+      }
       const wanted = Object.fromEntries(Object.entries(all.values).filter(([key]) => a.keys.includes(key)));
       if (Object.keys(wanted).length) {
         values = wanted;

@@ -18,6 +18,8 @@ export const NEXT_EN = {
   '¿Lo firmas o lo envías?': 'Sign it or send it?',
   'Descárgalo o envíalo': 'Download it or send it',
   'Escribe aquí…': 'Type here…',
+  '¿Relleno lo que falta?': 'Fill in what is missing?',
+  'Pide algo o pulsa Rellenar': 'Ask something or press Fill',
   'Elige una opción o escríbela': 'Pick one or type it',
   'Pide algo o pulsa Firmar': 'Ask something or press Sign',
   'Pide algo o pulsa Descargar': 'Ask something or press Download',
@@ -33,12 +35,14 @@ const FILL = { label: 'Rellenar', request: 'Rellénalo', action: 'fill' };
 const SIGN = { label: 'Firmar', request: 'Fírmalo', action: 'sign' };
 const SEND = { label: 'Enviar', request: 'Envíalo a firmar', action: 'send' };
 const DOWNLOAD = { label: 'Descargar', request: 'Descárgalo', action: 'download' };
-export function nextFor(mode, { canSend = true, photo = false, theirs = '', who = '' } = {}) {
+export function nextFor(mode, { canSend = true, photo = false, theirs = '', who = '', lacking = false } = {}) {
   const withSend = list => list.filter(c => canSend || c !== SEND);
   // sent to sign: the chat says so, and says it again when it comes back signed
   const name = String(who || '').trim() || 'La otra persona';
   if (theirs === 'waiting') return { placeholder: 'Pide algo o pulsa Descargar', line: `Enlace para ${name} copiado. Cuando lo firme, lo verás aquí.`, chips: [DOWNLOAD] };
   if (theirs === 'signed') return { placeholder: 'Pide algo o pulsa Descargar', line: `${name} lo ha firmado. ¿Lo descargas?`, chips: [DOWNLOAD] };
+  // signed with blanks of hers still empty: filling them is the next step, not «Firmado»
+  if (lacking && (mode === 'download' || mode === 'send')) return { placeholder: 'Pide algo o pulsa Rellenar', line: '¿Relleno lo que falta?', chips: [FILL, mode === 'send' ? SEND : DOWNLOAD] };
   if (mode === 'fill') return { placeholder: 'Pregunta o pide algo sobre el documento', line: '', chips: [FILL, SIGN] };
   if (mode === 'missing') return { placeholder: 'Escribe el dato que falta', line: '', chips: [SIGN] };
   if (mode === 'sign') return { placeholder: 'Pide algo o pulsa Firmar', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };

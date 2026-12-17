@@ -299,6 +299,16 @@ describe('signing a real pdf in the app', () => {
     drawSignature();
     await vi.waitFor(() => expect(placed(2)[0].querySelector('img')?.getAttribute('src')).toBe(DRAWN_PNG));
     expect(JSON.parse(localStorage.getItem('clipito.signing')).signature.png).toBe(DRAWN_PNG);
+    // Borrar firma: the saved signature goes, the one on the page stays
+    await vi.waitFor(() => { if (!document.querySelector('#layer #pdel')) click(); expect(document.querySelector('#layer #pdel')).not.toBeNull(); }); // one click selects, the next opens the window
+    document.querySelector('#layer #pdel').click();
+    await vi.waitFor(() => expect(document.querySelector('#layer #pdel')).toBeNull());
+    expect(JSON.parse(localStorage.getItem('clipito.signing') || '{}').signature).toBeUndefined();
+    expect(placed(2)).toHaveLength(1);
+    expect(placed(2)[0].querySelector('img')?.getAttribute('src')).toBe(DRAWN_PNG);
+    await vi.waitFor(() => { if (!document.querySelector('#layer #mp')) click(); expect(document.querySelector('#layer #mp')).not.toBeNull(); });
+    drawSignature(); // a signature again for the tests that follow
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.signing')).signature?.png).toBe(DRAWN_PNG));
     localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
   });
 

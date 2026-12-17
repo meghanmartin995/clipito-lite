@@ -570,6 +570,9 @@ describe('ask box in the app', () => {
     $('.convo-clear').click();
     expect($('.convo-list').textContent).not.toContain('y la fianza');
     expect($('#askOut').childElementCount).toBe(0);
+    // with a Deshacer that brings it back
+    [...document.querySelectorAll('.toast button')].find(b => b.textContent === 'Deshacer').click();
+    await vi.waitFor(() => expect($('.convo-list').textContent).toContain('y la fianza'));
   });
 
   test('stops at a call that is not registered and shows the message', async () => {

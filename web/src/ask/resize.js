@@ -1,6 +1,7 @@
 /* A grabber at the top of the chat panel: drag it up for a taller thread, down for a shorter one (down to the field alone).
    Double-click puts the default back. The height is kept for the session. */
 const KEY = 'clipito-thread-h';
+const SNAP = 96; // px: a thread dragged shorter than this folds
 export function setupThreadResize(root = document) {
   const box = root.querySelector('.ask');
   const thread = root.querySelector('.ask .askthread');
@@ -18,15 +19,23 @@ export function setupThreadResize(root = document) {
     thread.style.maxHeight = thread.style.height = `${v}px`;
     thread.style.paddingBottom = v < 8 ? '0' : '';
   };
-  try { const saved = sessionStorage.getItem(KEY); if (saved) apply(Number(saved)); } catch {}
+  try { const saved = Number(sessionStorage.getItem(KEY)); if (saved >= SNAP) apply(saved); } catch {}
   grip.addEventListener('pointerdown', e => {
     e.preventDefault();
     const startY = e.clientY, startH = thread.getBoundingClientRect().height;
-    grip.setPointerCapture?.(e.pointerId);
+    try { grip.setPointerCapture?.(e.pointerId); } catch { /* no such pointer (a synthetic event) */ }
     const move = ev => apply(startH + (startY - ev.clientY));
     const up = () => {
       grip.removeEventListener('pointermove', move);
-      try { sessionStorage.setItem(KEY, String(thread.getBoundingClientRect().height)); } catch {}
+      const h = thread.getBoundingClientRect().height;
+      // dragged nearly shut: no empty strip, the chat folds (its chevron brings it back at its usual height)
+      if (h < SNAP) {
+        apply(null);
+        try { sessionStorage.removeItem(KEY); } catch {}
+        box.querySelector('.convo-fold')?.click();
+        return;
+      }
+      try { sessionStorage.setItem(KEY, String(h)); } catch {}
     };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', up, { once: true });

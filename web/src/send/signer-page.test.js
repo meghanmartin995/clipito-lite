@@ -136,10 +136,11 @@ describe('the screen of who signs', () => {
     expect(mark.type).toBe('button');
     expect(mark.classList.contains('signpill')).toBe(true);
     expect(mark.querySelector('svg')).not.toBeNull();
-    mark.click(); // nothing drawn yet: it points her to the pad
+    mark.click(); // nothing drawn yet: it takes her to the pad, lit, with no error
     await Promise.resolve();
     expect(client.signDocument).not.toHaveBeenCalled();
-    expect($('#sgError').textContent).toContain('Dibuja tu firma');
+    expect($('#sgPad').classList.contains('sg-ready')).toBe(true);
+    expect($('#sgError').hidden).toBe(true);
     draw();
     agree();
     mark.click();
@@ -176,21 +177,17 @@ describe('the screen of who signs', () => {
     expect($('#sgError').textContent).toContain('Dibuja tu firma');
   });
 
-  test('without a site she taps where to sign', async () => {
+  test('without a site the mark starts at the end of the last page, a tap moves it, and Firmar signs there', async () => {
     const client = await makeClient({ infoExtra: { spot: null } });
     await open({ hash: '#tok', client });
+    expect($('.sg-spot')).not.toBeNull();
+    expect($('.sg-spot').style.top).toBe('86%');
     expect($('#sgTapHint').hidden).toBe(false);
+    $('.sheet .content').dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 10, bubbles: true }));
+    expect($('.sg-spot').style.top).not.toBe('86%');
+    expect($('#sgTapHint').hidden).toBe(true);
     draw();
     agree();
-    $('#sgDone').click();
-    expect(client.signDocument).not.toHaveBeenCalled();
-    // said once: the grey line under the pad, not again in red
-    expect($('#sgTapHint').hidden).toBe(false);
-    expect($('#sgError').hidden).toBe(true);
-    expect(root.textContent.split('Toca en el documento donde quieres firmar')).toHaveLength(2);
-    $('.sheet .content').dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 10, bubbles: true }));
-    expect($('.sg-spot')).not.toBeNull();
-    expect($('#sgTapHint').hidden).toBe(true);
     $('#sgDone').click();
     await waitFor(() => expect(client.signDocument).toHaveBeenCalledTimes(1));
   });
