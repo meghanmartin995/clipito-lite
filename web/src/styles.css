@@ -603,3 +603,17 @@ mark.hit{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 
 /* Borrar conversación only shows with the chat expanded */
 .ask:not(.convo-wide) .convo-top .convo-clear{visibility:hidden}
+/* chat polish: her messages as compact bubbles on the right, the app's questions a touch stronger, lists as lists, even rhythm */
+.ask.has-thread .askthread,.ask .convo-list,.ask.has-thread #askOut{gap:16px}
+.convo-turn{gap:8px}
+.convo-req{width:fit-content;max-width:78%;margin-left:auto;padding:8px 13px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.convo-ans{font-size:14px;line-height:1.55}
+.convo-ans.convo-q{font-weight:500}
+.convo-ans .convo-line{display:block}
+.convo-ans .convo-line + .convo-list-items,.convo-ans .convo-list-items + .convo-line{margin-top:6px}
+.convo-ans .convo-list-items{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-weight:400;color:var(--text)}
+.convo-ans .convo-list-items li{position:relative;padding-left:14px}
+.convo-ans .convo-list-items li::before{content:"";position:absolute;left:2px;top:.62em;width:4px;height:4px;border-radius:50%;background:var(--muted)}
+.convo-ans .convo-list-items + .convo-line{color:var(--muted);font-weight:400}
+.convo-chips{display:flex;flex-wrap:wrap;gap:6px}
+.convo-chips button{height:30px;padding:0 13px;font-size:13px;font-weight:500;border-radius:999px}

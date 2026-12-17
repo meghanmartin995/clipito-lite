@@ -25,6 +25,24 @@ const icon = path => `<svg width="12" height="12" viewBox="0 0 16 16" fill="none
 const PASSING = /^(Leyendo el documento…|Reading the document…)$/;
 
 /* root: the document; stepNames(steps) names the steps as the step bar does; onPage(n) goes to a page. */
+/* An app message with its lines: lines that start with «· » become a list, the others paragraphs (scannable, never one run-on line). */
+function richText(root, el, text) {
+  const lines = String(text ?? '').split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length < 2) { el.textContent = text ?? ''; return el; }
+  el.textContent = '';
+  let list = null;
+  for (const line of lines) {
+    if (line.startsWith('· ')) {
+      if (!list) { list = root.createElement('ul'); list.className = 'convo-list-items'; el.append(list); }
+      const li = root.createElement('li'); li.textContent = line.slice(2); list.append(li);
+    } else {
+      list = null;
+      const span = root.createElement('span'); span.className = 'convo-line'; span.textContent = line; el.append(span);
+    }
+  }
+  return el;
+}
+
 export function createConversationView(root = document, { lang = 'es', stepNames = () => [], cancelledName = () => '', onPage = () => {}, onClear = () => {} } = {}) {
   const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
   const box = root.querySelector('.ask');
@@ -251,7 +269,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     else {
       const p = root.createElement('p');
       p.className = 'convo-ans';
-      p.textContent = note.text;
+      richText(root, p, note.text);
       item.append(p);
     }
     return item;
@@ -262,8 +280,8 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     const item = root.createElement('article');
     item.className = 'convo-turn convo-ask';
     const text = root.createElement('p');
-    text.className = 'convo-ans';
-    text.textContent = asking.text;
+    text.className = 'convo-ans convo-q';
+    richText(root, text, asking.text);
     const chips = root.createElement('div');
     chips.className = 'convo-chips';
     for (const option of asking.options) {

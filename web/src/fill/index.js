@@ -493,6 +493,15 @@ export function startFill(host) {
     a.given = {};
   }
 
+  function acceptOdd(a) {
+    const { key, text } = a.pendingOdd; a.pendingOdd = null; a.hint = '';
+    if (!a.hadSaved) a.given = { ...a.given, [key]: text };
+    else { const next = { ...a.read(), [key]: text }; if (!persist(next)) setTimeout(() => host.toast(NOT_SAVED), 1500); }
+    a.onEach(valuesNow(a));
+    setTimeout(() => view.glowSpots([key], { scroll: true }), 50);
+    askDetail();
+  }
+
   function askDetail(opts = {}) {
     const a = detailAsk;
     if (!a) return;
@@ -536,7 +545,11 @@ export function startFill(host) {
       return;
     }
     const question = a.known.length || a.hadSaved || a.ack ? DETAIL_MISSING[key] : DETAIL_QUESTIONS[key];
-    const buttons = [{ label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(key); a.hint = ''; a.ack = ''; askDetail(); } }, ...leave];
+    const odd = a.pendingOdd?.key === key;
+    if (!odd) a.pendingOdd = null;
+    const buttons = odd
+      ? [{ label: 'Está bien', fn: () => { if (live(a)) acceptOdd(a); } }, { label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.pendingOdd = null; a.skipped.add(key); a.hint = ''; askDetail(); } }]
+      : [{ label: GUIDE_SKIP, fn: () => { if (!live(a)) return; a.skipped.add(key); a.hint = ''; a.ack = ''; askDetail(); } }, ...leave];
     // the first question says that everything can also come at once
     const first = !a.hinted && left.length >= 2 && !a.ack;
     if (first) a.hinted = true;
@@ -591,6 +604,8 @@ export function startFill(host) {
     if (!a) return false;
     if (a.doc && host.doc?.() !== a.doc) { stopDetails({ quiet: true }); return false; }
     const kind = replyKind(text);
+    // «déjalo así», «sí», «está bien» after «la letra no coincide»: the value she typed goes in as it is, and the questions go on
+    if (a.pendingOdd && a.phase === 'missing' && (kind === 'stop' || kind === 'yes' || /^\s*est[aá] bien\b/i.test(text))) { acceptOdd(a); return true; }
     if (a.phase === 'save') {
       if (kind === 'yes') { keepGiven(a); finishDetails(a); return true; }
       if (kind === 'no' || kind === 'skip' || kind === 'stop') { a.hadSaved = true; finishDetails(a); return true; }
@@ -632,7 +647,7 @@ export function startFill(host) {
     const odd = !a.many && !(current in values) && (bad.includes(current) || (current === 'email' && !values.email));
     if (odd && HINTS[current]) {
       a.tries[current] = (a.tries[current] ?? 0) + 1;
-      if (a.tries[current] < 2) { a.hint = HINTS[current]; askDetail(); return true; }
+      if (a.tries[current] < 2) { a.hint = HINTS[current]; a.pendingOdd = { key: current, text: text.trim() }; askDetail(); return true; }
       values = { ...values, [current]: text.trim() };
     }
     if (!Object.keys(values).length) { a.hint = ''; askDetail(); return true; }
