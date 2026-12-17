@@ -126,18 +126,35 @@ export function createFillView(host, root = document) {
      .2 em under the label's baseline, Helvetica's descent is .23 em). When it sits off by more than a third of a line (a Safari on
      the author's Mac drew values one line below their labels, 17 Dec, which no other WebKit did), it is moved back by that much.
      In em, so a zoom keeps it; never on a turned page or a value of several lines. */
+  /* Since 17 Dec it measures the baseline itself: a copy of the span, laid out the same, carries a zero-size mark at the end of
+     its text, and the mark's bottom edge is where the browser put the baseline. The value is moved by however far that is from
+     .2 em above the box's bottom (the label's baseline), so it lands on the line in any browser and with any font metrics;
+     Chrome measures 0 and moves nothing. While the span is being typed in, the last move stays. */
   const settle = span => {
     if (!span.isConnected || span.dataset.kind !== 'gap' || span.classList.contains('multi') || span.classList.contains('cut') || span.style.transform) return;
+    if (root.activeElement === span) return;
+    if (!span.textContent.trim()) { span.style.translate = ''; return; }
     span.style.translate = '';
-    if (!span.textContent.trim() || typeof root.createRange !== 'function') return;
-    const range = root.createRange();
-    range.selectNodeContents(span);
-    const text = range.getBoundingClientRect?.();
-    const box = span.getBoundingClientRect();
-    const em = parseFloat(root.defaultView?.getComputedStyle(span).fontSize) || 0;
-    if (!text?.height || !box.height || !em) return;
-    const off = text.bottom - (box.bottom + 0.03 * em);
-    if (Math.abs(off) > 0.35 * em) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
+    const copy = span.cloneNode(false);
+    copy.removeAttribute('contenteditable');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.style.visibility = 'hidden';
+    copy.style.pointerEvents = 'none';
+    const text = root.createElement('span');
+    text.style.font = 'inherit';
+    text.textContent = span.textContent;
+    const mark = root.createElement('i');
+    mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+    text.append(mark);
+    copy.append(text);
+    span.after(copy);
+    const base = mark.getBoundingClientRect().bottom;
+    const box = copy.getBoundingClientRect();
+    const em = parseFloat(root.defaultView?.getComputedStyle(copy).fontSize) || 0;
+    copy.remove();
+    if (!box.height || !em || !Number.isFinite(base)) return;
+    const off = base - (box.bottom - 0.2 * em);
+    if (Math.abs(off) > 0.5) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
   };
   const settleSoon = span => (root.defaultView?.requestAnimationFrame ?? (f => setTimeout(f, 0)))(() => settle(span));
 
