@@ -559,7 +559,7 @@ export function startFill(host) {
       host.askInBox?.(`${a.hint ? `${a.hint} ` : ''}${DETAIL_LABELS[key]}: ${values[key]}`, [
         { label: DETAILS_KEEP, fn: () => { if (!live(a)) return; a.at += 1; a.hint = ''; askDetail(); } },
       ], opts);
-      host.placeholder?.(DETAIL_PROMPTS[key]);
+      host.placeholder?.(DETAIL_PROMPTS[key], key);
       return;
     }
     if (a.phase === 'date') {
@@ -604,7 +604,7 @@ export function startFill(host) {
     if (first) a.hinted = true;
     // the question on its own line, then what helps with it (muted in the chat): the hint, what was just taken, that all can be pasted
     host.askInBox?.([question, a.hint, a.ack, first ? DETAILS_PASTE_HINT : ''].filter(Boolean).join('\n'), buttons, opts);
-    host.placeholder?.(DETAIL_PROMPTS[key]);
+    host.placeholder?.(DETAIL_PROMPTS[key], key);
   }
 
   /* After a request the details did not take (a question to the box): the same question again, under the answer. */

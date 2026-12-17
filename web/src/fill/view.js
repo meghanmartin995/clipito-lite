@@ -5,6 +5,16 @@ import { fillIn, glow, scrollBehavior } from '../motion/index.js';
 import { CONTACT_FORGET, CONTACTS_TITLE, FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
 import './fill.css';
 
+/* what the browser's autofill calls each detail: Chrome and Safari offer the saved name, address, email and phone; DNI and IBAN have no standard name */
+export const AUTOFILL = {
+  name: { name: 'name', ac: 'name' },
+  dni: { name: 'dni', ac: 'off' },
+  address: { name: 'address', ac: 'street-address' },
+  email: { name: 'email', ac: 'email' },
+  phone: { name: 'tel', ac: 'tel' },
+  iban: { name: 'iban', ac: 'off' },
+};
+
 export const DETAIL_LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
 const EXAMPLES = {
   name: 'Laura Martín Ruiz', dni: '12345678Z', address: 'Calle del Pez 14, 28004 Madrid',
@@ -56,7 +66,7 @@ export function createFillView(host, root = document) {
     : '');
 
   function openDetails({ keys, edit, values, prefill, certificate, saved, contacts = [], onSave, onForget, onCancel, onRemoveContact }) {
-    const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" autocomplete="off"></div>`;
+    const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" name="${AUTOFILL[key].name}" autocomplete="${AUTOFILL[key].ac}"></div>`;
     const title = edit ? 'Tus datos' : keys.length === 1 ? 'Este documento pide 1 dato' : `Este documento pide ${keys.length} datos`;
     const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
     const cert = edit && certificate ? certLine(certificate) : '';

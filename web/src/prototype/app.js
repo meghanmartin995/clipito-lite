@@ -3,6 +3,7 @@ import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
 import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, chatNote, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN, chatLanguage } from '../ask/index.js';
 import { startFill, FILL_EN, FILL_PATTERNS } from '../fill/index.js';
+import { AUTOFILL } from '../fill/view.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
 import { shrinkToFit, findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, buildPdfBytes, prepareExport, compressedSize, drawCompression, plainName, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
@@ -935,7 +936,7 @@ function joinNext(){ const line=$('#nextStep:not([hidden]) .nsline'), card=$('#a
 /* a question of the chat answered with a chip or by typing: the question and her answer stay in the thread, in that order */
 function answered(question,said){ keepAnswers($('#askOut'),{remove:true}); /* an answer above the question goes first, in its place */ chatNote('app',String(question??'').split('\n')[0]); chatNote('me',said); } // the question alone stays in the thread, its hint goes
 /* the field says what the box asks for while it asks for a detail; '' gives the field its own text back */
-let DPROMPT=''; function askPlaceholder(t){ DPROMPT=t||''; if(DPROMPT) $('#askIn').placeholder=DPROMPT; else setMain(); }
+let DPROMPT=''; function askPlaceholder(t,key){ DPROMPT=t||''; const a=AUTOFILL[key], i=$('#askIn'); i.autocomplete=DPROMPT&&a?a.ac:'off'; if(DPROMPT&&a) i.name=a.name; else i.removeAttribute('name'); if(DPROMPT) i.placeholder=DPROMPT; else setMain(); } // while the box asks a detail, the browser offers its saved value
 /* while the box asks for a detail, what is typed is the answer, also while the request that asked waits for it */
 window.addEventListener('submit',e=>{ if(e.target.id!=='askForm'||!fx?.askingDetails()) return; const v=$('#askIn').value.trim(); if(!v) return; const qe=$('#askOut .guide .anstext'), q=qe?.dataset.text??qe?.textContent??''; if(!fx.takeDetail(v)) return; /* not an answer: the box answers it and asks again */ e.preventDefault(); e.stopImmediatePropagation(); $('#askIn').value=''; $('#askIn').dispatchEvent(new Event('input',{bubbles:true})); answered(q,v); },true);
 /* while the field map reads the document (a few seconds): a line in the box, gone when the map comes back unless something replaced it */
