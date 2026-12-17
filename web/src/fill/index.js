@@ -158,6 +158,9 @@ export function startFill(host) {
       const added = more.map(spot => ({ ...spot, value: before.find(f => f.id === spot.id)?.value || spot.value }));
       fills[page.id] = [...fillSpots(spots.filter(spot => keep(page, spot)), next, before, date), ...theirs, ...others, ...added];
     }
+    // only the values that change come in with the typing animation: Sí to the date adds the date, it does not type the rest again
+    const was = new Map(Object.values(doc.fills ?? {}).flat().map(f => [f.id, f.value]));
+    const changed = new Set(Object.values(fills).flat().filter(f => !isBlank(f.value) && was.get(f.id) !== f.value).map(f => f.key));
     const lacking = Object.values(fills).flat().some(f => !f.theirs && isBlank(f.value) && !doc.skipped?.includes(f.key));
     const cut = lacking ? null : firstCut(fills, textWidth);
     host.change(S => {
@@ -166,7 +169,7 @@ export function startFill(host) {
       S.filledAt = Date.now();
       if (S.stage === 'fill') S.stage = 'sign';
     }, lacking ? 'Rellenado' : cut ? filledTooLong(cut.key) : 'Rellenado con tus datos', cut ? goToCut : undefined);
-    view.typeIn();
+    view.typeIn(changed);
     if (lacking && !quiet) setTimeout(host.toMissing, 500);
   }
 

@@ -226,8 +226,9 @@ export function createFillView(host, root = document) {
   }
 
   /* The filled spots come in one after another. */
-  function typeIn() {
-    fillIn(root.querySelectorAll('#pages .fillspot'));
+  function typeIn(keys = null) {
+    const spots = [...root.querySelectorAll('#pages .fillspot')];
+    fillIn(keys ? spots.filter(spot => keys.has(spot.dataset.k)) : spots);
   }
 
   /* A brief glow on the spots of some details. */
