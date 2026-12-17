@@ -1,106 +1,131 @@
 {
- "duration": 96.1,
+ "duration": 91.06,
  "gif": {
-  "start": 32.6,
-  "length": 10.21
+  "start": 13.2,
+  "length": 14
  },
  "steps": [
   {
-   "step": "1 Abrir el contrato",
-   "t": 0.7
+   "step": "Abrir un PDF",
+   "t": 5.9
   },
   {
-   "step": "2 Rellenar por mí",
-   "t": 4.7
+   "step": "Rellenar por mí",
+   "t": 8.7
   },
   {
-   "step": "2 Firmar por mí",
-   "t": 17.6
+   "step": "Pegar los datos",
+   "t": 13.2
   },
   {
-   "step": "3 Una frase",
-   "t": 28.4
+   "step": "Rellenado",
+   "t": 24.3
   },
   {
-   "step": "4 Enviar",
-   "t": 45.1
+   "step": "Firmar",
+   "t": 30.4
   },
   {
-   "step": "4 Firma en el móvil",
-   "t": 62.3
+   "step": "Enviar",
+   "t": 42.7
   },
   {
-   "step": "4 Aviso «ha firmado»",
-   "t": 69.7
+   "step": "Quien firma",
+   "t": 52.3
   },
   {
-   "step": "4 Registro de firma",
-   "t": 75.1
+   "step": "Ha firmado",
+   "t": 62.5
   },
   {
-   "step": "5 Descargar",
-   "t": 81.3
+   "step": "Descargar",
+   "t": 65.6
   },
   {
-   "step": "6 Pregunta",
-   "t": 85.9
+   "step": "Más",
+   "t": 69.5
   }
  ],
  "captions": [
   {
-   "text": "Abre el contrato del trastero",
-   "start": 0.72,
-   "end": 4.72
+   "text": "Abre un PDF de tu ordenador",
+   "start": 5.9,
+   "end": 8.66
   },
   {
-   "text": "Rellena con tus datos",
-   "start": 4.72,
-   "end": 17.56
+   "text": "«Rellenar por mí» abre el chat",
+   "start": 8.66,
+   "end": 10.23
   },
   {
-   "text": "Firma en su línea",
-   "start": 17.56,
-   "end": 28.44
+   "text": "Pregunta de qué lado firmas",
+   "start": 10.23,
+   "end": 13.16
   },
   {
-   "text": "Una frase hace los pasos",
-   "start": 28.44,
-   "end": 39.01
+   "text": "Pega tus datos como los tengas",
+   "start": 13.16,
+   "end": 18.29
   },
   {
-   "text": "Una orden común la planean reglas, sin IA",
-   "start": 39.01,
-   "end": 45.09
+   "text": "Lo que falta, lo pregunta",
+   "start": 18.29,
+   "end": 24.34
   },
   {
-   "text": "Envíalo a quien tiene que firmar",
-   "start": 45.09,
-   "end": 61.88
+   "text": "Cada dato va a su línea",
+   "start": 24.34,
+   "end": 30.36
   },
   {
-   "text": "La otra persona firma en el móvil, sin cuenta",
-   "start": 62.32,
-   "end": 69.7
+   "text": "Te pregunta si lo firmas o lo envías",
+   "start": 30.36,
+   "end": 33.1
+  },
+  {
+   "text": "Firma con el ratón",
+   "start": 33.1,
+   "end": 37.94
+  },
+  {
+   "text": "La firma va a su línea",
+   "start": 37.94,
+   "end": 42.71
+  },
+  {
+   "text": "Envía un enlace a quien tiene que firmar",
+   "start": 42.71,
+   "end": 52.21
+  },
+  {
+   "text": "Quien firma abre el enlace, sin cuenta",
+   "start": 52.3,
+   "end": 59.09
+  },
+  {
+   "text": "Acepta y firma",
+   "start": 59.09,
+   "end": 62.54
   },
   {
    "text": "Te avisa cuando ha firmado",
-   "start": 69.74,
-   "end": 75.1
-  },
-  {
-   "text": "Al final va el registro de firma",
-   "start": 75.1,
-   "end": 81.28
+   "start": 62.48,
+   "end": 65.63
   },
   {
    "text": "Descarga el PDF firmado",
-   "start": 81.28,
-   "end": 85.86
+   "start": 65.63,
+   "end": 69.51
   },
   {
-   "text": "Pregunta y responde con la cita",
-   "start": 85.86,
-   "end": 95.5
+   "text": "En + hay más: plumas, resaltador, sello",
+   "start": 69.51,
+   "end": 77.11
+  },
+  {
+   "text": "Elige el color y resalta",
+   "start": 77.11,
+   "end": 82.81
   }
  ]
 }
