@@ -30,7 +30,7 @@ export const rewrites = c => c.format === 'pdf' && Boolean(c.pageNumbers || c.wa
    preview(level, before, after) (optional: draws the close-up before and after compressing on two canvases; Promise<{ smaller }>),
    certificate() (optional: the holder of the certificate saved in this browser, '' with none), signExport(choice) (optional: signs with it
    once the window is closed, Promise<result | null>), signedHere() (optional: the document is already signed with that certificate as it is,
-   so Firma digital starts unticked and the download is that signed PDF) }.
+   so Firma digital starts ticked and the download is that signed PDF) }.
    choice: { format: 'pdf' | 'jpg' | 'png' | 'docx' | 'txt' | 'md' | 'html' | 'record', pages: 'all' | 'current' | 'selected' | 'range',
    range (0-based indexes), dpi, compress ('' | 'low' | 'medium' | 'high'), pageNumbers, watermark, password, locked, gov ('' or MB),
    searchable, certificate, split ([{ label, pages }] or null) }.
