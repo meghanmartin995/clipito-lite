@@ -367,8 +367,12 @@ test('a click on the line of underscores signs too, and settles the side: the ot
   await openPdf(page, LEASE);
   await sitesRead(page);
   const sheet = page.locator('#pages .sheet').nth(1);
-  const landlord = await sheet.locator('.pdftext span').filter({ hasText: /^_{10,}$/ }).first().boundingBox();
+  const underscores = sheet.locator('.pdftext span').filter({ hasText: /^_{10,}$/ }).first();
+  let landlord;
   await expect(async () => {
+    // measured again on each try: WebKit can still be moving the page when the sites are read
+    await underscores.scrollIntoViewIfNeeded();
+    landlord = await underscores.boundingBox();
     await page.mouse.click(landlord.x + landlord.width / 2, landlord.y + landlord.height / 2);
     await expect(page.locator('#pages .pl-sig')).toHaveCount(1, { timeout: 1000 });
   }).toPass({ timeout: 10_000 });
