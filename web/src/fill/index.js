@@ -990,3 +990,4 @@ export function startFill(host) {
     },
   };
 }
+export { AUTOFILL } from './view.js';

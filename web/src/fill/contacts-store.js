@@ -1,7 +1,7 @@
 /* What the guided fill keeps in this browser (#224), in IndexedDB: the other party's details as contacts, the values that repeat per
    document template (price per night, deposit) and the field map of each document. Nothing of it leaves the browser; Olvidar clears
    it. Without IndexedDB (a private window that refuses it) it lasts for the visit, in memory. */
-import { openIdb, timed } from '../files/idb.js';
+import { openIdb, timed } from '../idb.js';
 
 const DB_NAME = 'clipito-fill';
 const DB_VERSION = 1;

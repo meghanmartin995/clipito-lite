@@ -1,5 +1,5 @@
 /* IndexedDB access for saved files. Infrastructure: no business rules. */
-import { openIdb, timed } from './idb.js';
+import { openIdb, timed } from '../idb.js';
 const DB_NAME = 'clipito';
 const DB_VERSION = 3;
 const FILES = 'files';

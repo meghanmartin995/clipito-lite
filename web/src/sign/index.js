@@ -673,3 +673,5 @@ export { keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany } f
 /* Dibujar, Resaltar, Tapar and Tachar: what the page shows of a mark and the drawing of a new one (marks.js, draw.js). */
 export { isMark, markHTML, markStyle, MARK_KINDS } from './marks.js';
 export { drawMark } from './draw.js';
+export { installCursors, setHighlightColor, setInkColor, buttonImage } from './cursors.js';
+export { HL_COLORS, hlRgba, INK_COLORS } from './marks.js';

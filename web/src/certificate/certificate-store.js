@@ -4,7 +4,7 @@
    it is the first of the list with the id 'current', so nothing is moved or rewritten and an older tab still finds it.
    The record 'chosen' names the certificate used last. */
 import { storageFailed } from './errors.js';
-import { openIdb, timed } from '../files/idb.js';
+import { openIdb, timed } from '../idb.js';
 
 const DB_NAME = 'clipito-certificate';
 const DB_VERSION = 1;
