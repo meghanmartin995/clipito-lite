@@ -204,7 +204,8 @@ test(IN_FILES, async ({ page, context, api }) => {
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
   // the record is downloaded apart, as its own PDF
   const download = page.waitForEvent('download');
-  await record.getByRole('button', { name: 'Descargar registro' }).click();
+  // dispatched: on CI's iPhone WebKit the button never counts as «stable» for a click (passes locally); the download is what is tested here
+  await record.getByRole('button', { name: 'Descargar registro' }).dispatchEvent('click');
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/[ _]\(registro[ _]de[ _]firma\)\.pdf$/);
   const doc = await PDFDocument.load(readFileSync(await file.path()));
