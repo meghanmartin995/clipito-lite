@@ -326,7 +326,7 @@ function openDoc(key){
   { let mine=true; const stop=()=>{ mine=false; }; ['wheel','touchstart','keydown','pointerdown'].forEach(e=>addEventListener(e,stop,{once:true,capture:true}));
     const top=()=>{ if(!mine) return; const ps=$('#pages'); if(ps) ps.scrollTop=0; window.scrollTo?.(0,0); };
     top(); requestAnimationFrame?.(top); [300,800,1500,2500,4000].forEach(t=>setTimeout(top,t)); } /* a document always opens on its first page, even when reading it later moves the view; her own scroll or click wins */
-  if(isReal()) fx?.scan(S.pages).then(moved=>{ if(isReal()){ if(moved) render(); setMain(); fx.prepare(); } });
+  if(isReal()) fx?.scan(S.pages).then(moved=>{ if(typeof document==='undefined') return; /* the page went away while it scanned */ if(isReal()){ if(moved) render(); setMain(); fx.prepare(); } });
 }
 let fillOnce=false;
 function validId(v){ v=v.toUpperCase().replace(/[\s-]/g,''); const m=v.match(/^([XYZ]?)(\d{7,8})([A-Z])$/); if(!m) return false; const n=+(({X:'0',Y:'1',Z:'2'}[m[1]]||'')+m[2]); return 'TRWAGMYFPDXBNJZSQVHLCKE'[n%23]===m[3]; }

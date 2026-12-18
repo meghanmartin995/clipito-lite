@@ -250,7 +250,7 @@ test('the ask box gets who signed and when, so «¿ha firmado Laura?» can be an
   api.replyAsk(answer('Sí, Laura firmó el documento.'));
   await askBox(page).fill('¿Ha firmado Laura?');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
-  await expect(page.locator('#askOut').getByText('Sí, Laura firmó el documento.')).toBeVisible();
+  await expect(page.locator('.ask').getByText('Sí, Laura firmó el documento.').filter({ visible: true }).first()).toBeVisible(); // in the thread (the answer card is its hidden twin)
   const [call] = api.callsTo('POST', '/api/ask');
   const text = call.body.note;
   // with the pages, the state of this document's send as a note: to whom, when, and when she signed (the API puts it after the pages)

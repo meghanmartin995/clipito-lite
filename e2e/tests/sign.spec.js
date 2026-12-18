@@ -449,7 +449,7 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   // a button, not a label: a purple paper sticky note (a gradient of the accent), dark ink text, no pen icon, a hand cursor
   const look = await flag.evaluate(el => {
     const c = getComputedStyle(el), pen = el.querySelector('svg');
-    return { bg: c.backgroundImage, fg: c.color, cursor: c.cursor, pen: Boolean(pen && getComputedStyle(pen).display !== 'none') };
+    return { bg: getComputedStyle(el, '::before').backgroundImage, fg: c.color, cursor: c.cursor, pen: Boolean(pen && getComputedStyle(pen).display !== 'none') };
   });
   expect(look).toEqual({ bg: 'linear-gradient(rgb(185, 179, 255) 0%, rgb(164, 156, 247) 100%)', fg: 'rgb(31, 26, 92)', cursor: 'pointer', pen: false });
   await expect(page.locator('#rail .signtab')).toHaveCount(0); // the thumbnails draw the PDF, never the preview
