@@ -153,8 +153,8 @@ test('a PDF with a password asks for it again after a reload, with a lock on its
   const dialog = page.getByRole('dialog');
   const typePassword = async () => {
     await expect(dialog.getByRole('heading')).toHaveText('Este PDF tiene contraseña');
-    await dialog.getByLabel('Contraseña').fill('tortilla2026');
-    await dialog.getByLabel('Contraseña').press('Enter'); // Enter opens it
+    await dialog.getByLabel('Contraseña', { exact: true }).fill('tortilla2026');
+    await dialog.getByLabel('Contraseña', { exact: true }).press('Enter'); // Enter opens it
     await expect(dialog).toBeHidden();
   };
   await openApp(page);

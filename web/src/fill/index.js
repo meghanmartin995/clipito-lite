@@ -331,6 +331,8 @@ export function startFill(host) {
     },
     answer: (text, list) => fields.answer({ answer: text, fields: list, today: new Date().toISOString().slice(0, 10) }),
     today: () => new Date(),
+    // what the document holds now: a blank filled since the guide started (the date asked after the details) is not asked again
+    values: () => (guided && guidedDoc === host.doc() ? currentValues(guided) : {}),
     // Done or stopped is kept with the document: a reload never starts the questions again, only «rellénalo» does.
     ended: how => {
       if (!guidedDoc) return;

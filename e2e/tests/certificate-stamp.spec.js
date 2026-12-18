@@ -54,7 +54,7 @@ async function open(page, path) {
   await page.locator('#fileIn').setInputFiles(path);
   if (password) {
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Contraseña').fill(password);
+    await dialog.getByRole('textbox', { name: /^Contraseña/ }).fill(password);
     await dialog.getByRole('button', { name: 'Abrir' }).click();
   }
   await expect(thumbnails(page).first()).toBeVisible({ timeout: 15_000 });

@@ -9,6 +9,8 @@
 .ask .convo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 /* before the first step the box is the thing to look at: the same ring as when it has the focus */
 .ask.first .askform,.ask.asking .askform{box-shadow:0 0 0 1px var(--accent),0 12px 32px -8px rgba(0,0,0,.55)}
+/* with the focus it still gains the outer ring, so the keyboard focus shows on top of that look (WCAG 2.4.7) */
+.ask.first:not(.has-thread) .askform:focus-within,.ask.asking:not(.has-thread) .askform:focus-within{box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-ring),0 12px 32px -8px rgba(0,0,0,.55)}
 /* touch screens: 44 px tap areas and a 16 px field (iOS does not zoom), with the same look; desktop is unchanged */
 @media (pointer:coarse){
   .ask .askform input{font-size:16px;height:44px;margin:-6px 0}

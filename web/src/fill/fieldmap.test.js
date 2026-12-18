@@ -27,6 +27,15 @@ const booking = () => [
 ];
 
 describe('answers', () => {
+  test('an amount written with a thousands point, as in Spain, is read («5.445 €», «5.445,00 €»)', () => {
+    const invoice = [E('t', 'total', 'doc', 'Importe total')];
+    for (const answer of ['5.445 €', '5.445,00 €', '5445 €', '1.200.000 euros']) {
+      expect(parseAnswer(answer, invoice, { today, current: ['t'] }).values.t).toBe(answer.startsWith('1.200') ? '1200000,00' : '5445,00');
+    }
+    expect(fits('total', '5.445,00')).toBe(true);
+    expect(fits('total', '5.44.5')).toBe(false);
+  });
+
   test('one natural answer fills the guest, the dates and the price', () => {
     const { values } = parseAnswer('es para Ana López, 12345678Z, del 23 al 27 de diciembre a 90 la noche', booking(), { today });
     expect(values).toEqual({ n: 'Ana López', d: '12345678Z', i: '23/12/2026', o: '27/12/2026', p: '90,00' });
@@ -261,5 +270,21 @@ describe('contacts and templates', () => {
     const saved = templateFrom(booking(), { p: '90,00', dep: '200,00', n: 'Ana' });
     expect(saved).toEqual({ price: '90,00', deposit: '200,00' });
     expect(fillFromTemplate(booking(), saved, { p: '95,00' })).toEqual({ dep: '200,00' });
+  });
+});
+
+describe('party wording', () => {
+  test('«otra parte» takes «la»: «¿IBAN de la otra parte?», never «del otra parte»', async () => {
+    const { nextQuestion } = await import('./fieldmap.js');
+    const entries = [{ id: 'i', owner: 'other_party', party: 'otra parte', field: 'iban', label: 'IBAN' }];
+    expect(nextQuestion(entries, {}, new Set()).text).toBe('¿IBAN de la otra parte?');
+  });
+});
+
+describe('iban answers', () => {
+  test('an IBAN answer fills the IBAN asked, in groups or all together, and is never read as a phone', () => {
+    const e = [{ id: 'i', owner: 'other_party', party: 'otra parte', field: 'iban', label: 'IBAN' }, { id: 'p', owner: 'other_party', party: 'otra parte', field: 'phone', label: 'Teléfono' }];
+    expect(parseAnswer('ES91 2100 0418 4502 0005 1332', e, { current: ['i'] }).values).toEqual({ i: 'ES91 2100 0418 4502 0005 1332' });
+    expect(parseAnswer('es9121000418450200051332', e, { current: ['i'] }).values).toEqual({ i: 'ES9121000418450200051332' });
   });
 });

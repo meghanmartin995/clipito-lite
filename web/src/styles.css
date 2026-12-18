@@ -459,6 +459,10 @@ svg{flex:none}
 .ask.has-thread #askOut .answer > .ansbody{overflow:visible}
 .ask.has-thread #askOut .ansx{display:none}
 .ask #askOut .answer.convo-dup{display:none}
+/* the answer shown in the thread keeps its meta row (IA label and thumbs) right under it */
+.ask.has-thread #askOut .answer.convo-dup.convo-meta{display:block;padding:0}
+.ask.has-thread #askOut .answer.convo-meta > :not(.ansmeta){display:none}
+.ask.has-thread #askOut .answer.convo-meta > .ansmeta{margin-top:-8px}
 .ask.has-thread .answer.guide .guidebtns{margin-top:8px}
 .convo-turn{display:grid;gap:6px}
 .convo-turn p{margin:0;max-width:64ch;overflow-wrap:anywhere}

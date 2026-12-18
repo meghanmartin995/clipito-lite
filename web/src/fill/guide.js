@@ -20,7 +20,7 @@ const notAnswer = (text, folded) => /[?¿]/.test(text) || COMMAND.test(folded);
 
 /* host: { ask(text, buttons): shows a question in the box with buttons [{ label, fn }]; say(text): a line in the box; apply(values, message):
    puts { id: value } in the document as one change; remember(contact, template): keeps them in this browser; answer(text, fields): the
-   API's reading of an answer, { ok, values }; today(): Date } */
+   API's reading of an answer, { ok, values }; today(): Date; values(): optional, { id: value } the document holds now } */
 export function createGuide(host) {
   let state = null;
 
@@ -56,6 +56,10 @@ export function createGuide(host) {
       state.current = { kind: 'side' };
       show(sideQuestion(state.side), sideButtons(state.side));
       return true;
+    }
+    // what the document got since the guide started (the person's details, the date of «¿Pongo la fecha de hoy?»): never asked again
+    for (const [id, value] of Object.entries(host.values?.() ?? {})) {
+      if (String(state.values[id] ?? '').trim() === '' && String(value ?? '').trim() !== '') state.values[id] = value;
     }
     const question = nextQuestion(state.entries, state.values, state.skipped);
     if (!question) { finish(); return false; }

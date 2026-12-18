@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { test, expect, answer } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
-import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature } from '../fixtures/app.js';
+import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature, detailAsk } from '../fixtures/app.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  await expect(ask).toHaveCount(0);
+}
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
@@ -25,6 +32,7 @@ async function signedByMe(page) {
   await openApp(page);
   await openPdf(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await drawSignature(page);

@@ -48,7 +48,9 @@ const SKIP = /^(Saltar|Omitir|No lo sé|Skip)$/i;
 
 /* What a question asks for. Order matters: the specific ones first. */
 const CONCEPTS = [
-  ['representante', /representante|en nombre de/i],
+  ['dni', /^(No lo he entendido\. )?¿(El )?(DNI|NIE|NIF)\b/i], // «¿DNI del representante?» asks a DNI, not a name
+  ['quien', /\(nombre y DNI\)/i], // «¿Quién es el cliente? (nombre y DNI)»: both, in one answer
+  ['representante', /representante|representad[oa] por|en nombre de/i],
   ['iban', /IBAN|n[uú]mero de cuenta|cuenta bancaria/i],
   ['titular', /titular/i],
   ['afiliacion', /seguridad social|afiliaci/i],
@@ -67,7 +69,7 @@ const CONCEPTS = [
   ['total', /\btotal\b/i],
   ['importe', /importe|precio|cu[aá]nto (cuesta|vale|pagas)/i],
   ['puesto', /puesto|cargo/i],
-  ['numero', /n[uú]mero (de (la )?(factura|proforma))?\s*\??$/i],
+  ['numero', /n[uú]mero( de (la )?(factura|proforma))?\s*\??$/i],
   ['concepto', /concepto|qu[eé] servicio/i],
   ['relacion', /relaci[oó]n|parentesco/i],
   ['documentacion', /documentaci[oó]n|qu[eé] (va a )?recoger/i],
@@ -77,7 +79,7 @@ const CONCEPTS = [
   ['sino', /bolet[ií]n|imagen|lesi[oó]n|alergia/i],
   ['ciudad', /ciudad|localidad|d[oó]nde se firma|lugar/i],
   ['fecha', /fecha|cu[aá]ndo|qu[eé] d[ií]a/i],
-  ['nombre', /nombre|c[oó]mo te llamas|apellidos/i],
+  ['nombre', /nombre|c[oó]mo te llamas|apellidos|^¿Qui[eé]n es (el|la) /i],
 ];
 const conceptOf = text => CONCEPTS.find(([, re]) => re.test(text))?.[0] ?? null;
 
@@ -89,10 +91,11 @@ const PROFILE = {
   importe: '4.500 €', iva: '945 €', total: '5.445 €', salario: '24.000 €', puesto: 'Auxiliar administrativo', numero: 'P-2026-014',
   concepto: 'Diseño de cartelería', relacion: 'Hermano', documentacion: 'Informe médico', expone: 'Que soy vecina del municipio.',
   solicita: 'Un certificado de empadronamiento.', razon: 'Ferrer Diseño, S.L.', sino: 'Sí', ciudad: 'Valencia', fecha: '17/12/2026',
+  quien: 'Lucía Ferrer Gómez, 00000001R',
 };
 const OTHER = {
   ...PROFILE, nombre: 'Andrés Soto Ruiz', dni: '00000002W', domicilio: 'Avenida del Puerto 3, 41001 Sevilla', correo: 'andres.soto@ejemplo.es',
-  telefono: '622 333 444', razon: 'Soto Logística, S.L.', titular: 'Andrés Soto Ruiz',
+  telefono: '622 333 444', razon: 'Soto Logística, S.L.', titular: 'Andrés Soto Ruiz', quien: 'Andrés Soto Ruiz, 00000002W',
 };
 /* The «paste it all» answer, messy as people paste it. */
 const MESSY = 'lucia ferrer gomez , dni 00000001r // vivo en c/ mayor 8 2ºB valencia 46001 - tlf 611222333 '
@@ -162,7 +165,17 @@ async function talk(page, doc) {
   for (let step = 0; step < 40; step++) {
     let now = null;
     try {
-      await expect.poll(async () => { now = await latest(page); return now.text && keyOf(now) !== last; }, { timeout: 10_000 }).toBe(true);
+      // the question just answered stays in the thread as a line without chips (its first line): that is not a new message
+      const echo = m => !m.chips.length && Boolean(log.at(-1)?.q?.startsWith(m.text));
+      // and a message is read once it holds still (its chips can come a moment after its text)
+      let seen = '';
+      await expect.poll(async () => {
+        now = await latest(page);
+        const fresh = Boolean(now.text) && keyOf(now) !== last && !echo(now);
+        const still = fresh && keyOf(now) === seen;
+        seen = fresh ? keyOf(now) : '';
+        return still;
+      }, { timeout: 10_000, intervals: [250] }).toBe(true);
     } catch {
       issues.push(step === 0 ? 'no message after «Rellenar por mí»' : `stuck after answering «${log.at(-1)?.q}» (same message, or none, for 10 s)`);
       break;

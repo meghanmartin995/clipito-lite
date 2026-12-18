@@ -115,6 +115,15 @@ describe('netlify', () => {
     expect(csp).not.toContain("'unsafe-eval'");
   });
 
+  it('ninguna página lleva un script en línea, que la CSP bloquea', () => {
+    for (const page of ['web/index.html', 'web/app/index.html', 'web/firmar/index.html', 'web/ver/index.html', 'web/legal.html', 'web/privacidad.html', 'web/condiciones.html', 'web/cookies.html']) {
+      let html;
+      try { html = readFileSync(resolve(root, page), 'utf8'); } catch { continue; }
+      const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(([, attrs, body]) => !/\bsrc=/.test(attrs) && body.trim());
+      expect(inline.map(([tag]) => `${page}: ${tag.slice(0, 80)}`)).toEqual([]);
+    }
+  });
+
   it('la CSP no nombra a Google', () => {
     const csp = header('Content-Security-Policy');
     expect(csp).not.toMatch(/google|gstatic/i);

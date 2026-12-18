@@ -6,7 +6,7 @@ import { askBox, openApp, openPdf } from '../fixtures/app.js';
    only with the menu open or the focus on + (WCAG 2.1.4, #240), and never fires while the person types. */
 const ROWS = [
   { name: 'Firma', key: 'f', dialog: 'Tu firma' },
-  { name: 'Iniciales', key: 'i', dialog: 'Tu firma' },
+  { name: 'Iniciales', key: 'i', dialog: 'Tus iniciales' },
   { name: 'Firma digital', key: 'd', placing: 'la firma digital' },
   { name: 'Sello de empresa', key: 'e', dialog: 'Sello de empresa' },
   { name: 'Texto', key: 't', placing: 'el texto' },

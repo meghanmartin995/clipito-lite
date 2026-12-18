@@ -1,6 +1,13 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp } from '../fixtures/app.js';
+import { drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp, detailAsk } from '../fixtures/app.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  await expect(ask).toHaveCount(0);
+}
 
 /* The code to sign: who sends asks for a code to Laura's mobile; Laura types it before she sees the document. */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
@@ -14,6 +21,7 @@ async function signedByMe(page) {
   await openApp(page);
   await openPdf(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await drawSignature(page);
@@ -23,12 +31,18 @@ async function signedByMe(page) {
 
 const lookAtTheSend = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
-test('without keys for SMS or email, Enviar has no code row', async ({ page }) => {
+test('without keys for SMS or email, the code row shows but no code is asked for', async ({ page, api }) => {
   await signedByMe(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Enviar', () => expect(dialog).toBeVisible({ timeout: 2000 }));
-  await expect(dialog.getByLabel('Quién firma')).toBeVisible();
-  await expect(dialog.getByText('Pedir un código para firmar')).toBeHidden();
+  await dialog.getByLabel('Quién firma').fill('Laura');
+  // the option always shows and can be ticked; without a provider switched on the link goes without a code
+  const ask = dialog.getByLabel('Pedir un código para firmar');
+  await expect(ask).not.toBeChecked();
+  await ask.check();
+  await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
+  await expect(dialog.getByLabel('Enlace para firmar')).toHaveValue(/\/firmar\/#\S+/);
+  expect(api.callsTo('POST', '/api/sign-requests/sender/code')).toHaveLength(0);
 });
 
 test('the sender asks for a code by SMS and Laura types it before signing', async ({ page, context, api }) => {

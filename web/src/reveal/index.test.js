@@ -27,4 +27,17 @@ describe('the eye on password fields', () => {
     document.querySelector('.reveal-btn').click();
     expect(sent).toBe(0);
   });
+
+  test('a field focused before the eye is added keeps the focus', async () => {
+    document.body.innerHTML = '<form></form>';
+    const stop = setupReveal(document);
+    const input = document.createElement('input');
+    input.type = 'password';
+    document.querySelector('form').append(input);
+    input.focus();
+    await new Promise(r => setTimeout(r, 0));
+    expect(input.parentElement.classList.contains('reveal-wrap')).toBe(true);
+    expect(document.activeElement).toBe(input);
+    stop();
+  });
 });

@@ -271,7 +271,7 @@ export const validId = value => {
 };
 
 const DATE = /^\d{2}\/\d{2}\/\d{4}$/;
-const MONEY = /^\d+([.,]\d{1,2})?$/;
+const MONEY = /^(?:\d{1,3}(?:\.\d{3})+|\d+)([.,]\d{1,2})?$/; // 90, 90,50, 5.445, 5.445,00
 
 /* True when a value has the shape of its field (the same rule as value_fits of the API): a value never goes into a spot of another type. */
 export function fits(field, value) {
@@ -300,7 +300,7 @@ const parseDate = text => {
 };
 export const money = n => n.toFixed(2).replace('.', ',');
 const amount = text => {
-  const m = /(\d+(?:[.,]\d{1,2})?)/.exec(String(text ?? '').replace(/(\d)\.(\d{3})\b/g, '$1$2'));
+  const m = /(\d+(?:[.,]\d{1,2})?)/.exec(String(text ?? '').replace(/(\d)\.(?=\d{3}\b)/g, '$1'));
   return m ? Number(m[1].replace(',', '.')) : null;
 };
 const monthOf = word => {
@@ -423,7 +423,11 @@ export function parseAnswer(text, entries, { today = new Date(), current = [] } 
   const passport = /pasaporte\s*(?:n(?:º|o|um)?\.?\s*)?([A-Za-z0-9]{6,12})/i.exec(raw)?.[1];
   put(open('dni')[0], ids[0] ?? passport?.toUpperCase());
   put(open('email')[0], /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(raw)?.[0]);
-  const phone = [...raw.matchAll(/(?:^|[^\d/])(\+?\d[\d ]{7,14}\d)(?![\d/])/g)].map(m => m[1].trim()).find(p => {
+  // an IBAN, typed in groups of four or all together: «ES91 2100 0418 4502 0005 1332»; its digits are never a phone
+  const iban = /\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?)\b/i.exec(raw)?.[1];
+  if (iban) put(open('iban')[0], iban.toUpperCase().replace(/\s+/g, ' '));
+  const noIban = iban ? raw.replace(iban, ' ') : raw;
+  const phone = [...noIban.matchAll(/(?:^|[^\d/])(\+?\d[\d ]{7,14}\d)(?![\d/])/g)].map(m => m[1].trim()).find(p => {
     const digits = p.replace(/\D/g, '');
     return digits.length >= 9 && digits.length <= 12 && !ids.some(id => id.includes(digits));
   });
@@ -476,7 +480,7 @@ export function parseAnswer(text, entries, { today = new Date(), current = [] } 
   // What only the question asked can take: a bare number, a yes or no, or the whole answer as free text.
   for (const entry of asked) {
     if (values[entry.id] !== undefined) continue;
-    if (['price', 'deposit', 'total'].includes(entry.field) && /^\d+([.,]\d{1,2})?\s*(€|euros?)?$/.test(t)) put(entry, money(amount(t)));
+    if (['price', 'deposit', 'total'].includes(entry.field) && /^(?:\d{1,3}(?:\.\d{3})+|\d+)([.,]\d{1,2})?\s*(€|euros?)?$/.test(t)) put(entry, money(amount(t)));
     else if (entry.field === 'nights' && /^\d{1,3}$/.test(t)) put(entry, t);
     else if (entry.field === 'count' && /^\d{1,2}$/.test(t)) put(entry, t);
     else if (entry.field === 'supplement' && asked.length === 1) put(entry, /^(si|sí|vale|ok)\b/i.test(t) ? 'Sí' : /^no\b/.test(t) ? 'No' : raw);
@@ -521,7 +525,7 @@ export function derive(entries, values) {
 
 const SHORT = { name: 'nombre', dni: 'DNI', address: 'domicilio', email: 'correo', phone: 'teléfono', iban: 'IBAN' };
 const listOf = list => { const words = [...new Set(list)]; return words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words.at(-1)}` : words[0]; };
-const article = role => (/a$/.test(role) && !/(huesped|cliente|ocupante|paciente)$/.test(fold(role)) ? 'la' : 'el');
+const article = role => (/(a|\bparte)$/.test(role) && !/(huesped|cliente|ocupante|paciente)$/.test(fold(role)) ? 'la' : 'el');
 
 /* The entries still to ask: the other party's and the booking's without a value, not skipped, and the person's own when the map was
    not sure (they are asked instead of guessed). Derived fields are not asked while what they come from can still be answered. */

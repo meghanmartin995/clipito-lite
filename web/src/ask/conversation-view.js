@@ -118,12 +118,17 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     toggle.innerHTML = icon(wide ? ICONS.reduce : ICONS.expand);
   }
 
-  // The last answer on screen that the thread already holds as a turn: hidden, so it does not show twice.
+  // The last answer on screen that the thread already holds as a turn: hidden, so it does not show twice. When that turn is
+  // the last message of the thread, the card keeps only its meta row (the IA label and the thumbs, AI Act art. 50.1) right
+  // under it, so every answer still says that an AI wrote it.
   function markShown() {
     const lastAnswer = turns.at(-1)?.answer?.text ?? '';
+    const lastShown = list.lastElementChild?.querySelector(':scope > .convo-ans:not(.convo-done)')?.textContent ?? '';
     for (const card of out?.querySelectorAll(':scope > .answer') ?? []) {
       const text = card.querySelector('.anstext')?.textContent ?? '';
-      card.classList.toggle('convo-dup', !!lastAnswer && text === lastAnswer && !card.classList.contains('guide'));
+      const dup = !!lastAnswer && text === lastAnswer && !card.classList.contains('guide');
+      card.classList.toggle('convo-dup', dup);
+      card.classList.toggle('convo-meta', dup && lastShown === lastAnswer && Boolean(card.querySelector(':scope > .ansmeta')));
     }
   }
 

@@ -10,11 +10,18 @@ export function addReveal(input, { lang = 'es' } = {}) {
   input.dataset.reveal = '1';
   const show = lang === 'en' ? 'Show password' : 'Mostrar contraseña';
   const hide = lang === 'en' ? 'Hide password' : 'Ocultar contraseña';
-  const wrap = input.ownerDocument.createElement('span');
+  const doc = input.ownerDocument;
+  const focused = doc.activeElement === input; // moving the field into the wrap blurs it: a field focused just before keeps the focus and the caret
+  const { selectionStart: start, selectionEnd: end } = input;
+  const wrap = doc.createElement('span');
   wrap.className = 'reveal-wrap';
   input.parentNode.insertBefore(wrap, input);
   wrap.append(input);
-  const button = input.ownerDocument.createElement('button');
+  if (focused) {
+    input.focus({ preventScroll: true });
+    if (start != null) input.setSelectionRange(start, end);
+  }
+  const button = doc.createElement('button');
   button.type = 'button';
   button.className = 'reveal-btn';
   const paint = () => {

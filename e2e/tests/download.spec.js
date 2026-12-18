@@ -5,8 +5,15 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { devices } from '@playwright/test';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY, corpus } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature } from '../fixtures/app.js';
+import { fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature, detailAsk } from '../fixtures/app.js';
 import { readZip } from '../fixtures/zip.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  await expect(ask).toHaveCount(0);
+}
 
 /* Más opciones: the rarer settings of Descargar, closed until asked for. */
 const openMore = async d => { const more = d.locator('.dl-more'); if (!(await more.evaluate(e => e.open))) await more.locator('summary').click(); };
@@ -116,7 +123,7 @@ test('page numbers, a watermark and a password: the PDF asks for the password an
   await openMore(dialog(page));
   await dialog(page).getByLabel('Marca de agua').fill('COPIA');
   await openMore(dialog(page));
-  await dialog(page).getByLabel('Contraseña').fill('trastero 4');
+  await dialog(page).getByRole('textbox', { name: /^Contraseña/ }).fill('trastero 4');
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('contrato-servicios.pdf');
   await expect(PDFDocument.load(bytes)).rejects.toThrow();
@@ -229,7 +236,7 @@ test('Para la administración gives a plain name and no password', async ({ page
   await openWindow(page);
   await openMore(dialog(page));
   await dialog(page).getByLabel('Para la administración').selectOption('2');
-  await expect(dialog(page).getByLabel('Contraseña')).toBeDisabled();
+  await expect(dialog(page).getByRole('textbox', { name: /^Contraseña/ })).toBeDisabled();
   await expect(dialog(page).locator('.dl-gov-note')).toBeVisible();
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('escaneado.pdf');
@@ -260,6 +267,7 @@ test('with a digital signature, a choice that writes the PDF says it breaks it',
 async function signedSend(page, browser, api, project) {
   await open(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   await pressMain(page, 'Firmar por mí', () => expect(dialog(page)).toBeVisible({ timeout: 2000 }));
   await drawSignature(page);
   await dialog(page).getByRole('button', { name: 'Firmar', exact: true }).click();

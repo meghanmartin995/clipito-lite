@@ -3,7 +3,14 @@ import { deflateSync, crc32 } from 'node:zlib';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { corpus, FUNNY } from '../fixtures/samples.js';
-import { drawSignature, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { drawSignature, fillFirstTime, openApp, openPdf, pressMain, detailAsk } from '../fixtures/app.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  await expect(ask).toHaveCount(0);
+}
 
 /* Issue #215: «Solo enviar» sends a link to read and download the document, with no signature. «Para que firme» stays as it was. */
 
@@ -29,7 +36,11 @@ test('Solo enviar: the link opens /ver/ with the document, who sent it and Desca
   await expect(page.locator('#main')).not.toHaveText(/Enviar/);
 
   const dialog = await openSendWindow(page);
+  // Enviar opens on «Para que firme»; Solo enviar is the other way
   const share = dialog.getByRole('radio', { name: 'Solo enviar' });
+  await expect(share).toHaveAttribute('aria-checked', 'false');
+  await expect(dialog.getByRole('radio', { name: 'Para que firme' })).toHaveAttribute('aria-checked', 'true');
+  await share.click();
   await expect(share).toHaveAttribute('aria-checked', 'true');
   await expect(dialog.getByRole('radio', { name: 'Para que firme' })).toHaveAttribute('aria-checked', 'false');
   await dialog.getByLabel('Para quién').fill('Laura');
@@ -74,6 +85,7 @@ test('an expired /ver/ link says so and shows no document', async ({ page, conte
   await openApp(page);
   await openPdf(page, PLAIN);
   const dialog = await openSendWindow(page);
+  await dialog.getByRole('radio', { name: 'Solo enviar' }).click();
   await dialog.getByLabel('Para quién').fill('Laura');
   await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
   await expect(dialog.getByLabel('Enlace para ver')).toHaveValue(/\/ver\/#VIEW-\d+$/);
@@ -90,6 +102,7 @@ test('Para que firme is unchanged: with a site for the other person it is the fi
   await openApp(page);
   await openPdf(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await drawSignature(page);

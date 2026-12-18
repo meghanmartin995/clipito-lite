@@ -56,13 +56,14 @@ async function addAuthenticator(page, { hasPrf = true } = {}) {
   return { cdp, authenticatorId };
 }
 
-/* What the certificate database of the page holds: the ids of its records and the fields of the encrypted key. */
+/* What the certificate database of the page holds: the ids of its records and their fields. Several certificates can be kept:
+   each is cert:<uuid>, its remembered key touchid:cert:<uuid>, and «chosen» names the one in use; the uuid reads cert:ID here. */
 const storedRecords = page => page.evaluate(() => new Promise((resolve, reject) => {
   const open = indexedDB.open('clipito-certificate');
   open.onerror = () => reject(open.error);
   open.onsuccess = () => {
     const req = open.result.transaction('certificate').objectStore('certificate').getAll();
-    req.onsuccess = () => resolve(req.result.map(r => ({ id: r.id, fields: Object.keys(r).sort() })));
+    req.onsuccess = () => resolve(req.result.map(r => ({ id: r.id.replace(/cert:[0-9a-f-]{36}$/, 'cert:ID'), fields: Object.keys(r).sort() })));
   };
 }));
 
@@ -100,8 +101,9 @@ test.describe('with a Touch ID authenticator with PRF', () => {
     // only the certificate and the encrypted key are stored: ciphertext, IV, credential id and the public chain
     const records = await storedRecords(page);
     expect(records).toEqual([
-      { id: 'current', fields: ['bytes', 'fileName', 'holder', 'id', 'issuer', 'notAfter'] },
-      { id: 'touchid', fields: ['chain', 'ciphertext', 'credentialId', 'id', 'iv'] },
+      { id: 'cert:ID', fields: ['addedAt', 'bytes', 'fileName', 'holder', 'id', 'issuer', 'notAfter'] },
+      { id: 'chosen', fields: ['certId', 'id'] },
+      { id: 'touchid:cert:ID', fields: ['chain', 'ciphertext', 'credentialId', 'id', 'iv'] },
     ]);
     const { credentials } = await auth.cdp.send('WebAuthn.getCredentials', { authenticatorId: auth.authenticatorId });
     expect(credentials).toHaveLength(1);
@@ -164,7 +166,9 @@ test.describe('with a Touch ID authenticator with PRF', () => {
 
     await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
     const window = page.getByRole('dialog');
-    await expect(window.getByRole('checkbox', { name: /^Firma digital · PRUEBA TOUCH/ })).toBeChecked();
+    const digital = window.getByRole('checkbox', { name: /^Firma digital · PRUEBA TOUCH/ });
+    await expect(digital).not.toBeChecked(); // ticked only when the document already carries her firma digital
+    await digital.check();
     await window.getByRole('button', { name: 'Descargar', exact: true }).click();
     const question = page.locator('.convo-ask');
     await expect(question).toContainText('¿Firmas como cliente o como profesional?');
@@ -185,7 +189,7 @@ test.describe('with a Touch ID authenticator with PRF', () => {
     await dialog.getByRole('checkbox', { name: 'Recordar con Touch ID' }).uncheck();
     await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
-    expect((await storedRecords(page)).map(r => r.id)).toEqual(['current']);
+    expect((await storedRecords(page)).map(r => r.id)).toEqual(['cert:ID', 'chosen']);
 
     await openPdf(page, secondCopy());
     await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
@@ -196,14 +200,14 @@ test.describe('with a Touch ID authenticator with PRF', () => {
     await field.getByLabel('Contraseña del certificado').fill(made.password);
     await field.getByLabel('Contraseña del certificado').press('Enter');
     await expect(field).toHaveCount(0, { timeout: 20_000 });
-    await expect.poll(async () => (await storedRecords(page)).map(r => r.id)).toEqual(['current', 'touchid']);
+    await expect.poll(async () => (await storedRecords(page)).map(r => r.id)).toEqual(['cert:ID', 'chosen', 'touchid:cert:ID']);
   });
 
   test('Olvidar deletes the encrypted key with the certificate', async ({ page, api }) => {
     const dialog = await firstSignature(page, api);
     await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
-    expect((await storedRecords(page)).map(r => r.id)).toEqual(['current', 'touchid']);
+    expect((await storedRecords(page)).map(r => r.id)).toEqual(['cert:ID', 'chosen', 'touchid:cert:ID']);
 
     await page.getByRole('button', { name: 'Archivos' }).first().click();
     await page.getByRole('button', { name: 'Tus datos' }).click();
@@ -230,7 +234,7 @@ test('without PRF there is no Recordar con Touch ID, and signing asks for the pa
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('#pages .pl-cert')).toHaveCount(1);
-  expect((await storedRecords(page)).map(r => r.id)).toEqual(['current']);
+  expect((await storedRecords(page)).map(r => r.id)).toEqual(['cert:ID', 'chosen']);
 
   await openPdf(page, secondCopy());
   await expect(page.locator('#pages .pl-cert')).toHaveCount(0); // the second document is on screen
@@ -250,5 +254,5 @@ test('an authenticator without PRF keeps no key: the signature goes on with the 
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   await expect(page.locator('#pages .pl-cert')).toHaveCount(1);
-  expect((await storedRecords(page)).map(r => r.id)).toEqual(['current']);
+  expect((await storedRecords(page)).map(r => r.id)).toEqual(['cert:ID', 'chosen']);
 });

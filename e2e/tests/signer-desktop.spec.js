@@ -111,7 +111,8 @@ test('on a computer her site is a «Firma aquí» button: from the keyboard it o
   await expect(site).toBeVisible();
   const pill = site.locator('.signpill');
   await expect(pill).toHaveText('Firma aquí');
-  expect(await pill.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(108, 99, 230)');
+  // the purple paper sticky note: a gradient of the accent with dark ink text
+  expect(await pill.evaluate(el => [getComputedStyle(el).backgroundImage, getComputedStyle(el).color])).toEqual(['linear-gradient(rgb(185, 179, 255) 0%, rgb(164, 156, 247) 100%)', 'rgb(31, 26, 92)']);
   await site.focus();
   await laura.keyboard.press('Enter');
   await expect(laura.getByRole('dialog').getByRole('heading', { name: 'Tu firma' })).toBeVisible();
