@@ -54,6 +54,7 @@ const CONCEPTS = [
   ['iban', /IBAN|n[uú]mero de cuenta|cuenta bancaria/i],
   ['titular', /titular/i],
   ['afiliacion', /seguridad social|afiliaci/i],
+  ['cif', /^(No lo he entendido\. )?¿CIF\?$/i], // a company's tax code, not the person's DNI
   ['dni', /DNI|NIE|NIF|CIF|documento de identidad/i],
   ['correo', /correo|e-?mail/i],
   ['telefono', /tel[eé]fono|m[oó]vil/i],
@@ -91,7 +92,7 @@ const PROFILE = {
   importe: '4.500 €', iva: '945 €', total: '5.445 €', salario: '24.000 €', puesto: 'Auxiliar administrativo', numero: 'P-2026-014',
   concepto: 'Diseño de cartelería', relacion: 'Hermano', documentacion: 'Informe médico', expone: 'Que soy vecina del municipio.',
   solicita: 'Un certificado de empadronamiento.', razon: 'Ferrer Diseño, S.L.', sino: 'Sí', ciudad: 'Valencia', fecha: '17/12/2026',
-  quien: 'Lucía Ferrer Gómez, 00000001R',
+  quien: 'Lucía Ferrer Gómez, 00000001R', cif: 'B12345674',
 };
 const OTHER = {
   ...PROFILE, nombre: 'Andrés Soto Ruiz', dni: '00000002W', domicilio: 'Avenida del Puerto 3, 41001 Sevilla', correo: 'andres.soto@ejemplo.es',
@@ -124,7 +125,7 @@ const DOCS = [
   { name: 'Factura proforma', file: 'factura-proforma.pdf', parties: ['emisor', 'cliente'],
     has: ['numero', 'fecha', 'razon', 'nombre', 'dni', 'domicilio', 'concepto', 'importe', 'iva', 'total', 'iban'] },
   { name: 'Contrato de trabajo', file: 'contrato-trabajo.pdf', parties: ['empresa', 'trabajador'],
-    has: ['razon', 'dni', 'representante', 'nombre', 'afiliacion', 'domicilio', 'puesto', 'fecha', 'salario', 'ciudad'] },
+    has: ['razon', 'cif', 'dni', 'representante', 'nombre', 'afiliacion', 'domicilio', 'puesto', 'fecha', 'salario', 'ciudad'] },
 ];
 
 test.skip(({ browserName, isMobile }) => browserName !== 'chromium' || isMobile, 'one browser is enough for the chat on many documents');

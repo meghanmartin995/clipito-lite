@@ -13,7 +13,7 @@ test.skip(({ browserName }) => browserName !== 'chromium', 'one browser is enoug
 test('set_detail asks «¿Cambiar tu DNI a 4471?»: Cancelar keeps the DNI, Cambiar saves it', async ({ page, api }) => {
   await openApp(page);
   await openPdf(page, FORM);
-  await fillFirstTime(page);
+  await fillFirstTime(page, DETAILS, { date: false }); // this test answers the date itself
   // the form has a date: the fill asks for it after the details, and a request typed meanwhile would be read as the date
   await expect(detailAsk(page)).toContainText('¿Pongo la fecha de hoy?');
   await detailAsk(page).getByRole('button', { name: 'Sí', exact: true }).click();

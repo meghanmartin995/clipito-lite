@@ -135,8 +135,9 @@ test(MARK, async ({ page, context, api }) => {
   const laura = await openAsSigner(context, api, link);
   const mark = laura.getByRole('button', { name: 'Firma aquí', exact: true });
   await expect(mark).toBeVisible({ timeout: 15_000 });
-  const look = await mark.evaluate(el => { const c = getComputedStyle(el); return { bg: c.backgroundColor, cursor: c.cursor, pen: Boolean(el.querySelector('svg')) }; });
-  expect(look).toEqual({ bg: 'rgb(108, 99, 230)', cursor: 'pointer', pen: true });
+  // a purple paper sticky note pointing at the line (1c827bd)
+  const look = await mark.evaluate(el => { const c = getComputedStyle(el), n = getComputedStyle(el, '::before'); return { bg: n.backgroundImage.startsWith('linear-gradient'), cursor: c.cursor, note: n.clipPath.startsWith('polygon') }; });
+  expect(look).toEqual({ bg: true, cursor: 'pointer', note: true });
   // a finger 20px above or below its middle still lands on it (44px of tap area)
   const hits = await mark.evaluate(el => {
     const r = el.getBoundingClientRect();
@@ -151,7 +152,7 @@ test(MARK, async ({ page, context, api }) => {
     await laura.getByRole('button', { name: 'Listo', exact: true }).click();
   }
   await mark.click();
-  await expect(laura.locator('#sgError')).toContainText('Dibuja tu firma');
+  await expect(laura.locator('#sgPad')).toHaveClass(/sg-ready/); // with nothing drawn the pad lights up, ready for her finger (a22707f)
   expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(0);
   const pad = await laura.locator('#sgPad canvas').boundingBox();
   await laura.mouse.move(pad.x + 20, pad.y + 20);

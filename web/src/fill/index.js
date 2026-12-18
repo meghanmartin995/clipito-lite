@@ -275,7 +275,7 @@ export function startFill(host) {
       return entry.field === spot.key;
     };
     const blanks = [...byId.values()].filter(e => e.owner === 'me' && DETAIL_FIELDS.includes(e.field) && e.confidence >= LOW_CONFIDENCE)
-      .map(e => ({ e, at: info.lookup[e.id] })).filter(({ e, at }) => at && !at.spot.key && fieldOfLabel(info.spots[e.id]?.label) === e.field);
+      .map(e => ({ e, at: info.lookup[e.id] })).filter(({ e, at }) => at && (!at.spot.key || at.spot.key === TEXT_KEY) && fieldOfLabel(info.spots[e.id]?.label) === e.field);
     const extra = next => {
       const out = {};
       for (const { e, at } of blanks) {

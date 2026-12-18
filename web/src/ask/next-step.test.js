@@ -135,6 +135,19 @@ describe('the next step as a message of the chat', () => {
     expect(convo.ask.mock.calls[0][0]).toBe('¿Lo firmas tú o se lo envías a alguien?');
   });
 
+  test('never comes between the questions of the fill (a free-text blank has no buttons): it waits until they end', () => {
+    document.body.innerHTML = html;
+    const convo = { ask: vi.fn(), endAsk: vi.fn() };
+    let asking = true;
+    const next = createNextStep(document, { form: document.querySelector('#f'), input: document.querySelector('#i'), convo, send: vi.fn(), busy: () => asking });
+    next.show(nextFor('sign'));
+    vi.advanceTimersByTime(5000);
+    expect(convo.ask).not.toHaveBeenCalled();
+    asking = false;
+    vi.advanceTimersByTime(800);
+    expect(convo.ask).toHaveBeenCalledTimes(1);
+  });
+
   test('is a suggestion: it does not open a folded chat (quiet)', () => {
     const { next, convo } = setupLive();
     next.show(nextFor('sign'));

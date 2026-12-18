@@ -105,7 +105,7 @@ const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
    the intercept left to the box, so the guide's question comes back under the answer.
    documentKey(): which document is open, the same across reloads for a saved file; conversations: { find(key), save(key, conversation) }
    keeps each document's conversation with the document (#211); onPage(n) goes to page n from a quote of the list. */
-export function startAsk({ intercept, resume = () => {}, asking = () => false, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
+export function startAsk({ intercept, resume = () => {}, asking = () => false, questioning = asking, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -295,7 +295,7 @@ export function startAsk({ intercept, resume = () => {}, asking = () => false, u
   // A chip or the main button: its request goes through submit like a typed one; quick is the step it stands for.
   let quick = null;
   let running = ''; // the request the box is running
-  const next = createNextStep(document, { form: view.form, input: view.input, convo: convoView, send: (request, action) => askNow(request, action), pending: () => (sending ? running : '') });
+  const next = createNextStep(document, { form: view.form, input: view.input, convo: convoView, send: (request, action) => askNow(request, action), pending: () => (sending ? running : ''), busy: questioning });
   function askNow(request, action) {
     if (sending) return;
     quick = { request, action };

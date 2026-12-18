@@ -272,7 +272,7 @@ test('«fírmalo y gira la primera página» asks the side first, the next step 
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(question).toHaveCount(0);
+  await expect(question.filter({ hasText: '¿Firmas como' })).toHaveCount(0); // the next step («Firmado. ¿Lo descargas…?») may come; the side question does not
 });
 
 test('closing the side question with Esc signs nothing and the request stops there', async ({ page, api }) => {

@@ -51,8 +51,9 @@ export function nextFor(mode, { canSend = true, photo = false, theirs = '', who 
 }
 
 /* root: the document; convo: the conversation view (its ask and endAsk); send(request, action): the box sends a chip's request;
-   pending(): the request the box is running, shown above a question it leads to. */
-export function createNextStep(root, { form, input, convo, send, pending = () => '' }) {
+   pending(): the request the box is running, shown above a question it leads to; busy(): true while the fill is asking its own questions
+   (a detail or a blank of the document): the next step waits for them, never in between. */
+export function createNextStep(root, { form, input, convo, send, pending = () => '', busy = () => false }) {
   const box = root.querySelector('.ask');
   const row = root.querySelector('#nextStep');
   let asked = null; // { options, close } while a question waits for its answer
@@ -95,7 +96,7 @@ export function createNextStep(root, { form, input, convo, send, pending = () =>
     if (!key || asked || key === posted) return;
     // another question is still open in the chat (¿Lo guardo…?, a detail) or a request is running: the next step waits until they end.
     // An earlier next step still open is not a question to wait for: the new one takes its place and the old one stays as a line, without its chips
-    if (!show.settled || pending() || document.querySelector('#askOut .guide .guidebtns button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
+    if (!show.settled || pending() || busy() || document.querySelector('#askOut .guide .guidebtns button')) { show.settled = true; clearTimeout(show.wait); show.wait = setTimeout(() => { if (last === next) show(next); }, 700); return; }
     posted = key; show.settled = false;
     // a suggestion: it does not open a chat she folded
     convo.ask?.(QUESTION[next.line] || next.line, next.chips.map(chip => ({ label: chip.label, fn: () => { convo.endAsk?.({ answered: true }); send(chip.request, chip.action); } })), '', { quiet: true });
