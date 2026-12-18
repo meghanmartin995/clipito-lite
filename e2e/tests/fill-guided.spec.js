@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { test, expect, actions, answer } from '../fixtures/fake-api.js';
-import { askBox, fillDetails, openApp, openPdf } from '../fixtures/app.js';
+import { askBox, answerInChat, openApp, openPdf } from '../fixtures/app.js';
 import { FORM } from '../fixtures/samples.js';
 
 /* The guided fill (#224) on the fictitious rental documents of docs/samples (make_tablas.py): the API's field map (faked here) says whose
@@ -98,7 +98,7 @@ test('the ask box asks for the guest and the stay, fills each cell, saves the co
   await page.locator('#askOut .guide').getByRole('button', { name: 'Saltar' }).click();
   await expect(question(page)).toHaveText('¿Depósito?');
   await reply(page, '200');
-  await expect(page.locator('#askOut')).toContainText('Listo. Revisa los huecos. Ana López queda en Contactos.');
+  await expect(page.locator('#askOut')).toContainText('Rellenado. Ana López queda en Contactos.');
 
   const sheet = page.locator('#pages .sheet').first();
   const expected = {
@@ -120,7 +120,7 @@ test('the ask box asks for the guest and the stay, fills each cell, saves the co
   await page.locator('#askOut .guide').getByRole('button', { name: 'Sí', exact: true }).click();
   await expect(question(page)).toHaveText('¿Causa del desplazamiento?');
   await reply(page, 'trabajo de temporada en la estación de esquí');
-  await expect(page.locator('#askOut')).toContainText('Listo.');
+  await expect(page.locator('#askOut')).toContainText('Rellenado.');
   const lease = page.locator('#pages .sheet').first();
   for (const value of ['Ana López', '12345678Z', 'ana@example.com', 'Trabajo de temporada en la estación de esquí']) {
     await expect(lease.locator('.fillspot').filter({ hasText: value }).first(), value).toBeVisible();
@@ -185,10 +185,6 @@ test('a question while the guide asks goes to the box; after Parar a reload leav
   // «rellénalo» starts the questions again, from the start
   api.replyAsk(actions({ name: 'fill', input: {} }));
   await reply(page, 'rellénalo');
-  const dialog = page.getByRole('dialog');
-  if (await dialog.isVisible().catch(() => false)) {
-    await fillDetails(page);
-    await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  }
+  if (await page.locator('#askOut .guide', { hasText: /^(¿Tu |¿Tu nombre y apellidos|Para rellenarlo|Falta tu|Voy a usar)/ }).isVisible().catch(() => false)) await answerInChat(page);
   await expect(question(page)).toHaveText('¿Quién es el huésped? (nombre y DNI)', { timeout: 10_000 });
 });

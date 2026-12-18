@@ -54,9 +54,11 @@ describe('the window, as Exportar on the Mac', () => {
   test('format grid, pages, compression, the PDF options and one button', () => {
     start().openDownload('pdf');
     expect(q('h2').textContent).toBe('Descargar');
-    expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'JPG', 'PNG', 'HEIC', 'Word', 'Excel', 'PowerPoint', 'Texto', 'Markdown', 'HTML', 'EPUB']);
-    expect(fmt('heic').disabled).toBe(true);
-    expect(fmt('heic').title).toBe('No disponible en el navegador');
+    expect([...layer.querySelectorAll('[data-format]')].map(b => b.textContent)).toEqual(['PDF', 'JPG', 'PNG', 'Word', 'Excel', 'PowerPoint', 'Texto', 'Markdown', 'HTML', 'EPUB']);
+    expect(fmt('heic')).toBeNull();
+    expect(q('.dl-more').open).toBe(false);
+    expect(q('.dl-more > summary').textContent).toBe('Más opciones');
+    expect(q('.dl-more').contains(opt('pageNumbers'))).toBe(true);
     expect(q('.dl-close').getAttribute('aria-label')).toBe('Cerrar');
     expect(fmt('pdf').getAttribute('aria-checked')).toBe('true');
     expect([...layer.querySelectorAll('input[name="dlScope"]')].map(r => r.value)).toEqual(['all', 'range']);
@@ -133,11 +135,10 @@ describe('the window, as Exportar on the Mac', () => {
     expect(document.activeElement).toBe(fmt('jpg'));
   });
 
-  test('HEIC cannot be chosen, also when asked for', () => {
+  test('HEIC is not offered, also when asked for', () => {
     start().openDownload('heic');
     expect(fmt('pdf').getAttribute('aria-checked')).toBe('true');
-    fmt('heic').click();
-    expect(fmt('heic').getAttribute('aria-checked')).toBe('false');
+    expect(fmt('heic')).toBeNull();
   });
 
   test('the close button closes without saving', async () => {
@@ -335,6 +336,19 @@ describe('firma digital', () => {
     expect(opt('certificate').closest('label').textContent).toBe('Firma digital · LAURA MARTÍN RUIZ');
   });
 
+  test('ticked by default only when the document carries her firma digital', () => {
+    start({ certificate: () => 'LAURA', selectedCount: () => 2 }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(false);
+    expect(scope('selected').checked).toBe(true);
+    start({ certificate: () => 'LAURA', signedHere: () => true }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(false);
+    expect(opt('password').disabled).toBe(false);
+    start({ certificate: () => 'LAURA', hasCertSignature: () => true }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(true);
+    expect(scope('all').checked).toBe(true);
+    expect(opt('password').disabled).toBe(true);
+  });
+
   test('checked, it takes all the pages and leaves out password, lock and split', () => {
     start({ certificate: () => 'LAURA', selectedCount: () => 2 }).openDownload('pdf');
     change(opt('split'), 'each');
@@ -362,6 +376,25 @@ describe('firma digital', () => {
     await flush();
     expect(saved).toEqual([{ blob: expect.any(Blob), filename: 'doc (firmado).pdf' }]);
     expect(toasts[0].text).toBe('Descargado · doc (firmado).pdf');
+  });
+
+  test('already signed with the certificate as it is: Descargar downloads that PDF and signs nothing again', async () => {
+    start({ certificate: () => 'LAURA', hasCertSignature: () => true, signedHere: () => true, signExport: vi.fn() }).openDownload('pdf');
+    expect(opt('certificate').checked).toBe(true);
+    go().click();
+    await flush();
+    expect(host.signExport).not.toHaveBeenCalled();
+    expect(choice()).toMatchObject({ certificate: false, pages: 'all' });
+    expect(saved).toHaveLength(1);
+  });
+
+  test('already signed, but a choice that rewrites the PDF signs again', async () => {
+    start({ certificate: () => 'LAURA', hasCertSignature: () => true, signedHere: () => true, signExport: vi.fn(() => new Promise(() => {})) }).openDownload('pdf');
+    change(opt('watermark'), 'COPIA');
+    go().click();
+    await flush();
+    expect(host.signExport).toHaveBeenCalled();
+    expect(host.prepare).not.toHaveBeenCalled();
   });
 
   test('closing the password field downloads nothing', async () => {

@@ -32,6 +32,19 @@ function setup(extra = {}) {
 }
 
 describe('guided questions', () => {
+  test('a blank the document got since the start (the date asked after the details) is not asked again', async () => {
+    const doc = {};
+    const { guide, asked, applied } = setup({ values: () => ({ ...doc }) });
+    const list = [E('r', 'name', 'other_party', 'Nombre del representante', 'representante'), E('f1', 'date', 'doc', 'a ____'), E('f2', 'date', 'doc', 'de ____')];
+    guide.start({ entries: list });
+    expect(asked.at(-1).text).toMatch(/representante/);
+    Object.assign(doc, { f1: '17', f2: 'diciembre' }); // «¿Pongo la fecha de hoy?» answered meanwhile
+    await guide.take('Pablo Ferrer Gómez');
+    expect(asked.map(a => a.text).filter(t => /fecha/i.test(t))).toEqual([]);
+    expect(applied).toEqual({ r: 'Pablo Ferrer Gómez' });
+    expect(guide.active()).toBe(false);
+  });
+
   test('asks one short question at a time, fills each answer at once with the derived fields, and saves the contact', async () => {
     const { guide, asked, applied, said, remembered, last } = setup();
     expect(guide.start({ entries: entries() })).toBe(true);
@@ -46,7 +59,7 @@ describe('guided questions', () => {
     await guide.take('90 € la noche');
     expect(applied).toMatchObject({ p: '90,00', t: '360,00' });
     expect(guide.active()).toBe(false);
-    expect(said.at(-1)).toBe('Listo. Revisa los huecos. Ana López queda en Contactos.');
+    expect(said.at(-1)).toBe('Rellenado. Ana López queda en Contactos.');
     expect(remembered).toEqual([{ contact: { name: 'Ana López', dni: '12345678Z' }, template: { price: '90,00' } }]);
     expect(asked).toHaveLength(3);
   });
@@ -56,7 +69,7 @@ describe('guided questions', () => {
     guide.start({ entries: entries() });
     await guide.take('es para Ana López, 12345678Z, del 23 al 27 de diciembre a 90 la noche');
     expect(applied).toEqual({ n: 'Ana López', d: '12345678Z', i: '23/12/2026', o: '27/12/2026', ni: '4', p: '90,00', t: '360,00' });
-    expect(said.at(-1)).toMatch(/^Listo/);
+    expect(said.at(-1)).toMatch(/^Rellenado/);
   });
 
   test('Saltar skips a question, Parar stops, and the box takes nothing after that', async () => {

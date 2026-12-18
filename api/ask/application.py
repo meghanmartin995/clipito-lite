@@ -245,6 +245,7 @@ class ActionModel(Protocol):
         history: Sequence[HistoryTurn] = (),
         history_summary: str = "",
         on_event: OnEvent | None = None,
+        language: str = "",
     ) -> ModelReply: ...
 
 
@@ -618,6 +619,9 @@ class AnswerAsk:
         model = self._choose_model(command, month, trace)
         # Solo con avisos: los modelos que no hacen streaming no reciben el argumento.
         extra: dict[str, Any] = {} if on_event is None else {"on_event": on_event}
+        # Solo con idioma del chat: los modelos que no lo leen no reciben el argumento.
+        if command.language:
+            extra["language"] = command.language
         return self._call_model(
             trace,
             month,

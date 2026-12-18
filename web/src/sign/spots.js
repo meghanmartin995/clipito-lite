@@ -415,6 +415,20 @@ export function nearestFree(pg, size, anchor) {
 
 const firstFree = (candidates, pg) => candidates.find(c => stampFits(stampBox(c.x, c.y, c.s, c.size), pg));
 
+/* The stamp on an empty signature line (a rule of underscores or dots), centred on it: its lower edge on the line, else across it, else hanging
+   under it; the line itself may be covered (it is a blank to sign on), no other text. null when none of these has room at any scale. */
+function onRule(rule, pg, size) {
+  const others = pg.filter(l => l !== rule.line);
+  const cx = (rule.x + rule.x1) / 2;
+  const centred = y => s => ({ x: clamp(cx, EDGE + size.w * s / 2, 100 - EDGE - size.w * s / 2), y: y(s), s, size });
+  const scales = stampScales(size);
+  for (const y of [s => rule.y1 - size.h * s / 2, () => rule.y, s => rule.y0 + size.h * s / 2]) {
+    const found = firstFree(scales.map(centred(y)), others);
+    if (found) return found;
+  }
+  return null;
+}
+
 /* Where the stamp goes at a signature site: { page, x, y, s }, x and y the centre of its box in % of the page; null when the site's page has no room.
    spot: as for fitToLine; size: { w, h, min } of the stamp on that page.
    A signature field: centred in it, as large as fits up to scale 1. A line: centred on it, its lower edge just above it.
@@ -430,13 +444,24 @@ export function fitStamp(spot, lines, size) {
     make = centred((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
   } else if (spot.kind === 'label' && spot.box) {
     const rule = findRule(spot, lines);
-    if (rule) make = s => centred((rule.x + rule.x1) / 2, rule.y0 - STAMP_GAP - 0.1 - size.h * s / 2)(s);
-    else if (spot.align === 'start') make = s => ({ x: spot.x + size.w * s / 2, y: spot.y, s, size });
+    if (rule) {
+      make = s => centred((rule.x + rule.x1) / 2, rule.y0 - STAMP_GAP - 0.1 - size.h * s / 2)(s);
+      const near = firstFree(scales.map(make), pg) ?? onRule(rule, pg, size);
+      if (near) return { page: spot.page, x: near.x, y: near.y, s: near.s };
+    } else if (spot.align === 'start') make = s => ({ x: spot.x + size.w * s / 2, y: spot.y, s, size });
     else make = s => centred(spot.x, spot.y + (spot.h || 0) / 2 - size.h * s / 2)(s);
   }
-  const near = make && firstFree(scales.map(make), pg);
+  let near = make && firstFree(scales.map(make), pg);
+  // a label with no line and no room on it («Fdo. El arrendatario»): under the label, where the signature goes, else above it; never beside it
+  const label = spot.kind === 'label' && spot.box && !spot.align && !findRule(spot, lines) ? spot.box : null;
+  if (!near && label) {
+    const cx = (label.x0 + label.x1) / 2;
+    near = firstFree(scales.map(k => centred(cx, label.y1 + STAMP_GAP + 0.1 + size.h * k / 2)(k)), pg)
+      ?? firstFree(scales.map(k => centred(cx, label.y0 - STAMP_GAP - 0.1 - size.h * k / 2)(k)), pg);
+  }
   if (near) return { page: spot.page, x: near.x, y: near.y, s: near.s };
-  const room = nearestFree(pg, size, { x: spot.align === 'start' ? spot.x + size.w / 2 : spot.x, y: spot.y });
+  const anchor = label ? { x: (label.x0 + label.x1) / 2, y: label.y1 + size.h / 2 } : { x: spot.align === 'start' ? spot.x + size.w / 2 : spot.x, y: spot.y };
+  const room = nearestFree(pg, size, anchor);
   return room && { page: spot.page, ...room };
 }
 
@@ -444,6 +469,11 @@ export function fitStamp(spot, lines, size) {
    and clear of every line; when that finds no free place, the free place nearest to the click on its page; with none, on the click at size.min. */
 export function fitStampAtPoint(at, lines, size) {
   const pg = lines.filter(l => l.page === at.page);
+  // a click on or near an empty signature line: the stamp goes on that line
+  const rule = pg.filter(l => ALONE.test(l.text) && at.x >= l.x - 1 && at.x <= l.x1 + 1 && Math.abs(at.y - l.y) <= 8)
+    .sort((p, q) => Math.abs(p.y - at.y) - Math.abs(q.y - at.y))[0];
+  const lined = rule && onRule({ x: rule.x, x1: rule.x1, y0: rule.y0, y1: rule.y1, y: rule.y, line: rule }, pg, size);
+  if (lined) return { page: at.page, x: lined.x, y: lined.y, s: lined.s };
   const g = fitAtPoint(at, lines, size, { min: size.min, rules: true, gap: STAMP_GAP });
   if (stampFits(stampBox(g.x, g.y, g.s, size), pg)) return g;
   const room = nearestFree(pg, size, { x: at.x + size.w / 2, y: at.y });

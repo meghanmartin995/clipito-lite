@@ -67,6 +67,16 @@ describe('web app', () => {
     expect($('#noFiles').hidden).toBe(true);
   });
 
+  test('a file over 50 MB is refused before it is read, in one short line', async () => {
+    const input = $('#fileIn');
+    const big = new File([new Uint8Array(8)], 'enorme.pdf', { type: 'application/pdf' });
+    Object.defineProperty(big, 'size', { value: 126 * 1024 * 1024 });
+    Object.defineProperty(input, 'files', { value: [big], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Máximo 50 MB'));
+    expect($$('#rail .thumb')).toHaveLength(0);
+  });
+
   test('prototype registers valid tool names', () => {
     const names = actions.registered();
     expect(names.length).toBeGreaterThan(0);
@@ -216,7 +226,8 @@ describe('web app', () => {
       await vi.waitFor(() => expect($('#sendWho')).not.toBeNull());
       expect($('#sendWho').value).toBe('Laura');
       expect(await actions.run('ask_user', { window: 'signer' })).toEqual({ ok: true });
-      expect(fetchSpy).not.toHaveBeenCalled();
+      // only the question of which channels the code to sign has: nothing is uploaded
+      expect(fetchSpy.mock.calls.filter(([, init]) => init?.method !== 'GET')).toEqual([]);
       $('#sendCancel').click();
       expect($('#layer').children).toHaveLength(0);
       vi.unstubAllGlobals();
@@ -231,7 +242,7 @@ describe('web app', () => {
       $('#sendGo').click();
       expect(document.activeElement).toBe($('#sendWho'));
       expect($('#sendError').hidden).toBe(false);
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(fetchSpy.mock.calls.filter(([, init]) => init?.method !== 'GET')).toEqual([]);
       $('#sendCancel').click();
       vi.unstubAllGlobals();
     });
@@ -278,7 +289,7 @@ describe('web app', () => {
         expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/firmar\/#SIGNER-TOKEN$/));
         $('#sendGo').click();
         expect($('#sendBtn').hidden).toBe(false);
-        expect($('#sendBtn').textContent).toBe('Esperando a Laura');
+        expect($('#sendBtn').textContent).toBe('Enviar');
         expect($('#main').textContent).not.toContain('Enviar');
         expect(JSON.parse(localStorage.getItem('clipito.sends'))).toBeTruthy();
         vi.unstubAllGlobals();
@@ -298,7 +309,7 @@ describe('web app', () => {
         vi.unstubAllGlobals();
       });
 
-      test('cuando Laura firma, tu copia es el PDF firmado con el registro y Deshacer no lo quita', async () => {
+      test('cuando Laura firma, tu copia es el PDF firmado, sin la hoja del registro, y Deshacer no lo quita', async () => {
         const record = { signer_name: 'Laura', signed_at: '2026-12-15T10:00:00Z', document_sha256: 'a'.repeat(64), signed_sha256: 'b'.repeat(64) };
         answers['GET /api/sign-requests/sender'] = { kind: 'document', status: 'signed', signer_name: 'Laura', sent_at: 'x', answered_at: 'y', reason: null, record, expires_at: 'z' };
         answers['GET /api/sign-requests/sender/document'] = { bytes: contract };
@@ -311,9 +322,7 @@ describe('web app', () => {
         expect(await files.findSource(replaced[0])).toBeDefined();
         // opening the file asks for the state of its send
         $('[data-open]').click();
-        await vi.waitFor(() => expect($$('#pages .sheet')).toHaveLength(before + 1), { timeout: 8000 });
-        // the pages paint first; the button follows once the send is saved as signed
-        await vi.waitFor(() => expect($('#sendBtn').textContent).toBe('Firmado por Laura'));
+        await vi.waitFor(() => expect($('#sendBtn').dataset.send).toBe('signed'), { timeout: 8000 });
         expect($('#sendBtn').hidden).toBe(false);
         await vi.waitFor(() => expect($('.toast')?.textContent).toContain('Laura ha firmado. Ya están las dos firmas.'));
         // the file is saved with the signed original and the one it replaced is gone from IndexedDB
@@ -325,11 +334,12 @@ describe('web app', () => {
         });
         await actions.run('undo', {});
         await actions.run('redo', {});
-        expect($('#sendBtn').textContent).toBe('Firmado por Laura');
-        expect($$('#pages .sheet')).toHaveLength(before + 1);
+        expect($('#sendBtn').textContent).toBe('Enviar');
+        expect($$('#pages .sheet')).toHaveLength(before); // the record is not a page of the signed copy
         $('#sendBtn').click();
         expect($('#layer h2').textContent).toBe('Registro de firma');
         expect($('#layer').textContent).toContain('b'.repeat(64));
+        expect($('#recordDownload').textContent).toBe('Descargar registro');
         $('#recordClose').click();
         $('[data-go="start"]').click();
         await vi.waitFor(() => expect($('[data-open] .fst').textContent).toBe('Firmado'));
@@ -339,6 +349,7 @@ describe('web app', () => {
       test('quitar el archivo borra su envío y Deshacer lo trae de vuelta', () => {
         const sends = () => Object.keys(JSON.parse(localStorage.getItem('clipito.sends') ?? '{}'));
         expect(sends()).toHaveLength(1);
+        expect($('[data-open] .frm').getAttribute('aria-label')).toBe('Eliminar');
         $('[data-open] .frm').click();
         expect(sends()).toHaveLength(0);
         $('.toast button').click();
@@ -346,6 +357,16 @@ describe('web app', () => {
       });
     });
   });
+});
+
+describe('the answers of the box', () => {
+  test('an answer the box replaces stays in the thread (an answer given while the fill asked, then «Rellenado.»)', async () => {
+    await actions.run('answer', { text: 'La renta es de 420 € al mes.' });
+    await actions.run('answer', { text: 'Rellenado.' });
+    expect($('#convoList').textContent).toContain('La renta es de 420 € al mes.');
+    expect($('#askOut').textContent).toContain('Rellenado.');
+  });
+
 });
 
 describe('forgetting', () => {

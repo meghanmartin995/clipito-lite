@@ -40,9 +40,9 @@ module.exports = {
     },
     {
       name: 'sign-services-import-nothing',
-      comment: 'sign/spots.js, sign/items.js and sign/group.js are pure services: they import nothing.',
+      comment: 'sign/spots.js, sign/items.js, sign/group.js and sign/marks.js are pure services: they import nothing.',
       severity: 'error',
-      from: { path: '^src/sign/(spots|items|group)\\.js$' },
+      from: { path: '^src/sign/(spots|items|group|marks)\\.js$' },
       to: { path: '^src/' },
     },
     {

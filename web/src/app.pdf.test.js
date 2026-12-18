@@ -3,6 +3,7 @@ import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { answerDetails, pressUseWhile } from './test-support/details-chat.js';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { makePdf, asFile, readFields, pageSizes } from './test-support/fixtures.js';
 import { drawSignature, stubCanvas } from './test-support/signature.js';
@@ -39,6 +40,7 @@ beforeAll(async () => {
   files = await import('./files/index.js');
   const { start } = await import('./prototype/app.js');
   start();
+  pressUseWhile(); // saved details show in the box first («Voy a usar»): these tests press Usar at once
 });
 
 beforeEach(async () => {
@@ -432,7 +434,7 @@ describe('real pdf in the app', () => {
   test('the download window offers only what works', async () => {
     await openPdfFile(await makePdf({ pages: 3 }), 'ventana.pdf', 3);
     await actions.run('download', { format: 'pdf' });
-    expect([...win().querySelectorAll('[data-format]')].map(b => b.dataset.format)).toEqual(['pdf', 'jpg', 'png', 'heic', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'epub']);
+    expect([...win().querySelectorAll('[data-format]')].map(b => b.dataset.format)).toEqual(['pdf', 'jpg', 'png', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'epub']);
     expect([...win().querySelectorAll('input[name="dlScope"]')].map(r => r.value)).toEqual(['all', 'range']);
     expect(scope('all').checked).toBe(true);
     expect(scope('all').closest('label').textContent).toContain('(3)');

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { createOnDeviceClient, parseClassification } from './on-device-client.js';
+import { SUMMARY_TIMEOUT_MS, createOnDeviceClient, parseClassification } from './on-device-client.js';
 
 const available = { availability: vi.fn(async () => 'available') };
 const json = value => JSON.stringify(value);
@@ -89,6 +89,21 @@ describe('summarize', () => {
     expect(await createOnDeviceClient({ Summarizer: failing }).summarize('t', 'es')).toBeNull();
     const empty = { create: vi.fn(async () => ({ summarize: vi.fn(async () => '  ') })) };
     expect(await createOnDeviceClient({ Summarizer: empty }).summarize('t', 'es')).toBeNull();
+  });
+
+  test('a summary that never comes gives null after the time limit, and the summary is stopped', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal = null;
+      const instance = { summarize: vi.fn((_text, options) => { signal = options.signal; return new Promise(() => {}); }), destroy: vi.fn() };
+      const Summarizer = { create: vi.fn(async () => instance) };
+      const result = createOnDeviceClient({ Summarizer }).summarize('un contrato largo', 'es');
+      await vi.advanceTimersByTimeAsync(SUMMARY_TIMEOUT_MS);
+      await expect(result).resolves.toBeNull();
+      expect(signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

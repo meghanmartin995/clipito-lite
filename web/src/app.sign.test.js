@@ -3,6 +3,7 @@ import './test-support/test-env.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { answerDetails, pressUseWhile } from './test-support/details-chat.js';
 import { makePdf, asFile } from './test-support/fixtures.js';
 import { DRAWN_PNG, drawSignature, stubCanvas } from './test-support/signature.js';
 
@@ -39,6 +40,7 @@ beforeAll(async () => {
   actions = await import('./actions.js');
   const { start } = await import('./prototype/app.js');
   start();
+  pressUseWhile(); // saved details show in the box first («Voy a usar»): these tests press Usar at once
 });
 
 beforeEach(async () => {
@@ -113,6 +115,8 @@ describe('signing a real pdf in the app', () => {
     // each preview carries its «Firma aquí» flag, and pressing the flag is pressing the preview
     expect([...document.querySelectorAll('#pages .signprev .signtab')].map(t => t.textContent)).toEqual(['Firma aquí', 'Firma aquí']);
     expect(right.querySelector('.signtab').getAttribute('aria-hidden')).toBe('true');
+    expect(right.querySelector('.signtab').classList.contains('signpill')).toBe(true); // a solid button with a pen, not a paper flag
+    expect(right.querySelector('.signtab svg')).not.toBeNull();
     right.querySelector('.signtab').click();
     expect(await out).toEqual({ ok: true });
     await vi.waitFor(() => expect(placed(2)).toHaveLength(1), { timeout: 4000 });
@@ -170,6 +174,19 @@ describe('signing a real pdf in the app', () => {
     expect(sideText()).not.toContain('¿Firmas');
   }, 20000);
 
+  test('a request typed while ¿Rellenas como…? is open goes with one Enter: the question ends and the request runs', async () => {
+    for (const [k, v] of Object.entries(ANA)) await actions.run('set_detail', { key: k, value: v });
+    await openPdfFile(contract, 'contrato-enter-una-vez.pdf', 3);
+    document.querySelector('#main').click(); // Rellenar por mí, through the box
+    await vi.waitFor(() => expect(sideText()).toContain('¿Rellenas como cliente o como profesional?'), { timeout: 4000 });
+    const input = document.querySelector('#askIn');
+    input.value = '¿qué fecha tiene?';
+    document.querySelector('#askForm').requestSubmit();
+    await vi.waitFor(() => expect(input.value).toBe(''), { timeout: 4000 });
+    expect(sideText()).not.toContain('¿Rellenas');
+    expect([...document.querySelectorAll('.convo-req')].map(p => p.textContent)).toContain('¿qué fecha tiene?');
+  }, 20000);
+
   test('Firmar por mí first: its answer stays for Rellenar por mí, which leaves the other party\'s blanks empty and not missing', async () => {
     for (const [k, v] of Object.entries(ANA)) await actions.run('set_detail', { key: k, value: v });
     await openPdfFile(contract, 'contrato-firmar-antes.pdf', 3);
@@ -197,7 +214,6 @@ describe('signing a real pdf in the app', () => {
 
   /* Every way the question ends takes its previews away and answers cancelled. */
   const closings = {
-    'a click outside it': () => document.querySelector('#pages .sheet').click(),
     'going back to Archivos': () => document.querySelector('[data-go="start"]').click(),
     'Deshacer': () => key('z'),
     'a request sent from the ask box': () => document.querySelector('#askForm').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
@@ -217,6 +233,19 @@ describe('signing a real pdf in the app', () => {
       document.querySelector('[data-go="doc"]')?.click();
     });
   }
+
+  test('a click outside the question in the chat (the page, the dark area) leaves it open; Esc then closes it', async () => {
+    await openPdfFile(contract, 'contrato-clic-fuera.pdf', 3);
+    const out = actions.run('sign', {});
+    await vi.waitFor(() => expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2), { timeout: 4000 });
+    document.querySelector('#pages .sheet').click();
+    document.body.click();
+    await new Promise(r => setTimeout(r, 50));
+    expect(sideText()).toContain('¿Firmas');
+    expect(document.querySelectorAll('#pages .signprev')).toHaveLength(2);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await out).toEqual({ ok: false, reason: 'cancelled' });
+  });
 
   test('after the signature is removed or undone, no preview stays at its site', async () => {
     await openPdfFile(contract, 'contrato-quitar.pdf', 3);
@@ -270,6 +299,16 @@ describe('signing a real pdf in the app', () => {
     drawSignature();
     await vi.waitFor(() => expect(placed(2)[0].querySelector('img')?.getAttribute('src')).toBe(DRAWN_PNG));
     expect(JSON.parse(localStorage.getItem('clipito.signing')).signature.png).toBe(DRAWN_PNG);
+    // Borrar firma: the saved signature goes, the one on the page stays
+    await vi.waitFor(() => { if (!document.querySelector('#layer #pdel')) click(); expect(document.querySelector('#layer #pdel')).not.toBeNull(); }); // one click selects, the next opens the window
+    document.querySelector('#layer #pdel').click();
+    await vi.waitFor(() => expect(document.querySelector('#layer #pdel')).toBeNull());
+    expect(JSON.parse(localStorage.getItem('clipito.signing') || '{}').signature).toBeUndefined();
+    expect(placed(2)).toHaveLength(1);
+    expect(placed(2)[0].querySelector('img')?.getAttribute('src')).toBe(DRAWN_PNG);
+    await vi.waitFor(() => { if (!document.querySelector('#layer #mp')) click(); expect(document.querySelector('#layer #mp')).not.toBeNull(); });
+    drawSignature(); // a signature again for the tests that follow
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.signing')).signature?.png).toBe(DRAWN_PNG));
     localStorage.setItem('clipito.signing', JSON.stringify({ signature: { text: 'Ana Pérez', png: null, ink: '#1f2a6b' }, initials: 'AP' }));
   });
 
@@ -374,18 +413,11 @@ describe('clic en una zona vacía', () => {
   };
   const texts = () => placed(0).filter(e => e.querySelector('.pltext') || e.classList.contains('pltext') || e.dataset.t === 'text');
 
-  test('un clic en una zona vacía abre un texto en ese punto y Deshacer lo quita', async () => {
+  test('un clic en una zona vacía no añade nada: el texto se añade solo con + › Texto', async () => {
     await openPdfFile(await makePdf({ pages: 1 }), 'vacio.pdf', 1);
     expect(placed(0)).toHaveLength(0);
     click(sheetContent());
-    await vi.waitFor(() => expect(placed(0)).toHaveLength(1));
-    const edit = placed(0)[0].querySelector('.pltext');
-    expect(edit).not.toBeNull();
-    expect(placed(0)[0].dataset.p).toBe('0');
-    edit.textContent = 'Escrito aquí';
-    edit.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(placed(0)[0].textContent).toContain('Escrito aquí');
-    key('z');
+    await new Promise(r => setTimeout(r, 100));
     expect(placed(0)).toHaveLength(0);
   });
 
@@ -437,7 +469,7 @@ describe('clic en una zona vacía', () => {
 
   test('con un texto en edición o un elemento seleccionado, el clic no añade otro', async () => {
     await openPdfFile(await makePdf({ pages: 1 }), 'edicion.pdf', 1);
-    click(sheetContent());
+    await actions.run('add_item', { type: 'text', text: '' });
     await vi.waitFor(() => expect(placed(0)).toHaveLength(1));
     const edit = placed(0)[0].querySelector('.pltext');
     edit.textContent = 'a medias';

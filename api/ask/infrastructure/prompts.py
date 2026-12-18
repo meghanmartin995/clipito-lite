@@ -480,6 +480,22 @@ PROMPT_TRANSLATE = (
     "que diga. Responde solo con el texto traducido, sin comentarios ni explicaciones."
 )
 
+# El idioma del chat va como nota corta al final del mensaje, tras los puntos de caché:
+# el prompt de sistema, el documento y la conversación se siguen leyendo de caché.
+_LANGUAGE_NAMES = {"en": "English", "es": "Spanish"}
+
+
+def language_note(language: str) -> str:
+    """La nota que pide responder en el idioma del chat, o cadena vacía si no hay uno."""
+    name = _LANGUAGE_NAMES.get(language or "")
+    if not name:
+        return ""
+    return (
+        f"<chat_language>{language}</chat_language> The person writes in {name}: "
+        f"write every `answer` and `ask_user` text in {name}."
+    )
+
+
 _DOCUMENT_TAG = re.compile(r"<(/?document)", re.IGNORECASE)
 
 

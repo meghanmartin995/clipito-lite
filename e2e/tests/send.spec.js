@@ -1,13 +1,25 @@
+import { readFileSync } from 'node:fs';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { test, expect, answer } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY } from '../fixtures/samples.js';
-import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature } from '../fixtures/app.js';
+import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackInApp, thumbnails, drawSignature, detailAsk } from '../fixtures/app.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
+  await expect(ask).toHaveCount(0);
+}
 
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
 
 const IN_FILES = 'in Archivos the card says Firmado once Laura signs, and the document opens as the signed copy';
 const IN_FILES_OTHER = 'in Archivos a document that is not the last one opened also becomes the signed copy';
 /* On the iPhone only the whole signing on a phone runs; the rest of the send is the same code the Android phone already tries. */
-const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures', IN_FILES]);
+const MARK = 'on the phone «Firma aquí» is a button: big enough for a finger, and pressing it signs';
+const ON_IPHONE = new Set(['sender sends, Laura signs on her phone and the copy shows both signatures', IN_FILES, MARK]);
 /* Archivos watching the sends also runs on a computer, where it is mostly looked at. */
 const ON_COMPUTER = new Set([IN_FILES, IN_FILES_OTHER]);
 
@@ -22,6 +34,7 @@ async function signedByMe(page) {
   await openApp(page);
   await openPdf(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await drawSignature(page);
@@ -67,6 +80,7 @@ async function signAsSigner(laura) {
   await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await laura.mouse.move(pad.x + 60, pad.y + 30, { steps: 6 });
   await laura.mouse.up();
+  await laura.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await laura.getByRole('button', { name: 'Firmar', exact: true }).click();
 }
 
@@ -85,7 +99,7 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   expect(post()[0].body).toMatchObject({ signer_name: 'Laura', document_name: expect.stringMatching(/\S/) });
   expect(post()[0].body.spot).toMatchObject({ page: expect.any(Number) });
   expect(post()[0].headers['x-client-id']).toMatch(/\S/);
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
 
   const laura = await openAsSigner(context, api, link);
   await expect(laura.getByText('te pide que firmes')).toBeVisible();
@@ -94,23 +108,61 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await signAsSigner(laura);
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(1);
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')[0].body.consent).toBe(true);
   // nothing of the link went in an address of the API
   expect(api.calls.filter(call => call.path.includes('SIGNER-'))).toEqual([]);
   await laura.close();
 
   await lookAtTheSend(page);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
   await expect(page.getByText('Laura ha firmado. Ya están las dos firmas.')).toBeVisible();
-  // the copy is the signed PDF with the page of the record at the end
-  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
+  // the copy is the signed PDF as she signed it: the record is not a page of it
+  await expect(thumbnails(page)).toHaveCount(pageCount);
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record
   const record = page.getByRole('dialog');
   await expect(record.getByText('Registro de firma')).toBeVisible();
   await expect(record.getByText('Laura', { exact: false }).first()).toBeVisible();
   await expect(record.getByText('Huella del documento enviado')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+  await expect(record.getByText('El registro se guarda aparte del documento firmado.')).toBeVisible();
+});
+
+test(MARK, async ({ page, context, api }) => {
+  await signedByMe(page);
+  const link = await sendTo(page, 'Laura');
+  const laura = await openAsSigner(context, api, link);
+  const mark = laura.getByRole('button', { name: 'Firma aquí', exact: true });
+  await expect(mark).toBeVisible({ timeout: 15_000 });
+  // a purple paper sticky note pointing at the line (1c827bd)
+  const look = await mark.evaluate(el => { const c = getComputedStyle(el), n = getComputedStyle(el, '::before'); return { bg: n.backgroundImage.startsWith('linear-gradient'), cursor: c.cursor, note: n.clipPath.startsWith('polygon') }; });
+  expect(look).toEqual({ bg: true, cursor: 'pointer', note: true });
+  // a finger 20px above or below its middle still lands on it (44px of tap area)
+  const hits = await mark.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return [-20, 0, 20].map(dy => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + dy)?.closest('.sg-spot') === el);
+  });
+  expect(hits).toEqual([true, true, true]);
+  // with nothing drawn it points her to the pad; with her signature drawn it signs
+  const blanks = laura.locator('.sg-blank');
+  for (let i = 0; i < await blanks.count(); i++) {
+    await blanks.nth(i).click();
+    await laura.locator('#sgEditIn').fill(`Dato ${i + 1}`);
+    await laura.getByRole('button', { name: 'Listo', exact: true }).click();
+  }
+  await mark.click();
+  await expect(laura.locator('#sgPad')).toHaveClass(/sg-ready/); // with nothing drawn the pad lights up, ready for her finger (a22707f)
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(0);
+  const pad = await laura.locator('#sgPad canvas').boundingBox();
+  await laura.mouse.move(pad.x + 20, pad.y + 20);
+  await laura.mouse.down();
+  await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
+  await laura.mouse.up();
+  await laura.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
+  await mark.click();
+  await expect(laura.getByText('¡Firmado!')).toBeVisible();
+  expect(api.callsTo('POST', '/api/sign-requests/signer/sign')).toHaveLength(1);
 });
 
 /* Goes to Archivos with the button of the top bar. */
@@ -145,11 +197,20 @@ test(IN_FILES, async ({ page, context, api }) => {
   expect(api.callsTo('GET', '/api/sign-requests/sender')).toHaveLength(asked);
 
   await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
-  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
-  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  await expect(thumbnails(page)).toHaveCount(pageCount);
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record
   const record = page.getByRole('dialog');
   await expect(record.getByText('Registro de firma')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
+  // the record is downloaded apart, as its own PDF
+  const download = page.waitForEvent('download');
+  // dispatched: on CI's iPhone WebKit the button never counts as «stable» for a click (passes locally); the download is what is tested here
+  await record.getByRole('button', { name: 'Descargar registro' }).dispatchEvent('click');
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/[ _]\(registro[ _]de[ _]firma\)\.pdf$/);
+  const doc = await PDFDocument.load(readFileSync(await file.path()));
+  expect(doc.getTitle()).toBe('Registro de firma');
+  expect(doc.getPageCount()).toBe(1);
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 });
 
@@ -171,8 +232,9 @@ test(IN_FILES_OTHER, async ({ page, context, api }) => {
   await lookAtTheSend(page);
   await expect(state).toHaveText('Firmado');
   await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
-  await expect(thumbnails(page)).toHaveCount(pageCount + 1);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(thumbnails(page)).toHaveCount(pageCount);
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record (a422af5)
+  await expect(page.getByRole('dialog').getByText('Registro de firma')).toBeVisible();
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 });
 
@@ -184,12 +246,12 @@ test('the ask box gets who signed and when, so «¿ha firmado Laura?» can be an
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   await laura.close();
   await lookAtTheSend(page);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
 
   api.replyAsk(answer('Sí, Laura firmó el documento.'));
   await askBox(page).fill('¿Ha firmado Laura?');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
-  await expect(page.locator('#askOut').getByText('Sí, Laura firmó el documento.')).toBeVisible();
+  await expect(page.locator('.ask').getByText('Sí, Laura firmó el documento.').filter({ visible: true }).first()).toBeVisible(); // in the thread (the answer card is its hidden twin)
   const [call] = api.callsTo('POST', '/api/ask');
   const text = call.body.note;
   // with the pages, the state of this document's send as a note: to whom, when, and when she signed (the API puts it after the pages)

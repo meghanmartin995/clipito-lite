@@ -102,17 +102,14 @@ describe('drawItems', () => {
     near(line.y, 50);
   });
 
-  test('an image is drawn with its size, a check and a stamp leave their strokes', async () => {
+  test('an image is drawn with its size, a check and a cross leave their strokes', async () => {
     const bytes = await makePdf({ pages: 1 });
     const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
     const out = await buildPdf([pg(0)], { a: { bytes } }, { items: [[
       { kind: 'image', x: 0.5, y: 0.5, w: 0.2, h: 0.1, png },
       { kind: 'check', x: 0.2, y: 0.2, size: 0.05, color: '#1f2a6b' },
       { kind: 'cross', x: 0.3, y: 0.2, size: 0.05, color: '#1f2a6b' },
-      { kind: 'stamp', x: 0.7, y: 0.8, size: 0.02, lines: ['ESTUDIO LÓPEZ', 'B12345678', 'MADRID'], color: '#2a3a9a' },
     ]] });
-    const lines = await seen(out);
-    expect(lines.map(l => l.text)).toEqual(expect.arrayContaining(['ESTUDIO LÓPEZ', 'B12345678', 'MADRID']));
     const doc = await PDFDocument.load(out);
     expect([...doc.context.enumerateIndirectObjects()].some(([, o]) => o.dict?.get(PDFName.of('Subtype')) === PDFName.of('Image'))).toBe(true);
   });
@@ -132,5 +129,90 @@ describe('drawItems', () => {
     const bytes = await makePdf({ pages: 1, password: 'abc' });
     const out = await buildPdf([pg(0)], { a: { bytes, password: 'abc' } }, { items: [[text({ align: 'center' })]] });
     expect((await seen(out)).map(l => l.text)).toContain('Hola mundo');
+  });
+});
+
+/* The page's content streams as text, and its graphics states. */
+async function contentOf(bytes, n = 0) {
+  const { PDFArray, PDFRawStream, decodePDFRawStream } = await import('@cantoo/pdf-lib');
+  const doc = await PDFDocument.load(bytes);
+  const page = doc.getPage(n);
+  const c = page.node.lookup(PDFName.of('Contents'));
+  const streams = c instanceof PDFArray ? c.asArray().map(r => doc.context.lookup(r)) : [c];
+  const text = streams.map(s => (s instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(s).decode()) : '')).join('\n');
+  const gs = page.node.Resources()?.lookup(PDFName.of('ExtGState'));
+  const states = gs ? gs.entries().map(([, v]) => doc.context.lookup(v)) : [];
+  return { text, states: states.map(s => String(s)) };
+}
+
+describe('marks: Dibujar, Resaltar, Tapar and Tachar', () => {
+  const box = (over = {}) => ({ kind: 'box', x: 0.5, y: 0.5, w: 0.4, h: 0.1, color: '#000000', ...over });
+
+  test('the pen line is a vector path, stroked with round caps', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const ink = { kind: 'ink', x: 0.5, y: 0.5, w: 0.4, h: 0.2, pts: [[0, 0], [0.3, 1], [0.6, 0.2], [1, 0.8]], width: 0.003, color: '#1d2138' };
+    const { text } = await contentOf(await buildPdf([pg(0)], { a: { bytes } }, { items: [[ink]] }));
+    expect(text).toMatch(/ [vc]\n/); // curves through the midpoints
+    expect(text).toMatch(/\b1 J\b/); // round caps
+    expect(text).toMatch(/\bS\b/);
+  });
+
+  test('the pen line is stroked in its own colour', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const ink = { kind: 'ink', x: 0.5, y: 0.5, w: 0.4, h: 0.2, pts: [[0, 0], [1, 1]], width: 0.003, color: '#d33a2c' };
+    const { text } = await contentOf(await buildPdf([pg(0)], { a: { bytes } }, { items: [[ink]] }));
+    const [, r, g, b] = text.match(/(\d*\.?\d+) (\d*\.?\d+) (\d*\.?\d+) RG/).map(Number);
+    expect([r, g, b].map(v => Math.round(v * 255))).toEqual([0xd3, 0x3a, 0x2c]);
+  });
+
+  test('Resaltar is filled translucent and multiplied; Tapar and Tachar are opaque', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const hl = await contentOf(await buildPdf([pg(0)], { a: { bytes } }, { items: [[box({ color: '#ffe000', opacity: 0.55, multiply: true })]] }));
+    expect(hl.states.join(' ')).toMatch(/\/BM \/Multiply/);
+    expect(hl.states.join(' ')).toMatch(/\/ca 0\.55/);
+    expect(hl.text).toMatch(/\bf\b/);
+    const white = await contentOf(await buildPdf([pg(0)], { a: { bytes } }, { items: [[box({ color: '#ffffff' })]] }));
+    expect(white.text).toMatch(/1 1 1 rg/);
+    expect(white.states.join(' ')).not.toMatch(/Multiply/);
+  });
+
+  test.each([0, 90])('a box covers the same part of the page turned %i degrees', async rot => {
+    const bytes = await makePdf({ pages: 1, size: [300, 400] });
+    const out = await buildPdf([pg(0, rot)], { a: { bytes } }, { items: [[box({ x: 0.25, y: 0.25, w: 0.2, h: 0.1 })]] });
+    const { text } = await contentOf(out);
+    const nums = [...text.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) [ml]\b/g)].map(m => [+m[1], +m[2]]);
+    const xs = nums.map(n => n[0]), ys = nums.map(n => -n[1]).map(y => y);
+    // the box is 20 % of the seen width wide and 10 % of the seen height tall, near the seen top-left
+    const SW = rot ? 400 : 300, SH = rot ? 300 : 400;
+    const span = rot ? [Math.max(...ys) - Math.min(...ys), Math.max(...xs) - Math.min(...xs)] : [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+    near(Math.abs(span[0]), 0.2 * SW);
+    near(Math.abs(span[1]), 0.1 * SH);
+  });
+});
+
+describe('flattenPages (Tachar)', () => {
+  // a 1×1 white PNG
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+
+  test('the page becomes only its picture: no text, no font, no field, the size it is seen', async () => {
+    const { flattenPages } = await import('./writer.js');
+    const bytes = await makePdf({ pages: 2, size: [300, 400], lines: [{ text: 'IBAN ES12 3456', x: 20, y: 200 }], fields: [{ name: 'dni', value: '12345678Z' }] });
+    const turned = await buildPdf([pg(0, 90), pg(1)], { a: { bytes } }, {});
+    const out = await flattenPages(turned, { 0: { png: PNG } });
+    const { pdf } = await loadPdf(out.slice());
+    const first = await (await pdf.getPage(1)).getTextContent();
+    expect(first.items.map(i => i.str).join('')).toBe('');
+    const second = await (await pdf.getPage(2)).getTextContent();
+    expect(second.items.map(i => i.str).join('')).toContain('P2');
+    const doc = await PDFDocument.load(out);
+    const p0 = doc.getPage(0);
+    expect(p0.getRotation().angle).toBe(0);
+    expect([Math.round(p0.getWidth()), Math.round(p0.getHeight())]).toEqual([400, 300]);
+    expect(doc.getForm().getFields().map(f => f.getName())).not.toContain('dni');
+    const text = new TextDecoder('latin1').decode(out);
+    expect(text).not.toContain('12345678Z');
+    // the second page keeps its font, the first has none of its own
+    const res = p0.node.Resources();
+    expect(res.lookup(PDFName.of('Font')).keys()).toEqual([]);
   });
 });

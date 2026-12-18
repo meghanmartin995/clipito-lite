@@ -22,6 +22,9 @@ function setup({ client: clientOverrides = {}, host: hostOverrides = {}, copied 
     sendForSignature: vi.fn(async () => ({ ok: true, signerToken: 'SIGNER', senderToken: 'SENDER', expiresAt: 'e' })),
     findForSender: vi.fn(async () => ({ ok: true, status: 'waiting' })),
     findSignedDocument: vi.fn(),
+    codeChannels: vi.fn(async () => ({ ok: false, reason: 'network' })), // a network failure: no code row, and the API is not marked awake
+    requireCode: vi.fn(async (token, { channel }) => ({ ok: true, channel, to: '···678' })),
+    findCodeRecord: vi.fn(async () => ({ ok: true, channel: 'sms', to: '···678', events: [] })),
     ...clientOverrides,
   };
   const host = {
@@ -267,7 +270,7 @@ describe('after sending', () => {
     expect(send.statusOf('file-1')).toBe('Esperando a Laura');
     const button = document.createElement('button');
     send.paintButton(button);
-    expect(button.textContent).toBe('Esperando a Laura');
+    expect(button.textContent).toBe('Enviar');
     expect(button.dataset.send).toBe('waiting');
     expect(send.status()).toBe('waiting');
   });
@@ -328,7 +331,7 @@ describe('the answer', () => {
     send.watch(null);
   });
 
-  test('a signature turns her copy into the signed PDF with the record page', async () => {
+  test('a signature turns her copy into the signed PDF as it was signed, without a record page', async () => {
     const signed = await makePdf({ pages: 2 });
     const { send, store, client, host } = setup({
       client: { findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })), findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })) },
@@ -340,7 +343,8 @@ describe('the answer', () => {
     expect(host.applySigned).toHaveBeenCalledTimes(1);
     const arg = host.applySigned.mock.calls[0][0];
     expect(arg).toMatchObject({ name: 'Laura', record, changed: false });
-    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(3);
+    expect(arg.bytes).toBe(signed); // the same bytes she signed, so their SHA-256 is the record's
+    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(2);
     expect(store.find('file-1')).toMatchObject({ status: 'signed', record });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(client.findForSender).toHaveBeenCalledTimes(1);
@@ -372,7 +376,7 @@ describe('the answer', () => {
     setupResult.store.save('file-1', sent);
     setupResult.send.watch('file-1');
     await vi.advanceTimersByTimeAsync(0);
-    expect(painted).toEqual({ status: 'signed', text: 'Firmado por Laura' });
+    expect(painted).toEqual({ status: 'signed', text: 'Enviar' });
     expect(setupResult.store.find('file-1')).toMatchObject({ status: 'signed', record });
   });
 
@@ -460,6 +464,25 @@ describe('the answer', () => {
     expect(layer.textContent).toContain('a'.repeat(64));
     expect(layer.textContent).toContain('b'.repeat(64));
     expect(layer.textContent).toContain('Firma electrónica simple');
+    expect(layer.textContent).toContain('El registro se guarda aparte del documento firmado.');
+    expect(layer.textContent).not.toContain('última página');
+    expect($('#recordDownload')).toBeNull(); // without host.save there is nothing to save with
+  });
+
+  test('Descargar registro saves the record alone as a PDF with the name of the document', async () => {
+    const save = vi.fn();
+    const { send, store } = setup({ host: { save } });
+    store.save('file-1', { ...sent, status: 'signed', record });
+    send.open();
+    expect($('#recordDownload').textContent).toBe('Descargar registro');
+    $('#recordDownload').click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const [blob, filename] = save.mock.calls[0];
+    expect(filename).toBe('Contrato (registro de firma).pdf');
+    expect(blob.type).toBe('application/pdf');
+    const doc = await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()));
+    expect(doc.getTitle()).toBe('Registro de firma');
+    expect(doc.getPageCount()).toBe(1);
   });
 
   test('the record window shows the time stamp with its time and authority', () => {
@@ -515,7 +538,7 @@ describe('Archivos', () => {
     expect(host.applySigned).toHaveBeenCalledTimes(1);
     const arg = host.applySigned.mock.calls[0][0];
     expect(arg).toMatchObject({ fileId: 'b', name: 'Laura', record, changed: false });
-    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(3);
+    expect((await PDFDocument.load(arg.bytes)).getPageCount()).toBe(2);
     expect(store.find('b')).toMatchObject({ status: 'signed', record });
     expect(onChange).toHaveBeenCalledWith('b');
     expect(onChange.mock.results[0].value).toBe('Firmado');
@@ -945,11 +968,12 @@ describe('Solo enviar', () => {
     expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Quién firma');
   });
 
-  test('without a site for someone else it opens on «Solo enviar»', async () => {
+  test('without a site for someone else it still opens on «Para que firme»; «Solo enviar» is one tap away', async () => {
     const { send } = setup({ host: noOtherSite });
     send.open('Laura');
     await vi.advanceTimersByTimeAsync(0);
-    expect(mode()).toBe('Solo enviar');
+    expect(mode()).toBe('Para que firme');
+    layer.querySelector('[data-mode="share"]').click();
     expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Para quién');
     expect($('#sendNote').textContent).toContain('7 días');
   });
@@ -967,7 +991,7 @@ describe('Solo enviar', () => {
     const { send } = setup({ host: noOtherSite });
     await send.refresh();
     send.open('Laura');
-    expect(mode()).toBe('Solo enviar');
+    expect(mode()).toBe('Para que firme');
   });
 
   test('a choice she made is kept when the site is known later', async () => {
@@ -1021,15 +1045,18 @@ describe('Solo enviar', () => {
     expect(store.find('file-1')).toBeNull();
   });
 
-  test('after the send the way cannot change', async () => {
+  test('after the send the other way can still be picked: it starts again, unsent', async () => {
     const { send } = setup({ client: { shareDocument: vi.fn(async () => shared()) } });
     send.open('Laura');
     layer.querySelector('[data-mode="share"]').click();
     $('#sendGo').click();
     await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendLink').value).not.toBe('');
     layer.querySelector('[data-mode="sign"]').click();
-    expect(mode()).toBe('Solo enviar');
-    expect(layer.querySelector('[data-mode="sign"]').disabled).toBe(true);
+    expect(mode()).toBe('Para que firme');
+    expect($('#sendLink').value).toBe('');
+    expect($('#sendWho').readOnly).toBe(false);
+    expect($('#sendGo').textContent).toBe('Copiar enlace');
   });
 
   test('a document shared before opens the window again, so it can also be sent to sign', async () => {
@@ -1040,11 +1067,15 @@ describe('Solo enviar', () => {
     expect(layer.querySelector('.sd-seg')).not.toBeNull();
   });
 
-  test('a document signed with a certificate can only be shared: no «Para que firme»', async () => {
+  test('a document signed with a certificate can only be shared: «Para que firme» shows off, with why', async () => {
     const { send } = setup({ host: { hasCert: () => true } });
     expect(send.blockedByCertificate()).toBe(true);
     send.open('Laura');
-    expect(layer.querySelector('.sd-seg')).toBeNull();
+    const sign = layer.querySelector('[data-mode="sign"]');
+    expect(sign.disabled).toBe(true);
+    expect(sign.title).toMatch(/firma digital/);
+    sign.click();
+    expect(mode()).toBe('Solo enviar');
     expect(layer.querySelector('h2').textContent).toBe('Enviar');
     expect(layer.querySelector('label[for="sendWho"]').textContent).toBe('Para quién');
   });
@@ -1082,8 +1113,10 @@ describe('a signing link opened in the app on a computer', () => {
   test('signs with the bytes and declines with the reason cleaned', async () => {
     const c = client();
     const signing = startSigning('TOK', { client: c });
+    await signing.sign(new Uint8Array([9]), { consent: true });
+    expect(c.signDocument).toHaveBeenCalledWith('TOK', new Uint8Array([9]), { consent: true });
     await signing.sign(new Uint8Array([9]));
-    expect(c.signDocument).toHaveBeenCalledWith('TOK', new Uint8Array([9]));
+    expect(c.signDocument).toHaveBeenLastCalledWith('TOK', new Uint8Array([9]), { consent: false });
     await signing.decline('  No me cuadra  ');
     expect(c.declineToSign).toHaveBeenCalledWith('TOK', 'No me cuadra');
   });
@@ -1093,5 +1126,100 @@ describe('a signing link opened in the app on a computer', () => {
     const png = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAQCAYAAABQrvyxAAAAEklEQVR42mNgGAWjYBSMgsEEAAAIEAABVhXvXAAAAABJRU5ErkJggg==', 'base64'));
     const item = await signing.signatureItem([], { page: 1, x: 50, y: 80 }, png);
     expect(item).toMatchObject({ kind: 'image', png, x: 0.5, y: 0.8 });
+  });
+});
+
+describe('the code to sign', () => {
+  const withChannels = (channels, extra = {}) => setup({ client: { codeChannels: vi.fn(async () => ({ ok: true, channels })), ...extra } });
+
+  test('without channels the code row shows and can be ticked, but no code is asked for', async () => {
+    const { send } = setup();
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendCode').hidden).toBe(false);
+    expect($('#sendCode input[type="checkbox"]').disabled).toBe(false);
+  });
+
+  test('with channels: one row, off by default, with a tip that says when to use it; only for Para que firme', async () => {
+    const { send } = withChannels(['sms', 'email']);
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendCode').hidden).toBe(false);
+    expect($('#sendCode').textContent).toContain('Pedir un código para firmar');
+    expect($('#sendCodeOn').checked).toBe(false);
+    expect($('#sendCodeField').hidden).toBe(true);
+    $('#sendCodeTip').click();
+    expect($('#sendCodeTipText').hidden).toBe(false);
+    expect($('#sendCodeTipText').textContent).toBe('Úsalo en contratos o documentos importantes: confirma que firma quien dice ser. La persona recibe un código por SMS o correo.');
+    $('#sendCodeOn').click();
+    expect($('#sendCodeField').hidden).toBe(false);
+    expect($('label[for="sendCodeTo"]').textContent).toBe('Móvil o correo');
+    layer.querySelector('[data-mode="share"]').click();
+    expect($('#sendCode').hidden).toBe(true);
+    expect($('#sendCodeField').hidden).toBe(true);
+  });
+
+  test('a wrong number sends nothing', async () => {
+    const { send, client } = withChannels(['sms']);
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('label[for="sendCodeTo"]').textContent).toBe('Móvil');
+    $('#sendCodeOn').click();
+    $('#sendCodeTo').value = '912 345 678';
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.sendForSignature).not.toHaveBeenCalled();
+    expect($('#sendError').textContent).toBe('Revisa el móvil o el correo.');
+  });
+
+  test('with a mobile, the request asks for the code and the send remembers where it went', async () => {
+    const { send, client, store } = withChannels(['sms', 'email']);
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    $('#sendCodeOn').click();
+    $('#sendCodeTo').value = '612 345 678';
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.requireCode).toHaveBeenCalledWith('SENDER', { channel: 'sms', to: '+34612345678' });
+    expect(store.find('file-1')).toMatchObject({ status: 'waiting', code: { channel: 'sms', to: '···678' } });
+    expect($('#sendLink').value).toBe('https://lite.clipito.app/firmar/#SIGNER');
+    expect($('#sendCodeOn').disabled).toBe(true);
+    send.watch(null);
+  });
+
+  test('if the API does not take the code, nothing is kept and she can try again', async () => {
+    const { send, store } = withChannels(['email'], { requireCode: vi.fn(async () => ({ ok: false, reason: 'bad_destination' })) });
+    send.open('Laura');
+    await vi.advanceTimersByTimeAsync(0);
+    $('#sendCodeOn').click();
+    $('#sendCodeTo').value = 'laura@example.com';
+    $('#sendGo').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect($('#sendError').textContent).toBe('Revisa el móvil o el correo.');
+    expect(store.find('file-1')).toBeNull();
+  });
+
+  test('the record of a signature with a code has its events', async () => {
+    const signed = await makePdf({ pages: 1 });
+    const events = [
+      { type: 'code_sent', at: '2026-12-16T10:00:00+00:00', channel: 'sms', to: '···678' },
+      { type: 'code_verified', at: '2026-12-16T10:01:00+00:00', channel: 'sms', to: '···678' },
+    ];
+    const { send, store, client } = setup({
+      client: {
+        findForSender: vi.fn(async () => ({ ok: true, status: 'signed', record })),
+        findSignedDocument: vi.fn(async () => ({ ok: true, bytes: signed })),
+        findCodeRecord: vi.fn(async () => ({ ok: true, channel: 'sms', to: '···678', events })),
+      },
+    });
+    store.save('file-1', { ...sent, code: { channel: 'sms', to: '···678' } });
+    send.watch('file-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.findCodeRecord).toHaveBeenCalledWith('SENDER');
+    expect(store.find('file-1').record.code).toEqual(events);
+    send.open();
+    expect($('.sd-record').textContent).toContain('Código enviado');
+    expect($('.sd-record').textContent).toContain('Código verificado');
+    expect($('.sd-record').textContent).toContain('SMS a ···678');
   });
 });

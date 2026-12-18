@@ -73,10 +73,10 @@ test('contraseña: asks for it, says when it is wrong and opens with the right o
   await page.locator('#fileIn').setInputFiles(corpus('con-contrasena.pdf'));
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Este PDF tiene contraseña');
-  await dialog.getByLabel('Contraseña').fill('mal');
+  await dialog.getByLabel('Contraseña', { exact: true }).fill('mal');
   await dialog.getByRole('button', { name: 'Abrir' }).click();
   await expect(dialog.getByText('Contraseña incorrecta. Prueba otra vez')).toBeVisible();
-  await dialog.getByLabel('Contraseña').fill('clipito');
+  await dialog.getByLabel('Contraseña', { exact: true }).fill('clipito');
   await dialog.getByRole('button', { name: 'Abrir' }).click();
   await expect(thumbnails(page)).toHaveCount(1);
   await expectDrawn(page);

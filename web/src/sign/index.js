@@ -6,12 +6,14 @@ import { findSignSpots, pageGeometry } from '../pdf/index.js';
 import { findSaved, saveSignature, saveInitials, saveStamp, forgetSaved } from './saved.js';
 import { allSpots, chooseSpot, fitToLine, fitAtPoint, fitStamp, fitStampAtPoint, freeStamp, partiesOf, partyAreas, partyAt, roleOfChoice, spotArea, spotUnder } from './spots.js';
 import { askSide, askFillSide, SIGN_EN } from './strings.js';
-import { textFormat, toDrawable, signatureWidth, certStampSize } from './items.js';
+import { textFormat, toDrawable, signatureWidth, certStampSize, stampSpec, STAMP_INKS, STAMP_PAGE_PT } from './items.js';
+import { stampArt } from './stamp-art.js';
+import { isMark, markDrawable } from './marks.js';
 import { handPng, handWidth, textPng, readPngDataUrl, isEmptySpot } from './render.js';
 import { setupToolbar, syncTextBar } from './toolbar.js';
 import { setupClipboard } from './clipboard.js';
 import { addedItems, itemsForAsk, readRemoveInput, pickItems, nothingToRemove } from './remove.js';
-import { scrollBehavior } from '../motion/index.js';
+import { scrollBehavior, prefersReducedMotion } from '../motion/index.js';
 
 let host = null;
 let cache = null;
@@ -50,10 +52,10 @@ export function setupSigning(given) {
     else host.askUser(window);
     return ok();
   });
-  // a click outside the question and its previews closes it; so does a request sent from the ask box. Capture: before the click does anything else.
-  // On the pages the click only closes it: it does not also start a text there
+  // a click outside a question at the foot of the page (Elige dónde firmar) closes it; so does a request sent from the ask box. Capture: before the click does anything else.
+  // On the pages the click only closes it: it does not also start a text there. A question in the chat stays until it is answered, Esc or a request
   document.addEventListener('click', e => {
-    if (!asking || e.target.closest?.('.toast, .signprev, #layer, .ask')) return;
+    if (!asking || asking.chat || e.target.closest?.('.toast, .signprev, #layer, .ask')) return;
     if (e.target.closest?.('#pages')) { e.stopPropagation(); e.preventDefault(); }
     endQuestion();
   }, true);
@@ -204,27 +206,55 @@ async function place(spot, fitted) {
   if (sel?.el) host.refreshItem(sel.el, item);
 }
 
-/* The «Firma aquí» flag of a preview: a small paper tab at its left edge that points at it, so the pale signature reads as a place to press and not
-   as one already signed. It is part of the preview's button (pressing it signs there) and goes with it; it is never an element of the page, so the
-   download and the thumbnails never draw it. aria-hidden: the button already says «Firma aquí». */
-const signTab = () => `<span class="signtab" aria-hidden="true">${document.documentElement.lang === 'en' ? SIGN_EN['Firma aquí'] : 'Firma aquí'}</span>`;
+/* The «Firma aquí» button of a preview: a solid accent pill with a pen at its left edge (.signpill in styles.css), so the pale signature reads as a
+   place to press and not as one already signed. It is part of the preview's button (pressing it signs there) and goes with it; it is never an element
+   of the page, so the download and the thumbnails never draw it. aria-hidden: the button already says «Firma aquí». */
+const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+const signTab = () => `<span class="signtab signpill" aria-hidden="true">${PEN}<span>${document.documentElement.lang === 'en' ? SIGN_EN['Firma aquí'] : 'Firma aquí'}</span></span>`;
 
-/* The flag stays on the page and clear of the preview on its left (the other party's, in a side question): with no room there, it moves right
-   and overlaps the start of its own preview. Measured once the previews are on the page; the margin is in the preview's own units, scaled by --s. */
+/* The button stays on the page and clear of the preview on its left (the other party's, in a side question): with no room there, it moves right
+   and overlaps the start of its own preview. Worked out in layout units of the page (offsetWidth, the % of left and top), so neither its entry
+   animation nor a zoom of the page (both transforms) changes it, and again whenever the page changes size. The margin is in the preview's own
+   units, scaled by --s. */
+function previewBox(b, W, H) {
+  const s = parseFloat(b.style.getPropertyValue('--s')) || 1;
+  const w = b.offsetWidth * s, h = b.offsetHeight * s;
+  const x = (parseFloat(b.style.left) / 100) * W, y = (parseFloat(b.style.top) / 100) * H;
+  const left = b.dataset.align === 'start' ? x : x - w / 2;
+  return { s, left, right: left + w, top: y - h / 2, bottom: y + h / 2, middle: y };
+}
 function keepTabsOnSheet(buttons, sheet) {
-  const page = sheet.getBoundingClientRect();
-  if (!page.width) return;
-  for (const b of buttons) {
+  const W = sheet.clientWidth, H = sheet.clientHeight;
+  if (!W) return;
+  const boxes = buttons.map(b => previewBox(b, W, H));
+  buttons.forEach((b, i) => {
     const tab = b.querySelector('.signtab');
-    const box = tab.getBoundingClientRect();
-    const left = buttons.filter(o => o !== b).map(o => o.getBoundingClientRect())
-      .filter(r => r.right <= b.getBoundingClientRect().left + 1 && r.bottom > box.top && r.top < box.bottom)
-      .reduce((most, r) => Math.max(most, r.right + 4), page.left + 4);
-    const shift = left - box.left;
-    if (shift <= 0) continue;
-    const s = parseFloat(b.style.getPropertyValue('--s')) || 1;
-    tab.style.marginRight = `${parseFloat(getComputedStyle(tab).marginRight) - shift / s}px`;
-  }
+    tab.style.marginRight = '';
+    const own = boxes[i];
+    const margin = parseFloat(getComputedStyle(tab).marginRight) || 0;
+    const tabLeft = own.left - margin * own.s - tab.offsetWidth;
+    const top = own.middle - tab.offsetHeight / 2, bottom = own.middle + tab.offsetHeight / 2;
+    const left = boxes.filter((r, j) => j !== i && r.right <= own.left + 1 && r.bottom > top && r.top < bottom)
+      .reduce((most, r) => Math.max(most, r.right + 4), 4);
+    const shift = left - tabLeft;
+    if (shift > 0) tab.style.marginRight = `${margin - shift / own.s}px`;
+  });
+}
+
+/* Keeps the buttons of the previews on each page while the previews are there. */
+let tabsWatch = null;
+function watchTabs() {
+  tabsWatch?.disconnect();
+  const sheets = [...document.querySelectorAll('#pages .sheet .content')].filter(c => c.querySelector(':scope > .signprev'));
+  const fit = () => {
+    if (typeof document === 'undefined' || !document.querySelector('#pages .signprev')) { tabsWatch?.disconnect(); tabsWatch = null; return; }
+    sheets.forEach(c => keepTabsOnSheet([...c.querySelectorAll(':scope > .signprev')], c));
+  };
+  fit();
+  document.fonts?.ready?.then(fit);
+  if (typeof ResizeObserver !== 'function') return;
+  tabsWatch = new ResizeObserver(fit);
+  sheets.forEach(c => tabsWatch.observe(c));
 }
 
 /* The signature as a preview at each site; pressing one calls onPick(spot, fitted), by default signing there.
@@ -253,8 +283,35 @@ async function showPreview(spots, live, onPick = (spot, s) => place(spot, s), si
     c.appendChild(b);
     first ||= b;
   });
-  document.querySelectorAll('#pages .sheet .content').forEach(c => keepTabsOnSheet([...c.querySelectorAll(':scope > .signprev')], c));
+  watchTabs();
   return first;
+}
+
+/* Shows where the signature goes before it goes there: when el is out of view, the page scrolls it to the middle (at once with reduced motion).
+   Resolves once the scroll has had its time; null when el is already in view or not laid out (nothing to wait for). */
+const SCROLL_MS = 450;
+export function revealEl(el) {
+  const r = el?.getBoundingClientRect?.();
+  if (!r || !r.height) return null;
+  const view = el.closest('#pages')?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+  const foot = document.querySelector('.ask')?.getBoundingClientRect().height ?? 0; // the ask box lies over the foot of the page
+  if (r.top >= view.top && r.bottom <= view.bottom - foot) return null;
+  el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+  return prefersReducedMotion() ? Promise.resolve() : new Promise(res => setTimeout(res, SCROLL_MS));
+}
+
+/* A brief accent ring on a site of a page ({ page, x, y } in %, its centre), brought into view first. Resolves when the signature can go there. */
+export async function revealSite(at) {
+  const c = at && sheetOf(at.page);
+  if (!c) return;
+  const mark = document.createElement('span');
+  mark.className = 'signspot';
+  mark.setAttribute('aria-hidden', 'true');
+  mark.style.left = `${at.x}%`;
+  mark.style.top = `${at.y}%`;
+  c.appendChild(mark);
+  setTimeout(() => mark.remove(), 1600);
+  await revealEl(mark);
 }
 
 /* Firmar por mí. A prototype page is signed by the prototype; a real PDF is signed at the site that is the person's.
@@ -267,7 +324,10 @@ export async function signForMe() {
   try {
     choice = await decide();
     if (choice.spot) {
-      await place(choice.spot);
+      const fitted = await geometry(choice.spot);
+      await revealSite(fitted);
+      await place(choice.spot, fitted);
+      keepPlacedInView();
       return ok();
     }
     if (!choice.ask) {
@@ -280,7 +340,14 @@ export async function signForMe() {
   const answer = await askWhere(choice);
   if (!answer) return cancelled();
   await place(answer.spot, answer.fitted);
+  keepPlacedInView();
   return ok();
+}
+
+/* After signing, the signature stays in view when the page moved under it (a render, the keyboard closing). */
+function keepPlacedInView() {
+  const el = host.selected?.()?.el;
+  if (el) revealEl(el);
 }
 
 /* The signature site under a click on a real page, from the sites already read (sync, so a click elsewhere still starts a text at once): the spot, or null.
@@ -356,7 +423,7 @@ function question(choice, preview, ask = askSide) {
     const text = ask(choice.roles.map(r => r.name));
     // In the conversation of the box when the app has it: one chip per party, or the party typed in the box.
     stopChat = host.chatQuestion?.(text, buttons, close) ?? null;
-    if (stopChat) return undefined;
+    if (stopChat) { end.chat = true; return undefined; }
     return host.toast(text, false, { buttons, stay: true, gone: close });
   });
 }
@@ -477,6 +544,23 @@ export async function sideForFill(candidates) {
   return (page, spot) => [role, ''].includes(owner(page, spot));
 }
 
+/* The side the person names in the box («soy el arrendatario», or the answer to the fill's own question): kept for this document, so
+   neither Rellenar por mí nor Firmar por mí asks it again. Returns the role kept, or ''. Words match without their gender or plural. */
+export async function claimSide(word) {
+  if (!host?.isReal() || !word) return '';
+  const stem = w => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/(es|as|os|a|o)$/, '');
+  try {
+    const { roles } = await read();
+    const found = roles.find(r => stem(r.role) === stem(word));
+    if (!found) return '';
+    keepSide(found.role);
+    return found.role;
+  } catch (e) {
+    captureError(e);
+    return '';
+  }
+}
+
 const KIND = { signature: 'sig', initials: 'ini', stamp: 'stamp', check: 'check' };
 
 /* Today's date in the date blanks of the document, as part of what Rellenar por mí fills (host.fillDate, from fill/): true when it went there;
@@ -549,19 +633,30 @@ export async function pdfItems(pages, { withCertificate = false } = {}) {
       if (!w || !h) throw new Error('the saved signature is not a PNG');
       return { kind: 'image', x: d.x, y: d.y, w: d.h * (w / h), h: d.h, png: bytes };
     }
+    if (d.kind === 'stampart') {
+      const art = stampArt(d.spec);
+      const { bytes, w, h } = readPngDataUrl(art.src);
+      const width = (art.wPt / STAMP_PAGE_PT) * d.s;
+      return { kind: 'image', x: d.x, y: d.y, w: width, h: width * (h / w), png: bytes };
+    }
     return d;
   };
   const out = [];
   for (const page of pages) {
     const list = [];
     for (const a of page.adds || []) {
-      const d = toDrawable(a, saved);
+      const d = isMark(a.t) ? markDrawable(a) : toDrawable(a, saved);
       if (d) list.push(await resolve(d));
     }
     out.push(list);
   }
   return out;
 }
+
+/* The company stamp: what it shows from a placed or saved stamp, its picture (the page shows the same one the download draws) and its width at
+   scale 1 in % of the page width. */
+export { stampSpec, STAMP_INKS, stampArt };
+export const stampWidth = art => (100 * art.wPt) / STAMP_PAGE_PT;
 
 /* The text bar follows the selection: the prototype calls this each time the selection changes. */
 export { syncTextBar, isEmptySpot };
@@ -574,3 +669,9 @@ export function textAttrs(item) {
 
 /* Several added elements chosen together: the dragged box, the move and the removal of the group (see group.js). */
 export { keyOf, parseKey, boxFrom, touches, toggleKey, moveGroup, removeMany } from './group.js';
+
+/* Dibujar, Resaltar, Tapar and Tachar: what the page shows of a mark and the drawing of a new one (marks.js, draw.js). */
+export { isMark, markHTML, markStyle, MARK_KINDS } from './marks.js';
+export { drawMark } from './draw.js';
+export { installCursors, setHighlightColor, setInkColor, buttonImage } from './cursors.js';
+export { HL_COLORS, hlRgba, INK_COLORS } from './marks.js';

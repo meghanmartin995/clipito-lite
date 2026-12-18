@@ -29,8 +29,9 @@ export function createFieldsClient({ baseUrl, fetch, clientId, ownKey = () => ''
 
   /* { ok, map: { parties, me, spots }, model } for pages ([{ page, lines }]), spots ([{ id, page, kind, label, heading, x, y, w, h }]) and
    images ([{ page, media_type, data }], low-resolution pages in base64). */
-  async function map({ pageCount, pages, spots, images = [] }) {
-    const result = await post('/api/fields/map', { page_count: pageCount, pages, spots, ...(images.length ? { images } : {}) }, MAP_TIMEOUT_MS);
+  async function map({ pageCount, pages, spots, images = [], lang = null }) {
+    // lang 'en': the questions come in English (the chat is in English)
+    const result = await post('/api/fields/map', { page_count: pageCount, pages, spots, ...(images.length ? { images } : {}), ...(lang === 'en' ? { lang } : {}) }, MAP_TIMEOUT_MS);
     if (!result.ok) return result;
     const value = result.body?.map;
     if (!Array.isArray(value?.spots)) return { ok: false, reason: 'unavailable' };

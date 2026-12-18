@@ -111,6 +111,25 @@ export async function drawPage(pdf, n, width, rot = 0, { dpr = globalThis.device
   return canvas;
 }
 
+/* Page n (0-based) as it is seen, with every annotation and form field it shows, at dpi pixels per inch: the picture a redacted page
+   is downloaded as. Kept under MAX_CANVAS_PIXELS. */
+export async function drawFlat(pdf, n, dpi) {
+  const page = await pdf.getPage(n + 1);
+  const natural = page.getViewport({ scale: 1 });
+  let scale = dpi / 72;
+  const pixels = s => Math.ceil(natural.width * s) * Math.ceil(natural.height * s);
+  if (pixels(scale) > MAX_CANVAS_PIXELS) scale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels(scale)) * 0.999;
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvas, viewport, annotationMode: pdfjs.AnnotationMode.ENABLE }).promise;
+  return canvas;
+}
+
 /* Text items of page n (0-based) in PDF points from the corner of the visible box, in the order pdf.js gives them. y is the baseline. */
 export async function readText(pdf, n) {
   const page = await pdf.getPage(n + 1);

@@ -51,7 +51,7 @@ export async function readPdf(path) {
    is repeated until the state the person expects shows up. */
 export async function pressMain(page, name, reached) {
   await expect(async () => {
-    await page.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('button', { name, exact: true }).first().click(); // the page button comes before the chat's own
     await reached();
   }).toPass({ timeout: 15_000 });
 }
@@ -65,25 +65,70 @@ export async function fillDetails(page, details = DETAILS) {
 /* The question «¿Firmas como…?» or «¿Rellenas como…?» of a document that names two or more parties, inside the conversation of the box. */
 export const sideQuestion = (page, verb = 'Firmas|Rellenas') => page.locator('.convo-ask').filter({ hasText: new RegExp(`¿(${verb}) como`) });
 
-/* Fills the details window that Rellenar por mí opens and confirms it. On a document with two parties it first answers «¿Rellenas como…?»
-   with side, or with the last party: in the samples, the one whose blanks are open. */
-export async function fillFirstTime(page, details = DETAILS, { side } = {}) {
-  const dialog = page.getByRole('dialog');
+/* The question of the box that asks for one of the person's details (no window): «¿Tu nombre y apellidos?» with none
+   saved, «¿Cuál es tu teléfono?» when others are, «Voy a usar …. ¿Vale?» with the saved ones, the list «Para rellenarlo
+   necesito: …» for four or more (answered with Uno a uno here) and «¿Lo guardo para la próxima vez?» at the end (Guardar). */
+const QUESTION_OF = {
+  Nombre: ['¿Tu nombre y apellidos?', '¿Cuál es tu nombre completo?'],
+  'DNI / NIE': ['¿Tu DNI o NIE?', '¿Cuál es tu DNI o NIE?'],
+  Domicilio: ['¿Tu dirección?', '¿Cuál es tu dirección?'],
+  Correo: ['¿Tu correo electrónico?', '¿Cuál es tu correo?'],
+  Teléfono: ['¿Tu teléfono?', '¿Cuál es tu teléfono?'],
+  IBAN: ['¿Tu IBAN?', '¿Cuál es tu IBAN?'],
+};
+const QUESTIONS = Object.values(QUESTION_OF).flat().sort((a, b) => b.length - a.length);
+const LABEL_OF = Object.fromEntries(Object.entries(QUESTION_OF).flatMap(([label, questions]) => questions.map(q => [q, label])));
+const SAVE_QUESTION = '¿Lo guardo para la próxima vez?';
+const DATE_QUESTION = '¿Pongo la fecha de hoy?';
+const bare = t => QUESTIONS.find(q => t.startsWith(q)) ?? t;
+const isList = t => /^(Para rellenarlo necesito:|Me falta )/.test(t);
+export const detailAsk = page => page.locator('#askOut .guide');
+
+/* Answers in the box every detail it asks for, one at a time, with details by label; one not given is skipped with Saltar,
+   «Voy a usar …» is answered with Usar and «¿Lo guardo…?» with Guardar. With date, «¿Pongo la fecha de hoy?» (asked after the
+   details on a document with a date blank of hers) is answered with Sí; without it that question is left open. Returns the labels asked, in order. */
+export async function answerInChat(page, details = DETAILS, { date = true } = {}) {
+  const asked = [];
+  const text = () => detailAsk(page).locator('.anstext').textContent({ timeout: 1000 }).catch(() => '');
+  const chip = name => detailAsk(page).getByRole('button', { name, exact: true });
+  const isDate = t => date && t.startsWith(DATE_QUESTION);
+  const isStep = t => Boolean(LABEL_OF[bare(t)]) || t.startsWith('Voy a usar') || t === SAVE_QUESTION || isList(t) || isDate(t);
+  await expect.poll(async () => isStep(await text()), { timeout: 8000 }).toBe(true);
+  for (let step = 0; step < 20; step++) {
+    const now = await text();
+    if (!isStep(now)) break;
+    if (isList(now)) await chip('Uno a uno').click();
+    else if (now.startsWith('Voy a usar')) await chip('Usar').click();
+    else if (now === SAVE_QUESTION) await chip('Guardar').click();
+    else if (isDate(now)) await chip('Sí').click();
+    else {
+      const label = LABEL_OF[bare(now)];
+      asked.push(label);
+      if (details[label]) {
+        await page.locator('#askIn').fill(details[label]);
+        await page.locator('#askIn').press('Enter');
+      } else await chip('Saltar').click();
+    }
+    await expect.poll(text, { timeout: 8000 }).not.toBe(now);
+  }
+  return asked;
+}
+
+/* Rellenar por mí the first time: on a document with two parties it first answers «¿Rellenas como…?» with side, or with the last party
+   (in the samples, the one whose blanks are open); then the box asks for each detail and they are typed there (date: see answerInChat). */
+export async function fillFirstTime(page, details = DETAILS, { side, date } = {}) {
   const question = sideQuestion(page, 'Rellenas');
-  await pressMain(page, 'Rellenar por mí', () => expect(dialog.or(question)).toBeVisible({ timeout: 2000 }));
+  await pressMain(page, 'Rellenar por mí', () => expect(detailAsk(page).or(question)).toBeVisible({ timeout: 2000 }));
   if (await question.isVisible()) {
     const buttons = question.getByRole('button');
     await (side ? buttons.filter({ hasText: new RegExp(`^${side}$`) }) : buttons.last()).click();
-    await expect(dialog).toBeVisible();
   }
-  await fillDetails(page, details);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await answerInChat(page, details, { date });
 }
 
 /* Downloads the open document as PDF through the download window; returns the parsed file. */
 export async function downloadPdf(page) {
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   const dialog = page.getByRole('dialog');
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Descargar', exact: true }).click();
@@ -98,7 +143,8 @@ export async function signBackInApp(laura, { type } = {}) {
   await expect(laura.locator('#doc')).toBeVisible();
   const dialog = laura.getByRole('dialog');
   const pad = dialog.getByRole('heading', { name: 'Tu firma' });
-  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(laura.getByText('¡Firmado!'))).toBeVisible({ timeout: 4000 }));
+  const consent = dialog.getByRole('checkbox', { name: CONSENT });
+  await pressMain(laura, 'Firmar y devolver', () => expect(pad.or(consent)).toBeVisible({ timeout: 4000 }));
   if (await pad.isVisible()) {
     if (type) {
       await dialog.getByRole('button', { name: 'Escribir', exact: true }).click();
@@ -108,6 +154,19 @@ export async function signBackInApp(laura, { type } = {}) {
     }
     await dialog.getByRole('button', { name: 'Firmar y devolver', exact: true }).click();
   }
+  await agreeAndReturn(laura);
+}
+
+/* The line she ticks before her signature goes back, on /firmar/ and in the app. */
+export const CONSENT = 'Acepto firmar este documento de forma electrónica';
+
+/* In the app: ticks that she agrees to sign electronically and presses Firmar y devolver; the sender gets it. */
+export async function agreeAndReturn(laura) {
+  const dialog = laura.getByRole('dialog');
+  const go = dialog.getByRole('button', { name: 'Firmar y devolver', exact: true });
+  await dialog.getByRole('checkbox', { name: CONSENT }).check();
+  await expect(go).toBeEnabled();
+  await go.click();
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
 }
 

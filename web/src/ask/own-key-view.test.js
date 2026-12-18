@@ -50,7 +50,7 @@ describe('own key view structure', () => {
     expect(view.field.autocomplete).toBe('off');
     expect(view.field.spellcheck).toBe(false);
     expect($('#askForm').contains(view.field)).toBe(false);
-    expect(view.panel.parentElement).toBe($('.ask'));
+    expect($('.ask').contains(view.panel)).toBe(true);
   });
 
   test('the panel starts closed and the button toggles it', () => {

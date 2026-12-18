@@ -29,7 +29,8 @@ export const rewrites = c => c.format === 'pdf' && Boolean(c.pageNumbers || c.wa
    sizes(level) (optional: Promise<{ size, smaller }> of the whole PDF compressed at a level, '' for none; null for a demo document),
    preview(level, before, after) (optional: draws the close-up before and after compressing on two canvases; Promise<{ smaller }>),
    certificate() (optional: the holder of the certificate saved in this browser, '' with none), signExport(choice) (optional: signs with it
-   once the window is closed, Promise<result | null>) }.
+   once the window is closed, Promise<result | null>), signedHere() (optional: the document is already signed with that certificate as it is,
+   so Firma digital starts ticked and the download is that signed PDF) }.
    choice: { format: 'pdf' | 'jpg' | 'png' | 'docx' | 'txt' | 'md' | 'html' | 'record', pages: 'all' | 'current' | 'selected' | 'range',
    range (0-based indexes), dpi, compress ('' | 'low' | 'medium' | 'high'), pageNumbers, watermark, password, locked, gov ('' or MB),
    searchable, certificate, split ([{ label, pages }] or null) }.
@@ -74,12 +75,13 @@ export function startDownload(host) {
     const count = { all: host.pageCount(), selected: host.selectedCount() };
     const showSelected = count.selected > 1;
     const holder = host.certificate?.() || '';
+    const signs = Boolean(holder) && Boolean(host.hasCertSignature?.()); // ticked when the document carries her firma digital; never on a document without it
     const lang = host.lang() === 'en' ? 'en' : 'es';
-    const c = plain({ format: format === 'record' && record ? 'record' : lastFormat, pages: showSelected ? 'selected' : 'all' });
+    const c = plain({ format: format === 'record' && record ? 'record' : lastFormat, pages: showSelected && !signs ? 'selected' : 'all', certificate: signs });
     let busy = false;
     let splitMode = '';
 
-    const formats = [...FORMATS, ...(record ? [['record', 'Registro de firma']] : [])];
+    const formats = [...FORMATS.filter(([f]) => !UNAVAILABLE[f]), ...(record ? [['record', 'Registro de firma']] : [])]; // what the browser cannot write is not shown
     const options = (list, value) => list.map(([v, label]) => (label === 'No'
       ? `<option value="${v}" class="a-noi18n"${v === value ? ' selected' : ''}>${lang === 'en' ? 'Off' : 'No'}</option>`
       : `<option value="${v}"${v === value ? ' selected' : ''}>${label}</option>`)).join('');
@@ -107,6 +109,8 @@ export function startDownload(host) {
             <figure><canvas class="dl-before"></canvas><figcaption>Original</figcaption></figure>
             <figure><canvas class="dl-after"></canvas><figcaption class="dl-after-label">Comprimido</figcaption></figure>
           </div>
+          ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate"${signs ? ' checked' : ''}><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
+          <details class="dl-more"><summary>Más opciones</summary>
           <div class="dl-opts">
             <label class="dl-opt"><span>Números de página</span><select class="dl-select" data-opt="pageNumbers">${options(NUMBERS, '')}</select></label>
             <label class="dl-opt"><span>Marca de agua</span><input type="text" class="dl-input" data-opt="watermark" placeholder="Ninguna" spellcheck="false" autocomplete="off"></label>
@@ -116,8 +120,8 @@ export function startDownload(host) {
             <p class="dl-hint dl-gov-note" hidden>${GOV_NOTE}</p>
           </div>
           <label class="dl-check"><input type="checkbox" data-opt="searchable"><span>Hacer buscables las páginas escaneadas</span></label>
-          ${holder ? `<label class="dl-check"><input type="checkbox" data-opt="certificate"><span>Firma digital <span class="dl-holder a-noi18n">· ${esc(holder)}</span></span></label>` : ''}
           <label class="dl-opt dl-split"><span>Dividir</span><span class="dl-split-ctl"><select class="dl-select" data-opt="split">${options(SPLIT, '')}</select><input type="text" class="dl-input dl-split-arg" spellcheck="false" autocomplete="off" aria-label="Páginas por archivo" hidden></span></label>
+          </details>
         </div>
         <p class="dl-note" hidden></p><div class="dl-status"></div>
       </div>
@@ -285,6 +289,14 @@ export function startDownload(host) {
       // what is being prepared, in the window, while it takes longer than a moment
       const status = host.preparing?.(choice, root.querySelector('.dl-status'));
       try {
+        // already signed with the certificate as it is, and nothing rewrites the PDF: the download is that signed PDF, not a second signature
+        if (choice.certificate && host.signedHere?.() && !rewrites({ ...choice, password: '', locked: false, split: null })) {
+          const result = await host.prepare({ ...choice, certificate: false });
+          status?.close();
+          host.close(root);
+          finish(result, choice.gov);
+          return;
+        }
         if (choice.certificate && host.signExport) {
           status?.close();
           host.close();

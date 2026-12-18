@@ -271,6 +271,8 @@ export async function runAsk(request, deps) {
     // What the person added to the pages, so «quita mi firma» knows there is one: type, page and id, never the text of a text.
     ...(deps.items ? { items: deps.items() } : {}),
     ...(deps.translateOnServer ? { translateOnServer: true } : {}),
+    // The language she writes in (chat-lang.js): the model answers in it.
+    ...(deps.lang?.() ? { lang: deps.lang() } : {}),
     // The conversation about this document (#211), masked by deps.conversation with the saved details.
     ...(deps.conversation ? deps.conversation(saved) : {}),
   });

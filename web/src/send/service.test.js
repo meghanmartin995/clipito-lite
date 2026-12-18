@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pendingSends, pickSignerSpot,
+  MAX_BLANKS, blocksSend, blanksOf, buttonText, cardText, cleanName, cleanReason, firstEmptyBlank, fitSize, mainText, marksOfBlanks, offersSend, pendingSends, pickSignerSpot, signerSpotOf,
   momentText, phoneSignatureUrl, placeBlank, pngSize, recordRows, sendAction, sendContext, sendModes, shareAlive, signLink, signatureItem, signerRule, tokenOf, viewLink,
   NO_STAMP, STAMP_LABEL,
 } from './service.js';
@@ -196,8 +196,8 @@ describe('texts of the state', () => {
 
   test('the button, the main button and the card', () => {
     expect(buttonText(null)).toBe('Enviar');
-    expect(buttonText(entry('waiting'))).toBe('Esperando a Laura');
-    expect(buttonText(entry('signed'))).toBe('Firmado por Laura');
+    expect(buttonText(entry('waiting'))).toBe('Enviar');
+    expect(buttonText(entry('signed'))).toBe('Enviar');
     expect(buttonText(entry('declined'))).toBe('No firmado · Enviar de nuevo');
     expect(mainText(null)).toBe('Enviar');
     expect(mainText(entry('waiting'))).toBe('Enviar a Laura');
@@ -239,9 +239,9 @@ describe('texts of the state', () => {
     expect(offersSend({ ...base, hasSite: false, entry: null })).toBe(false);
   });
 
-  test('the window opens on «Para que firme» with a site for someone else, on «Solo enviar» without one, and only shares a certified document', () => {
+  test('the window opens on «Para que firme» with a site for someone else, also without one, and only shares a certified document', () => {
     expect(sendModes({ hasSite: true })).toEqual({ modes: ['sign', 'share'], mode: 'sign' });
-    expect(sendModes({ hasSite: false })).toEqual({ modes: ['sign', 'share'], mode: 'share' });
+    expect(sendModes({ hasSite: false })).toEqual({ modes: ['sign', 'share'], mode: 'sign' });
     expect(sendModes({ hasSite: true, certified: true })).toEqual({ modes: ['share'], mode: 'share' });
   });
 
@@ -349,5 +349,25 @@ describe('pendingSends', () => {
     const find = id => kept[id] ?? null;
     expect(pendingSends(['d', 'a', 'b', 'c', 'x', 'd', '', null], find)).toEqual(['d', 'a']);
     expect(pendingSends(undefined, find)).toEqual([]);
+  });
+});
+
+describe('signerSpotOf', () => {
+  const line = { page: 0, x: 11, y: 60, align: 'start', w: 29 }; // the one line of an authorisation, from 11 % to 40 % of the width
+  const mine = { page: 0, x: 11, y: 60, spot: line };
+  test('the other site when there is one, as pickSignerSpot', () => {
+    expect(signerSpotOf({ spots: [line, { page: 0, x: 70, y: 60 }], mine, signed: { page: 0, x: 25, y: 58 } })).toEqual({ page: 1, x: 70, y: 60 });
+  });
+  test('her signature on the only site: the other goes beside it, never on top', () => {
+    expect(signerSpotOf({ spots: [line], mine, signed: { page: 0, x: 25.5, y: 58 } })).toEqual({ page: 1, x: 60.5, y: 58 });
+  });
+  test('no room to the right: under it', () => {
+    expect(signerSpotOf({ spots: [line], mine, signed: { page: 0, x: 75, y: 58 } })).toEqual({ page: 1, x: 75, y: 68 });
+  });
+  test('her signature elsewhere on the page: her site is free, the signer chooses (as before)', () => {
+    expect(signerSpotOf({ spots: [line], mine, signed: { page: 0, x: 25, y: 20 } })).toBeNull();
+  });
+  test('sent without her signature: no site, the signer chooses (as before)', () => {
+    expect(signerSpotOf({ spots: [line], mine, signed: null })).toBeNull();
   });
 });

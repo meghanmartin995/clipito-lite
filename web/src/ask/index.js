@@ -19,13 +19,17 @@ export { quoteList } from './view.js';
 import { createAskView, detailQuestion } from './view.js';
 import { addTurn, conversationPayload, emptyConversation, readConversation, turnOf } from './conversation.js';
 import { createConversationView } from './conversation-view.js';
+import { setupThreadResize } from './resize.js';
 import { createNextStep, nextFor } from './next-step.js';
 export { NEXT_EN } from './next-step.js';
 import { noteAiChange } from '../pdf/index.js';
+import { chatLanguage } from '../chat-lang.js';
+export { chatLanguage } from '../chat-lang.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const GENERIC_WARNING = 'Algo ha fallado. Inténtalo de nuevo.';
 const POLL_MS = 300;
+const IDLE_WAIT_MS = 3000; // how long a request typed during a question of the app waits for the step that asked it to end
 
 let active = null; // what startAsk set up, for the translate action: the app asks for a translation after the box ran
 
@@ -47,6 +51,22 @@ export function forgetConversations() {
 /* The open document changed: the list above the box shows its conversation. */
 export function showConversation() {
   active?.refreshConversation();
+}
+
+/* Expands the box into the conversation panel: Rellenar por mí runs as a conversation in it. */
+export function openChat() {
+  active?.openChat();
+}
+
+/* Folds it again when the fill ends, unless the person expanded it herself. */
+export function foldChat() {
+  active?.foldChat();
+}
+
+/* A message of this visit in the chat: who 'me' (what the person answered, typed or chosen) or 'app' (a question of the app,
+   kept in the thread once it is answered). */
+export function chatNote(who, text) {
+  active?.note(who, text);
 }
 
 /* The next step in the box: the placeholder, one short line and its chips for the state of the main button
@@ -85,7 +105,7 @@ const wait = () => new Promise(resolve => setTimeout(resolve, POLL_MS));
    the intercept left to the box, so the guide's question comes back under the answer.
    documentKey(): which document is open, the same across reloads for a saved file; conversations: { find(key), save(key, conversation) }
    keeps each document's conversation with the document (#211); onPage(n) goes to page n from a quote of the list. */
-export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
+export function startAsk({ intercept, resume = () => {}, asking = () => false, questioning = asking, undoDepth, undoSteps, details, pageText, pages, sendStatus = () => '', pageCount, hasSignature, items, isIdle, toast, remember, documentKey = () => 'doc', conversations = null, onPage = () => {} }) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const ownKeys = createOwnKeyStore();
   const client = createAskClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId, ownKey: ownKeys.find });
@@ -93,7 +113,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
   const healthClient = createHealthClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args) });
   const store = createUsageStore();
   const lang = document.documentElement.lang === 'en' ? 'en' : 'es';
-  const view = createAskView(document, { onTip: toast, lang });
+  const view = createAskView(document, { onTip: toast, lang: chatLanguage.current });
   const keyView = createOwnKeyView(document, {
     lang,
     hasKey: () => ownKeys.find() !== '',
@@ -166,7 +186,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     : undefined;
   // Before set_detail saves: one question at the foot of the page, like the side question of signing. Esc or another message is a no.
   const confirmDetail = ({ key, value }) => new Promise(resolve => {
-    const question = detailQuestion(key, value, lang);
+    const question = detailQuestion(key, value, chatLanguage.current());
     if (!question) return resolve(true); // not one of the six details: set_detail itself refuses it
     toast(question, false, { buttons: [{ label: view.texts.cancel, fn: () => resolve(false) }, { label: view.texts.change, fn: () => resolve(true) }], stay: true, gone: () => resolve(false) });
   });
@@ -174,14 +194,32 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
   // The conversation of each document (#211): in memory by documentKey, loaded from and saved with the document.
   const talks = new Map();
   let forgets = 0;
+  setupThreadResize(document);
   const convoView = createConversationView(document, {
-    lang,
+    lang: chatLanguage.current,
     stepNames: view.stepNames,
     cancelledName: step => {
       const [name] = view.stepNames([step]);
       return name ? `${name[0].toUpperCase()}${name.slice(1)} · ${view.texts.cancelled}` : '';
     },
     onPage,
+    // «Borrar conversación»: the saved turns of this document go too
+    onClear: restoreView => {
+      const key = documentKey();
+      const before = talks.get(key) ?? null;
+      const empty = emptyConversation();
+      talks.set(key, empty);
+      convoView.show([]);
+      conversations?.save(key, empty)?.catch?.(captureError);
+      // Deshacer brings it back, as it was
+      toast(view.texts.cleared ?? 'Conversación borrada', false, { label: view.texts.undo ?? 'Deshacer', fn: () => {
+        if (documentKey() !== key || !before) return;
+        talks.set(key, before);
+        conversations?.save(key, before)?.catch?.(captureError);
+        restoreView?.();
+        shown(before);
+      } });
+    },
   });
   const shown = conversation => {
     const read = readConversation(conversation);
@@ -196,8 +234,11 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     if (!talks.has(key)) talks.set(key, readConversation(found));
     return talks.get(key);
   }
+  let lastKey = null;
   async function refreshConversation() {
     const key = documentKey();
+    if (key !== lastKey) convoView.reset(key, { first: lastKey === null }); // another document: the notes of this visit stay with the one before
+    lastKey = key;
     const conversation = await conversationOf(key);
     if (key === documentKey()) shown(conversation);
   }
@@ -209,7 +250,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     if (key === documentKey()) shown(next);
     try { await conversations?.save(key, next); } catch (error) { captureError(error); }
   }
-  const deps = { client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange, confirmDetail };
+  const deps = { lang: chatLanguage.forApi, client: countingClient, run, details, pageText: askText, pages: askDocument, pageCount, hasSignature, items, isIdle, wait, onStep: view.showSteps, captureError, onChange: noteAiChange, confirmDetail };
   let sending = false;
 
   // Undoes what is left of the request, unless something else was done on top of it.
@@ -254,7 +295,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
   // A chip or the main button: its request goes through submit like a typed one; quick is the step it stands for.
   let quick = null;
   let running = ''; // the request the box is running
-  const next = createNextStep(document, { form: view.form, input: view.input, convo: convoView, send: (request, action) => askNow(request, action), pending: () => (sending ? running : '') });
+  const next = createNextStep(document, { form: view.form, input: view.input, convo: convoView, send: (request, action) => askNow(request, action), pending: () => (sending ? running : ''), busy: questioning });
   function askNow(request, action) {
     if (sending) return;
     quick = { request, action };
@@ -270,7 +311,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     if (result?.ok === false && result.reason === 'cancelled') return { kind: 'stopped', ran: [], cancelled: { name: action, input }, result: { toolCalls: [] } };
     return { kind: 'done', steps: 1, ran: [{ name: action, input }], result: { toolCalls: [] } };
   }
-  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next };
+  active = { translateDocument, forgetOwnKey, forgetConversations, refreshConversation, askNow, next, openChat: () => convoView.open({ force: true }), foldChat: () => convoView.foldIfApp(), note: (who, text) => convoView.note(who, text) };
 
   // A blocked answer carries no IA label: only an answer of the model does.
   async function answerOnDevice(local) {
@@ -286,10 +327,20 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
     const request = view.input.value.trim();
     const action = quick?.request === request ? quick.action : null;
     quick = null;
-    if (!request || sending) return;
+    if (!request) return;
+    // what she types sets the chat's language (a chip or the main button says nothing about it)
+    if (!action) chatLanguage.note(request);
+    // a request typed while the fill asks a detail (the fill is the request running): it runs beside it, and the question comes back
+    if (sending) {
+      if (!sideSending && asking()) { await sideRequest(request); return; }
+      // a request typed while a question of the app was open (¿Rellenas como…?): the request ends the question, and it runs as soon as
+      // the step that waited for the answer has ended; one Enter. Still running after a few seconds: it stays in the field, as before
+      if (sideSending || !await idleWithin(IDLE_WAIT_MS)) return;
+    }
     sending = true;
     running = request;
     remember(request);
+    convoView.begin(request);
     view.clearInput();
     view.startWaiting();
     const start = undoDepth();
@@ -306,7 +357,7 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
       }
       declined = Boolean(intercept);
       const features = await device.features();
-      const local = action ? null : await runOnDevice(request, { device, features, pageText: askText, lang });
+      const local = action ? null : await runOnDevice(request, { device, features, pageText: askText, lang: chatLanguage.current() });
       if (local) {
         await answerOnDevice(local);
         await keepTurn(key, request, local);
@@ -338,8 +389,50 @@ export function startAsk({ intercept, resume = () => {}, undoDepth, undoSteps, d
       toast(GENERIC_WARNING);
     } finally {
       sending = false;
-      // the guided fill's question comes back once, under the answer
+      // the dots never outlive the request, whatever path it took (an answer, a notice, an error or a step that stopped)
+      if (!sideSending) view.stopWaiting();
+      convoView.settle();
+      // the guided fill's question comes back once, under the answer; so does a question of the app with chips
       if (declined) resume();
+      next.reask();
+    }
+  }
+
+  // true once no request runs, checked every 50 ms for at most ms
+  async function idleWithin(ms) {
+    for (let waited = 0; sending && waited < ms; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
+    return !sending;
+  }
+
+  let sideSending = false;
+  async function sideRequest(request) {
+    sideSending = true;
+    chatLanguage.note(request);
+    remember(request);
+    convoView.note('me', request);
+    view.clearInput();
+    out: try {
+      const features = await device.features();
+      const local = await runOnDevice(request, { device, features, pageText: askText, lang: chatLanguage.current() });
+      if (local) { await answerOnDevice(local); break out; }
+      view.startWaiting();
+      const key = documentKey();
+      const conversation = await conversationOf(key);
+      const outcome = await runAsk(request, { ...deps, translateOnServer: !(features.translator && features.detector), conversation: saved => conversationPayload(conversation, saved) });
+      view.stopWaiting();
+      if (outcome.kind === 'limited') await run('answer', { text: outcome.message });
+      else if (outcome.kind === 'asleep') view.showNotice(view.texts.asleep);
+      else if (outcome.kind === 'error') toast(GENERIC_WARNING);
+      view.showModel(outcome.kind === 'blocked' ? null : outcome.result?.model ?? null, outcome.result?.route ?? null);
+    } catch (error) {
+      captureError(error);
+      view.stopWaiting();
+      toast(GENERIC_WARNING);
+    } finally {
+      sideSending = false;
+      view.stopWaiting();
+      view.hideSteps();
+      resume();
     }
   }
 

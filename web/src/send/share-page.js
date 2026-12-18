@@ -18,6 +18,9 @@ export const detectLang = (language = globalThis.navigator?.language) => (/^en\b
 /* The logo is the icon that web/ver/index.html declares; src/ never imports from the landing. */
 const pageLogo = () => globalThis.document?.querySelector('link[rel="icon"]')?.href ?? '';
 
+/* «Abrir en Clipito»: the app opens the same document as a new file of this browser (prototype/app.js reads #ver=). */
+export const shareAppLink = token => `/app/#ver=${encodeURIComponent(token)}`;
+
 const stemOf = name => String(name || 'document').replace(/\.pdf$/i, '');
 
 /* options: { root, hash, lang, client, download }; the defaults are those of the page. */
@@ -57,6 +60,7 @@ export async function startSharePage({ root, hash = globalThis.location?.hash, l
       info,
       pages: opened.pages.map(page => ({ page, size: pageSize(page) })),
       onDownload: () => download(original.bytes, name),
+      appLink: shareAppLink(token),
     });
   }
 

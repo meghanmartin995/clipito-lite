@@ -72,6 +72,29 @@ services:
       # Token de /metrics (Authorization: Bearer): lo genera Render. Nadie llama a /metrics en producción; el monitor usa /healthz.
       - key: METRICS_TOKEN
         generateValue: true
+      # Código para firmar (opcional, en Enviar): sin claves, la opción se ve en Enviar pero no se puede marcar. Solo nombres; los valores van en el panel.
+      # Correo por Resend. MAIL_FROM vacía: «Clipito <firmas@clipito.app>» (el dominio tiene que estar verificado en Resend).
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # SMS: con LLEIDA_USER y LLEIDA_KEY_SMS va por Lleida.net. Con SMS_PROVIDER (labsmobile o twilio) y SMS_KEY, por ese.
+      # SMS_FROM es el remitente (en Lleida.net, solo uno dado de alta allí).
+      - key: SMS_PROVIDER
+        sync: false
+      - key: SMS_KEY
+        sync: false
+      - key: SMS_FROM
+        sync: false
+      - key: LLEIDA_USER
+        sync: false
+      - key: LLEIDA_KEY_SMS
+        sync: false
+      # Topes diarios de códigos de toda la app (vacías: 200 SMS y 500 correos).
+      - key: CODE_SMS_DAILY_LIMIT
+        sync: false
+      - key: CODE_EMAIL_DAILY_LIMIT
+        sync: false
       # Conversor del mismo Blueprint. Un servicio gratis no recibe tráfico de la red privada,
       # así que va por su URL pública. Si Render añade un sufijo al nombre del servicio porque
       # ya está ocupado, cambia esta URL por la que lleva el sufijo.

@@ -1,10 +1,19 @@
 import { test, expect } from '../fixtures/fake-api.js';
 import { FUNNY } from '../fixtures/samples.js';
-import { downloadPdf, drawSignature, fillFirstTime, openApp, openPdf, pressMain } from '../fixtures/app.js';
+import { downloadPdf, drawSignature, fillFirstTime, openApp, openPdf, pressMain, detailAsk } from '../fixtures/app.js';
 
 import { makeTestCertificate } from '../../web/src/test-support/test-certificate.js';
 import { makeTestTsa } from '../../web/src/test-support/test-tsa.js';
 import { inspectSignature } from '../../web/src/test-support/pades.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
+  await expect(ask).toHaveCount(0);
+}
 
 /* #201: with a send pending, signing with the certificate is never blocked. One question says the other signature will make it
    no longer valid; «Firmar igual» signs as always, «Esperar» leaves the document as it was. */
@@ -31,6 +40,7 @@ async function sentToLaura(page) {
   await openApp(page);
   await openPdf(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await drawSignature(page); // Tu firma opens on Dibujar (#196): Firmar waits for a drawing
@@ -41,7 +51,8 @@ async function sentToLaura(page) {
   await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
   await expect(dialog.getByLabel('Enlace para firmar')).toHaveValue(/\/firmar\/#\S+/);
   await dialog.getByRole('button', { name: /Cancelar|Cerrar|Listo/ }).first().click();
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
+  await expect(page.locator('#tb-send, [title^="Enviar"]').first()).toBeVisible();
 }
 
 async function plusDigitalSignature(page) {
@@ -88,5 +99,6 @@ test('with a send pending, «Esperar» leaves nothing: no window, no placing, no
   await page.locator('#pages .sheet').first().click({ position: { x: 100, y: 100 } });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
+  await expect(page.locator('#tb-send, [title^="Enviar"]').first()).toBeVisible();
 });

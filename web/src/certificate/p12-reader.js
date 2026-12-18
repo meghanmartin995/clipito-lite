@@ -5,7 +5,9 @@ import { wrongPassword, noPrivateKey, unsupportedKey, notCertificate } from './e
 
 const { pki, asn1, pkcs12 } = forge;
 
-const nameOf = subject => subject.getField('CN')?.value ?? subject.getField('O')?.value ?? subject.attributes.map(a => a.value).join(' ');
+/* forge gives UTF8String names as raw bytes in a binary string («RepresentaciÃ³n»): turned back into text; anything else is kept. */
+const utf8 = text => { try { return decodeURIComponent(escape(text)); } catch { return text; } };
+const nameOf = subject => utf8(subject.getField('CN')?.value ?? subject.getField('O')?.value ?? subject.attributes.map(a => a.value).join(' '));
 const sameKey = (a, b) => a.n.compareTo(b.n) === 0 && a.e.compareTo(b.e) === 0;
 const PASSWORD_FAILED = /invalid password|mac could not be verified|failed to decrypt/i;
 

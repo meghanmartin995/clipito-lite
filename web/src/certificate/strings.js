@@ -5,6 +5,13 @@ export const PICK_HINT = 'Archivo .p12 o .pfx';
 export const STORED = 'Guardado en este navegador';
 export const WILL_STORE = 'Se guardará en este navegador';
 export const CHANGE = 'Cambiar';
+export const ADD_SHORT = 'Añadir otro';
+export const ADD_ANOTHER = 'Añadir otro certificado';
+export const CERTIFICATES = 'Certificados';
+export const REMOVE = 'Quitar';
+export const REMOVED = 'Certificado quitado';
+export const UNDO = 'Deshacer';
+export const EXPIRES = 'Caduca el'; // «Caduca el 06/05/2027»: English by the pattern of the prototype
 export const WHERE = '¿Dónde está mi certificado?';
 export const ON_MAC = 'En el Mac';
 export const ON_WINDOWS = 'En Windows';
@@ -12,6 +19,7 @@ export const PASSWORD = 'Contraseña del certificado';
 export const SIGN = 'Firmar';
 export const REMEMBER_TOUCH = 'Recordar con Touch ID';
 export const SIGN_TOUCH = 'Firmar con Touch ID';
+export const TOUCH_NOT_KEPT = 'Touch ID no está disponible en este navegador';
 export const USE_PASSWORD = 'Usar contraseña';
 export const CANCEL = 'Cancelar';
 export const NEED_P12 = 'Usa un archivo .p12 o .pfx';
@@ -40,12 +48,19 @@ export const CERT_EN = {
   [STORED]: 'Saved in this browser',
   [WILL_STORE]: 'It will be saved in this browser',
   [CHANGE]: 'Change',
+  [ADD_SHORT]: 'Add another',
+  [ADD_ANOTHER]: 'Add another certificate',
+  [CERTIFICATES]: 'Certificates',
+  [REMOVE]: 'Remove',
+  [REMOVED]: 'Certificate removed',
+  [UNDO]: 'Undo',
   [WHERE]: 'Where is my certificate?',
   [ON_MAC]: 'On a Mac',
   [ON_WINDOWS]: 'On Windows',
   [PASSWORD]: 'Certificate password',
   [REMEMBER_TOUCH]: 'Remember with Touch ID',
   [SIGN_TOUCH]: 'Sign with Touch ID',
+  [TOUCH_NOT_KEPT]: 'Touch ID is not available in this browser',
   [USE_PASSWORD]: 'Use password',
   [NEED_P12]: 'Use a .p12 or .pfx file',
   [SIGNED]: 'Signed with a certificate',

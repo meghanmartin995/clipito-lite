@@ -5,6 +5,16 @@ import { fillIn, glow, scrollBehavior } from '../motion/index.js';
 import { CONTACT_FORGET, CONTACTS_TITLE, FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
 import './fill.css';
 
+/* what the browser's autofill calls each detail: Chrome and Safari offer the saved name, address, email and phone; DNI and IBAN have no standard name */
+export const AUTOFILL = {
+  name: { name: 'name', ac: 'name' },
+  dni: { name: 'dni', ac: 'off' },
+  address: { name: 'address', ac: 'street-address' },
+  email: { name: 'email', ac: 'email' },
+  phone: { name: 'tel', ac: 'tel' },
+  iban: { name: 'iban', ac: 'off' },
+};
+
 export const DETAIL_LABELS = { name: 'Nombre', dni: 'DNI / NIE', address: 'Domicilio', email: 'Correo', phone: 'Teléfono', iban: 'IBAN' };
 const EXAMPLES = {
   name: 'Laura Martín Ruiz', dni: '12345678Z', address: 'Calle del Pez 14, 28004 Madrid',
@@ -56,7 +66,7 @@ export function createFillView(host, root = document) {
     : '');
 
   function openDetails({ keys, edit, values, prefill, certificate, saved, contacts = [], onSave, onForget, onCancel, onRemoveContact }) {
-    const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" autocomplete="off"></div>`;
+    const field = key => `<div class="field"><label for="d_${key}">${DETAIL_LABELS[key]}</label><input id="d_${key}" value="${esc(values[key] || (edit ? '' : prefill?.[key]) || '')}" placeholder="${EXAMPLES[key]}" name="${AUTOFILL[key].name}" autocomplete="${AUTOFILL[key].ac}"></div>`;
     const title = edit ? 'Tus datos' : keys.length === 1 ? 'Este documento pide 1 dato' : `Este documento pide ${keys.length} datos`;
     const note = edit && !saved ? 'Aún no hay nada guardado' : 'Se guardan solo en este navegador';
     const cert = edit && certificate ? certLine(certificate) : '';
@@ -118,9 +128,45 @@ export function createFillView(host, root = document) {
     span.classList.toggle('multi', lines > 1);
     span.classList.toggle('cut', Boolean(fitted.cut));
     span.style.setProperty('--lines', String(lines));
-    span.title = fitted.cut ? TOO_LONG_TITLE : fitted.value || fitted.theirs ? '' : MISSING_TITLE;
+    span.title = fitted.cut ? TOO_LONG_TITLE : fitted.value || fitted.theirs || fitted.skipped ? '' : MISSING_TITLE;
     Object.assign(span.style, boxStyle(fitted.kind === 'field' ? fitted : { ...fitted, ...linesBox(fitted) }, geo, fitted.size));
   };
+
+  /* A one-line value is checked where the browser really put it: its text should end about .03 em under its box (the box ends
+     .2 em under the label's baseline, Helvetica's descent is .23 em). When it sits off by more than a third of a line (a Safari on
+     the author's Mac drew values one line below their labels, 17 Dec, which no other WebKit did), it is moved back by that much.
+     In em, so a zoom keeps it; never on a turned page or a value of several lines. */
+  /* Since 17 Dec it measures the baseline itself: a copy of the span, laid out the same, carries a zero-size mark at the end of
+     its text, and the mark's bottom edge is where the browser put the baseline. The value is moved by however far that is from
+     .2 em above the box's bottom (the label's baseline), so it lands on the line in any browser and with any font metrics;
+     Chrome measures 0 and moves nothing. While the span is being typed in, the last move stays. */
+  const settle = span => {
+    if (!span.isConnected || span.dataset.kind !== 'gap' || span.classList.contains('multi') || span.classList.contains('cut') || span.style.transform) return;
+    if (root.activeElement === span) return;
+    if (!span.textContent.trim()) { span.style.translate = ''; return; }
+    span.style.translate = '';
+    const copy = span.cloneNode(false);
+    copy.removeAttribute('contenteditable');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.style.visibility = 'hidden';
+    copy.style.pointerEvents = 'none';
+    const text = root.createElement('span');
+    text.style.font = 'inherit';
+    text.textContent = span.textContent;
+    const mark = root.createElement('i');
+    mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+    text.append(mark);
+    copy.append(text);
+    span.after(copy);
+    const base = mark.getBoundingClientRect().bottom;
+    const box = copy.getBoundingClientRect();
+    const em = parseFloat(root.defaultView?.getComputedStyle(copy).fontSize) || 0;
+    copy.remove();
+    if (!box.height || !em || !Number.isFinite(base)) return;
+    const off = base - (box.bottom - 0.2 * em);
+    if (Math.abs(off) > 0.5) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
+  };
+  const settleSoon = span => (root.defaultView?.requestAnimationFrame ?? (f => setTimeout(f, 0)))(() => settle(span));
 
   const layerOf = sheet => {
     const content = sheet.firstElementChild;
@@ -131,6 +177,19 @@ export function createFillView(host, root = document) {
       content.appendChild(layer);
     }
     return layer;
+  };
+
+  /* A spot holds one line of text: the <br> or <div> Safari puts in an editable span while typing (a <br> when it is
+     emptied, line breaks of a paste) goes, as one text with the caret at its end. */
+  const plainText = span => {
+    if (![...span.childNodes].some(node => node.nodeType !== 3)) return;
+    span.textContent = span.textContent.replace(/[\r\n]+/g, ' ');
+    if (root.activeElement !== span) return;
+    const caret = root.createRange();
+    caret.selectNodeContents(span);
+    caret.collapse(false);
+    root.getSelection()?.removeAllRanges();
+    root.getSelection()?.addRange(caret);
   };
 
   /* Draws the fills and the edits of one page over its sheet. geo: { w, h, rot }. hooks.input(fill, value) tells a typed value. */
@@ -152,7 +211,7 @@ export function createFillView(host, root = document) {
     }
     for (const fill of fills) {
       const span = root.createElement('span');
-      span.className = `blank fillspot${fill.value || fill.theirs ? '' : ' missing'}`;
+      span.className = `blank fillspot${fill.value || fill.theirs || fill.skipped ? '' : ' missing'}`;
       span.dataset.k = fill.key;
       span.setAttribute('contenteditable', 'plaintext-only');
       span.spellcheck = false;
@@ -161,25 +220,32 @@ export function createFillView(host, root = document) {
       layOut(span, fill, geo);
       span.addEventListener('input', () => {
         if (!span._pushed) { span._pushed = true; host.push(); }
+        plainText(span);
         const value = span.textContent.trim();
         span.classList.toggle('missing', !value && !fill.theirs);
         hooks.input(fill, value);
         if (refit) layOut(span, value ? refit({ ...fill, value }) : { ...fill, value, size: fill.full ?? fill.size, lines: [value], lift: 0, cut: false }, geo);
+        settleSoon(span);
       });
       span.addEventListener('blur', () => { span._pushed = false; });
       span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });
       layer.appendChild(span);
+      settleSoon(span);
+      root.fonts?.ready?.then(() => settleSoon(span));
     }
   }
 
   /* The filled spots come in one after another. */
-  function typeIn() {
-    fillIn(root.querySelectorAll('#pages .fillspot'));
+  function typeIn(keys = null) {
+    const spots = [...root.querySelectorAll('#pages .fillspot')];
+    fillIn(keys ? spots.filter(spot => keys.has(spot.dataset.k)) : spots);
   }
 
   /* A brief glow on the spots of some details. */
-  function glowSpots(keys) {
-    glow([...root.querySelectorAll('#pages .fillspot')].filter(b => keys.includes(b.dataset.k)));
+  function glowSpots(keys, { scroll = false } = {}) {
+    const spots = [...root.querySelectorAll('#pages .fillspot')].filter(b => keys.includes(b.dataset.k));
+    if (scroll) spots[0]?.scrollIntoView?.({ behavior: scrollBehavior(), block: 'center' });
+    glow(spots);
   }
 
   /* A brief glow on the edited texts of some items. */

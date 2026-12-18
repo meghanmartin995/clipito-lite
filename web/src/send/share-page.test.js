@@ -53,6 +53,9 @@ describe('/ver/: a document sent only to read', () => {
     expect(button.textContent).toBe('Descargar');
     button.click();
     expect(download).toHaveBeenCalledWith(client.bytes, 'Contrato del trastero');
+    // Abrir en Clipito: the same document in the whole app, as a new file of this browser
+    expect($('#svApp').textContent).toBe('Abrir en Clipito');
+    expect($('#svApp').getAttribute('href')).toBe('/app/#ver=VIEW-1');
     expect($('.sv-priv').getAttribute('href')).toBe('/privacidad');
     expect(document.title).toBe('Te han enviado un documento · Clipito Lite');
   });

@@ -157,7 +157,9 @@ export function quoteList(root, evidence, { onPage = () => {} } = {}) {
 }
 
 export function createAskView(root = document, { onTip = () => {}, lang = 'es' } = {}) {
-  const texts = TEXTS[lang === 'en' ? 'en' : 'es'];
+  // lang may be a function: the chat's language changes with what the person types (chat-lang.js)
+  const langOf = typeof lang === 'function' ? lang : () => lang;
+  const texts = new Proxy({}, { get: (_, key) => TEXTS[langOf() === 'en' ? 'en' : 'es'][key] });
   let currentModel = null;
   let currentRoute = null;
   const input = root.querySelector('#askIn');
@@ -183,7 +185,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     const line = root.createElement('div');
     line.className = `answer glass ${kind}`;
     out.replaceChildren(line);
-    waiting = showStatus({ ...opts, mount: line, lang, doc: root });
+    waiting = showStatus({ ...opts, mount: line, lang: langOf(), doc: root });
   }
 
   /* While the box reads the document; showThinking() once the request goes to the model. */
@@ -191,6 +193,12 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     hideFinished();
     send.disabled = true;
     waitLine('waiting', { text: READING_DOCUMENT, hint: LONG_HINT });
+    // what she sees is three soft dots, as in a chat; the words stay for screen readers
+    const dots = root.createElement('span');
+    dots.className = 'typing';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(root.createElement('i'), root.createElement('i'), root.createElement('i'));
+    out.querySelector('.waiting')?.prepend(dots);
   }
 
   function showThinking() {
@@ -260,7 +268,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   }
 
   /* The tooltip of the IA label: which AI answers, by the model that did. */
-  function aiTitle(model, language = lang, route = null) {
+  function aiTitle(model, language = langOf(), route = null) {
     const t = TEXTS[language === 'en' ? 'en' : 'es'];
     if (route === 'rules') return t.rulesTitle;
     return model === DEVICE_MODEL ? t.chromeAnswers : t.aiAnswers(modelName(model, t.localModel));
@@ -270,11 +278,11 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   function translationLabels(language, { partial = false } = {}) {
     let name = language;
     try {
-      name = new Intl.DisplayNames([lang === 'en' ? 'en' : 'es'], { type: 'language' }).of(language) || language;
+      name = new Intl.DisplayNames([langOf() === 'en' ? 'en' : 'es'], { type: 'language' }).of(language) || language;
     } catch { /* an unknown code is shown as it is */ }
     return {
       pageLabel: texts.pageLabel,
-      heading: texts.translationHeading(lang === 'en' ? name : name.toLowerCase()),
+      heading: texts.translationHeading(langOf() === 'en' ? name : name.toLowerCase()),
       note: partial ? `${texts.translationNote} ${texts.translationPartial}` : texts.translationNote,
     };
   }
@@ -289,7 +297,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
   function showModel(model, route = null) {
     currentModel = typeof model === 'string' && model ? model : null;
     currentRoute = route === 'rules' ? 'rules' : null;
-    const title = aiTitle(currentModel, lang, currentRoute);
+    const title = aiTitle(currentModel, langOf(), currentRoute);
     const mark = tag => {
       tag.title = title;
       if (currentRoute) tag.textContent = texts.rulesLabel;
@@ -327,7 +335,7 @@ export function createAskView(root = document, { onTip = () => {}, lang = 'es' }
     const tag = root.createElement('abbr');
     tag.className = 'ai';
     tag.tabIndex = 0;
-    tag.title = aiTitle(currentModel, lang, currentRoute);
+    tag.title = aiTitle(currentModel, langOf(), currentRoute);
     tag.textContent = currentRoute ? texts.rulesLabel : 'IA';
     tag.onclick = () => onTip(tag.title);
     return tag;

@@ -1,5 +1,6 @@
 import { test, expect, actions } from '../fixtures/fake-api.js';
-import { DETAILS, askBox, askWhenFree, downloadPdf, drawSignature, fillDetails, fillFirstTime, openApp, pressMain, sideQuestion, thumbnails } from '../fixtures/app.js';
+import { FUNNY } from '../fixtures/samples.js';
+import { DETAILS, openPdf, askBox, askWhenFree, downloadPdf, drawSignature, answerInChat, fillFirstTime, openApp, pressMain, sideQuestion, thumbnails } from '../fixtures/app.js';
 
 /* The three documents of «Ejemplos» (web/public/ejemplos/), each through the path the live demo takes (#231).
    The ask box answers are faked here; the live run checks the real ones. */
@@ -54,6 +55,29 @@ test('the start screen shows three examples, and each click opens a fresh copy',
   await expect(page.locator('.fgrid [data-open]:visible')).toHaveCount(1);
 });
 
+test('Ejemplos go once a document of your own is in Archivos', async ({ page }) => {
+  await openApp(page);
+  await openExample(page, 'Contrato del trastero', 3);
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.locator('.examples')).toBeVisible();
+  await openPdf(page, FUNNY.find(p => p.endsWith('licencia-pasear-gato.pdf')));
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.locator('.examples')).toBeHidden();
+});
+
+test('the browser back from a document returns to Archivos, inside the app', async ({ page }) => {
+  await openApp(page);
+  await openExample(page, 'Contrato del trastero', 3);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/#start$/);
+  await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  await page.goForward();
+  await expect(page.locator('#fname')).toHaveText('Contrato del trastero');
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Abre un documento' })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/#start$/);
+});
+
 test('in English the row is «Examples»', async ({ page }) => {
   await page.goto('/app/?lang=en');
   await expect(page.locator('.examples h3')).toHaveText('Examples');
@@ -70,10 +94,10 @@ test('trastero: the side question, the details on their lines, the signature on 
   await expect(question).toContainText('¿Rellenas como arrendadora o como arrendatario?');
   await shot(page, 'trastero-pregunta-lado');
   await question.getByRole('button', { name: 'arrendatario', exact: true }).click();
-  await expect(dialog.getByRole('heading')).toHaveText('Este documento pide 6 datos');
-  await fillDetails(page);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  // no window: once the side is known the box asks for each detail, and nothing is written before
+  await expect(page.locator('#askOut .guide')).toContainText('Para rellenarlo necesito:');
+  await expect(page.locator('#pages .fillspot', { hasText: DETAILS.Nombre })).toHaveCount(0);
+  expect(await answerInChat(page)).toEqual(['Nombre', 'DNI / NIE', 'Domicilio', 'Correo', 'Teléfono', 'IBAN']);
   await expectOnLines(page, [['Nombre:', DETAILS.Nombre], ['DNI/NIE:', DETAILS['DNI / NIE']], ['Domicilio:', DETAILS.Domicilio],
     ['Correo:', DETAILS.Correo], ['Teléfono:', DETAILS.Teléfono], ['IBAN:', DETAILS.IBAN]]);
 
@@ -96,7 +120,7 @@ test('trastero: the side question, the details on their lines, the signature on 
   await expect(dialog.getByLabel('Enlace para firmar')).toHaveValue(/\/firmar\/#SIGNER-\d+$/);
   const link = await dialog.getByLabel('Enlace para firmar').inputValue();
   await dialog.getByRole('button', { name: /Cancelar|Cerrar|Listo/ }).first().click();
-  await expect(page.getByRole('button', { name: 'Esperando a Remedios Ordóñez Gil' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
 
   // a phone (touch, no fine pointer): on a computer the link opens the app instead (#250)
   const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'es-ES', reducedMotion: 'reduce' });
@@ -110,6 +134,7 @@ test('trastero: the side question, the details on their lines, the signature on 
   await phone.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await phone.mouse.move(pad.x + 60, pad.y + 30, { steps: 6 });
   await phone.mouse.up();
+  await phone.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await phone.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(phone.getByText('¡Firmado!')).toBeVisible();
   await shot(phone, 'movil-firmado');
@@ -117,16 +142,15 @@ test('trastero: the side question, the details on their lines, the signature on 
 
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Remedios Ordóñez Gil ha firmado. Ya están las dos firmas.')).toBeVisible();
-  await expect(thumbnails(page)).toHaveCount(4);
+  await expect(thumbnails(page)).toHaveCount(3); // the record is kept apart from the signed copy (Descargar → Registro de firma)
   await shot(page, 'trastero-ha-firmado');
-  await shot(page, 'trastero-registro', page.locator('#pages .sheet').last());
-  await page.getByRole('button', { name: 'Firmado por Remedios Ordóñez Gil' }).click();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record
   await expect(dialog.getByText('Registro de firma')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
   const file = await downloadPdf(page);
-  expect(file.pdf.getPageCount()).toBe(4);
+  expect(file.pdf.getPageCount()).toBe(3);
   expect(file.name).toMatch(/^Contrato del trastero/);
 });
 
@@ -137,10 +161,8 @@ test('excursión: «rellénalo, fírmalo y pon la fecha» does the three steps, 
   await askBox(page).fill('rellénalo, fírmalo y pon la fecha');
   await page.getByRole('button', { name: 'Enviar petición' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading')).toHaveText('Este documento pide 5 datos');
   const { IBAN, ...five } = DETAILS;
-  await fillDetails(page, five);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  expect(await answerInChat(page, five)).toEqual(['Nombre', 'DNI / NIE', 'Domicilio', 'Correo', 'Teléfono']);
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
   await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();

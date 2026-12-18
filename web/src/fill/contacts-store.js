@@ -1,6 +1,8 @@
 /* What the guided fill keeps in this browser (#224), in IndexedDB: the other party's details as contacts, the values that repeat per
    document template (price per night, deposit) and the field map of each document. Nothing of it leaves the browser; Olvidar clears
    it. Without IndexedDB (a private window that refuses it) it lasts for the visit, in memory. */
+import { openIdb, timed } from '../idb.js';
+
 const DB_NAME = 'clipito-fill';
 const DB_VERSION = 1;
 const CONTACTS = 'contacts';
@@ -23,25 +25,20 @@ function memoryBackend() {
 function idbBackend(idb) {
   let opened = null;
   const open = () => {
-    opened ||= new Promise((resolve, reject) => {
-      const req = idb.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        for (const name of STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+    opened ||= openIdb(idb, DB_NAME, DB_VERSION, db => {
+      for (const name of STORES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
     }).catch(error => { opened = null; throw error; });
     return opened;
   };
   const run = async (stores, mode, fn) => {
     const db = await open();
-    return new Promise((resolve, reject) => {
+    return timed(new Promise((resolve, reject) => {
       const t = db.transaction(stores, mode);
       const req = fn(t);
       t.oncomplete = () => resolve(req?.result);
       t.onerror = () => reject(t.error);
       t.onabort = () => reject(t.error);
-    });
+    }));
   };
   return {
     get: (store, key) => run([store], 'readonly', t => t.objectStore(store).get(key)),

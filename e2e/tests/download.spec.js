@@ -5,8 +5,20 @@ import { PDFDocument, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { devices } from '@playwright/test';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, FUNNY, corpus } from '../fixtures/samples.js';
-import { fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature } from '../fixtures/app.js';
+import { fillFirstTime, openApp, openPdf, pressMain, thumbnails, drawSignature, detailAsk } from '../fixtures/app.js';
 import { readZip } from '../fixtures/zip.js';
+
+/* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
+async function todayDate(page) {
+  const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
+  await expect(ask).toHaveCount(0);
+}
+
+/* Más opciones: the rarer settings of Descargar, closed until asked for. */
+const openMore = async d => { const more = d.locator('.dl-more'); if (!(await more.evaluate(e => e.open))) await more.locator('summary').click(); };
 
 /* The download window: formats, pages, compression, the PDF options and the signature record, in Chromium and WebKit (Safari). */
 test.beforeEach(({}, testInfo) => {
@@ -28,7 +40,7 @@ async function photoPdf(testInfo) {
 
 const dialog = page => page.getByRole('dialog');
 const openWindow = async page => {
-  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
   await expect(dialog(page).getByRole('heading', { name: 'Descargar' })).toBeVisible();
 };
 
@@ -87,6 +99,7 @@ test('Comprimir of a text PDF shows no gain and downloads the normal one', async
 test('Bloqueado writes the filled form into the pages, encrypts it read-only and still opens', async ({ page }) => {
   await open(page, corpus('formulario-acroform.pdf'));
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByRole('switch', { name: 'Bloqueado' }).check();
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toMatch(/[ _]\(bloqueado\)\.pdf$/);
@@ -107,9 +120,12 @@ test('Bloqueado writes the filled form into the pages, encrypts it read-only and
 test('page numbers, a watermark and a password: the PDF asks for the password and shows both', async ({ page }) => {
   await open(page, CONTRACT);
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Números de página').selectOption('es');
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Marca de agua').fill('COPIA');
-  await dialog(page).getByLabel('Contraseña').fill('trastero 4');
+  await openMore(dialog(page));
+  await dialog(page).getByRole('textbox', { name: /^Contraseña/ }).fill('trastero 4');
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('contrato-servicios.pdf');
   await expect(PDFDocument.load(bytes)).rejects.toThrow();
@@ -127,6 +143,7 @@ test('a range split into parts downloads a zip with one PDF per part', async ({ 
   await open(page, CONTRACT);
   await openWindow(page);
   await dialog(page).getByRole('textbox', { name: 'Intervalo' }).fill('1-3');
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Dividir').selectOption('ranges');
   await dialog(page).getByRole('textbox', { name: 'Intervalos' }).fill('1, 2-3');
   const { name, bytes } = await downloadFromWindow(page);
@@ -181,11 +198,10 @@ test('Word, Excel, EPUB, Markdown, HTML and Text carry the text of the PDF', asy
   }
 });
 
-test('PowerPoint has one slide per page with the page as a picture; HEIC shows but cannot be chosen', async ({ page }) => {
+test('PowerPoint has one slide per page with the page as a picture; HEIC is not offered', async ({ page }) => {
   await open(page, CONTRACT);
   await openWindow(page);
-  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toBeDisabled();
-  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toHaveAttribute('title', 'No disponible en el navegador');
+  await expect(dialog(page).getByRole('radio', { name: 'HEIC' })).toHaveCount(0);
   await dialog(page).getByRole('radio', { name: 'PowerPoint' }).click();
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('contrato-servicios.pptx');
@@ -207,6 +223,7 @@ test('Hacer buscables writes an invisible text layer on the scan', async ({ page
   test.setTimeout(90_000);
   await open(page, corpus('escaneado.pdf'));
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByText('Hacer buscables las páginas escaneadas').click();
   const { bytes } = await downloadFromWindow(page);
   const doc = await PDFDocument.load(bytes);
@@ -219,8 +236,9 @@ test('Para la administración gives a plain name and no password', async ({ page
   test.setTimeout(90_000);
   await open(page, corpus('escaneado.pdf'));
   await openWindow(page);
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Para la administración').selectOption('2');
-  await expect(dialog(page).getByLabel('Contraseña')).toBeDisabled();
+  await expect(dialog(page).getByRole('textbox', { name: /^Contraseña/ })).toBeDisabled();
   await expect(dialog(page).locator('.dl-gov-note')).toBeVisible();
   const { name, bytes } = await downloadFromWindow(page);
   expect(name).toBe('escaneado.pdf');
@@ -235,10 +253,13 @@ test('with a digital signature, a choice that writes the PDF says it breaks it',
   await openWindow(page);
   const note = dialog(page).locator('.dl-note');
   await expect(note).toBeHidden();
+  await openMore(dialog(page));
   await dialog(page).getByRole('switch', { name: 'Bloqueado' }).check();
   await expect(note).toHaveText('Rompe la firma digital');
+  await openMore(dialog(page));
   await dialog(page).getByRole('switch', { name: 'Bloqueado' }).uncheck();
   await expect(note).toBeHidden();
+  await openMore(dialog(page));
   await dialog(page).getByLabel('Marca de agua').fill('COPIA');
   await expect(note).toHaveText('Rompe la firma digital');
   await dialog(page).getByRole('button', { name: 'Cancelar' }).click();
@@ -248,6 +269,7 @@ test('with a digital signature, a choice that writes the PDF says it breaks it',
 async function signedSend(page, browser, api, project) {
   await open(page, STORAGE);
   await fillFirstTime(page);
+  await todayDate(page);
   await pressMain(page, 'Firmar por mí', () => expect(dialog(page)).toBeVisible({ timeout: 2000 }));
   await drawSignature(page);
   await dialog(page).getByRole('button', { name: 'Firmar', exact: true }).click();
@@ -275,14 +297,15 @@ async function signedSend(page, browser, api, project) {
   await laura.mouse.down();
   await laura.mouse.move(pad.x + 120, pad.y + 60, { steps: 6 });
   await laura.mouse.up();
+  await laura.getByRole('checkbox', { name: 'Acepto firmar este documento de forma electrónica' }).check();
   await laura.getByRole('button', { name: 'Firmar', exact: true }).click();
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   await phone.close();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
 }
 
-test('Registro de firma appears with a signed send and downloads only the record page', async ({ page, browser, api }, testInfo) => {
+test('Registro de firma appears with a signed send and downloads only the record page; the signed PDF has no record page', async ({ page, browser, api }, testInfo) => {
   await open(page, STORAGE);
   await openWindow(page);
   await expect(dialog(page).getByRole('radio', { name: 'Registro de firma' })).toHaveCount(0);
@@ -299,4 +322,19 @@ test('Registro de firma appears with a signed send and downloads only the record
   expect(doc.getPageCount()).toBe(1);
   expect(doc.getTitle()).toBe('Registro de firma');
   expect(new TextDecoder('latin1').decode(bytes)).not.toContain('/AcroForm');
+
+  // the signed PDF stays clean: the pages Laura signed, without the record
+  const signed = await PDFDocument.load(Buffer.from(api.callsTo('POST', '/api/sign-requests/signer/sign')[0].body.document, 'base64'));
+  await expect(thumbnails(page)).toHaveCount(signed.getPageCount());
+  await expect(dialog(page)).toBeHidden();
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Descargar', exact: true }).first().click();
+    await expect(dialog(page).getByRole('heading', { name: 'Descargar' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await dialog(page).getByRole('radio', { name: 'PDF', exact: true }).click();
+  const pdf = await downloadFromWindow(page);
+  expect(pdf.name).not.toMatch(/registro/);
+  const out = await PDFDocument.load(pdf.bytes);
+  expect(out.getPageCount()).toBe(signed.getPageCount());
+  expect(out.getTitle() ?? '').not.toBe('Registro de firma');
 });

@@ -1,10 +1,13 @@
 import { test, expect, actions, answer, blocked, streamed, BLOCKED_MESSAGE } from '../fixtures/fake-api.js';
 import { CONTRACT } from '../fixtures/samples.js';
 import { PDFName } from '@cantoo/pdf-lib';
-import { askBox, askWhenFree, downloadPdf, fillDetails, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
+import { askBox, askWhenFree, downloadPdf, answerInChat, openApp, openPdf, readPdf, sideQuestion, thumbnails, drawSignature } from '../fixtures/app.js';
 
 /* The machine-readable AI mark of a downloaded PDF (AI Act art. 50.2): its Info entry, or null. */
 const aiMark = pdf => pdf.context.lookup(pdf.context.trailerInfo.Info)?.lookup(PDFName.of('ClipitoAIAssisted'))?.decodeText() ?? null;
+
+/* An answer of the box, as the chat shows it: once, in the thread (its card in #askOut keeps only the IA label and thumbs). */
+const said = (page, text) => page.getByRole('log').locator('.convo-ans').getByText(text, { exact: true });
 
 async function ask(page, request) {
   await askBox(page).fill(request);
@@ -29,7 +32,7 @@ test('the box sends the request and the number of pages of the open document', a
   api.replyAsk(answer('Es un contrato de servicios.'));
   await ask(page, '¿De qué va este documento?');
 
-  await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
+  await expect(said(page, 'Es un contrato de servicios.')).toBeVisible();
   const [call] = api.callsTo('POST', '/api/ask');
   expect(call.body.request).toBe('¿De qué va este documento?');
   expect(call.body.page_count).toBe(pageCount);
@@ -40,7 +43,7 @@ test('the box sends the text of the PDF as pages, with the current page', async 
   api.replyAsk(answer('Es un contrato de servicios.'));
   await ask(page, '¿De qué va este documento?');
 
-  await expect(page.locator('#askOut').getByText('Es un contrato de servicios.')).toBeVisible();
+  await expect(said(page, 'Es un contrato de servicios.')).toBeVisible();
   const [call] = api.callsTo('POST', '/api/ask');
   expect(call.body.pages.map(p => p.page)).toEqual(Array.from({ length: call.body.page_count }, (_, i) => i + 1));
   expect(call.body.pages[0].text).toContain('CONTRATO DE PRESTACIÓN DE SERVICIOS');
@@ -111,12 +114,17 @@ test('an answer shows each quote in its own block and the IA label and thumbs in
   } }] } });
   await ask(page, '¿Dónde se firma?');
 
-  const card = page.locator('#askOut .answer');
-  await expect(card.locator('.anstext')).toHaveText('Las firmas van en la última página.');
-  const quotes = card.locator('.quotes > .quote');
+  // the answer and its quotes show once, in the thread; right under them, the meta row of its card
+  const turn = page.getByRole('log').locator('.convo-turn').last();
+  await expect(turn.locator('.convo-ans')).toHaveText('Las firmas van en la última página.');
+  const quotes = turn.locator('.quotes > .quote');
   await expect(quotes).toHaveCount(2);
   await expect(quotes.first()).toHaveCSS('border-left-width', '2px');
-  const meta = card.locator('.ansmeta');
+  const meta = page.locator('#askOut .answer .ansmeta');
+  await expect(meta).toBeVisible();
+  const [turnBox, metaBox] = [await turn.boundingBox(), await meta.boundingBox()];
+  expect(metaBox.y).toBeGreaterThanOrEqual(turnBox.y + turnBox.height - 1);
+  expect(metaBox.y).toBeLessThan(turnBox.y + turnBox.height + 24);
   await expect(meta.locator('.ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
   await expect(meta.getByRole('button', { name: 'Respuesta útil' })).toBeVisible();
   await expect(meta.getByRole('button', { name: 'Respuesta no útil' })).toBeVisible();
@@ -166,7 +174,7 @@ test('the translation shows each page in order without page marks or markers', a
   expect(call.body.current_page).toBe(1);
 });
 
-test('cancelling the details window shows the fill step as cancelled and stops the request', async ({ page, api }) => {
+test('stopping the details asked in the box shows the fill step as cancelled and stops the request', async ({ page, api }) => {
   api.replyAsk({
     status: 200,
     body: { blocked: false, message: null, model: 'claude-haiku-5-5', tool_calls: [{ name: 'fill', input: {} }, { name: 'sign', input: {} }] },
@@ -174,8 +182,9 @@ test('cancelling the details window shows the fill step as cancelled and stops t
   await ask(page, 'Rellénalo y fírmalo');
   await page.locator('.convo-ask').getByRole('button', { name: 'profesional', exact: true }).click(); // the fill step asks the side first
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.locator('#askOut .guide')).toContainText('Para rellenarlo necesito:');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   const bar = page.locator('.agent');
   await expect(bar).toContainText('Rellenar los huecos · cancelado');
@@ -234,7 +243,8 @@ test('the IA label of an answer names the model that replied', async ({ page, ap
   });
   await ask(page, '¿De qué va?');
 
-  await expect(page.locator('#askOut').getByText('Es un contrato.')).toBeVisible();
+  await expect(said(page, 'Es un contrato.')).toBeVisible();
+  await expect(page.locator('#askOut .answer .ai')).toBeVisible();
   await expect(page.locator('#askOut .answer .ai')).toHaveAttribute('title', /Claude Haiku 5\.5/);
 });
 
@@ -262,7 +272,7 @@ test('«fírmalo y gira la primera página» asks the side first, the next step 
   api.replyAsk(actions({ name: 'sign', input: {} }));
   await ask(page, 'Fírmalo');
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
-  await expect(question).toHaveCount(0);
+  await expect(question.filter({ hasText: '¿Firmas como' })).toHaveCount(0); // the next step («Firmado. ¿Lo descargas…?») may come; the side question does not
 });
 
 test('closing the side question with Esc signs nothing and the request stops there', async ({ page, api }) => {
@@ -298,8 +308,7 @@ test('«rellénalo y fírmalo» asks the side once, at the fill step, and the si
   await expect(question).toContainText('¿Rellenas como cliente o como profesional?');
   await question.getByRole('button', { name: 'profesional', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await fillDetails(page);
-  await dialog.getByRole('button', { name: 'Rellenar', exact: true }).click();
+  await answerInChat(page);
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');
   await drawSignature(page);
   await dialog.getByRole('button', { name: 'Firmar', exact: true }).click();
@@ -316,40 +325,52 @@ test('the second request carries the first as history, and the conversation list
     answer('El 50 % a la firma y el 50 % a la entrega.'),
   );
   await ask(page, '¿Cuánto es el precio?');
-  await expect(page.locator('#askOut').getByText('Son 1.800 € más IVA.')).toBeVisible();
+  await expect(said(page, 'Son 1.800 € más IVA.')).toBeVisible();
   await ask(page, '¿y cuándo se paga?');
-  await expect(page.locator('#askOut').getByText('El 50 % a la firma y el 50 % a la entrega.')).toBeVisible();
+  await expect(said(page, 'El 50 % a la firma y el 50 % a la entrega.')).toBeVisible();
 
   const [first, second] = api.callsTo('POST', '/api/ask');
   expect(first.body.history).toBeUndefined();
   expect(second.body.history).toEqual([{ request: '¿Cuánto es el precio?', result: 'Respuesta: Son 1.800 € más IVA.' }]);
   expect(second.body.history_summary).toBeUndefined();
 
-  const handle = page.getByRole('button', { name: 'Conversación (2)' });
-  await expect(handle).toHaveAttribute('aria-expanded', 'false');
-  await handle.click();
-  const list = page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' });
+  // no «Conversación (N)» pill: the chat is one panel with both turns; Ampliar, at its top, makes it taller
+  await expect(page.getByRole('button', { name: /^Conversación/ })).toHaveCount(0);
+  const box = page.locator('.ask');
+  const list = page.getByRole('log', { name: 'Conversación con el asistente sobre este documento' });
+  await expect(list).toBeVisible();
   await expect(list.locator('.convo-turn')).toHaveCount(2);
   await expect(list.locator('.convo-req')).toHaveText(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
-  await list.getByText('pág. 2').click();
-  await expect(list).toBeHidden();
+  await expect(list.locator('.convo-ans').last()).toHaveText('El 50 % a la firma y el 50 % a la entrega.');
+  await expect(page.locator('#askOut').getByText('El 50 % a la firma y el 50 % a la entrega.')).toBeHidden(); // shown once, in the list
+  const expand = page.getByRole('button', { name: 'Ampliar' });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  const short = (await list.boundingBox()).height;
+  await expand.click();
+  await expect(box).toHaveClass(/convo-wide/);
+  await expect.poll(async () => (await list.boundingBox()).height).toBeGreaterThanOrEqual(short);
+  // the field stays at the foot of the panel, and the panel never scrolls sideways
+  const panel = await box.boundingBox();
+  const field = await page.locator('#askForm').boundingBox();
+  const listBox = await list.boundingBox();
+  expect(field.y).toBeGreaterThan(listBox.y + listBox.height - 1);
+  expect(field.y + field.height).toBeLessThanOrEqual(panel.y + panel.height + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Reducir' }).click();
+  await expect(box).not.toHaveClass(/convo-wide/);
+  await expand.click();
+  await list.getByText('pág. 2').click(); // a quote goes to its page and the panel goes back to its size
+  await expect(box).not.toHaveClass(/convo-wide/);
   await expect(page.locator('#pages .sheet').nth(1)).toBeInViewport();
-  await handle.click();
+  await expand.click();
+  await expect(box).toHaveClass(/convo-wide/);
   await page.keyboard.press('Escape');
+  await expect(box).not.toHaveClass(/convo-wide/);
+  // Ocultar conversación folds the thread to the field until the next message
+  await page.getByRole('button', { name: 'Ocultar conversación' }).click();
   await expect(list).toBeHidden();
-  // a drag up on the handle pulls the list up; a drag down puts it back
-  const box = await handle.boundingBox();
-  const drag = async dy => {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy, { steps: 6 });
-    await page.mouse.up();
-  };
-  await drag(-80);
+  await page.getByRole('button', { name: 'Ver conversación' }).click();
   await expect(list).toBeVisible();
-  await expect(handle).toHaveAttribute('aria-expanded', 'true');
-  await drag(80);
-  await expect(list).toBeHidden();
 
   // the conversation is saved with the file: after a reload, opening it again shows it and the next request carries it
   const saved = () => page.evaluate(() => new Promise(done => {
@@ -366,10 +387,10 @@ test('the second request carries the first as history, and the conversation list
   await expect.poll(saved).toEqual({ files: 1, turns: [2] });
   await page.reload();
   await page.locator('[data-open]:visible').first().click();
-  await expect(page.getByRole('button', { name: 'Conversación (2)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ampliar' })).toBeVisible(); // the saved conversation, one press away
   api.replyAsk(answer('Tres meses.'));
   await ask(page, '¿y cuánto dura?');
-  await expect(page.locator('#askOut').getByText('Tres meses.')).toBeVisible();
+  await expect(said(page, 'Tres meses.')).toBeVisible();
   expect(api.callsTo('POST', '/api/ask').at(-1).body.history.map(t => t.request)).toEqual(['¿Cuánto es el precio?', '¿y cuándo se paga?']);
 });
 
@@ -378,12 +399,12 @@ test('the model chip sends Haiku by default and Sonnet once chosen, and remember
   await expect(chip).toBeVisible();
   api.replyAsk(answer('Uno.'), answer('Dos.'));
   await ask(page, '¿De qué va?');
-  await expect(page.locator('#askOut').getByText('Uno.')).toBeVisible();
+  await expect(said(page, 'Uno.')).toBeVisible();
   await chip.click();
   await page.getByRole('menuitemradio', { name: /Sonnet/ }).click();
   await expect(page.getByRole('button', { name: 'Modelo: Sonnet' })).toBeVisible();
   await ask(page, '¿Y la fecha?');
-  await expect(page.locator('#askOut').getByText('Dos.')).toBeVisible();
+  await expect(said(page, 'Dos.')).toBeVisible();
   const [first, second] = api.callsTo('POST', '/api/ask');
   expect(first.body.model).toBe('haiku');
   expect(second.body.model).toBe('sonnet');
@@ -398,6 +419,7 @@ test('a streamed answer runs the validated result and names the model that answe
   ));
   await ask(page, 'Gira la primera página');
   await expect(page.locator('#pages .sheet').first()).toHaveCSS('aspect-ratio', '842 / 595');
-  await expect(page.locator('#askOut').getByText('Girada.')).toBeVisible();
+  await expect(said(page, 'Girada.')).toBeVisible();
+  await expect(page.locator('#askOut .ai')).toBeVisible();
   await expect(page.locator('#askOut .ai')).toHaveAttribute('title', 'Responde una IA (Claude Sonnet 5.5). Puede equivocarse.');
 });

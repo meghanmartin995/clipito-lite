@@ -10,6 +10,13 @@ export const SIGN_EN = {
   'Negrita': 'Bold',
   'Tinta negra': 'Black ink',
   'Tinta azul': 'Blue ink',
+  'Dibujar': 'Draw',
+  'Resaltar': 'Highlight',
+  'Tapar': 'White out',
+  'Tachar': 'Redact',
+  'El texto debajo se elimina al descargar': 'The text underneath is removed on download',
+  'Dibuja con el dedo': 'Draw with your finger',
+  'Arrastra sobre la página': 'Drag over the page',
 };
 
 /* The question of Firmar por mí when the person's details do not decide the side: the roles as the document writes them.

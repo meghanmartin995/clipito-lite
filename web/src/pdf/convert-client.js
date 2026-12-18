@@ -31,20 +31,33 @@ export function createConvertClient({ baseUrl, fetch, clientId, timeoutMs = DEFA
     signal?.addEventListener('abort', stop, { once: true });
     const slow = onSlow ? setTimeout(onSlow, slowMs) : null;
     try {
-      const form = new FormData();
-      form.append('file', file, file.name);
-      let response;
-      try {
-        response = await fetch(`${baseUrl}/api/convert`, {
-          method: 'POST',
-          headers: { 'X-Client-Id': clientId() },
-          body: form,
-          signal: controller.signal,
-        });
-      } catch (cause) {
-        throw convertError(CONVERTER_UNAVAILABLE, cause);
+      // the bytes in memory first: a file chosen from the disk is sent as read, and can be sent again
+      let data = file;
+      try { if (file.size && typeof file.arrayBuffer === 'function') data = new File([await file.arrayBuffer()], file.name, { type: file.type }); } catch { /* sent as it is */ }
+      const post = async () => {
+        const form = new FormData();
+        form.append('file', data, file.name);
+        try {
+          return await fetch(`${baseUrl}/api/convert`, {
+            method: 'POST',
+            headers: { 'X-Client-Id': clientId() },
+            body: form,
+            signal: controller.signal,
+          });
+        } catch (cause) {
+          throw convertError(CONVERTER_UNAVAILABLE, cause);
+        }
+      };
+      let response = await post();
+      if (!response.ok) {
+        let body = await readBody(response);
+        // a server that is waking up can get the upload empty: one more try with the same bytes
+        if (response.status === 422 && body?.error === 'empty_file' && file.size > 0) {
+          response = await post();
+          body = response.ok ? null : await readBody(response);
+        }
+        if (!response.ok) throw convertError(codeOf(response.status, body));
       }
-      if (!response.ok) throw convertError(codeOf(response.status, await readBody(response)));
       try {
         return new Uint8Array(await response.arrayBuffer());
       } catch (cause) {

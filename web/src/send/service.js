@@ -52,6 +52,21 @@ export function pickSignerSpot({ spots, mine } = {}) {
   return { page: other.page + 1, x: round2(x), y: round2(other.y) };
 }
 
+/* The site sent with the document: the other site (pickSignerSpot); when the document has only her site and her signature is on the page,
+   a place beside that signature (to its right, or under it when the page has no room), so the two signatures never land on top of each other.
+   sites.signed: { page (0-based), x, y } the centre of her signature in % of the page, or null. Otherwise null: the signer chooses. */
+const BESIDE = 35; // % of the page width between the two centres: the widest signature (SIGNATURE_MAX_WIDTH) fits between them
+const BELOW = 10; // % of the page height
+const NEAR = 12; // % of the page height: her signature this close to her site is on it
+export function signerSpotOf(sites) {
+  const spot = pickSignerSpot(sites);
+  const sig = sites?.signed;
+  if (spot || !sites?.mine || !sig) return spot;
+  if (sig.page !== sites.mine.page || Math.abs(sig.y - sites.mine.y) > NEAR) return null; // she signed somewhere else: her site is still free, the signer chooses
+  if (sig.x + BESIDE + (SIGNATURE_MAX_WIDTH * 100) / 2 <= 99) return { page: sig.page + 1, x: round2(sig.x + BESIDE), y: round2(sig.y) };
+  return { page: sig.page + 1, x: round2(sig.x), y: round2(Math.min(95, sig.y + BELOW)) };
+}
+
 /* The blanks left empty for the signer, as the API takes them: page 1-based, x and the baseline y, the width and the size in PDF points.
    pages: the pages of the PDF that is sent, in order; fills: the fills of the document by page id. */
 export function blanksOf(pages, fills) {
@@ -186,8 +201,8 @@ export function signatureItem(at, png, { lines = [], size } = {}) {
 /* What a person who sent a document sees: the text of Enviar in the top bar for the state of the send. */
 export function buttonText(entry) {
   if (!entry) return 'Enviar';
-  if (entry.status === 'waiting') return `Esperando a ${entry.signer}`;
-  if (entry.status === 'signed') return `Firmado por ${entry.signer}`;
+  // waiting: the link was made, but it may never have been sent, so the button stays «Enviar» (she can copy it again)
+  // signed: the chat says who signed, so the button goes back to «Enviar» (to send the signed copy to someone else)
   if (entry.status === 'declined') return 'No firmado · Enviar de nuevo';
   return 'Enviar';
 }
@@ -251,7 +266,7 @@ export function offersSend({ isReal, hasCert, signed, hasSite, entry }) {
 
 /* The two ways of the window Enviar: «Para que firme» (sign) when the document has a site for someone else, «Solo enviar» (share) otherwise.
    A document signed with a certificate can only be shared. */
-export const sendModes = ({ hasSite, certified = false }) => (certified ? { modes: ['share'], mode: 'share' } : { modes: ['sign', 'share'], mode: hasSite ? 'sign' : 'share' });
+export const sendModes = ({ hasSite, certified = false }) => (certified ? { modes: ['share'], mode: 'share' } : { modes: ['sign', 'share'], mode: 'sign' });
 
 /* The certificate goes last: a document signed with a certificate is not sent, because the other signature would make mine invalid.
    Once it is waiting or signed there is nothing to block: the link is copied again or the record is shown. */

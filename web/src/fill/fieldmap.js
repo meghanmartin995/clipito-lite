@@ -58,6 +58,25 @@ export function headingAbove(lines, y) {
   return lines.filter(l => l.y > y + 2 && isHeading(l.text)).sort((a, b) => a.y - b.y)[0]?.text ?? '';
 }
 
+/* The line that opens the part of the page a spot is in: the nearest short line above it with no blank on it, for a form that
+   groups its blanks by person («De una parte, EL VENDEDOR:», «Datos del solicitante», «Persona autorizada», «Emisor»), or ''. */
+export function sectionAbove(lines, y) {
+  return lines.filter(l => l.y > y + 2 && !/[_…]{3,}|\.{4,}/.test(l.text) && l.text.length <= 80 && !/[.;,]$/.test(l.text.trim()))
+    .sort((a, b) => a.y - b.y)[0]?.text ?? '';
+}
+
+/* The party a section names, in lower case: «De otra parte, EL TRABAJADOR O TRABAJADORA:» → «trabajador», «Datos del solicitante» →
+   «solicitante», «Persona autorizada» → «persona autorizada», or ''. */
+export function sectionRole(text) {
+  const role = String(text ?? '').replace(/\([^)]*\)/g, '').trim()
+    .replace(/^(y\s+)?de (una|otra) parte[,:]?\s*/i, '').replace(/^datos (del?|de la)\s+/i, '').replace(/^(el|la|los|las)\s+/i, '')
+    .replace(/[:.\s]+$/, '').split(/\s+o\s+/i)[0].trim().toLowerCase();
+  if (role.length < 3 || role.length > 40 || !/^[\p{L} ]+$/u.test(role) || fieldOfLabel(role) !== 'text') return '';
+  // a party is named in a few words («Emisor», «Persona autorizada») or by the way contracts open its part
+  const opens = /^((y\s+)?de (una|otra) parte|datos (del?|de la)|persona)\b/i.test(String(text).trim());
+  return opens || role.split(' ').length <= 2 ? role : '';
+}
+
 /* The text right before a spot on its line: the label of a blank next to it. */
 export function labelLeft(lines, spot) {
   const line = lines.find(l => Math.abs(l.y - (spot.base ?? spot.y)) <= Math.max(3, (spot.size ?? 10) * 0.6));
@@ -82,7 +101,7 @@ export function mapSpots(pages) {
       if (lookup[id]) continue;
       const label = spot.label || labelLeft(lines, spot) || DETAIL_LABEL[spot.key] || '';
       lookup[id] = { pageIndex, spot };
-      spots.push({ id, page: n, kind: spot.kind, label, heading: headingAbove(lines, spot.y + spot.h), x: spot.x, y: spot.y, w: spot.w, h: spot.h });
+      spots.push({ id, page: n, kind: spot.kind, label, heading: headingAbove(lines, spot.y + spot.h), section: sectionAbove(lines, spot.y + spot.h), x: spot.x, y: spot.y, w: spot.w, h: spot.h });
     }
   });
   return { spots, lookup };
@@ -180,6 +199,20 @@ export function rulesMap(spots, keyedIds = new Map()) {
     if (sameSection.length) Object.assign(entry, { owner: 'other_party', party: sameSection[0].party });
     else if (/\b(reserva|ficha|estancia|arrendatari|inquilin|huesped)/.test(fold(spots[i].heading))) Object.assign(entry, { owner: 'other_party', party: partyIn(spots[i].heading) ?? 'otra parte' });
   });
+  // A form that groups its blanks by person («De una parte, EL VENDEDOR:» … «De otra parte, EL COMPRADOR:»): when the words of the
+  // parties do not tell them apart, each section with a name or an ID is a party, and its blanks are that party's.
+  const found = new Set(out.map(s => s.party).filter(p => p && p !== 'otra parte'));
+  if (found.size < 2) {
+    const roleOf = i => sectionRole(spots[i].section ?? '');
+    const people = new Set(out.map((e, i) => (['name', 'dni'].includes(e.field) && e.owner !== 'skip' ? roleOf(i) : '')).filter(Boolean));
+    if (people.size >= 2) {
+      out.forEach((entry, i) => {
+        const role = roleOf(i);
+        if (!people.has(role) || entry.owner === 'skip') return;
+        Object.assign(entry, { owner: 'other_party', party: role, confidence: Math.max(entry.confidence, LOW_CONFIDENCE) });
+      });
+    }
+  }
   const parties = [...new Set(out.map(s => s.party).filter(Boolean))].map(role => ({ role, printed: false }));
   return { parties, me: null, spots: out };
 }
@@ -238,7 +271,7 @@ export const validId = value => {
 };
 
 const DATE = /^\d{2}\/\d{2}\/\d{4}$/;
-const MONEY = /^\d+([.,]\d{1,2})?$/;
+const MONEY = /^(?:\d{1,3}(?:\.\d{3})+|\d+)([.,]\d{1,2})?$/; // 90, 90,50, 5.445, 5.445,00
 
 /* True when a value has the shape of its field (the same rule as value_fits of the API): a value never goes into a spot of another type. */
 export function fits(field, value) {
@@ -267,7 +300,7 @@ const parseDate = text => {
 };
 export const money = n => n.toFixed(2).replace('.', ',');
 const amount = text => {
-  const m = /(\d+(?:[.,]\d{1,2})?)/.exec(String(text ?? '').replace(/(\d)\.(\d{3})\b/g, '$1$2'));
+  const m = /(\d+(?:[.,]\d{1,2})?)/.exec(String(text ?? '').replace(/(\d)\.(?=\d{3}\b)/g, '$1'));
   return m ? Number(m[1].replace(',', '.')) : null;
 };
 const monthOf = word => {
@@ -285,9 +318,19 @@ const yearFor = (d, m, today) => {
 
 const MONTH_WORD = '(ene\\w*|feb\\w*|mar\\w*|abr\\w*|may\\w*|jun\\w*|jul\\w*|ago\\w*|sep\\w*|set\\w*|oct\\w*|nov\\w*|dic\\w*)';
 
+/* English dates in the shape the Spanish rules read: «from 23 to 27 December» → «del 23 al 27 de diciembre», «December 3rd» → «3 de diciembre». */
+const MONTHS_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const EN_MONTH = `(${MONTHS_EN.join('|')}|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.?`;
+const esMonth = word => MONTHS_ES[MONTHS_EN.findIndex(m => m.startsWith(word.slice(0, 3)))];
+const spanishDates = t => t
+  .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${EN_MONTH}\\b`, 'g'), (m, d, month) => `${d} de ${esMonth(month)}`)
+  .replace(new RegExp(`\\b${EN_MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'g'), (m, month, d) => `${d} de ${esMonth(month)}`)
+  .replace(/\bfrom (?:the )?(\d{1,2})(?:st|nd|rd|th)?\b/g, 'del $1').replace(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|until|till)\s+(?:the )?(\d{1,2})\b/g, '$1 al $2');
+
 /* The dates in a text, in order: «del 23 al 27 de diciembre», «23/12 - 27/12/2027», «el 3 de enero de 2027». [{ value, at }] */
 export function findDates(text, today = new Date()) {
-  const t = fold(text);
+  const t = spanishDates(fold(text));
   const out = [];
   const add = (d, m, y, at) => {
     if (!(d >= 1 && d <= 31 && m >= 1 && m <= 12)) return;
@@ -380,7 +423,11 @@ export function parseAnswer(text, entries, { today = new Date(), current = [] } 
   const passport = /pasaporte\s*(?:n(?:º|o|um)?\.?\s*)?([A-Za-z0-9]{6,12})/i.exec(raw)?.[1];
   put(open('dni')[0], ids[0] ?? passport?.toUpperCase());
   put(open('email')[0], /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(raw)?.[0]);
-  const phone = [...raw.matchAll(/(?:^|[^\d/])(\+?\d[\d ]{7,14}\d)(?![\d/])/g)].map(m => m[1].trim()).find(p => {
+  // an IBAN, typed in groups of four or all together: «ES91 2100 0418 4502 0005 1332»; its digits are never a phone
+  const iban = /\b([A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?)\b/i.exec(raw)?.[1];
+  if (iban) put(open('iban')[0], iban.toUpperCase().replace(/\s+/g, ' '));
+  const noIban = iban ? raw.replace(iban, ' ') : raw;
+  const phone = [...noIban.matchAll(/(?:^|[^\d/])(\+?\d[\d ]{7,14}\d)(?![\d/])/g)].map(m => m[1].trim()).find(p => {
     const digits = p.replace(/\D/g, '');
     return digits.length >= 9 && digits.length <= 12 && !ids.some(id => id.includes(digits));
   });
@@ -413,19 +460,19 @@ export function parseAnswer(text, entries, { today = new Date(), current = [] } 
     if (after) put(open('date')[0], after);
   }
 
-  const nights = /\b(\d{1,3})\s+noches?\b/.exec(t);
+  const nights = /\b(\d{1,3})\s+(?:noches?|nights?)\b/.exec(t);
   if (nights) put(open('nights')[0], nights[1]);
-  const perNight = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur(?:os)?)?\s*(?:la|por|cada|\/|a la)\s*noche/.exec(t)
+  const perNight = /(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur(?:os)?)?\s*(?:(?:la|por|cada|\/|a la)\s*noche|(?:a|per|each|\/)\s*night)/.exec(t)
     ?? /(?:precio|tarifa)[^\d]{0,15}(\d+(?:[.,]\d{1,2})?)/.exec(t);
   if (perNight) put(open('price')[0], money(Number(perNight[1].replace(',', '.'))));
-  const deposit = /(?:fianza|deposito)[^\d]{0,15}(\d+(?:[.,]\d{1,2})?)/.exec(t);
+  const deposit = /(?:fianza|deposito|deposit)[^\d]{0,15}(\d+(?:[.,]\d{1,2})?)/.exec(t);
   if (deposit) put(open('deposit')[0], money(Number(deposit[1].replace(',', '.'))));
-  const adults = /\b(\d{1,2})\s+adult[oa]s?\b/.exec(t);
-  const kids = /\b(\d{1,2})\s+(?:nin[oa]s?|menores?|bebes?|hij[oa]s?)\b/.exec(t);
-  const people = /\b(?:somos|para)\s+(\d{1,2})\b(?!\s*(?:de|noches|€|eur))|\b(\d{1,2})\s+(?:personas|huespedes|ocupantes)\b/.exec(t);
+  const adults = /\b(\d{1,2})\s+adult(?:[oa]s?|s)?\b/.exec(t);
+  const kids = /\b(\d{1,2})\s+(?:nin[oa]s?|menores?|bebes?|hij[oa]s?|child(?:ren)?|kids?|bab(?:y|ies))\b/.exec(t);
+  const people = /\b(?:somos|para)\s+(\d{1,2})\b(?!\s*(?:de|noches|€|eur))|\b(\d{1,2})\s+(?:personas|huespedes|ocupantes|people|persons|guests)\b|\bwe(?: are|'re)\s+(\d{1,2})\b/.exec(t);
   const count = open('count')[0];
   if (count && (adults || kids || people)) {
-    const a = adults ? Number(adults[1]) : kids ? 0 : Number(people[1] ?? people[2]);
+    const a = adults ? Number(adults[1]) : kids ? 0 : Number(people[1] ?? people[2] ?? people[3]);
     const m = kids ? Number(kids[1]) : 0;
     put(count, /xa\b/.test(fold(count.label)) ? `${a}A + ${m}M = ${a + m}T` : String(a + m));
   }
@@ -433,7 +480,7 @@ export function parseAnswer(text, entries, { today = new Date(), current = [] } 
   // What only the question asked can take: a bare number, a yes or no, or the whole answer as free text.
   for (const entry of asked) {
     if (values[entry.id] !== undefined) continue;
-    if (['price', 'deposit', 'total'].includes(entry.field) && /^\d+([.,]\d{1,2})?\s*(€|euros?)?$/.test(t)) put(entry, money(amount(t)));
+    if (['price', 'deposit', 'total'].includes(entry.field) && /^(?:\d{1,3}(?:\.\d{3})+|\d+)([.,]\d{1,2})?\s*(€|euros?)?$/.test(t)) put(entry, money(amount(t)));
     else if (entry.field === 'nights' && /^\d{1,3}$/.test(t)) put(entry, t);
     else if (entry.field === 'count' && /^\d{1,2}$/.test(t)) put(entry, t);
     else if (entry.field === 'supplement' && asked.length === 1) put(entry, /^(si|sí|vale|ok)\b/i.test(t) ? 'Sí' : /^no\b/.test(t) ? 'No' : raw);
@@ -478,7 +525,7 @@ export function derive(entries, values) {
 
 const SHORT = { name: 'nombre', dni: 'DNI', address: 'domicilio', email: 'correo', phone: 'teléfono', iban: 'IBAN' };
 const listOf = list => { const words = [...new Set(list)]; return words.length > 1 ? `${words.slice(0, -1).join(', ')} y ${words.at(-1)}` : words[0]; };
-const article = role => (/a$/.test(role) && !/(huesped|cliente|ocupante|paciente)$/.test(fold(role)) ? 'la' : 'el');
+const article = role => (/(a|\bparte)$/.test(role) && !/(huesped|cliente|ocupante|paciente)$/.test(fold(role)) ? 'la' : 'el');
 
 /* The entries still to ask: the other party's and the booking's without a value, not skipped, and the person's own when the map was
    not sure (they are asked instead of guessed). Derived fields are not asked while what they come from can still be answered. */

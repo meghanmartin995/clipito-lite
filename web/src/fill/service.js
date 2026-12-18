@@ -169,6 +169,9 @@ export function linesBox(fitted) {
 }
 
 const OTHER = 'other';
+/* The key of a labelled blank that is none of the details nor a date: free text, asked by its label. */
+export const TEXT_KEY = 'text';
+const SIGN_LABEL = /^\s*(fdo|firma|firmado|sello)\b/i;
 const MIN_GAP = 50;
 const MAX_GAP = 250;
 const MARGIN = 36;
@@ -275,15 +278,18 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
     segs.forEach((seg, i) => {
       if (skip.has(seg)) return;
       const m = seg.str.match(LABEL_LINE);
-      const key = m && classify(m[1]);
-      if (!isKey(key)) return;
+      let key = m && classify(m[1]);
+      // a labelled blank of something else («Matrícula: ____», «Concepto: ____»): a spot of free text, asked by its label in the chat
+      const other = !isKey(key) && m && (m[2] || (segs[i + 1] && FILLER.test(segs[i + 1].str))) && /\p{L}{2,}/u.test(m[1]) && !SIGN_LABEL.test(m[1]);
+      if (other) key = TEXT_KEY;
+      else if (!isKey(key)) return;
       const next = segs[i + 1];
       if (key === DATE_KEY && next && skip.has(next)) return;
       const size = seg.size;
       const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
       const at = (x0, x1, base) => {
         const rect = { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size };
-        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: normalize(m[1]), ...extra });
+        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: other ? m[1].trim() : normalize(m[1]), ...extra });
       };
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
@@ -291,7 +297,7 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
         return at(seg.x + (trimmed - m[2].length) * charW + 2, seg.x + trimmed * charW, seg.y);
       }
       if (next && FILLER.test(next.str)) return at(next.x, next.x2, seg.y);
-      if (blanksOnly) return;
+      if (blanksOnly || other) return;
       const x0 = seg.x2 + 4;
       const limit = next ? next.x - 4 : page.w - MARGIN;
       if (limit - x0 >= MIN_GAP) return at(x0, Math.min(limit, x0 + MAX_GAP), seg.y);
@@ -529,19 +535,52 @@ export function dateValue(s, today = new Date()) {
   return s.lang === 'en' ? `${d} ${MONTHS.en[m]} ${today.getFullYear()}` : `${pad(d)}/${pad(m + 1)}/${today.getFullYear()}`;
 }
 
+/* A date typed in the chat: «20/01/2027», «20-1-27», «el 20 de enero», «20 enero 2027», «hoy», «mañana», «ayer». null when it is none.
+   Without a year it is this year's. */
+export function readDate(text, today = new Date()) {
+  const t = String(text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const day0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const shift = n => new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + n);
+  if (/^(?:el\s+)?(?:dia\s+de\s+)?hoy\b|^today\b/.test(t)) return day0;
+  if (/^(?:pasado\s+)?manana\b/.test(t)) return shift(/^pasado/.test(t) ? 2 : 1);
+  if (/^(?:the\s+day\s+after\s+)?tomorrow\b/.test(t)) return shift(/^the/.test(t) ? 2 : 1);
+  if (/^(?:ayer|yesterday)\b/.test(t)) return shift(-1);
+  const make = (d, m, y) => {
+    let year = y === undefined ? today.getFullYear() : Number(y);
+    if (y !== undefined && String(y).length === 2) year += 2000;
+    const date = new Date(year, m, d);
+    return date.getFullYear() === year && date.getMonth() === m && date.getDate() === d ? date : null;
+  };
+  const num = /(?:^|\D)(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{4}|\d{2}))?(?!\d)/.exec(t);
+  if (num) return make(Number(num[1]), Number(num[2]) - 1, num[3]);
+  const named = new RegExp(`(?:^|\\D)(\\d{1,2})\\s*(?:de\\s+)?(${MONTHS.es.join('|')}|setiembre)(?:\\s*(?:de|del|,)?\\s*(\\d{4}))?`).exec(t);
+  if (named) return make(Number(named[1]), named[2] === 'setiembre' ? 8 : MONTHS.es.indexOf(named[2]), named[3]);
+  // in English: «3 January 2027», «the 3rd of January», «January 3, 2027»
+  const months = MONTHS.en.map(m => m.toLowerCase());
+  const en = new RegExp(`(?:^|\\D)(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?(${months.join('|')})(?:,?\\s*(\\d{4}))?`).exec(t)
+    ?? (m => m && [m[0], m[2], m[1], m[3]])(new RegExp(`(${months.join('|')})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?`).exec(t));
+  if (en) return make(Number(en[1]), months.indexOf(en[2]), en[3]);
+  return null;
+}
+
+/* «17 de diciembre de 2026» */
+export const longDate = date => `${date.getDate()} de ${MONTHS.es[date.getMonth()]} de ${date.getFullYear()}`;
+
 /* True when the saved DNI/NIE is the kind the box names. */
 function ticks(s, details) {
   const id = String(details?.dni ?? '').toUpperCase().replace(/[\s-]/g, '');
   return validId(id) && (s.test === 'nie' ? /^[XYZ]/.test(id) : /^\d/.test(id));
 }
 
-/* Fills for the spots; a value the person already typed in the same spot stays. A date spot takes today's date;
+/* Fills for the spots; a value the person already typed in the same spot stays. A date spot takes the date given (today's by default;
+   null leaves it empty until the chat asks «¿Pongo la fecha de hoy?»);
    a box is ticked with «X» only when it names the saved DNI/NIE, and is left out otherwise. */
 export function fillSpots(spots, details, previous = [], today = new Date()) {
   return spots.flatMap(s => {
     const kept = previous.find(p => p.id === s.id)?.value;
+    if (s.key === TEXT_KEY) return []; // free text: the chat asks it by its label
     if (s.key === CHECK_KEY) return ticks(s, details) ? [{ ...s, value: kept ?? 'X' }] : [];
-    if (s.key === DATE_KEY) return [{ ...s, value: kept || dateValue(s, today) }];
+    if (s.key === DATE_KEY) return [{ ...s, value: kept || (today ? dateValue(s, today) : '') }];
     return [{ ...s, value: kept || (isBlank(details?.[s.key]) ? '' : details[s.key].trim()) }];
   });
 }
