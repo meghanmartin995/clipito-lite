@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { makePdf, asFile, readFields } from './test-support/fixtures.js';
 import { drawSignature, stubCanvas } from './test-support/signature.js';
+import { savedDetails } from './test-support/saved-details.js';
 import { answerDetails, detailChip, detailQuestion, pressUseWhile, typeInBox } from './test-support/details-chat.js';
 
 vi.mock('./pdf/pdf.worker.js?worker&url', async () => {
@@ -54,6 +55,7 @@ beforeEach(async () => {
   $('#layer').innerHTML = '';
   $$('.toast').forEach(e => e.remove());
   await new Promise(r => setTimeout(r, 450));
+  localStorage.removeItem('clipito.details'); // a sealed save of the test before lands a moment after it ends
 });
 
 const open = async (bytes, pages = 1) => {
@@ -99,7 +101,7 @@ describe('the sample document keeps working', () => {
     await expect(filling).resolves.toEqual({ ok: true });
     await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
     expect($('#pages').textContent).toContain(ANA.d_name);
-    expect(JSON.parse(localStorage.getItem('clipito.details')).name).toBe(ANA.d_name);
+    expect((await savedDetails(d => d?.name === ANA.d_name)).name).toBe(ANA.d_name);
     $('#myData').click();
     await vi.waitFor(() => expect($('#d_name').value).toBe(ANA.d_name));
     await fillWindow({ ...ANA, d_name: 'Ana Pérez' });
@@ -119,7 +121,7 @@ describe('Rellenar por mí on real PDFs', () => {
     expect(await answerDetails(ANA)).toEqual(['name', 'dni', 'address', 'email']);
     expect($('#layer .modal')).toBeNull();
     await vi.waitFor(() => expect(spots()).toEqual([['name', ANA.d_name], ['dni', ANA.d_dni], ['address', ANA.d_address], ['email', ANA.d_email]]));
-    expect(JSON.parse(localStorage.getItem('clipito.details'))).toMatchObject({ name: ANA.d_name, dni: ANA.d_dni, phone: '' });
+    expect(await savedDetails(d => d?.dni === ANA.d_dni)).toMatchObject({ name: ANA.d_name, dni: ANA.d_dni, phone: '' });
     expect(label()).toBe('Firmar por mí');
   });
 
@@ -232,7 +234,7 @@ describe('Rellenar por mí on real PDFs', () => {
       await vi.waitFor(() => expect(detailQuestion()).toBe('Correo: a@b.es'));
       detailChip('Dejar').click();
       await vi.waitFor(() => expect(spots()).toEqual([['name', ANA.d_name], ['dni', ANA.d_dni], ['address', ANA.d_address], ['email', 'a@b.es']]));
-      expect(JSON.parse(localStorage.getItem('clipito.details'))).toMatchObject({ name: ANA.d_name, address: ANA.d_address });
+      expect(await savedDetails(d => d?.name === ANA.d_name && d?.address === ANA.d_address)).toMatchObject({ name: ANA.d_name, address: ANA.d_address });
     } finally { autoUse = true; }
   });
 
@@ -336,7 +338,7 @@ describe('Rellenar por mí on real PDFs', () => {
       typeInBox(`Soy el cliente. Nombre ${ANA.d_name}, DNI ${ANA.d_dni}, domicilio ${ANA.d_address}, correo ${ANA.d_email}`);
       await vi.waitFor(() => expect(spots()).toEqual([['name', ANA.d_name], ['dni', ANA.d_dni], ['address', ANA.d_address], ['email', ANA.d_email]]));
       expect(detailQuestion()).toBe('');
-      expect(JSON.parse(localStorage.getItem('clipito.details'))).toMatchObject({ name: ANA.d_name, dni: ANA.d_dni, address: ANA.d_address, email: ANA.d_email });
+      expect(await savedDetails(d => d?.name === ANA.d_name && d?.email === ANA.d_email)).toMatchObject({ name: ANA.d_name, dni: ANA.d_dni, address: ANA.d_address, email: ANA.d_email });
       expect($('.toast')?.textContent ?? '').not.toContain('¿Cambiar');
     } finally { autoUse = true; }
   });
@@ -361,8 +363,8 @@ describe('Rellenar por mí on real PDFs', () => {
       typeInBox('Lucía Gómez Pardo, DNI 11111111H, Calle Mayor 3, 28013 Madrid, lucia@correo.es, 600123456, ES91 2100 0418 4502 0005 1332');
       await vi.waitFor(() => expect(detailQuestion()).toBe('¿Lo guardo para la próxima vez?'));
       detailChip('Guardar').click();
-      await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('clipito.details') || '{}')).toMatchObject({ name: 'Lucía Gómez Pardo', dni: '11111111H', email: 'lucia@correo.es' }));
-      const saved = JSON.parse(localStorage.getItem('clipito.details'));
+      expect(await savedDetails(d => d?.name === 'Lucía Gómez Pardo')).toMatchObject({ name: 'Lucía Gómez Pardo', dni: '11111111H', email: 'lucia@correo.es' });
+      const saved = await savedDetails();
       expect(saved.phone.replace(/\s/g, '')).toBe('600123456');
       expect(saved.iban.replace(/\s/g, '')).toBe('ES9121000418450200051332');
       expect(saved.address).toMatch(/Calle Mayor 3/);
@@ -565,7 +567,7 @@ describe('Tus datos', () => {
     expect($$('#layer .field input')).toHaveLength(6);
     expect($('#dForget')).toBeNull();
     await fillWindow(ANA);
-    expect(JSON.parse(localStorage.getItem('clipito.details')).iban).toBe(ANA.d_iban);
+    expect((await savedDetails(d => d?.iban === ANA.d_iban)).iban).toBe(ANA.d_iban);
     expect(toast()).toContain('Datos guardados en este navegador');
 
     $('#myData').click();
@@ -787,7 +789,7 @@ describe('Tus datos', () => {
     $('#dForgetNo').click();
     expect($('.forgetask')).toBeNull();
     expect($('#ds').closest('[hidden]')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('clipito.details')).name).toBe('Ana');
+    expect((await savedDetails(d => d?.name === 'Ana')).name).toBe('Ana');
     expect(fake).not.toHaveBeenCalled();
     $('#dForget').click();
     $('#dForgetYes').click();
@@ -801,7 +803,7 @@ describe('Tus datos', () => {
 describe('actions', () => {
   test('set_detail saves a detail and rejects an empty or too long value', async () => {
     expect(await actions.run('set_detail', { key: 'id', value: '12345678Z' })).toEqual({ ok: true });
-    expect(JSON.parse(localStorage.getItem('clipito.details')).dni).toBe('12345678Z');
+    expect((await savedDetails(d => d?.dni === '12345678Z')).dni).toBe('12345678Z');
     expect(await actions.run('set_detail', { key: 'name', value: '' })).toEqual({ ok: false, reason: 'invalid_input' });
     expect(await actions.run('set_detail', { key: 'name', value: 'a'.repeat(201) })).toEqual({ ok: false, reason: 'invalid_input' });
     expect(await actions.run('set_detail', { key: 'color', value: 'x' })).toEqual({ ok: false, reason: 'invalid_input' });
