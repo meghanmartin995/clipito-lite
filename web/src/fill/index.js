@@ -50,6 +50,8 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 export function startFill(host) {
   const baseUrl = import.meta.env.VITE_API_URL || DEFAULT_API_URL;
   const store = createDetailsStore();
+  // the saved details are decrypted once at start: the app learns them then (a few ms after the page opens)
+  store.ready.then(() => { host.onDetails(store.find()); host.savedChanged?.(); });
   const me = createMeClient({ baseUrl, fetch: (...args) => globalThis.fetch(...args), clientId: getClientId });
   const view = createFillView({ modal: host.modal, close: host.close, push: host.push });
 
@@ -420,6 +422,7 @@ export function startFill(host) {
 
   /* The person's details in their spots: the side of #180 (host.side) and the map decide which spots are theirs. */
   async function fillMine(info, { guide: ask = true } = {}) {
+    await store.ready;
     const doc = host.doc();
     const side = host.side ? await host.side(realPages(doc).flatMap(page => spotsOf(page).map(spot => ({ page, spot })))) : () => true;
     if (!side) return cancelled();
@@ -993,3 +996,4 @@ export function startFill(host) {
   };
 }
 export { AUTOFILL } from './view.js';
+export { DETAILS_KEY, createDetailsStore } from './details-store.js';
