@@ -11,7 +11,9 @@ import { readZip } from '../fixtures/zip.js';
 /* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
 async function todayDate(page) {
   const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
-  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect(ask).toHaveCount(0);
 }
 
@@ -300,7 +302,7 @@ async function signedSend(page, browser, api, project) {
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   await phone.close();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
 }
 
 test('Registro de firma appears with a signed send and downloads only the record page; the signed PDF has no record page', async ({ page, browser, api }, testInfo) => {

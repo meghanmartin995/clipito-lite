@@ -5,7 +5,9 @@ import { fillFirstTime, openApp, openPdf, pressMain, drawSignature, detailAsk } 
 /* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
 async function todayDate(page) {
   const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
-  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect(ask).toHaveCount(0);
 }
 
@@ -90,11 +92,12 @@ test('Copiar enlace puts the link in the clipboard even when the send takes 6 s'
   expect(await pasted(page)).toBe(link);
   expect(api.callsTo('POST', '/api/sign-requests')).toHaveLength(1);
 
-  // Recordar (the main button while it waits) copies the same link again
+  // while it waits the nav button stays «Enviar» (cdd819e) and copies the same link again
   await dialog.getByRole('button', { name: 'Listo' }).click();
   await expect(dialog).toBeHidden();
   await copiedByHand(page, 'otra cosa');
   expect(await pasted(page)).toBe('otra cosa');
-  await pressMain(page, 'Esperando a Laura', () => expect(page.getByText('Enlace copiado', { exact: true })).toBeVisible({ timeout: 2000 }));
+  await pressMain(page, 'Enviar', () => expect(page.getByText('Enlace copiado', { exact: true })).toBeVisible({ timeout: 2000 }));
   expect(await pasted(page)).toBe(link);
+  expect(api.callsTo('POST', '/api/sign-requests')).toHaveLength(1);
 });

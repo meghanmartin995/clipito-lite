@@ -5,7 +5,9 @@ import { drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInAp
 /* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
 async function todayDate(page) {
   const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
-  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect(ask).toHaveCount(0);
 }
 
@@ -89,8 +91,8 @@ test('the sender asks for a code by SMS and Laura types it before signing', asyn
 
   // the record has the code: sent and verified, by SMS to ···678
   await lookAtTheSend(page);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
-  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record
   const record = page.getByRole('dialog');
   await expect(record.getByText('Código enviado')).toBeVisible();
   await expect(record.getByText('Código verificado')).toBeVisible();

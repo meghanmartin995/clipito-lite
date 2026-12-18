@@ -51,7 +51,7 @@ export async function readPdf(path) {
    is repeated until the state the person expects shows up. */
 export async function pressMain(page, name, reached) {
   await expect(async () => {
-    await page.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('button', { name, exact: true }).first().click(); // the page button comes before the chat's own
     await reached();
   }).toPass({ timeout: 15_000 });
 }
@@ -87,7 +87,7 @@ export const detailAsk = page => page.locator('#askOut .guide');
 /* Answers in the box every detail it asks for, one at a time, with details by label; one not given is skipped with Saltar,
    «Voy a usar …» is answered with Usar and «¿Lo guardo…?» with Guardar. With date, «¿Pongo la fecha de hoy?» (asked after the
    details on a document with a date blank of hers) is answered with Sí; without it that question is left open. Returns the labels asked, in order. */
-export async function answerInChat(page, details = DETAILS, { date = false } = {}) {
+export async function answerInChat(page, details = DETAILS, { date = true } = {}) {
   const asked = [];
   const text = () => detailAsk(page).locator('.anstext').textContent({ timeout: 1000 }).catch(() => '');
   const chip = name => detailAsk(page).getByRole('button', { name, exact: true });

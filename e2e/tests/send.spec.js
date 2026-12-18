@@ -7,7 +7,9 @@ import { askBox, fillFirstTime, openApp, openPdf, pressMain, readPdf, signBackIn
 /* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
 async function todayDate(page) {
   const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
-  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect(ask).toHaveCount(0);
 }
 
@@ -97,7 +99,7 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   expect(post()[0].body).toMatchObject({ signer_name: 'Laura', document_name: expect.stringMatching(/\S/) });
   expect(post()[0].body.spot).toMatchObject({ page: expect.any(Number) });
   expect(post()[0].headers['x-client-id']).toMatch(/\S/);
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
 
   const laura = await openAsSigner(context, api, link);
   await expect(laura.getByText('te pide que firmes')).toBeVisible();
@@ -112,13 +114,13 @@ test('sender sends, Laura signs on her phone and the copy shows both signatures'
   await laura.close();
 
   await lookAtTheSend(page);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
   await expect(page.getByText('Laura ha firmado. Ya están las dos firmas.')).toBeVisible();
   // the copy is the signed PDF as she signed it: the record is not a page of it
   await expect(thumbnails(page)).toHaveCount(pageCount);
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record
   const record = page.getByRole('dialog');
   await expect(record.getByText('Registro de firma')).toBeVisible();
   await expect(record.getByText('Laura', { exact: false }).first()).toBeVisible();
@@ -195,7 +197,7 @@ test(IN_FILES, async ({ page, context, api }) => {
 
   await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
   await expect(thumbnails(page)).toHaveCount(pageCount);
-  await page.getByRole('button', { name: 'Firmado por Laura' }).click();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record
   const record = page.getByRole('dialog');
   await expect(record.getByText('Registro de firma')).toBeVisible();
   await expect(record.getByText('Huella del documento firmado')).toBeVisible();
@@ -229,7 +231,8 @@ test(IN_FILES_OTHER, async ({ page, context, api }) => {
   await expect(state).toHaveText('Firmado');
   await page.locator('[data-open]').filter({ has: page.locator('.fst') }).locator('.mini').click();
   await expect(thumbnails(page)).toHaveCount(pageCount);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).first().click(); // once signed, Enviar opens the record (a422af5)
+  await expect(page.getByRole('dialog').getByText('Registro de firma')).toBeVisible();
   expect(api.callsTo('GET', '/api/sign-requests/sender/document')).toHaveLength(1);
 });
 
@@ -241,7 +244,7 @@ test('the ask box gets who signed and when, so «¿ha firmado Laura?» can be an
   await expect(laura.getByText('¡Firmado!')).toBeVisible();
   await laura.close();
   await lookAtTheSend(page);
-  await expect(page.getByRole('button', { name: 'Firmado por Laura' })).toBeVisible();
+  await expect(page.getByText('Laura lo ha firmado', { exact: false }).first()).toBeVisible(); // the nav button goes back to «Enviar» and the chat says who signed (a422af5)
 
   api.replyAsk(answer('Sí, Laura firmó el documento.'));
   await askBox(page).fill('¿Ha firmado Laura?');

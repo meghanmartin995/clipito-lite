@@ -9,7 +9,9 @@ import { inspectSignature } from '../../web/src/test-support/pades.js';
 /* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
 async function todayDate(page) {
   const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
-  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect(ask).toHaveCount(0);
 }
 
@@ -49,7 +51,8 @@ async function sentToLaura(page) {
   await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
   await expect(dialog.getByLabel('Enlace para firmar')).toHaveValue(/\/firmar\/#\S+/);
   await dialog.getByRole('button', { name: /Cancelar|Cerrar|Listo/ }).first().click();
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
+  await expect(page.locator('#tb-send, [title^="Enviar"]').first()).toBeVisible();
 }
 
 async function plusDigitalSignature(page) {
@@ -96,5 +99,6 @@ test('with a send pending, «Esperar» leaves nothing: no window, no placing, no
   await page.locator('#pages .sheet').first().click({ position: { x: 100, y: 100 } });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('#pages .pl-cert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
+  await expect(page.locator('#tb-send, [title^="Enviar"]').first()).toBeVisible();
 });

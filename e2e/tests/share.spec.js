@@ -8,7 +8,9 @@ import { drawSignature, fillFirstTime, openApp, openPdf, pressMain, detailAsk } 
 /* After the details the fill asks «¿Pongo la fecha de hoy?» for the date blank; Sí puts today's date and finishes the fill. */
 async function todayDate(page) {
   const ask = detailAsk(page).filter({ hasText: '¿Pongo la fecha de hoy?' });
-  await ask.getByRole('button', { name: 'Sí', exact: true }).click();
+  // answerInChat may have answered it already
+  const yes = ask.getByRole('button', { name: 'Sí', exact: true });
+  if (await yes.isVisible().catch(() => false)) await yes.click();
   await expect(ask).toHaveCount(0);
 }
 
@@ -117,7 +119,8 @@ test('Para que firme is unchanged: with a site for the other person it is the fi
   expect(api.callsTo('POST', '/api/sign-requests')).toHaveLength(1);
   expect(api.callsTo('POST', '/api/sign-requests/share')).toHaveLength(0);
   await dialog.getByRole('button', { name: /Cerrar|Listo/ }).first().click();
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
+  await expect(page.locator('#tb-send, [title^="Enviar"]').first()).toBeVisible();
 });
 
 /* A fictitious PDF over 10 MB: two pages with a photo-like image each (a gradient with grain, which a PNG cannot shrink and a JPEG can). */

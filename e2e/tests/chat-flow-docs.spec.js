@@ -114,9 +114,9 @@ const DOCS = [
   { name: 'Web de la churrería', example: true, pages: 2, side: 'profesional', parties: ['cliente', 'profesional'],
     has: ['nombre', 'dni', 'domicilio', 'correo', 'telefono', 'iban', 'fecha', 'ciudad'] },
   { name: 'Solicitud al ayuntamiento', file: 'instancia-ayuntamiento.pdf', parties: ['solicitante', 'representante'], optional: [/representante/i],
-    has: ['nombre', 'dni', 'domicilio', 'cp', 'telefono', 'correo', 'representante', 'expone', 'solicita', 'fecha', 'ciudad'] },
+    has: ['nombre', 'dni', 'domicilio', 'cp', 'telefono', 'correo', 'representante', 'quien', 'expone', 'solicita', 'fecha', 'ciudad'] },
   { name: 'Autorización para recoger', file: 'autorizacion-recoger.pdf', parties: ['autoriza', 'autorizada'],
-    has: ['nombre', 'dni', 'domicilio', 'telefono', 'relacion', 'documentacion', 'fecha', 'ciudad'] },
+    has: ['quien', 'nombre', 'dni', 'domicilio', 'telefono', 'relacion', 'documentacion', 'fecha', 'ciudad'] },
   { name: 'Compraventa de vehículo', file: 'compraventa-vehiculo.pdf', parties: ['vendedor', 'comprador'],
     has: ['nombre', 'dni', 'domicilio', 'marca', 'matricula', 'bastidor', 'km', 'importe', 'fecha', 'ciudad'] },
   { name: 'Hoja de inscripción', file: 'inscripcion-alta.pdf', parties: [],
@@ -201,8 +201,8 @@ async function talk(page, doc) {
       await clickChip(page, now.chips.find(c => YES.test(c)));
     } else if (PASTE.test(q)) { a = MESSY; await type(page, MESSY); }
     else {
-      const concept = conceptOf(q);
-      if (concept && !doc.has.includes(concept)) issues.push(`asked for «${concept}», which the document has no blank for: «${q}»`);
+      const concept = conceptOf(q); // «¿Quién es …? (nombre y DNI)» names a party of a two-party document: not a missing blank
+      if (concept && !doc.has.includes(concept) && !(concept === 'quien' && doc.parties.length)) issues.push(`asked for «${concept}», which the document has no blank for: «${q}»`);
       const other = doc.parties.find(p => p !== side && new RegExp(`\\b${p}`, 'i').test(q));
       const value = concept ? (other ? OTHER : PROFILE)[concept] : null;
       if (value) { a = value; await type(page, value); }

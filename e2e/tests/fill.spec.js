@@ -24,25 +24,19 @@ function drawnTexts(pdf, index) {
 
 const fieldsOf = pdf => Object.fromEntries(pdf.getForm().getFields().map(field => [field.getName(), field.getText?.() ?? '']));
 
-/* The first step after opening: the box names it, and «Rellenar» in the box fills through the same conversation as typing. */
-test('the box shows the first step and its Rellenar chip fills, kept as a turn of the conversation', async ({ page, api }) => {
+/* After the fill, the next step is a message of the chat with its chips (the first step has none: the main button «Rellenar por mí» is it). */
+test('after Rellenar por mí the chat asks the next step with Firmar and Enviar, and nothing went to the API', async ({ page, api }) => {
   await openApp(page);
   await openPdf(page, FORM);
-  const box = page.locator('#askIn');
-  await expect(box).toHaveAttribute('placeholder', 'Pregunta o pide algo sobre el documento');
-  const chips = page.locator('#nextStep button');
-  await expect(chips).toHaveText(['Rellenar', 'Firmar']);
-  await chips.first().click();
-  await answerInChat(page);
+  await expect(page.locator('#askIn')).toHaveAttribute('placeholder', 'Pregunta o pide algo sobre el documento');
+  await expect(page.locator('#nextStep button')).toHaveCount(0);
+  await fillFirstTime(page);
   await expect(page.locator('#pages').getByText(DETAILS.Nombre)).toBeVisible();
-  await expect(box).toHaveAttribute('placeholder', '¿Lo firmas o lo envías?');
-  await expect(chips).toHaveText(['Firmar', 'Enviar']);
-  // the fill ran in the expanded chat, which folds at «Listo»; Ampliar shows it again, kept as a turn
-  await expect(page.locator('#askOut')).toContainText('Listo. Revisa los huecos.');
-  await expect(page.locator('.ask')).not.toHaveClass(/convo-wide/);
-  await page.getByRole('button', { name: 'Ampliar' }).click();
-  await expect(page.getByRole('region', { name: 'Conversación con el asistente sobre este documento' }).locator('.convo-req')).toHaveText(['Rellénalo']);
-  expect(api.callsTo('POST', '/api/ask')).toHaveLength(0); // the API plans «Rellénalo» by rules into this same step: it runs here
+  const chat = page.locator('.ask');
+  await expect(page.getByText('¿Lo firmas tú o se lo envías a alguien?').first()).toBeVisible();
+  await expect(chat.getByRole('button', { name: 'Firmar', exact: true })).toBeVisible();
+  await expect(chat.getByRole('button', { name: 'Enviar', exact: true })).toBeVisible();
+  expect(api.callsTo('POST', '/api/ask')).toHaveLength(0); // the fill runs in the browser
 });
 
 test('Rellenar por mí asks for the details the first time and fills the second time', async ({ page }) => {

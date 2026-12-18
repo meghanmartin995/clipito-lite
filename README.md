@@ -1,6 +1,6 @@
 # Clipito Lite
 
-[![CI](https://github.com/meghanmartin995/clipito-lite/actions/workflows/ci.yml/badge.svg?branch=staging)](https://github.com/meghanmartin995/clipito-lite/actions/workflows/ci.yml) [![Monitor](https://github.com/meghanmartin995/clipito-lite/actions/workflows/monitor.yml/badge.svg?branch=main)](https://github.com/meghanmartin995/clipito-lite/actions/workflows/monitor.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey.svg)](LICENSE)
+[![CI](https://github.com/meghanmartin995/clipito-lite/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/meghanmartin995/clipito-lite/actions/workflows/ci.yml?query=branch%3Amain) [![Monitor](https://github.com/meghanmartin995/clipito-lite/actions/workflows/monitor.yml/badge.svg?branch=main)](https://github.com/meghanmartin995/clipito-lite/actions/workflows/monitor.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey.svg)](LICENSE)
 
 An assistant that does your paperwork. You drop in a document, it recognises it, asks in a chat for what is missing, fills it, signs it and sends it to whoever else has to sign.
 

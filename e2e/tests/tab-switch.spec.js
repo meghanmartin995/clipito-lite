@@ -40,9 +40,10 @@ async function sentToLaura(page) {
   await dialog.getByLabel('Quién firma').fill('Laura');
   await dialog.getByRole('button', { name: 'Copiar enlace' }).click();
   await expect(dialog.getByLabel('Enlace para firmar')).toHaveValue(/\/firmar\/#\S+/);
-  await dialog.getByRole('button', { name: 'Listo' }).click();
+  await dialog.getByRole('button', { name: /Cancelar|Cerrar|Listo/ }).first().click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Esperando a Laura' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden(); // the nav button stays «Enviar» while the link waits (cdd819e)
+  await expect(page.locator('#tb-send, [title^="Enviar"]').first()).toBeVisible();
 }
 
 const addMenu = async (page, item) => {

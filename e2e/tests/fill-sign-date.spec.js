@@ -53,13 +53,14 @@ test('«rellénalo, fírmalo y pon la fecha» leaves the details, the signature 
   await expect(page.locator('#askOut')).toContainText('He hecho: rellenar los huecos, firmar, poner la fecha.');
 });
 
-test('with details missing, Firmar por mí stays next to «Faltan N datos» and signs', async ({ page }) => {
+test('with details skipped, Firmar por mí is next and signs', async ({ page }) => {
   await openApp(page);
   await openPdf(page, TRIP);
   const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: 'Rellenar por mí', exact: true }).click();
   await answerInChat(page, { Nombre: DETAILS.Nombre });
-  await expect(page.getByRole('button', { name: 'Faltan 4 datos' })).toBeVisible();
+  // a skipped detail stays blank on purpose (cdd819e): no «Faltan N datos», Firmar por mí is next
+  await expect(page.getByRole('button', { name: 'Firmar por mí', exact: true }).first()).toBeVisible();
 
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
   await expect(dialog.getByRole('heading')).toHaveText('Tu firma');

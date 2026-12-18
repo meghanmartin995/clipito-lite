@@ -120,7 +120,7 @@ test('the ask box asks for the guest and the stay, fills each cell, saves the co
   await page.locator('#askOut .guide').getByRole('button', { name: 'Sí', exact: true }).click();
   await expect(question(page)).toHaveText('¿Causa del desplazamiento?');
   await reply(page, 'trabajo de temporada en la estación de esquí');
-  await expect(page.locator('#askOut')).toContainText('Listo.');
+  await expect(page.locator('#askOut')).toContainText('Rellenado.');
   const lease = page.locator('#pages .sheet').first();
   for (const value of ['Ana López', '12345678Z', 'ana@example.com', 'Trabajo de temporada en la estación de esquí']) {
     await expect(lease.locator('.fillspot').filter({ hasText: value }).first(), value).toBeVisible();
