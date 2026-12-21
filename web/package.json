@@ -37,7 +37,7 @@
     "dependency-cruiser": "18.9.1",
     "fake-indexeddb": "6.2.9",
     "jsdom": "31.3.0",
-    "playwright-core": "1.66.0",
+    "playwright-core": "1.66.1",
     "pngjs": "7.0.0",
     "vitest": "5.1.2"
   }
