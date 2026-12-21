@@ -31,7 +31,7 @@
     "node-forge": "1.4.5",
     "pdfjs-dist": "6.5.438",
     "tesseract.js": "7.0.0",
-    "vite": "8.4.3"
+    "vite": "8.4.4"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.1",
