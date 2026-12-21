@@ -156,10 +156,13 @@ export function startFill(host) {
     const text = fold(realPages(doc).map(page => (scanned.get(pageKey(page))?.items ?? []).map(it => it.str).join(' ')).join(' '));
     const squeeze = v => v.replace(/[\s.-]/g, '');
     const flat = squeeze(text);
+    // only when the document names her: a number alone may be a sample or someone else's that happens to match
+    const name = fold(next?.name);
+    if (name.length < 5 || !text.includes(name)) return new Set();
     return new Set(['name', 'dni', 'email', 'phone', 'iban'].filter(key => {
       const value = fold(next?.[key]);
       if (value.length < 5) return false;
-      return key === 'name' ? text.includes(value) : flat.includes(squeeze(value));
+      return key === 'name' || flat.includes(squeeze(value));
     }));
   }
 
