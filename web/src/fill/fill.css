@@ -4,6 +4,11 @@
 .filllayer .blank.fillspot { display: flex; align-items: center; min-width: 0; padding: 0 .15em; white-space: pre; overflow: hidden; pointer-events: auto; }
 /* the page draws its own underline: a filled value adds none, so nothing shows under the blank's line */
 .filllayer .blank.fillspot:not(.missing) { border-bottom: 0; }
+/* a value is dragged like a placed item; the grip under it is the place to grab it by, at least 24 px, and shows nothing */
+.filllayer .blank.fillspot { touch-action: none; }
+.filllayer .blank.fillspot:not(:focus) { cursor: grab; }
+.filllayer .blank.fillspot.dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; }
+.filllayer .fillgrip { transform: translate(-50%, -50%); pointer-events: auto; cursor: grab; touch-action: none; }
 /* one line in a blank: its box runs from 1 em above the label's baseline to .2 em below it (ASCENT, DESCENT in service.js).
    A flex row aligned on baselines: an empty item as tall as the box less .2 em (its baseline is its bottom edge) and the
    value, one line with no line height of its own, so the value stands on the label's baseline, where the downloaded PDF

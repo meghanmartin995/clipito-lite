@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readDate, longDate,
-  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills,
+  LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills, shifted,
   replaceMatches, toMarks, updateFills, validId,
 } from './service.js';
 
@@ -605,5 +605,27 @@ describe('readDate', () => {
   });
   test('a date spot stays empty with no date', () => {
     expect(fillSpots([{ id: 'd', key: 'date', part: 'day' }], {}, [], null)[0].value).toBe('');
+  });
+});
+
+describe('a value the person dragged', () => {
+  const page = { w: 595, h: 842 };
+  const text = [{ str: 'Nombre: ______________________', x: 64, y: 620.8, w: 284, size: 11 }];
+  const spot = () => findSpots({ text, size: page })[0];
+
+  test('is drawn and downloaded where she put it, and a value never moved stays on its spot', () => {
+    const fill = { ...spot(), value: 'Meghan Martin' };
+    expect(shifted(fill)).toBe(fill);
+    const moved = shifted({ ...fill, shift: { x: 10, y: -4 } });
+    expect([moved.x, moved.y, moved.base]).toEqual([fill.x + 10, fill.y - 4, fill.base - 4]);
+    if (fill.room) expect([moved.room.top, moved.room.bottom]).toEqual([fill.room.top - 4, fill.room.bottom - 4]);
+    const [mark] = toMarks({ pages: [{ id: 'a:0', src: 'a' }], fills: { 'a:0': [{ ...fill, shift: { x: 10, y: -4 } }] } }).pages['a:0'];
+    expect([mark.x, mark.y, mark.text]).toEqual([fill.x + 11, fill.base - 4, 'Meghan Martin']);
+  });
+
+  test('stays where she put it when the page is read again or filled again', () => {
+    const fill = { ...spot(), value: 'Meghan Martin', shift: { x: 5, y: 2 } };
+    expect(realignFills([fill], [spot()]).fills[0].shift).toEqual({ x: 5, y: 2 });
+    expect(fillSpots([spot()], { name: 'Otra' }, [fill])[0]).toMatchObject({ value: 'Meghan Martin', shift: { x: 5, y: 2 } });
   });
 });

@@ -139,7 +139,9 @@ export function createFillView(host, root = document) {
   /* Since 17 Dec it measures the baseline itself: a copy of the span, laid out the same, carries a zero-size mark at the end of
      its text, and the mark's bottom edge is where the browser put the baseline. The value is moved by however far that is from
      .2 em above the box's bottom (the label's baseline), so it lands on the line in any browser and with any font metrics;
-     Chrome measures 0 and moves nothing. While the span is being typed in, the last move stays. */
+     Chrome measures 0 and moves nothing. While the span is being typed in, the last move stays; it is measured again on blur.
+     Any move over .05 px is made: WebKit's column layout drops values about .06 em, which at a small size stayed under the old
+     half-pixel threshold and showed under the line (21 Dec). */
   const settle = span => {
     if (!span.isConnected || span.dataset.kind !== 'gap' || span.classList.contains('multi') || span.classList.contains('cut') || span.style.transform) return;
     if (root.activeElement === span) return;
@@ -164,7 +166,7 @@ export function createFillView(host, root = document) {
     copy.remove();
     if (!box.height || !em || !Number.isFinite(base)) return;
     const off = base - (box.bottom - 0.2 * em);
-    if (Math.abs(off) > 0.5) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
+    if (Math.abs(off) > 0.05) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
   };
   const settleSoon = span => (root.defaultView?.requestAnimationFrame ?? (f => setTimeout(f, 0)))(() => settle(span));
 
@@ -192,6 +194,85 @@ export function createFillView(host, root = document) {
     root.getSelection()?.addRange(caret);
   };
 
+  /* The invisible place to grab a value by: the value's box, at least 24 px each way, centred on it. */
+  const placeGrip = (grip, fitted, geo) => {
+    const at = placeOnSheet(fitted.kind === 'field' ? fitted : { ...fitted, ...linesBox(fitted) }, geo, geo.rot);
+    Object.assign(grip.style, {
+      left: `${at.left + at.width / 2}%`, top: `${at.top + at.height / 2}%`,
+      width: `max(${at.width}%, 24px)`, height: `max(${at.height}%, 24px)`,
+    });
+  };
+  const layOutAt = (span, grip, fitted, dx, dy, geo) => {
+    const moved = { ...fitted, x: fitted.x + dx, y: fitted.y + dy, base: fitted.base + dy };
+    Object.assign(span.style, boxStyle(fitted.kind === 'field' ? moved : { ...moved, ...linesBox(moved) }, geo, fitted.size));
+    placeGrip(grip, moved, geo);
+  };
+
+  /* The caret in a value at x on the screen, as a range: between the letters there, before the first or after the last.
+     Asked at the middle of its letters' height, as a line of the value has no height of its own in Chrome. */
+  const caretIn = (span, x) => {
+    const range = root.createRange();
+    range.selectNodeContents(span);
+    const text = [...span.childNodes].find(node => node.nodeType === 3);
+    const box = text && range.getBoundingClientRect();
+    range.collapse(!(box && x > box.left));
+    if (!box || x <= box.left || x >= box.right) return range;
+    const y = (box.top + box.bottom) / 2;
+    const at = root.caretRangeFromPoint?.(x, y) ?? (pos => {
+      if (!pos) return null;
+      const r = root.createRange();
+      r.setStart(pos.offsetNode, pos.offset);
+      return r;
+    })(root.caretPositionFromPoint?.(x, y));
+    return at && at.startContainer === text ? at : range;
+  };
+
+  /* A screen move of dx, dy pixels on a sheet of rect, in points of the page as it is stored (not turned). */
+  const toPoints = (dx, dy, rect, geo) => {
+    const [sw, sh] = geo.rot % 180 ? [geo.h, geo.w] : [geo.w, geo.h];
+    const u = (dx / rect.width) * sw;
+    const v = (dy / rect.height) * sh;
+    return geo.rot === 90 ? [v, u] : geo.rot === 180 ? [-u, v] : geo.rot === 270 ? [-v, -u] : [u, -v];
+  };
+
+  /* Drags a value with the mouse or a finger, like a placed item: past 3 px it follows the pointer and drop(dx, dy) gets
+     the move in points. A press that does not move puts the caret there, as a click would. While the value is being typed
+     in, a press selects its text instead. Not while an item is being placed. */
+  function dragFill(e, span, geo, { preview, drop }) {
+    if (e.button !== 0 || span.closest('.placing') || root.body?.classList.contains('placing')) return;
+    if (e.target === span && root.activeElement === span) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const sheet = span.closest('.sheet');
+    const rect = (sheet ?? span).getBoundingClientRect();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let moved = false;
+    let last = [0, 0];
+    const win = root.defaultView;
+    const mv = ev => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+      if (!moved) { moved = true; span.classList.add('dragging'); span.blur(); }
+      last = toPoints(ev.clientX - sx, ev.clientY - sy, rect, geo);
+      preview(...last);
+    };
+    const up = ev => {
+      win.removeEventListener('pointermove', mv);
+      win.removeEventListener('pointerup', up);
+      win.removeEventListener('pointercancel', up);
+      span.classList.remove('dragging');
+      if (moved) return drop(...last);
+      if (ev.type === 'pointercancel') return;
+      span.focus();
+      const range = caretIn(span, ev.clientX);
+      root.getSelection()?.removeAllRanges();
+      root.getSelection()?.addRange(range);
+    };
+    win.addEventListener('pointermove', mv);
+    win.addEventListener('pointerup', up);
+    win.addEventListener('pointercancel', up);
+  }
+
   /* Draws the fills and the edits of one page over its sheet. geo: { w, h, rot }. hooks.input(fill, value) tells a typed value. */
   function decorate(sheet, geo, { fills, edits, hooks, refit }) {
     const layer = layerOf(sheet);
@@ -209,7 +290,8 @@ export function createFillView(host, root = document) {
       Object.assign(text.style, boxStyle(box, geo, edit.size));
       layer.append(cover, text);
     }
-    for (const fill of fills) {
+    for (const placed of fills) {
+      let fill = placed;
       const span = root.createElement('span');
       span.className = `blank fillspot${fill.value || fill.theirs || fill.skipped ? '' : ' missing'}`;
       span.dataset.k = fill.key;
@@ -217,19 +299,41 @@ export function createFillView(host, root = document) {
       span.spellcheck = false;
       span.dataset.kind = fill.kind;
       span.textContent = fill.value;
-      layOut(span, fill, geo);
+      let shown = fill;
+      const show = fitted => { shown = fitted; layOut(span, fitted, geo); if (grip) placeGrip(grip, fitted, geo); };
+      // a value in a small blank gets a wider, invisible place to grab it by (at least 24 px), under every value of the page
+      const grip = fill.kind === 'field' ? null : root.createElement('span');
+      if (grip) {
+        grip.className = 'fillgrip';
+        grip.setAttribute('aria-hidden', 'true');
+        layer.prepend(grip);
+      }
+      show(fill);
       span.addEventListener('input', () => {
         if (!span._pushed) { span._pushed = true; host.push(); }
         plainText(span);
         const value = span.textContent.trim();
         span.classList.toggle('missing', !value && !fill.theirs);
         hooks.input(fill, value);
-        if (refit) layOut(span, value ? refit({ ...fill, value }) : { ...fill, value, size: fill.full ?? fill.size, lines: [value], lift: 0, cut: false }, geo);
+        fill = { ...fill, value };
+        if (refit) show(value ? refit(fill) : { ...fill, size: fill.full ?? fill.size, lines: [value], lift: 0, cut: false });
         settleSoon(span);
       });
-      span.addEventListener('blur', () => { span._pushed = false; });
+      span.addEventListener('blur', () => { span._pushed = false; settleSoon(span); });
       span.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); span.blur(); } });
       layer.appendChild(span);
+      if (grip && hooks.move) {
+        const moveBy = (dx, dy) => {
+          fill = { ...fill, x: fill.x + dx, y: fill.y + dy, base: fill.base + dy, ...(fill.room ? { room: { ...fill.room, top: fill.room.top + dy, bottom: fill.room.bottom + dy } } : {}) };
+          return { ...shown, x: shown.x + dx, y: shown.y + dy, base: shown.base + dy };
+        };
+        const start = e => dragFill(e, span, geo, {
+          preview: (dx, dy) => layOutAt(span, grip, shown, dx, dy, geo),
+          drop: (dx, dy) => { host.push(); hooks.move(fill, dx, dy, !span.isConnected); show(moveBy(dx, dy)); settleSoon(span); },
+        });
+        span.addEventListener('pointerdown', start);
+        grip.addEventListener('pointerdown', start);
+      }
       settleSoon(span);
       root.fonts?.ready?.then(() => settleSoon(span));
     }

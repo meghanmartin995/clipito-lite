@@ -8,7 +8,7 @@ import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
 import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, DATE_ASK, DATE_WHICH, DATE_YES, DATE_OTHER, DATE_BAD, DATE_PROMPT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
-  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, readDate, longDate, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
+  BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, readDate, longDate, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, shifted, matchBox, missingKeys, neededKeys,
   realignFills, replaceMatches, toMarks, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
@@ -983,12 +983,20 @@ export function startFill(host) {
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
       view.decorate(sheet, pageGeometry(page), {
-        fills: fills.map(f => fitFill(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f, textWidth)), edits, refit: f => fitFill(f, textWidth),
+        fills: fills.map(f => fitFill(shifted(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f), textWidth)), edits, refit: f => fitFill(f, textWidth),
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);
             if (mine) mine.value = value;
             host.save();
+          },
+          /* a value dragged by dx, dy points: it is drawn and downloaded there (drawn again when the page was drawn anew meanwhile) */
+          move(spot, dx, dy, gone = false) {
+            const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);
+            if (!mine) return;
+            mine.shift = { x: (mine.shift?.x || 0) + dx, y: (mine.shift?.y || 0) + dy };
+            host.save();
+            if (gone) host.redraw?.();
           },
         },
       });

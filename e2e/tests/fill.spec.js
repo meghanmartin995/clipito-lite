@@ -157,6 +157,28 @@ const textBelowLabel = (page, key, label) => page.evaluate(([key, source]) => {
   return Math.max(...value.map(r => r.bottom)) - text.bottom;
 }, [key, label.source]);
 
+/* How far the baseline the browser drew for a value is from its line, in CSS pixels: 0 when its letters stand on it. The line is .2 em
+   above the bottom of the value's box before any move: its label's baseline, where the downloaded PDF writes it. The baseline is
+   measured on a copy laid out the same, with a zero-size mark at the end of its text: the mark's bottom edge is the baseline. */
+const baselineGap = (page, key, n = 0) => page.locator(`#pages .fillspot[data-k="${key}"]`).nth(n).evaluate(el => {
+  const copy = el.cloneNode(false);
+  copy.removeAttribute('contenteditable');
+  copy.style.visibility = 'hidden';
+  const text = document.createElement('span');
+  text.style.font = 'inherit';
+  text.textContent = el.textContent;
+  const mark = document.createElement('i');
+  mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+  text.append(mark);
+  copy.append(text);
+  el.after(copy);
+  const base = mark.getBoundingClientRect().bottom;
+  copy.style.translate = '';
+  const line = copy.getBoundingClientRect().bottom - 0.2 * parseFloat(getComputedStyle(copy).fontSize);
+  copy.remove();
+  return base - line;
+});
+
 test('a value stands on its label\'s line, also after typing in it and with the <br> Safari adds to an edited spot', async ({ page }) => {
   await openApp(page);
   await openPdf(page, STORAGE);
@@ -176,4 +198,88 @@ test('a value stands on its label\'s line, also after typing in it and with the 
   await expect(spot).toHaveText('Meghan Martin!');
   expect(await spot.evaluate(el => el.innerHTML)).toBe('Meghan Martin!');
   expect(Math.abs(await textBelowLabel(page, 'name', /^Nombre/)), 'after the <br> went').toBeLessThan(2);
+});
+
+/* The baseline itself, in every browser (Safari drew values below the line, 21 Dec): the value's letters stand on its label's
+   baseline, to half a pixel, before and after it is typed in, and the short blanks of the date line too («a 21 de diciembre»).
+   (The page's own text layer is no measure of it: pdf.js lays it out by box, 1.5 px off the drawn baseline in Chrome too.) */
+test('the baseline of a value is its label\'s baseline, in WebKit too', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  const check = (key, n = 0, why = key) => expect.poll(async () => Math.abs(await baselineGap(page, key, n)), why).toBeLessThan(0.5);
+  for (const key of ['name', 'dni', 'address', 'date']) await check(key);
+  await check('date', 1, 'month');
+  const spot = page.locator('#pages .fillspot[data-k="dni"]');
+  await spot.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('12345678Z');
+  await page.keyboard.press('Enter');
+  await expect(spot).toHaveText('12345678Z');
+  await check('dni', 0, 'typed');
+});
+
+/* A filled value is dragged like a placed item, and downloads where it was dropped; a short one («21» in «a __ de») is grabbed
+   a little outside its letters too, as it has at least 24 px to grab it by. A press that does not move still types in it. */
+test('a filled value can be dragged, also a short one by the space around it, and the PDF writes it where it was dropped', async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, STORAGE);
+  await fillFirstTime(page, DETAILS, { side: 'arrendatario' });
+  const dayPage = await page.locator('#pages .fillspot[data-k="date"]').first().evaluate(el => [...document.querySelectorAll('#pages .sheet')].indexOf(el.closest('.sheet')));
+  const first = (await downloadPdf(page)).pdf;
+  const before = [...drawnTexts(first, 0), ...(dayPage ? drawnTexts(first, dayPage) : [])];
+  const at = text => before.find(t => t.text === text);
+  const sheet = await page.locator('#pages .sheet').first().boundingBox();
+  const k = 595 / sheet.width;
+
+  const dni = page.locator('#pages .fillspot[data-k="dni"]');
+  await dni.scrollIntoViewIfNeeded();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const a = await dni.boundingBox();
+  await expect.poll(() => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.dataset.k, { x: a.x + a.width / 2, y: a.y + a.height / 2 })).toBe('dni');
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2 + 3, { steps: 4 });
+  await page.mouse.move(a.x + a.width / 2 + 40, a.y + a.height / 2 + 6, { steps: 4 });
+  await page.mouse.up();
+  const b = await dni.boundingBox();
+  expect(b.x - a.x).toBeCloseTo(40, 0);
+  expect(b.y - a.y).toBeCloseTo(6, 0);
+  await expect(dni).not.toBeFocused();
+  expect(Math.abs(await baselineGap(page, 'dni'))).toBeLessThan(0.5);
+
+  const day = page.locator('#pages .fillspot[data-k="date"]').first();
+  await day.scrollIntoViewIfNeeded();
+  const c = await day.boundingBox();
+  expect(c.height).toBeLessThan(20);
+  const grab = { x: c.x + c.width / 2, y: c.y + c.height / 2 - 10 }; // above its letters, inside its 24 px
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className, grab)).toBe('fillgrip');
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x + 15, grab.y, { steps: 3 });
+  await page.mouse.move(grab.x + 30, grab.y, { steps: 3 });
+  await page.mouse.up();
+  expect((await day.boundingBox()).x - c.x).toBeCloseTo(30, 0);
+
+  const last = (await downloadPdf(page)).pdf;
+  const after = [...drawnTexts(last, 0), ...(dayPage ? drawnTexts(last, dayPage) : [])];
+  const moved = text => after.find(t => t.text === text);
+  expect(moved('00000000T').x - at('00000000T').x).toBeCloseTo(40 * k, 0);
+  expect(moved('00000000T').y - at('00000000T').y).toBeCloseTo(-6 * k, 0);
+  const dayText = (await day.textContent()).trim();
+  expect(moved(dayText).x - at(dayText).x).toBeCloseTo(30 * k, 0);
+
+  // a press that does not move puts the caret in the value, and undo takes the drag back
+  const box = await dni.boundingBox();
+  await dni.click({ position: { x: box.width - 4, y: box.height / 2 } }); // after its last letter
+  await expect(dni).toBeFocused();
+  await page.keyboard.type('!');
+  await expect(dni).toHaveText('00000000T!');
+  await page.keyboard.press('Enter');
+  for (const step of ['the «!»', 'the drag of the day', 'the drag of the DNI']) {
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(page.locator('.toast'), step).toContainText('Deshecho');
+  }
+  await expect(dni).toHaveText('00000000T');
+  await expect.poll(async () => Math.round((await dni.boundingBox()).x - a.x)).toBe(0);
 });

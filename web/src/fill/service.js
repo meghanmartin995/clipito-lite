@@ -508,8 +508,8 @@ export function realignFills(fills, spots) {
       if (!s) return f;
       used.add(s);
     }
-    const { value, theirs } = f;
-    const next = { ...s, value, ...(theirs ? { theirs } : {}) };
+    const { value, theirs, shift } = f;
+    const next = { ...s, value, ...(theirs ? { theirs } : {}), ...(shift ? { shift } : {}) };
     if (['id', 'x', 'y', 'w', 'h', 'size', 'base'].some(k => next[k] !== f[k])) moved = true;
     return next;
   });
@@ -576,8 +576,10 @@ function ticks(s, details) {
    null leaves it empty until the chat asks «¿Pongo la fecha de hoy?»);
    a box is ticked with «X» only when it names the saved DNI/NIE, and is left out otherwise. */
 export function fillSpots(spots, details, previous = [], today = new Date()) {
-  return spots.flatMap(s => {
-    const kept = previous.find(p => p.id === s.id)?.value;
+  return spots.flatMap(spot => {
+    const before = previous.find(p => p.id === spot.id);
+    const kept = before?.value;
+    const s = before?.shift ? { ...spot, shift: before.shift } : spot; // a value the person dragged stays where she put it
     if (s.key === TEXT_KEY) return []; // free text: the chat asks it by its label
     if (s.key === CHECK_KEY) return ticks(s, details) ? [{ ...s, value: kept ?? 'X' }] : [];
     if (s.key === DATE_KEY) return [{ ...s, value: kept || (today ? dateValue(s, today) : '') }];
@@ -626,14 +628,24 @@ export const coverBox = item => {
   return { x: box.x - 1, y: box.y - more, w: box.w + 2, h: box.h + more };
 };
 
+/* A fill where the person dragged it: shift is { x, y } in points, kept on the fill; a fill without one is where its spot is. */
+export function shifted(fill) {
+  const dx = fill?.shift?.x || 0;
+  const dy = fill?.shift?.y || 0;
+  if (!dx && !dy) return fill;
+  const room = fill.room ? { ...fill.room, top: fill.room.top + dy, bottom: fill.room.bottom + dy } : fill.room;
+  return { ...fill, x: fill.x + dx, y: fill.y + dy, base: fill.base + dy, ...(room ? { room } : {}) };
+}
+
 /* The marks pdf/ writes: form values by source and name, and text and covers by page. */
 export function toMarks(doc, measure) {
   const marks = { fields: {}, pages: {} };
   const add = (pageId, mark) => (marks.pages[pageId] ||= []).push(mark);
   for (const page of doc.pages ?? []) {
     if (!page.src) continue;
-    for (const fill of doc.fills?.[page.id] ?? []) {
-      if (isBlank(fill.value)) continue;
+    for (const placed of doc.fills?.[page.id] ?? []) {
+      if (isBlank(placed.value)) continue;
+      const fill = placed.kind === 'field' ? placed : shifted(placed);
       if (fill.kind === 'field') (marks.fields[page.src] ||= {})[fill.name] = fill.value;
       else {
         const { size, lines, lift = 0 } = measure ? fitFill(fill, measure) : { size: fill.size, lines: [fill.value] };
