@@ -104,6 +104,18 @@ describe('createNextStep', () => {
   });
 });
 
+describe('nextFor says «Firmado» only after a signature', () => {
+  test('a document to download or send with her signature on it says Firmado; one without it does not', () => {
+    expect(nextFor('download', { signed: true }).line).toBe('Firmado. ¿Lo descargas o lo envías?');
+    expect(nextFor('send', { signed: true }).line).toBe('Firmado. ¿Lo descargas o lo envías?');
+    for (const mode of ['download', 'send', undefined]) {
+      expect(nextFor(mode).line).toBe('¿Lo descargas o lo envías?');
+      expect(nextFor(mode, { signed: false }).line).not.toMatch(/Firmado/);
+    }
+    expect(nextFor('download').chips.map(c => c.label)).toEqual(['Descargar', 'Enviar']);
+  });
+});
+
 describe('nextFor after sending to sign', () => {
   test('says it was sent, and that it came back signed', () => {
     expect(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }).line).toBe('Enlace para Andrés Soto copiado. Cuando lo firme, lo verás aquí.');
@@ -157,7 +169,7 @@ describe('the next step as a message of the chat', () => {
 
   test('a new state takes the place of the next step still open: its chips go, the new one comes', () => {
     const { next, convo } = setupLive();
-    next.show(nextFor('download'));
+    next.show(nextFor('download', { signed: true }));
     vi.advanceTimersByTime(800);
     document.body.insertAdjacentHTML('beforeend', '<div class="askthread"><article class="convo-ask"><div class="convo-chips"><button>Enviar</button></div></article></div>'); // the question as the chat shows it
     next.show(nextFor('download', { theirs: 'waiting', who: 'Andrés Soto' }));

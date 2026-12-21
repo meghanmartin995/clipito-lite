@@ -832,11 +832,29 @@ describe('texts of a real page', () => {
     await actions.run('replace_text', { find: 'mundo', replace: 'amigos' });
     expect($$('#pages .filllayer .edited').map(e => e.textContent)).toEqual(['Hola amigos']);
     expect($$('#pages .filllayer .cover')).toHaveLength(1);
-    await actions.run('replace_text', { find: 'inexistente', replace: 'x' });
-    expect(toast()).toBe('No aparece en el documento');
+    // a text that is not there: the request says so, it is not a change
+    expect(await actions.run('replace_text', { find: 'inexistente', replace: 'x' })).toEqual({ ok: false, reason: 'not_available', message: 'No encuentro ese texto. No he cambiado nada.' });
     expect($$('#pages .filllayer .edited')).toHaveLength(1);
     await actions.run('undo', {});
     expect($$('#pages .filllayer .edited')).toHaveLength(0);
+  });
+
+  test('replace_text changes a text already changed, by its words now or by its original ones, and says when it finds neither', async () => {
+    await open(await makePdf({ pages: 1, lines: HOLA }));
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    const edited = () => $$('#pages .filllayer .edited').map(e => e.textContent);
+    expect(await actions.run('replace_text', { find: 'Hola mundo', replace: 'Hola amigos' })).toEqual({ ok: true });
+    expect(edited()).toEqual(['Hola amigos']);
+    expect(await actions.run('replace_text', { find: 'hola  AMIGOS', replace: 'Hola todos' })).toEqual({ ok: true });
+    expect(edited()).toEqual(['Hola todos']);
+    expect(await actions.run('replace_text', { find: 'Hola mundo', replace: 'Hola gente' })).toEqual({ ok: true });
+    expect(edited()).toEqual(['Hola gente']);
+    expect($$('#pages .filllayer .cover')).toHaveLength(1);
+    expect((await actions.run('replace_text', { find: 'Hola amigos', replace: 'x' })).ok).toBe(false);
+    expect(edited()).toEqual(['Hola gente']);
+    // the next step never says «Firmado» while nothing is signed
+    expect(label()).toBe('Firmar por mí');
+    expect($('#nextStep').textContent).not.toMatch(/Firmado/);
   });
 
   test('a click on a text edits it in place: Intro keeps it and Escape cancels', async () => {

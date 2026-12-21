@@ -20,7 +20,7 @@
 .filllayer .blank.fillspot.cut { background: rgba(255, 200, 60, .16); }
 .filllayer .blank.fillspot.cut:not([data-kind="field"]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 1); line-clamp: var(--lines, 1); white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .filllayer .cover { background: #fff no-repeat 0 0 / 100% 100%; }
-.filllayer .edited { display: flex; align-items: center; white-space: pre; color: #111; cursor: text; pointer-events: auto; }
+.filllayer .edited { display: block; line-height: 1; white-space: pre; color: #111; cursor: text; pointer-events: auto; }
 .filllayer mark.hit { padding: 0; mix-blend-mode: multiply; }
 .pdftext span.editing, .filllayer .edited.editing { color: #111; background: #fff; outline: 1.5px solid #6c63e6; border-radius: 2px; overflow: visible; z-index: 2; }
 .pdftext span.editing::selection, .filllayer .edited.editing::selection { background: rgba(108, 99, 230, .3); color: #111; }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readDate, longDate,
   LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills,
-  replaceMatches, toMarks, updateFills, validId,
+  replaceMatches, toMarks, underEdit, updateFills, validId,
 } from './service.js';
 
 const item = (str, x, y, w = str.length * 5, size = 10) => ({ str, x, y, w, h: size, size });
@@ -273,6 +273,17 @@ describe('marks', () => {
     expect(covers[1]).toMatchObject({ color: [1, 2, 3], patch: 'data:image/png;base64,AA' });
   });
 
+  test('a blank inside an edited text is not written, and the text keeps the kind of font of the original', () => {
+    const line = { item: 0, x: 60, y: 600, w: 300, h: 11, size: 11, from: 'En Móstoles, a ____ de ______ de 20___.', text: 'En Móstoles, a 17 de diciembre de 2026', font: 'serif' };
+    const dated = { 'a:0': [
+      { id: 'd1', kind: 'gap', key: 'date', value: '21', x: 140, y: 598, w: 30, h: 12, base: 600, size: 11 },
+      { id: 'n1', kind: 'gap', key: 'name', value: 'Lucía Gómez Pardo', x: 140, y: 560, w: 150, h: 12, base: 562, size: 11 },
+    ] };
+    const marks = toMarks({ pages, fills: dated, pdfEdits: { 'a:0': [line] } }).pages['a:0'];
+    expect(marks.filter(m => m.kind === 'text').map(m => m.text)).toEqual(['Lucía Gómez Pardo', 'En Móstoles, a 17 de diciembre de 2026']);
+    expect(marks.find(m => m.text === line.text).font).toBe('serif');
+  });
+
   test('a document with nothing filled has empty marks', () => {
     expect(toMarks({ pages })).toEqual({ fields: {}, pages: {} });
   });
@@ -291,6 +302,33 @@ describe('find and replace in the texts', () => {
     const box = matchBox(items[0], { start: 0, end: 4 });
     expect(box.x).toBe(10);
     expect(box.w).toBeCloseTo(80 * (4 / 16));
+  });
+
+  test('finds and replaces without caring about accents or the number of spaces, and keeps the rest of the text', () => {
+    const line = [item('En Móstoles,  a 17 de Diciembre de 2026', 10, 100, 200)];
+    expect(findMatches(line, 'mostoles, a 17')).toEqual([{ item: 0, start: 3, end: 18 }]);
+    expect(replaceMatches(line, 'En Mostoles, a 17 de diciembre de 2026', 'En Móstoles, el 20 de diciembre de 2026'))
+      .toEqual({ count: 1, edits: [{ item: 0, text: 'En Móstoles, el 20 de diciembre de 2026' }] });
+    expect(replaceMatches(line, '   ', 'x')).toEqual({ count: 0, edits: [] });
+  });
+
+  test('a text over several items of one line goes into the first, and the others it takes are left empty', () => {
+    const pieces = [item('En Móstoles, a', 10, 100, 70), item('____', 82, 100, 20), item('de', 104, 100, 10), item('______ de 20___.', 116, 100, 80), item('Otra línea', 10, 80)];
+    expect(replaceMatches(pieces, 'En Móstoles, a ____ de ______ de 20___.', 'En Móstoles, a 17 de diciembre de 2026')).toEqual({
+      count: 1,
+      edits: [{ item: 0, text: 'En Móstoles, a 17 de diciembre de 2026' }, { item: 1, text: '' }, { item: 2, text: '' }, { item: 3, text: '' }],
+    });
+    // the start of the first item and the end of the last one stay
+    expect(replaceMatches(pieces, 'a ____ de', 'a 17 de').edits).toEqual([{ item: 0, text: 'En Móstoles, a 17 de' }, { item: 1, text: '' }, { item: 2, text: '' }]);
+    expect(replaceMatches(pieces, 'línea En', 'x')).toEqual({ count: 0, edits: [] });
+  });
+
+  test('a blank lies under an edit when its centre is inside the box the edit covers', () => {
+    const edit = { x: 60, y: 600, w: 300, h: 11, size: 11 };
+    expect(underEdit({ x: 140, y: 598, w: 30, h: 12 }, [edit])).toBe(true);
+    expect(underEdit({ x: 140, y: 580, w: 30, h: 12 }, [edit])).toBe(false);
+    expect(underEdit({ x: 400, y: 598, w: 30, h: 12 }, [edit])).toBe(false);
+    expect(underEdit({ x: 140, y: 598, w: 30, h: 12 }, [])).toBe(false);
   });
 
   test('replaces in the items that have the text and counts the changes', () => {

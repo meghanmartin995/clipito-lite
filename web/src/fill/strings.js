@@ -2,6 +2,7 @@ import { DETAIL_QUESTIONS_EN } from './details-chat.js';
 /* Spanish texts of this module; the ones that exist in the prototype are not repeated here. */
 export const NOTHING_TO_FILL = 'No hay nada que rellenar';
 export const NOT_FOUND = 'No aparece en el documento';
+export const NOT_REPLACED = 'No encuentro ese texto. No he cambiado nada.';
 export const NOT_SAVED = 'No se han guardado en este navegador';
 export const NOT_DELETED = 'No se ha podido borrar en el servidor';
 export const FORGOTTEN = 'Datos olvidados en este navegador';
@@ -71,6 +72,7 @@ export const CONTACT_FORGET = 'Quitar';
 
 /* New messages: Spanish text -> English text, merged into the prototype dictionary. */
 export const FILL_EN = {
+  [NOT_REPLACED]: "I can't find that text. Nothing changed.",
   [NOT_SAVED]: 'They were not saved in this browser',
   [NOT_DELETED]: 'They could not be deleted on the server',
   [DATE_PUT]: 'Date added',

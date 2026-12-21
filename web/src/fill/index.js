@@ -6,10 +6,10 @@ import { findCovers, findPageText, findFormFields, findPageBlanks, findPageCells
 import { scrollBehavior } from '../motion/index.js';
 import { createDetailsStore } from './details-store.js';
 import { createMeClient } from './me-client.js';
-import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, DATE_ASK, DATE_WHICH, DATE_YES, DATE_OTHER, DATE_BAD, DATE_PROMPT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
+import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, DATE_ASK, DATE_WHICH, DATE_YES, DATE_OTHER, DATE_BAD, DATE_PROMPT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_REPLACED, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, readDate, longDate, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, matchBox, missingKeys, neededKeys,
-  realignFills, replaceMatches, toMarks, updateFills,
+  realignFills, replaceMatches, toMarks, underEdit, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
 import { createContactsStore } from './contacts-store.js';
@@ -25,6 +25,7 @@ import {
 } from './fieldmap.js';
 
 export { FILL_EN, FILL_PATTERNS } from './strings.js';
+export { applyEdits } from './service.js';
 
 const DEFAULT_API_URL = 'http://localhost:8000';
 const invalid = () => ({ ok: false, reason: 'invalid_input' });
@@ -115,7 +116,12 @@ export function startFill(host) {
     return moved;
   }
 
-  const spotsOf = page => scanned.get(pageKey(page))?.spots ?? [];
+  // a blank inside a text the person changed is gone with that text: nothing to fill there
+  const spotsOf = page => {
+    const spots = scanned.get(pageKey(page))?.spots ?? [];
+    const edits = host.doc().pdfEdits?.[page.id];
+    return edits?.length ? spots.filter(spot => !underEdit(spot, edits)) : spots;
+  };
   const allSpots = doc => realPages(doc).flatMap(spotsOf);
   const isReal = () => host.doc().pages.some(p => p.src);
   const details = () => store.find();
@@ -862,19 +868,28 @@ export function startFill(host) {
     });
   }
 
+  /* Replaces a text in the document as it reads now, with the changes made before. A text the person already changed is also found
+     by its original words. Nothing found: { ok: false } with the answer that says so, and nothing changes. */
   function replace(find, replacement) {
     if (!isReal()) { host.sample.replaceText(find, replacement); return done(); }
     return scan(host.doc().pages).then(() => {
       const doc = host.doc();
-      let count = 0;
-      const changes = [];
-      for (const page of realPages(doc)) {
-        const items = scanned.get(pageKey(page))?.items ?? [];
-        const result = replaceMatches(applyEdits(items, doc.pdfEdits?.[page.id]), find, replacement);
-        count += result.count;
-        result.edits.forEach(edit => changes.push({ page, ...edit }));
-      }
-      if (!count) { host.toast(NOT_FOUND); return done(); }
+      const pass = original => {
+        let count = 0;
+        const changes = [];
+        for (const page of realPages(doc)) {
+          const items = scanned.get(pageKey(page))?.items ?? [];
+          const edits = doc.pdfEdits?.[page.id] ?? [];
+          const read = original ? items.map((it, i) => (edits.some(e => e.item === i) ? it : { ...it, str: '' })) : applyEdits(items, edits);
+          const result = replaceMatches(read, find, replacement);
+          count += result.count;
+          result.edits.forEach(edit => changes.push({ page, ...edit }));
+        }
+        return { count, changes };
+      };
+      let { count, changes } = pass(false);
+      if (!count) ({ count, changes } = pass(true));
+      if (!count) return { ok: false, reason: 'not_available', message: NOT_REPLACED };
       return withCovers(changes).then(covered => {
         host.change(S => { covered.forEach(c => setEdit(S, c.page, c.item, c.text, c.bg)); }, count === 1 ? '1 cambio' : `${count} cambios`);
         view.glowEdits(changes.map(c => c.item));
@@ -912,6 +927,7 @@ export function startFill(host) {
       return;
     }
     const edit = { item, x: original.x, y: original.y, w: original.w, h: original.h, size: original.size, from: original.str, text };
+    if (original.font) edit.font = original.font;
     if (bg) edit.bg = bg;
     if (at >= 0) list[at] = edit;
     else list.push(edit);
@@ -983,7 +999,7 @@ export function startFill(host) {
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
       view.decorate(sheet, pageGeometry(page), {
-        fills: fills.map(f => fitFill(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f, textWidth)), edits, refit: f => fitFill(f, textWidth),
+        fills: fills.filter(f => !underEdit(f, edits)).map(f => fitFill(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f, textWidth)), edits, refit: f => fitFill(f, textWidth),
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);
