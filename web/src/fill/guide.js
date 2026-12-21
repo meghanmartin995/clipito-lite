@@ -6,12 +6,15 @@ import {
   spreadAnswer, templateFrom,
 } from './fieldmap.js';
 import { pickOption } from '../replies.js';
+import { dateValue, readDate } from './service.js';
 import { GUIDE_CONTACT_SAVED, GUIDE_DONE, GUIDE_NOT_UNDERSTOOD, GUIDE_OTHER, GUIDE_SKIP, GUIDE_STOP, GUIDE_STOPPED, GUIDE_YES, guideFor } from './strings.js';
 
 const STOP = /^(para|parar|stop|basta|ya esta|ya|dejalo|nada mas|fin|terminar|termina|cancel|quit|enough|that's it|thats it|that's all|thats all|i'm done|im done|leave it)$/;
 const SKIP = /^(saltar|salta|siguiente|no se|ni idea|paso|omitir|skip|skip it|next|pass|i don't know|i dont know|no idea|dunno)$/;
 const YES = /^(si|sí|vale|ok|correcto|eso|exacto|yes|yeah|yep|sure|right|correct|okay)\b/;
 const MAX_CONTACT_BUTTONS = 3;
+/* What a part of a date takes: never a whole date or a word like «Hoy» in the day's blank. */
+const PART_FITS = { day: /^\d{1,2}$/, month: /^(\d{1,2}|[a-záéíóúñ]{3,10})$/i, year: /^\d{2}(\d{2})?$/ };
 /* A request to the box rather than an answer: it goes on to the box when the guide reads nothing in it. */
 const COMMAND = /^(y |firm|descarg|quita|borra|elimina|gira|traduc|busca|cambia|pon|añad|anad|envi|mand|compart|deshaz|deshac|rehaz|abre|abrir|mueve|mover|resum|rellen|complet|explica|dime|di |dame|ensena|muestra|lee|haz|hazme|ayuda|comprueba|revisa|imprime|guarda|que |cual|cuant|cuando|donde|por que|porque|quien|como |hay |tiene |puedes|podrias|necesito|quiero|sign|download|send|delete|remove|rotate|translate|undo|redo|open|move|explain|tell me|show me|give me|summari[sz]e|fill|complete|help|what |which |how |when |where |why |who |can you|could you|i want|i need|print|save)/;
 /* A question or a request of the person, not an answer: it goes to the ask box and the guide's question waits. «rellénalo para Ana» is
@@ -40,7 +43,7 @@ export function createGuide(host) {
   function put(values, message) {
     const fitted = Object.fromEntries(Object.entries(values).filter(([id, value]) => {
       const entry = state.entries.find(e => e.id === id);
-      return entry && fits(entry.field, value);
+      return entry && (entry.part ? PART_FITS[entry.part].test(String(value ?? '').trim()) : fits(entry.field, value));
     }));
     Object.assign(fitted, derive(state.entries, { ...state.values, ...fitted }));
     if (!Object.keys(fitted).length) return 0;
@@ -160,6 +163,16 @@ export function createGuide(host) {
     if (notAnswer(text, t)) return false;
     if (current?.kind === 'contact' && YES.test(t)) { useContact(current.contact); return true; }
     const question = current?.question;
+    if (question?.group.startsWith('when:')) {
+      // a date in parts: «hoy», «el 3 de enero», «3/1» fill the day, the month and the year at once
+      const date = readDate(text, host.today());
+      if (date) {
+        const parts = state.entries.filter(e => question.ids.includes(e.id));
+        put(Object.fromEntries(parts.map(e => [e.id, dateValue(e, date)])), null);
+        ask();
+        return true;
+      }
+    }
     const pending = pendingEntries(state.entries, state.values, state.skipped);
     const asked = question?.ids ?? [];
     const read = parseAnswer(text, pending, { today: host.today(), current: asked });

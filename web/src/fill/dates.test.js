@@ -19,6 +19,14 @@ describe('date blanks in the text', () => {
     expect(fillSpots(spots, {}, [], EARLY).map(f => f.value)).toEqual(['5', 'marzo']);
   });
 
+  test('«de 20___»: the blank after the printed «20» gets the last two digits, placed after the «20»', () => {
+    const text = 'En Móstoles, a ____ de ______________ de 20___.';
+    const spots = dates(findSpots({ text: [item(text)] }));
+    expect(spots.map(s => s.part)).toEqual(['day', 'month', 'year']);
+    expect(spots[2].x).toBeCloseTo(at(text, text.lastIndexOf('20')));
+    expect(fillSpots(spots, {}, [], DAY).map(f => f.value)).toEqual(['15', 'diciembre', '26']);
+  });
+
   test('a year left blank gets the year', () => {
     const spots = dates(findSpots({ text: [item('En Madrid, a ____ de ________ de ______.')] }));
     expect(fillSpots(spots, {}, [], DAY).map(f => f.value)).toEqual(['15', 'diciembre', '2026']);

@@ -154,6 +154,25 @@ describe('Rellenar por mí on real PDFs', () => {
     await actions.run('undo', {});
   });
 
+  test('a contract that prints her name and DNI already: the blanks of whoever signs for the studio stay empty, never filled with hers', async () => {
+    const rows = [
+      ['De una parte, EL ESTUDIO: ESTUDIO NORTE, con CIF B12345674.', 700],
+      ['Actúa en su nombre:', 680], ['Nombre: ______________________', 666], ['DNI: ______________', 652],
+      ['De otra parte, LA CLIENTA: Dña. ANA PÉREZ RUIZ, con DNI 00000000T.', 630],
+    ];
+    const pdf = await makePdf({ pages: 1, size: [595, 842], lines: rows.map(([text, y]) => ({ text, x: 60, y, size: 10 })) });
+    localStorage.setItem('clipito.details', JSON.stringify({ name: ANA.d_name, dni: ANA.d_dni, address: ANA.d_address, email: ANA.d_email, phone: '', iban: '' }));
+    await open(pdf);
+    // her details are all printed: nothing may be left of hers to fill (Firmar por mí at once), and a fill puts none of them in the studio's blanks
+    await vi.waitFor(() => expect(['Rellenar por mí', 'Firmar por mí']).toContain(label()));
+    await actions.run('fill', {});
+    await vi.waitFor(() => expect(label()).toBe('Firmar por mí'));
+    await new Promise(r => setTimeout(r, 200));
+    const filled = [...document.querySelectorAll('#pages .fillspot')].map(el => el.textContent.trim()).filter(Boolean);
+    expect(filled).not.toContain(ANA.d_dni);
+    expect(filled).not.toContain(ANA.d_name);
+  });
+
   test('a value too long for its blank even at 5 pt is cut, marked and named in the notice, whose Editar goes to it; one that fits is not', async () => {
     const rows = [['DNI/NIE: ____________________', 330], ['Domicilio: ________', 316], ['Correo: ____________________', 302]];
     const pdf = await makePdf({ pages: 1, lines: rows.map(([text, y]) => ({ text, x: 20, y, size: 10 })) });

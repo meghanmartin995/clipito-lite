@@ -145,10 +145,27 @@ export function startFill(host) {
     return result.ok;
   }
 
+  /* The keys of the person's details (name, DNI, email, phone, IBAN) that the document's own text already holds. */
+  function printedDetails(doc, next) {
+    const text = fold(realPages(doc).map(page => (scanned.get(pageKey(page))?.items ?? []).map(it => it.str).join(' ')).join(' '));
+    const squeeze = v => v.replace(/[\s.-]/g, '');
+    const flat = squeeze(text);
+    return new Set(['name', 'dni', 'email', 'phone', 'iban'].filter(key => {
+      const value = fold(next?.[key]);
+      if (value.length < 5) return false;
+      return key === 'name' ? text.includes(value) : flat.includes(squeeze(value));
+    }));
+  }
+
   /* Puts the details in every spot of the person's (keep, see side in the host); a value the person typed in a spot stays.
      The blanks of another party stay empty, marked theirs: they are not missing, and whoever signs for that party fills them. */
-  function apply(next, keep = () => true, extra = {}, { quiet = false, date = null } = {}) {
+  function apply(next, mineKeep = () => true, extra = {}, { quiet = false, date = null } = {}) {
     const doc = host.doc();
+    // a detail of hers the document already prints («LA CLIENTA: Dña. Lucía Gómez, con DNI 48392716A») is not asked for in a blank:
+    // that blank is someone else's (the studio's signer), and stays empty for them
+    const printed = printedDetails(doc, next);
+    const keep = (page, spot) => mineKeep(page, spot) && !printed.has(spot.key);
+    extra = Object.fromEntries(Object.entries(extra).map(([id, list]) => [id, list.filter(spot => !printed.has(spot.key))]));
     const fills = { ...(doc.fills ?? {}) };
     for (const page of realPages(doc)) {
       const spots = spotsOf(page);
@@ -257,7 +274,12 @@ export function startFill(host) {
   }
 
   /* The map's entries for a side, each with its label and kind. */
-  const entriesFor = (info, side) => withSide(info.map, side).spots.map(s => ({ ...s, label: info.spots[s.id]?.label ?? '', kind: info.spots[s.id]?.kind }));
+  const entriesFor = (info, side) => withSide(info.map, side).spots.map(s => {
+    const at = info.lookup[s.id];
+    // a part of a date («a __ de ____ de 20__»): the parts on one line are asked as one date
+    const part = at?.spot?.part ? { part: at.spot.part, sep: at.spot.sep, century: at.spot.century, run: `${at.pageIndex}:${Math.round(at.spot.y)}` } : {};
+    return { ...s, label: info.spots[s.id]?.label ?? '', kind: info.spots[s.id]?.kind, ...part };
+  });
 
   /* The id in the map of a spot of a page. */
   const mapIdOf = (info, page, spot) => {

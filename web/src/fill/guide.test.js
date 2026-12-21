@@ -222,3 +222,37 @@ describe('fields client', () => {
     expect(await client.answer({ answer: 'x', fields: [{ id: 'a' }] })).toEqual({ ok: true, values: { a: '1' }, model: null });
   });
 });
+
+describe('a contract between a studio and its client', () => {
+  const studio = () => [
+    E('day', 'date', 'booking', 'En Móstoles, a ____', null, { question: '¿Día de la firma del contrato?', part: 'day', sep: 'de', run: '0:704' }),
+    E('mon', 'date', 'booking', 'de ______________', null, { question: '¿Mes de la firma del contrato?', part: 'month', sep: 'de', run: '0:704' }),
+    E('yr', 'date', 'booking', 'de 20___', null, { part: 'year', sep: 'de', century: true, run: '0:704' }),
+    E('rep', 'dni', 'other_party', 'Actúa en su nombre D./Dña. ____, con DNI ____', 'el estudio', { question: '¿DNI de quien actúa en nombre del estudio?' }),
+  ];
+
+  test('the side question and the next one have one article each, and the studio\'s signer is asked as such', async () => {
+    const { guide, asked, last } = setup();
+    guide.start({ entries: studio(), roles: ['el estudio', 'la clienta'] });
+    expect(last().text).toBe('¿Eres el estudio o la clienta?');
+    expect(last().buttons.map(b => b.label)).toEqual(['Estudio', 'Clienta', 'Parar']);
+    last().buttons[1].fn();
+    expect(asked.at(-1).text).toBe('¿Fecha de la firma del contrato?');
+    await guide.take('hoy');
+    expect(last().text).toBe('¿DNI de quien firma por el estudio?');
+  });
+
+  test('«hoy» fills the day, the month and the two digits after «20» at once, never the word or a whole date in one blank', async () => {
+    const { guide, applied } = setup();
+    guide.start({ entries: studio() });
+    await guide.take('hoy');
+    expect(applied).toEqual({ day: '16', mon: 'diciembre', yr: '26' });
+  });
+
+  test('a date in words fills its parts too', async () => {
+    const { guide, applied } = setup();
+    guide.start({ entries: studio() });
+    await guide.take('el 20 de diciembre de 2026');
+    expect(applied).toEqual({ day: '20', mon: 'diciembre', yr: '26' });
+  });
+});

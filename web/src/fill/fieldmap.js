@@ -167,7 +167,7 @@ const partyIn = text => {
 
 /* A role as Spanish writes it: lower case, with its accent («huesped» from a label without accents or from the model is «huésped»). */
 const ACCENTED = new Map(PARTY_WORDS.filter(w => fold(w) !== w).flatMap(w => [[fold(w), w], [`${fold(w)}es`, `${w}es`]]));
-export const spanishRole = role => String(role ?? '').trim().toLowerCase().split(/\s+/).map(w => ACCENTED.get(fold(w)) ?? w).join(' ');
+export const spanishRole = role => String(role ?? '').trim().toLowerCase().replace(/^(?:el|la|los|las|the)\s+(?=\S)/, '').split(/\s+/).map(w => ACCENTED.get(fold(w)) ?? w).join(' ');
 
 const BOOKING = ['checkin', 'checkout', 'nights', 'price', 'supplement', 'total', 'deposit', 'count', 'date', 'datetime', 'text'];
 
@@ -247,7 +247,7 @@ export const openParties = map => [...new Set(map.spots.filter(s => s.owner === 
 /* Owners once the person's side is known (side: a role of the map, or ''): spots of that party are the person's, the others are
    the other party's. Without a side, the map's own `me`. */
 export function withSide(map, side) {
-  const me = side || map.me;
+  const me = side ? spanishRole(side) : map.me; // a side kept before roles lost their article («la clienta») still matches
   if (!me) return map;
   return {
     ...map,
@@ -547,6 +547,7 @@ export function nextQuestion(entries, values, skipped = new Set()) {
   const pending = pendingEntries(entries, values, skipped);
   if (!pending.length) return null;
   const groupOf = e => {
+    if (e.part) return `when:${e.run}`;
     if (e.owner === 'other_party' && ['name', 'dni'].includes(e.field)) return `who:${e.party ?? ''}`;
     if (e.owner === 'other_party' && DETAIL_FIELDS.includes(e.field)) return `contact:${e.party ?? ''}`;
     if (['checkin', 'checkout'].includes(e.field) || (e.field === 'datetime' && entries.some(x => x.field === 'checkout'))) return 'dates';
@@ -558,12 +559,18 @@ export function nextQuestion(entries, values, skipped = new Set()) {
   const the = members[0].party ? `${article(role)} ${role}` : role;
   const ofThe = the.replace(/^el /, 'l ');
   let text;
-  if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿DNI de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
+  // the blanks of someone who signs for a company or a studio («Actúa en su nombre D./Dña. ___, con DNI ___»): the question is about that person
+  const signer = members.some(e => SIGNS_FOR.test(fold(`${e.label ?? ''} ${e.question ?? ''}`)));
+  if (group.startsWith('who:') && signer) text = members.length > 1 ? `¿Quién firma por ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién firma por ${the}?` : `¿DNI de quien firma por ${the}?`;
+  else if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿DNI de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
   else if (group.startsWith('contact:')) text = `¿${listOf(members.map(e => SHORT[e.field])).replace(/^./, c => c.toUpperCase())} de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
+  else if (group.startsWith('when:')) text = String(members.find(e => e.question)?.question ?? '').replace(/^¿\s*(d[ií]a|mes|a[nñ]o)\b/i, '¿Fecha').replace(/^(?!¿Fecha).*$/s, '¿Fecha?');
   else if (group === 'dates') text = members.length > 1 ? '¿Fechas de entrada y salida?' : members[0].field === 'checkout' ? '¿Fecha de salida?' : '¿Fecha de entrada?';
   else text = OWN_QUESTION.includes(members[0].field) ? members[0].question || defaultQuestion(members[0]) : defaultQuestion(members[0]);
   return { text, ids: members.map(e => e.id), group };
 }
+
+const SIGNS_FOR = /\b(en (su )?nombre|en representacion|representad|representante|actua|apoderad|on behalf|represent)/;
 
 /* The fields whose question comes from the map: for the others the type says what to ask, the same words on every run. */
 const OWN_QUESTION = ['text', 'date', 'datetime', 'supplement'];

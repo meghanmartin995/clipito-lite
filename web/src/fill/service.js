@@ -401,8 +401,8 @@ function checkFieldSpots(fields, lines) {
 
 const BLANK = '(?:_{2,}|\\.{6,}|…{2,})';
 const DATE_SEP = '(?:\\/|-|day of|dia de|de|of)';
-const DATE_GROUP = new RegExp(`${BLANK}(?:\\s*${DATE_SEP}\\s*(?:${BLANK}|\\d{2,4}))+`, 'g');
-const DATE_TOKEN = new RegExp(`${BLANK}|\\d{2,4}`, 'g');
+const DATE_GROUP = new RegExp(`${BLANK}(?:\\s*${DATE_SEP}\\s*(?:\\d{2}${BLANK}|${BLANK}|\\d{2,4}))+`, 'g');
+const DATE_TOKEN = new RegExp(`\\d{2}${BLANK}|${BLANK}|\\d{2,4}`, 'g'); // «20___»: a year whose century is printed
 const DATE_INTRO = /(^|[^a-z])(a|el|en|este|esta|this|fecha|date|dated|day|dia|on)\s*:?\s*$/;
 const OTHER_DATE = /\b(nacimiento|caducidad|expedicion|vencimiento|validez|inicio|fin|alta|baja|entrada|salida|birth|expiry|expiration|issue|issued|start|end)\b/;
 const PARTS = ['day', 'month', 'year'];
@@ -429,11 +429,12 @@ function dateSpots(lines, measure) {
         if (OTHER_DATE.test(lead) || !(DATE_INTRO.test(lead) || (sep === 'num' && !lead.trim()))) continue;
         const tokens = [...g[0].matchAll(DATE_TOKEN)].slice(0, PARTS.length);
         tokens.forEach((t, k) => {
-          if (/\d/.test(t[0])) return;
-          const x0 = seg.x + offsetIn(seg, g.index + t.index, measure);
+          const century = /^\d{2}\D/.test(t[0]) ? 2 : 0; // «20___»: only the blank after the «20» is filled, with the last two digits
+          if (!century && /\d/.test(t[0])) return;
+          const x0 = seg.x + offsetIn(seg, g.index + t.index + century, measure);
           const w = seg.x + offsetIn(seg, g.index + t.index + t[0].length, measure) - x0;
           const size = seg.size;
-          out.push({ ...spot('gap', DATE_KEY, { x: x0, y: seg.y - DESCENT * size, w, h: (ASCENT + DESCENT) * size }, size, seg.y), part: PARTS[k], sep });
+          out.push({ ...spot('gap', DATE_KEY, { x: x0, y: seg.y - DESCENT * size, w, h: (ASCENT + DESCENT) * size }, size, seg.y), part: PARTS[k], sep, ...(century ? { century: true } : {}) });
         });
         used.add(seg);
       }
@@ -531,7 +532,7 @@ export function dateValue(s, today = new Date()) {
   const m = today.getMonth();
   if (s.part === 'day') return s.sep === 'num' ? pad(d) : String(d);
   if (s.part === 'month') return s.sep === 'num' ? pad(m + 1) : MONTHS[s.sep === 'of' ? 'en' : 'es'][m];
-  if (s.part === 'year') return String(today.getFullYear());
+  if (s.part === 'year') return String(today.getFullYear()).slice(s.century ? 2 : 0);
   return s.lang === 'en' ? `${d} ${MONTHS.en[m]} ${today.getFullYear()}` : `${pad(d)}/${pad(m + 1)}/${today.getFullYear()}`;
 }
 
