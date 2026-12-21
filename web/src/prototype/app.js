@@ -1249,7 +1249,7 @@ window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
 window.addEventListener('resize',()=>{ if($('#start').classList.contains('on')) minis(); });
 show(location.hash.slice(1)||'start');
 setLang(LANG);
-fx=startFill({ doc:()=>S, change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
+fx=startFill({ doc:()=>S, redraw:()=>render(), change:(mutate,message,action)=>{ push(); mutate(S); render(); chg(message,action); }, push, save:saveReal, toast, modal, close, idle:()=>!$('#layer .modal')&&!placing, toMissing, onDetails:d=>Object.assign(ME,d),
   certificate:findCertificateSummary, savedSigning:()=>Boolean(recallSigning()), savedOther:()=>Object.keys(FILES).some(k=>!REMOVED.has(k))||hasSends()||hasOwnKey(),
   forgotten:()=>{ forgetCertificate(); forgetSigning(); forgetSends(); forgetOwnKey(); forgetConversations(); Object.keys(FILES).forEach(k=>{ clearTimeout(SAVET[k]); REMOVED.add(k); delete GONE[k]; if(k!==curDoc) delete HISTORY[k]; document.querySelector(`[data-open="${k}"]`)?.remove(); /* nothing brings a forgotten file back */ }); RECENT.length=0; $('#fileIn').value=''; $('#pdfIn').value=''; forgetFiles().catch(()=>noSaveToast()); minis(); }, savedChanged:()=>{ $('#myData').hidden=!fx?.hasSavedData(); }, askUserOther, askInBox, sayInBox, clearAskInBox:()=>$('#askOut .guide')?.remove(), openChat, placeholder:askPlaceholder, claimSide, reading:readingDoc, side:sideForFill, sample:{ fill, replaceText, findText, detailsChanged:sampleDetailsChanged } });
 Object.assign(ME,fx.details()); $('#myData').hidden=!fx.hasSavedData();

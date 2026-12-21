@@ -3,7 +3,8 @@ import { CONTRACT } from '../fixtures/samples.js';
 import { askBox, openApp, openPdf } from '../fixtures/app.js';
 
 /* Each row of the + menu has a letter (issue #166). The letter does what choosing the row does,
-   only with the menu open or the focus on + (WCAG 2.1.4, #240), and never fires while the person types. */
+   only with the menu open or the focus on + (WCAG 2.1.4, #240), and never fires while the person types.
+   T works anywhere on the document: it starts a text as Texto does. */
 const ROWS = [
   { name: 'Firma', key: 'f', dialog: 'Tu firma' },
   { name: 'Iniciales', key: 'i', dialog: 'Tus iniciales' },
@@ -65,8 +66,11 @@ for (const row of ROWS) {
     } else expect(clicked.dialog).toBe(row.dialog);
     await reset(page);
 
-    await page.keyboard.press(row.key); // anywhere else on the page the letter does nothing
-    expect(await state(page)).toEqual(nothing);
+    await page.keyboard.press(row.key); // anywhere else on the page the letter does nothing, but T, which starts a text anywhere
+    if (row.key === 't') {
+      await expect.poll(() => state(page)).toEqual(clicked);
+      await reset(page);
+    } else expect(await state(page)).toEqual(nothing);
     await plus(page).focus();
     await page.keyboard.press(row.key);
     await expect.poll(() => state(page)).toEqual(clicked);

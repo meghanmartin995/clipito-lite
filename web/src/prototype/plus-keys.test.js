@@ -35,6 +35,15 @@ describe('plusKey', () => {
     expect(plusKey(key('f'), { doc: true })).toBeNull(); // the + menu closed and + not focused (#240)
   });
 
+  it('T starts a text with the + menu closed, but never while typing, in a dialog or with no document', () => {
+    expect(plusKey(key('t'), { doc: true })).toBe('text');
+    expect(plusKey(key('T', { shiftKey: true }), { doc: true })).toBeNull();
+    expect(plusKey(key('t'), { doc: true, dialog: true })).toBeNull();
+    expect(plusKey(key('t'), { doc: false })).toBeNull();
+    document.body.innerHTML = '<input id="a"><textarea id="b"></textarea><span contenteditable="plaintext-only" id="c">19</span>';
+    for (const id of ['a', 'b', 'c']) expect(plusKey(key('t', { target: document.getElementById(id) }), { doc: true }), id).toBeNull();
+  });
+
   it('never fires while typing', () => {
     document.body.innerHTML = `<input id="a"><textarea id="b"></textarea><select id="c"></select>
       <div contenteditable="true"><span id="d">x</span></div><div contenteditable id="e"></div><div contenteditable="false" id="f"></div><button id="g"></button>`;
