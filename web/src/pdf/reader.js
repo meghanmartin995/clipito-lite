@@ -130,21 +130,28 @@ export async function drawFlat(pdf, n, dpi) {
   return canvas;
 }
 
-/* Text items of page n (0-based) in PDF points from the corner of the visible box, in the order pdf.js gives them. y is the baseline. */
+const FAMILIES = ['serif', 'sans-serif', 'monospace'];
+
+/* Text items of page n (0-based) in PDF points from the corner of the visible box, in the order pdf.js gives them. y is the baseline.
+   font is the kind of the item's font as pdf.js reads it (serif, sans-serif or monospace), when it says one. */
 export async function readText(pdf, n) {
   const page = await pdf.getPage(n + 1);
   const [ox, oy] = page.view;
-  const { items } = await page.getTextContent();
+  const { items, styles = {} } = await page.getTextContent();
   return items
     .filter(item => typeof item.str === 'string')
-    .map(item => ({
-      str: item.str,
-      x: item.transform[4] - ox,
-      y: item.transform[5] - oy,
-      w: item.width,
-      h: item.height,
-      size: Math.hypot(item.transform[2], item.transform[3]) || item.height,
-    }));
+    .map(item => {
+      const font = styles[item.fontName]?.fontFamily;
+      return {
+        str: item.str,
+        x: item.transform[4] - ox,
+        y: item.transform[5] - oy,
+        w: item.width,
+        h: item.height,
+        size: Math.hypot(item.transform[2], item.transform[3]) || item.height,
+        ...(FAMILIES.includes(font) ? { font } : {}),
+      };
+    });
 }
 
 const IMAGE_OPS = ['paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject', 'paintImageXObjectRepeat', 'paintImageMaskXObjectRepeat', 'paintImageMaskXObjectGroup', 'paintJpegXObject']

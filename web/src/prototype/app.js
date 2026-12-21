@@ -2,7 +2,7 @@ import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
 import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, chatNote, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN, chatLanguage } from '../ask/index.js';
-import { startFill, FILL_EN, FILL_PATTERNS, AUTOFILL } from '../fill/index.js';
+import { startFill, applyEdits as editedItems, FILL_EN, FILL_PATTERNS, AUTOFILL } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
 import { shrinkToFit, findPageText, findPageReading, findSignSpots, isDocument, convertDocument, BAD_IMAGE, HEIC_UNSUPPORTED, openPdf, addPdf, reopenPdf, hasSource, isSignedSource, sourceIds, pageSize, buildPdfBytes, prepareExport, compressedSize, drawCompression, plainName, saveDownload, DAMAGED, NOT_PDF, PASSWORD_CANCELLED } from '../pdf/index.js';
@@ -165,8 +165,12 @@ function setMain(){
   $('#main').classList.remove('swap'); if(lastLabel&&lastLabel!==L[0]&&document.visibilityState==='visible'){ void $('#main').offsetWidth; $('#main').classList.add('swap'); }
   lastLabel=L[0];
   const gaveBack=Boolean(SIGNER?.done&&SIGNER.key===curDoc); /* she signed a document sent to her: «¡Firmado!» said it; the chat offers no next step (no Enviar) */
-  showNext(mainMode,{lacking:early,canSend:LATER.send&&!gaveBack,photo:!!S.photo||gaveBack,theirs:isReal()&&mainMode!=='fill'?S.theirs:'',who:S.who}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
+  showNext(mainMode,{lacking:early,signed:signedNow(),canSend:LATER.send&&!gaveBack,photo:!!S.photo||gaveBack,theirs:isReal()&&mainMode!=='fill'?S.theirs:'',who:S.who}); if(DPROMPT) $('#askIn').placeholder=DPROMPT; /* a detail asked in the box keeps its own text */ $('.ask').classList.toggle('first',mainMode==='fill'&&!S.filledOnce); /* the box says the next step; before the first one it is the thing to look at */
 }
+/* her signature is on the document now: the sample's signature row, a signature or certificate placed on a page, or the PDF signed
+   with her certificate. The stage alone does not say it: «done» outlives a signature that went with a deleted page, and the chat
+   must not say «Firmado» then */
+function signedNow(){ return (!isReal()&&(S.mine==='sig'||S.mine==='cert')&&pageOf(3)>0)||S.pages.some(p=>p.adds?.some(a=>a.t==='sig'||a.t==='cert'))||(isReal()&&(isSignedSource(S.pages)||!!findSignedPdf(docKey(),curDoc))); }
 function toMissing(){ const b=document.querySelector('#pages .blank.missing')||[...document.querySelectorAll('#pages .blank[data-k]')].find(x=>!x.textContent.trim()&&NEED.some(([n])=>n===x.dataset.k)); if(!b) return; b.scrollIntoView({behavior:scrollBehavior(),block:'center'}); b.classList.add('hl'); setTimeout(()=>b.classList.remove('hl'),1500); b.focus(); }
 const SELP=new Set(); let lastPick=null;
 function paintPicks(){ document.querySelectorAll('#rail .thumb').forEach(t=>{ t.classList.toggle('picked',SELP.has(t.dataset.id)); t.setAttribute('aria-selected',SELP.has(t.dataset.id)); }); }
@@ -1261,7 +1265,7 @@ dl=startDownload({ pageCount:()=>isReal()?S.pages.filter(p=>p.src).length:Math.m
   preparing:(c,mount)=>showStatus({text:(c.format==='png'||c.format==='jpg')?PREPARING_IMAGES:c.format==='record'?PREPARING_RECORD:(c.variant==='small'||c.compress)?COMPRESSING:(c.variant==='locked'||c.password||c.locked)?LOCKING:PREPARING_PDF,hint:LONG_HINT,mount,delayMs:200}), sizes:async level=>{ if(!isReal()) return null; const b=await estimateBase(); return b?compressedSize(b,level):null; }, preview:async(level,before,after)=>{ const b=await estimateBase(); return b?drawCompression(b,level,before,after):null; }, certificate:()=>isReal()?(findCertificateSummary()||'').replace(/ \(.*$/,''):'',hasCertSignature:()=>isReal()&&hasCert(), signedHere:()=>isReal()&&!!findSignedPdf(docKey(),curDoc), signExport, signedHere:()=>isReal()&&!!findSignedPdf(docKey(),curDoc), onError:e=>{ captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); } });
 // Every page's text for the box, with the current page: the API chooses which ones the model reads.
 // The box waits (isIdle) while a window is open, while signing or placing, and while a question at the foot of the page (a toast with gone) waits for its answer.
-const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(await findPageText(p)):(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
+const readPages=async()=>{ const cur=curPage(), pgs=[...document.querySelectorAll('#pages .pg')]; const pages=await Promise.all(S.pages.map(async(p,i)=>{ let text=''; try{ text=p.src?pageLines(editedItems(await findPageText(p),S.pdfEdits?.[p.id])):/* the text as it reads now, with her changes */(pgs[i]?.textContent||''); }catch{} return {n:i+1,text}; })); return { pages, current:cur }; };
 startAsk({ intercept:text=>fx.take(text), resume:()=>fx.reaskQuestion(), asking:()=>Boolean(fx?.askingDetails()), questioning:()=>Boolean(fx?.askingDetails()||fx?.guiding?.()), undoDepth, undoSteps, details:()=>({...ME}), pageText:async max=>{ const { pages, current }=await readPages(); return documentText(pages,current,max); }, pages:readPages,
   sendStatus:()=>isReal()?send?.context()??'':'', pageCount:()=>Math.max(1,S.pages.length), hasSignature:()=>sigSaved, items:askItems, isIdle:()=>!$('#layer .modal')&&!placing&&!isSigning()&&!isAskingCertificate()&&!isChatAsking()&&!$('.toast')?._gone, toast, remember:q=>{ if(HIST.at(-1)!==q) HIST.push(q); hIdx=HIST.length; },
   /* each document keeps its conversation with the box (#211): a saved file in IndexedDB with the file, a sample only in memory */

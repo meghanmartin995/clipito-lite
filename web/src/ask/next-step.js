@@ -35,7 +35,8 @@ const FILL = { label: 'Rellenar', request: 'Rellénalo', action: 'fill' };
 const SIGN = { label: 'Firmar', request: 'Fírmalo', action: 'sign' };
 const SEND = { label: 'Enviar', request: 'Envíalo a firmar', action: 'send' };
 const DOWNLOAD = { label: 'Descargar', request: 'Descárgalo', action: 'download' };
-export function nextFor(mode, { canSend = true, photo = false, theirs = '', who = '', lacking = false } = {}) {
+/* signed: her signature is on the document now; only then does the line say «Firmado». */
+export function nextFor(mode, { canSend = true, photo = false, theirs = '', who = '', lacking = false, signed = false } = {}) {
   const withSend = list => list.filter(c => canSend || c !== SEND);
   // sent to sign: the chat says so, and says it again when it comes back signed
   const name = String(who || '').trim() || 'La otra persona';
@@ -46,8 +47,9 @@ export function nextFor(mode, { canSend = true, photo = false, theirs = '', who 
   if (mode === 'fill') return { placeholder: 'Pregunta o pide algo sobre el documento', line: '', chips: [FILL, SIGN] };
   if (mode === 'missing') return { placeholder: 'Escribe el dato que falta', line: '', chips: [SIGN] };
   if (mode === 'sign') return { placeholder: 'Pide algo o pulsa Firmar', line: canSend ? '¿Lo firmas tú o se lo envías a alguien?' : '¿Lo firmas?', chips: withSend([SIGN, SEND]) };
-  if (mode === 'send') return { placeholder: 'Pide algo o pulsa Descargar', line: 'Firmado. ¿Lo descargas o lo envías?', chips: [SEND, DOWNLOAD] };
-  return { placeholder: 'Pide algo o pulsa Descargar', line: photo ? '' : canSend ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
+  const either = signed ? 'Firmado. ¿Lo descargas o lo envías?' : '¿Lo descargas o lo envías?';
+  if (mode === 'send') return { placeholder: 'Pide algo o pulsa Descargar', line: either, chips: [SEND, DOWNLOAD] };
+  return { placeholder: 'Pide algo o pulsa Descargar', line: photo ? '' : canSend ? either : '¿Lo descargas?', chips: withSend([DOWNLOAD, SEND]) };
 }
 
 /* root: the document; convo: the conversation view (its ask and endAsk); send(request, action): the box sends a chip's request;

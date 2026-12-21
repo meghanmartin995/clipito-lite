@@ -1,6 +1,6 @@
 /* What the person sees: the details window, the filled spots over a page, the text editor and the search marks.
    The prototype gives the window and the toast; the page texts come from the service and from index.js. */
-import { coverBox, itemBox, linesBox, placeOnSheet, validId } from './service.js';
+import { coverBox, linesBox, placeOnSheet, validId } from './service.js';
 import { fillIn, glow, scrollBehavior } from '../motion/index.js';
 import { CONTACT_FORGET, CONTACTS_TITLE, FORGET_QUESTION, TOO_LONG_TITLE } from './strings.js';
 import './fill.css';
@@ -31,6 +31,35 @@ const certLine = summary => {
   const [, who = summary, day = ''] = summary.match(/^(.*), caduca (.+)$/) || [];
   return `<p class="muted dcert" title="${esc(summary)}"><span>Certificado: ${esc(who)}</span>${day ? `<span>Caduca el ${esc(day)}</span>` : ''}</p>`;
 };
+
+/* The fonts an edited text is drawn in, closest to the kind of font of the text it replaces (pdf/ readText); writer.js writes
+   it in the same kind (Times, Helvetica or Courier). */
+export const EDIT_FONTS = {
+  serif: '"Times New Roman", Times, "Liberation Serif", serif',
+  'sans-serif': 'Helvetica, Arial, "Liberation Sans", sans-serif',
+  monospace: '"Courier New", Courier, "Liberation Mono", monospace',
+};
+
+/* Where the baseline of a font falls in a line box of line-height 1, in parts of the size from its top: the half-leading
+   plus the ascent, as the browser lays it out. Measured once per font; typical values where the browser cannot measure. */
+const baselines = new Map();
+export function baselineIn(family, doc = document) {
+  if (!baselines.has(family)) {
+    let ascent = 0.9;
+    let descent = 0.22;
+    try {
+      const ctx = doc.createElement('canvas').getContext('2d');
+      ctx.font = `100px ${family}`;
+      const m = ctx.measureText('Hg');
+      if (m.fontBoundingBoxAscent > 0 && m.fontBoundingBoxDescent >= 0) {
+        ascent = m.fontBoundingBoxAscent / 100;
+        descent = m.fontBoundingBoxDescent / 100;
+      }
+    } catch { /* no canvas: typical values */ }
+    baselines.set(family, (1 - ascent - descent) / 2 + ascent);
+  }
+  return baselines.get(family);
+}
 
 /* host: { modal(html) -> element, close(), push() } */
 export function createFillView(host, root = document) {
@@ -196,7 +225,9 @@ export function createFillView(host, root = document) {
   function decorate(sheet, geo, { fills, edits, hooks, refit }) {
     const layer = layerOf(sheet);
     for (const edit of edits) {
-      const box = itemBox(edit);
+      const family = EDIT_FONTS[edit.font] ?? EDIT_FONTS['sans-serif'];
+      // a box one size tall (line-height 1) placed so the font's baseline is the original's
+      const box = { x: edit.x, y: edit.y - (1 - baselineIn(family)) * edit.size, w: edit.w, h: edit.size };
       const cover = root.createElement('div');
       cover.className = 'cover';
       Object.assign(cover.style, boxStyle(coverBox(edit), geo));
@@ -206,6 +237,7 @@ export function createFillView(host, root = document) {
       text.className = 'edited';
       text.dataset.item = String(edit.item);
       text.textContent = edit.text;
+      text.style.fontFamily = family;
       Object.assign(text.style, boxStyle(box, geo, edit.size));
       layer.append(cover, text);
     }

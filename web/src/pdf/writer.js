@@ -72,12 +72,18 @@ async function drawCover(page, m, x, y) {
   page.drawRectangle({ x, y, width: m.w, height: m.h, color: rgb(r, g, b) });
 }
 
-/* Marks come in points from the corner of the page's visible box (see reader.js), so that corner is added back. */
-async function drawMarks(page, list, font, tally) {
+/* The standard font a text mark is written in: the kind of font of the text it replaces (font: serif, sans-serif or monospace,
+   see reader.js), Helvetica otherwise. */
+const MARK_FONTS = { serif: StandardFonts.TimesRoman, monospace: StandardFonts.Courier };
+
+/* Marks come in points from the corner of the page's visible box (see reader.js), so that corner is added back.
+   fontFor(kind) -> the embedded font for that kind. */
+async function drawMarks(page, list, fontFor, tally) {
   const { x: ox, y: oy } = page.getCropBox();
   for (const m of list) {
     if (m.kind === 'cover') await drawCover(page, m, m.x + ox, m.y + oy);
     else if (m.kind === 'text') {
+      const font = await fontFor(m.font);
       const { clean, skipped } = writable(font, m.text);
       tally.skipped += skipped;
       if (clean) page.drawText(clean, { x: m.x + ox, y: m.y + oy, size: m.size, font, color: rgb(0, 0, 0) });
@@ -139,8 +145,13 @@ export async function buildPdf(pages, sources, marks, report = {}, { ai } = {}) 
   // Drawn after every page is placed, so a copy of a page never carries the marks of the original.
   const hasMarks = placed.some(pl => marks?.pages?.[pl.id]?.length);
   if (hasMarks) {
-    const markFont = await out.embedFont(StandardFonts.Helvetica);
-    for (const pl of placed) await drawMarks(pl.page, marks.pages[pl.id] ?? [], markFont, tally);
+    const fonts = new Map();
+    const fontFor = kind => {
+      const name = MARK_FONTS[kind] ?? StandardFonts.Helvetica;
+      if (!fonts.has(name)) fonts.set(name, out.embedFont(name));
+      return fonts.get(name);
+    };
+    for (const pl of placed) await drawMarks(pl.page, marks.pages[pl.id] ?? [], fontFor, tally);
   }
 
   // Flatten the page tree: one root node whose kids are the pages in the wanted order.

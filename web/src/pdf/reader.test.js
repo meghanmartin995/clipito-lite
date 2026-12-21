@@ -76,6 +76,7 @@ describe('reader text and fields', () => {
     expect(item.y).toBeCloseTo(300);
     expect(item.size).toBeCloseTo(12);
     expect(item.w).toBeGreaterThan(20);
+    expect(item.font).toBe('sans-serif'); // the kind of its font (Helvetica), for an edit of it
   });
 
   test('reads form fields with kind, value, page and box', async () => {

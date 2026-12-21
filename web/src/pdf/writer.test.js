@@ -336,6 +336,16 @@ describe('writer marks', () => {
     expect(ops).not.toMatch(/0\.0352\d* 0\.0352\d* 0\.0352\d* rg/);
   });
 
+  test('an edited text is written in the kind of font of the text it replaces', async () => {
+    const bytes = await makePdf({ pages: 1 });
+    const marks = { pages: { 'a:0': [{ kind: 'text', x: 40, y: 200, size: 12, text: 'Serifa', font: 'serif' }, { kind: 'text', x: 40, y: 180, size: 12, text: 'Fija', font: 'monospace' }, { kind: 'text', x: 40, y: 160, size: 12, text: 'Sin' }] } };
+    const out = await buildPdf([pg('a', 0)], { a: { bytes } }, marks);
+    const { loadPdf, readText } = await import('./reader.js');
+    const { pdf } = await loadPdf(out, {});
+    const kinds = Object.fromEntries((await readText(pdf, 0)).filter(i => ['Serifa', 'Fija', 'Sin'].includes(i.str)).map(i => [i.str, i.font]));
+    expect(kinds).toEqual({ Serifa: 'serif', Fija: 'monospace', Sin: 'sans-serif' });
+  });
+
   test('marks go on the copy that carries the id, not on other pages', async () => {
     const bytes = await makePdf({ pages: 2 });
     const out = await buildPdf([pg('a', 0), pg('a', 1)], { a: { bytes } }, { pages: { 'a:1': [{ kind: 'text', x: 20, y: 100, size: 12, text: 'Marca' }] } });

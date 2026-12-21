@@ -627,26 +627,38 @@ export const coverBox = item => {
   return { x: box.x - 1, y: box.y - more, w: box.w + 2, h: box.h + more };
 };
 
+/* True when a blank (a spot or a fill, { x, y, w, h }) lies in the text of an edit: its centre is inside the box the edit covers.
+   The edit replaced that text, blanks and all, so the blank is no longer there to fill or to draw. */
+export function underEdit(spot, edits = []) {
+  const cx = spot.x + spot.w / 2;
+  const cy = spot.y + spot.h / 2;
+  return edits.some(edit => {
+    const box = coverBox(edit);
+    return cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h;
+  });
+}
+
 /* The marks pdf/ writes: form values by source and name, and text and covers by page. */
 export function toMarks(doc, measure) {
   const marks = { fields: {}, pages: {} };
   const add = (pageId, mark) => (marks.pages[pageId] ||= []).push(mark);
   for (const page of doc.pages ?? []) {
     if (!page.src) continue;
+    const edits = doc.pdfEdits?.[page.id] ?? [];
     for (const fill of doc.fills?.[page.id] ?? []) {
-      if (isBlank(fill.value)) continue;
+      if (isBlank(fill.value) || underEdit(fill, edits)) continue;
       if (fill.kind === 'field') (marks.fields[page.src] ||= {})[fill.name] = fill.value;
       else {
         const { size, lines, lift = 0 } = measure ? fitFill(fill, measure) : { size: fill.size, lines: [fill.value] };
         lines.forEach((text, i) => add(page.id, { kind: 'text', x: fill.x + 1, y: fill.base + lift - i * LINE_GAP * size, size, text }));
       }
     }
-    for (const edit of doc.pdfEdits?.[page.id] ?? []) {
+    for (const edit of edits) {
       const cover = { kind: 'cover', ...coverBox(edit) };
       if (edit.bg?.color) cover.color = edit.bg.color;
       if (edit.bg?.patch) cover.patch = edit.bg.patch;
       add(page.id, cover);
-      if (edit.text) add(page.id, { kind: 'text', x: edit.x, y: edit.y, size: edit.size, text: edit.text });
+      if (edit.text) add(page.id, { kind: 'text', x: edit.x, y: edit.y, size: edit.size, text: edit.text, ...(edit.font ? { font: edit.font } : {}) });
     }
   }
   return marks;
@@ -658,16 +670,105 @@ export const applyEdits = (items, edits = []) => items.map((item, i) => {
   return edit ? { ...item, str: edit.text } : item;
 });
 
-const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/* A text folded to compare: lower case, without accents, every run of spaces one space. at[k] is the index in the text of
+   the folded character k; at[folded length] is the text's length. */
+function fold(text) {
+  let out = '';
+  const at = [];
+  let space = false;
+  for (let i = 0; i < text.length;) {
+    const ch = String.fromCodePoint(text.codePointAt(i));
+    if (/\s/.test(ch)) {
+      if (!space) { out += ' '; at.push(i); }
+      space = true;
+    } else {
+      space = false;
+      const plain = ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      out += plain;
+      for (let k = 0; k < plain.length; k++) at.push(i);
+    }
+    i += ch.length;
+  }
+  at.push(text.length);
+  return { text: out, at };
+}
 
-/* Occurrences of term (case insensitive) in the items: [{ item, start, end }]. */
+/* Where term is in text, ignoring case, accents and the number of spaces: [{ start, end }] in the text, without overlaps. */
+function foldedMatches(text, term) {
+  const wanted = fold(term).text.trim();
+  if (!wanted) return [];
+  const { text: folded, at } = fold(text);
+  const out = [];
+  for (let from = folded.indexOf(wanted); from >= 0; from = folded.indexOf(wanted, from + wanted.length)) {
+    out.push({ start: at[from], end: at[from + wanted.length] });
+  }
+  return out;
+}
+
+/* Occurrences of term in the items, ignoring case, accents and the number of spaces: [{ item, start, end }]. */
 export function findMatches(items, term) {
   if (!term) return [];
   const out = [];
   items.forEach((it, item) => {
-    for (const m of it.str.matchAll(new RegExp(escapeRegExp(term), 'gi'))) out.push({ item, start: m.index, end: m.index + m[0].length });
+    for (const m of foldedMatches(it.str, term)) out.push({ item, ...m });
   });
   return out;
+}
+
+/* The items of a page in lines, as the text the chat reads (ask/ pageLines): each line its items left to right, the text they make
+   joined by a space, and where each item starts in it. */
+function textLines(items) {
+  const live = items.map((it, item) => ({ ...it, item })).filter(it => typeof it.str === 'string' && it.str.trim())
+    .sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines = [];
+  for (const it of live) {
+    const line = lines.find(l => Math.abs(l.y - it.y) <= 0.5 * (it.size || 10));
+    if (line) line.items.push(it);
+    else lines.push({ y: it.y, items: [it] });
+  }
+  return lines.map(l => {
+    let text = '';
+    const parts = l.items.sort((a, b) => a.x - b.x).map(it => {
+      if (text) text += ' ';
+      const part = { item: it.item, str: it.str, from: text.length };
+      text += it.str;
+      return part;
+    });
+    return { text, parts };
+  });
+}
+
+/* Replaces find by replace in the items: { count, edits: [{ item, text }] }. Case, accents and the number of spaces do not matter.
+   A text inside one item changes in that item. A text over several items of one line (a line pdf.js reads in pieces, as the chat
+   reads it whole) goes into its first item, with what was before it in that item and what follows it in the last one, and the
+   other items it takes are left empty. */
+export function replaceMatches(items, find, replace) {
+  const edits = [];
+  let count = 0;
+  items.forEach((it, item) => {
+    const found = foldedMatches(it.str, find);
+    if (!found.length) return;
+    count += found.length;
+    let text = it.str;
+    for (const m of [...found].reverse()) text = text.slice(0, m.start) + replace + text.slice(m.end);
+    edits.push({ item, text });
+  });
+  if (count) return { count, edits };
+  for (const line of textLines(items)) {
+    const taken = new Set();
+    const texts = new Map();
+    for (const m of foldedMatches(line.text, find)) {
+      const parts = line.parts.filter(p => p.from < m.end && p.from + p.str.length > m.start);
+      if (parts.length < 2 || parts.some(p => taken.has(p.item))) continue;
+      const first = parts[0];
+      const last = parts.at(-1);
+      parts.forEach(p => { taken.add(p.item); texts.set(p.item, ''); });
+      texts.set(first.item, first.str.slice(0, Math.max(0, m.start - first.from)) + replace + last.str.slice(Math.max(0, m.end - last.from)));
+      count++;
+    }
+    texts.forEach((text, item) => edits.push({ item, text }));
+  }
+  return { count, edits };
 }
 
 /* Box of one match inside its item, by character share of the item's width. */
@@ -677,16 +778,3 @@ export function matchBox(item, match) {
   return { ...box, x: box.x + (box.w * match.start) / len, w: (box.w * (match.end - match.start)) / len };
 }
 
-/* Replaces term by text in every item that has it: { count, edits: [{ item, text }] }. */
-export function replaceMatches(items, find, replace) {
-  const re = new RegExp(escapeRegExp(find), 'gi');
-  const edits = [];
-  let count = 0;
-  items.forEach((it, item) => {
-    const n = [...it.str.matchAll(re)].length;
-    if (!n) return;
-    count += n;
-    edits.push({ item, text: it.str.replace(re, () => replace) });
-  });
-  return { count, edits };
-}
