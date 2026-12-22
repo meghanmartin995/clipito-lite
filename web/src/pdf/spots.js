@@ -211,9 +211,16 @@ export async function findSpots(pages, { reading, sparse } = {}) {
       }
     }
   }
-  return { spots: spots.filter(s => !onField(s, spots)), lines };
+  return { spots: spots.filter((s, i) => !onField(s, spots) && !sameSite(s, spots.slice(0, i))), lines };
 }
 
+/* «Firma del padre/madre/tutor 1» with «Fdo.» right under it in its column is one signature: a label on the line right under an earlier
+   label of its column (less than half a signature between them, so none fits there) is that label's site, and the earlier one is kept. */
+function sameSite(s, before) {
+  if (s.kind !== 'label') return false;
+  return before.some(t => t.kind === 'label' && t.page === s.page && s.box.x0 < t.box.x1 && t.box.x0 < s.box.x1
+    && s.box.y0 >= t.box.y1 - 0.1 && s.box.y0 - t.box.y1 < t.h / 2);
+}
 /* A «Firma:» that labels an empty signature field of its page is that same site: the field is kept, the label is not.
    It labels the field when its site overlaps the field, or when it sits on the field's row, just left of it. */
 function onField(s, spots) {

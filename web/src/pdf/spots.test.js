@@ -56,6 +56,12 @@ describe('findSignSpots', () => {
     expect(p.x).toBeCloseTo((rp.x + rp.x1) / 2, 0);
   });
 
+  test('«Firma del padre» with «Fdo.» right under it, in each of two columns, is one site per column', async () => {
+    const { pages } = await api.openPdf(asFile(await textPdf([['Firma del padre/madre/tutor 1', 40, 300], ['Firma del padre/madre/tutor 2', 230, 300], ['Fdo.', 40, 288], ['Fdo.', 230, 288]]), 'a.pdf'));
+    const { spots } = await api.findSignSpots(pages);
+    expect(spots.map(s => s.label)).toEqual(['Firma del padre/madre/tutor 1', 'Firma del padre/madre/tutor 2']);
+  });
+
   test('without a rule below, the spot stays above the label', async () => {
     const { pages } = await api.openPdf(asFile(await textPdf([['Fdo. El cliente', 100, 300]]), 'a.pdf'));
     const { spots } = await api.findSignSpots(pages);
