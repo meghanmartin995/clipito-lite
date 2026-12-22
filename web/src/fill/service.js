@@ -325,6 +325,8 @@ function inlineSpots(seg, prevTail, measure) {
     // a blank that opens a line takes the end of the line above as its label («… domicilio ______, contacto» / «______.»)
     if (!r && !before.trim() && prevTail) before = prevTail;
     const after = seg.str.slice(run.index + run[0].length, runs[r + 1]?.index ?? seg.str.length);
+    // dots that lead to something already written: a page number in an index («Objeto ...... 3»), a value («Nombre ...... Juan»)
+    if (/^\s*\d+\s*$/.test(after) || (!/_/.test(run[0]) && r === runs.length - 1 && /^\s*[\p{Lu}\d]/u.test(after))) return null;
     const { label: words, colon } = clauseBefore(before, after);
     const label = /^en$/i.test(words.trim()) ? 'Lugar' : words; // «En ______, a …»: the place where it is signed
     const key = (label.match(/\p{L}/gu) ?? []).length >= 2 && !SIGN_LABEL.test(label) ? inlineKey(label, colon) : null; // «D./D.ª» has no two letters in a row

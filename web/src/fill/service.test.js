@@ -130,6 +130,16 @@ describe('blanks inside a line', () => {
     expect(labelled(findSpots({ text }))).toEqual([['address', 'domicilio'], ['text', 'contacto']]);
   });
 
+  test('dots that lead to a page number or to a value already written are no blank', () => {
+    const text = [item('Objeto del contrato .................................. 3', 60, 700, 300), item('Nombre ........................ Juan Pérez', 60, 680, 250)];
+    expect(findSpots({ text })).toEqual([]);
+  });
+
+  test('labels with dot leaders on one line are each a blank: «Calle ...... Nº ...... Piso ......»', () => {
+    const spots = findSpots({ text: [item('Calle .................... Nº ........ Piso ........', 60, 700, 300)] });
+    expect(spots.map(s => s.label)).toEqual(['Calle', 'Nº', 'Piso']);
+  });
+
   test('a sentence with no blank and a value after a label stay as they were', () => {
     const text = [item('De una parte, D. Juan Pérez, con DNI 12345678Z, y domicilio en Calle Mayor 1.', 60, 700, 420)];
     expect(findSpots({ text })).toEqual([]);
