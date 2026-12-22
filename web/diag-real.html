@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- Dev-only check (npx vite, then open /diag-real.html in any browser, Safari included): draws diag-contrato.pdf (made-up data) with the app's renderer, fills its blanks and measures each value's baseline against the printed label's pixels. Not part of the build. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>diag real</title>
+<link rel="stylesheet" href="/src/styles.css">
+<style>
+  body { margin: 12px; background: #eee; overflow: auto !important; height: auto !important; }
+  #out { font: 15px/1.35 Menlo, monospace; white-space: pre; background: #fff; color: #111; padding: 8px; margin-bottom: 10px; }
+  #sheets { display: flex; gap: 12px; align-items: flex-start; }
+  #sheets .sheet { flex: none; }
+</style>
+</head>
+<body>
+<div id="out">midiendo…</div>
+<div id="sheets"></div>
+<script type="module">
+import '/src/pdf/pdf.css';
+import '/src/fill/fill.css';
+import { openPdf, findPageText, findPageBlanks, findPageCells, pageGeometry, textWidth } from '/src/pdf/index.js';
+import { mountPage } from '/src/pdf/view.js';
+import { createFillView } from '/src/fill/view.js';
+import { findSpots, fitFill } from '/src/fill/service.js';
+
+const VALUES = { name: 'Lucía Gómez Pardo', dni: '48392716A', email: 'lucia.gomez@ejemplo.es' };
+const bytes = await (await fetch('/diag-contrato.pdf')).arrayBuffer();
+const doc = await openPdf(new File([bytes], 'diag.pdf', { type: 'application/pdf' }));
+const page = doc.pages[0];
+const geo = pageGeometry(page);
+const items = await findPageText(page);
+const [blanks, cells] = await Promise.all([findPageBlanks(page), findPageCells(page)]);
+const spots = findSpots({ text: items, size: { w: geo.w, h: geo.h }, measure: textWidth, blanks, cells });
+const gaps = spots.filter(s => s.kind === 'gap' && s.base);
+const view = createFillView({ close() {} }, document);
+
+const sheets = [];
+for (const z of [1, 1.6]) {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.style.setProperty('--z', z);
+  sheet.style.width = `${600 * z}px`;
+  sheet.innerHTML = '<div class="content"></div>';
+  sheet.style.aspectRatio = `${geo.w} / ${geo.h}`;
+  const c = document.createElement('div');
+  c.style.cssText = 'position:absolute;inset:0';
+  sheet.firstElementChild.prepend(c);
+  document.querySelector('#sheets').append(sheet);
+  mountPage(c, page, 600);
+  const fills = gaps.map((s, i) => ({ ...s, id: `f${i}`, value: VALUES[s.key] ?? (s.part === 'day' ? '22' : s.part === 'month' ? 'diciembre' : s.part === 'year' ? '26' : '48392716A') }));
+  view.decorate(sheet, geo, { fills: fills.map(f => fitFill(f, textWidth)), edits: [], hooks: { input() {}, move() {} } });
+  sheets.push({ sheet, z });
+}
+
+// wait for the canvas and the app's correction
+for (let i = 0; i < 100 && sheets.some(s => !s.sheet.querySelector('canvas')); i++) await new Promise(r => setTimeout(r, 100));
+await document.fonts.ready;
+await new Promise(r => setTimeout(r, 800));
+
+/* The baseline of the label the page draws, in CSS px: per column of the label's first word, the lowest dark pixel;
+   the most common of those rows is the baseline (letters without descenders end on it). */
+function labelBaseline(canvas, item) {
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  const sx = canvas.width / geo.w, sy = canvas.height / geo.h;
+  const word = item.str.split(/[_\s]/).find(w => w.length >= 2) ?? item.str;
+  const start = item.x + textWidth(item.str.slice(0, item.str.indexOf(word)), item.size);
+  const x0 = Math.floor(start * sx), x1 = Math.ceil((start + textWidth(word, item.size)) * sx);
+  const yTop = Math.floor((geo.h - item.y - item.size) * sy), yBot = Math.ceil((geo.h - item.y + 0.15 * item.size) * sy);
+  const data = g.getImageData(x0, yTop, Math.max(1, x1 - x0), yBot - yTop).data;
+  const w = Math.max(1, x1 - x0), rows = yBot - yTop;
+  const votes = new Map();
+  for (let x = 0; x < w; x++) {
+    for (let y = rows - 1; y >= 0; y--) {
+      const k = (y * w + x) * 4;
+      if (data[k + 3] > 0 && data[k] + data[k + 1] + data[k + 2] < 300) { votes.set(y, (votes.get(y) ?? 0) + 1); break; }
+    }
+  }
+  const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+  if (!best) return null;
+  const rect = canvas.getBoundingClientRect();
+  return rect.top + (yTop + best[0] + 1) / canvas.height * rect.height;
+}
+
+const lines = [navigator.userAgent.replace(/^Mozilla\/5.0 /, ''), 'zoom  etiqueta          valor               px      em'];
+let worst = 0;
+for (const { sheet, z } of sheets) {
+  const canvas = sheet.querySelector('canvas');
+  const spans = [...sheet.querySelectorAll('.fillspot')];
+  spans.forEach((span, i) => {
+    const s = gaps[i];
+    const label = items.filter(it => Math.abs(it.y - s.base) < 1 && it.x < s.x && /[a-záéíóúñ]{2}/i.test(it.str)).sort((a, b) => b.x - a.x)[0];
+    if (!label) return;
+    const want = labelBaseline(canvas, label);
+    const value = span.textContent;
+    const wrap = document.createElement('span');
+    wrap.style.font = 'inherit';
+    wrap.textContent = value;
+    const mark = document.createElement('i');
+    mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+    wrap.append(mark);
+    span.replaceChildren(wrap);
+    const base = mark.getBoundingClientRect().bottom;
+    span.textContent = value;
+    const em = parseFloat(getComputedStyle(span).fontSize);
+    const off = base - want;
+    worst = Math.max(worst, Math.abs(off / em));
+    lines.push(`${String(z).padEnd(5)} ${label.str.replace(/_+/g, '_').slice(-16).padEnd(17)} ${value.slice(0, 18).padEnd(18)} ${off.toFixed(2).padStart(6)}  ${(off / em).toFixed(3).padStart(6)}`);
+  });
+}
+lines.unshift(`PEOR: ${worst.toFixed(3)} em ${worst > 0.08 ? '✗ FUERA DE LA LÍNEA' : '✓ en la línea'}   (+ = debajo)`);
+document.querySelector('#out').textContent = lines.join('\n');
+</script>
+</body>
+</html>
