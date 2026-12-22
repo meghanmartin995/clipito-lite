@@ -481,7 +481,7 @@ for (const doc of DOCS) {
                 const chips = side.getByRole('button');
                 const names = (await chips.allInnerTexts()).map(t => t.trim());
                 const pick = names.find(n => !LUCIA_SIDE.test(n)) ?? names[0];
-                await chips.filter({ hasText: new RegExp(`^${pick}$`) }).first().click();
+                await chips.nth(names.indexOf(pick)).click(); // by place: the chip's text is capitalised by CSS
                 report.signerSteps.push(`side: ${pick}`);
                 await andres.waitForTimeout(800);
                 continue;
