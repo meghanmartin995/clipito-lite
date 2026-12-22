@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
-import { openApp, openPdf, fillFirstTime, DETAILS } from '../fixtures/app.js';
+import { openApp, openPdf, answerInChat, detailAsk, DETAILS } from '../fixtures/app.js';
 
 /* A template with its blanks in brackets, as the Billeo services contract (22 Dec): the client's name, a blank the field map gives to the
    person without its key, was drawn twice (its value, and again inside the rest of the line drawn after it). */
@@ -26,7 +26,7 @@ async function template() {
 test('a template blank of the person is drawn once, and the rest of its line after it', async ({ page, api }) => {
   api.replyFieldMap(body => ({
     parties: [{ role: 'cliente', printed: 'De otra' }, { role: 'profesional', printed: 'De una parte' }],
-    me: 'cliente',
+    me: null,
     spots: body.spots.map(s => (/cliente/.test(s.label)
       ? { id: s.id, owner: 'me', party: 'cliente', field: 'name', question: '', formula: null, confidence: 0.95 }
       : /profesional/.test(s.label)
@@ -35,7 +35,13 @@ test('a template blank of the person is drawn once, and the rest of its line aft
   }));
   await openApp(page);
   await openPdf(page, await template());
-  await fillFirstTime(page, { Nombre: DETAILS.Nombre }, { date: false });
+  // the map has a question for the other party: the guide starts by itself with her side, then her name, then the other party
+  await expect(detailAsk(page).locator('.anstext')).toHaveText('¿Eres el profesional o el cliente?', { timeout: 15_000 });
+  await detailAsk(page).getByRole('button', { name: 'Cliente', exact: true }).click();
+  await answerInChat(page, { Nombre: DETAILS.Nombre }, { date: false });
+  await expect(detailAsk(page).locator('.anstext')).toHaveText('¿Quién es el profesional?');
+  await page.locator('#askIn').fill('Andrés Soto Vidal');
+  await page.locator('#askIn').press('Enter');
   const sheet = page.locator('#pages .sheet').first();
   await expect(sheet.locator('.fillspot', { hasText: DETAILS.Nombre })).toHaveCount(1);
   await expect(sheet.locator('.fillspot', { hasText: DETAILS.Nombre })).toBeVisible();
