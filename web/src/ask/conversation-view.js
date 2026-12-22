@@ -180,6 +180,14 @@ export function createConversationView(root = document, { lang = 'es', stepNames
     byApp = false;
   }
 
+  /* Folds the thread as × does, until the next message: the page under it is what the person looks at now (Elige dónde firmar). */
+  function foldThread() {
+    if (folded) return;
+    folded = true;
+    wide = false;
+    layout();
+  }
+
   toggle.addEventListener('click', () => {
     byApp = false;
     wide = !wide;
@@ -479,5 +487,5 @@ export function createConversationView(root = document, { lang = 'es', stepNames
 
   render();
   layout();
-  return { show, open, close, foldIfApp, isOpen, toggle, list, ask, endAsk, reask, note, begin, settle, reset, keepOut };
+  return { show, open, close, foldIfApp, foldThread, isOpen, toggle, list, ask, endAsk, reask, note, begin, settle, reset, keepOut };
 }

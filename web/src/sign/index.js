@@ -414,6 +414,8 @@ function question(choice, preview, ask = askSide) {
     asking = end;
     const close = () => end(null);
     if (preview) {
+      // the sites are on the page: a thread over it (a phone, after the questions of the fill) folds so they show
+      if (!choice.roles) host.foldThread?.();
       const sideOf = spot => choice.roles?.find(r => r.spots.includes(spot))?.name ?? null;
       asked = { spots: choice.ask, onPick: (spot, fitted) => end({ spot, fitted }), live: () => asking === end, sideOf };
       showPreview(asked.spots, asked.live, asked.onPick, asked.sideOf).then(first => first?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));

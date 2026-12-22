@@ -57,3 +57,20 @@ describe('a request typed while the guide asks', () => {
     expect(thread.at(-1)).toBe('hoy');
   });
 });
+
+/* The Teruel lease on an iPhone (22 Dec): «Elige dónde firmar» came with the thread of the fill's questions over the page, and the sites
+   under it could not be pressed. */
+describe('folding the thread for the page', () => {
+  test('foldThread folds a thread in view until the next message', () => {
+    document.body.innerHTML = '<div class="ask"><div class="askthread"><div id="askOut"></div></div><form id="askForm"><input></form></div>';
+    const view = createConversationView(document);
+    const box = document.querySelector('.ask');
+    view.show([{ request: '¿De qué va?', steps: [], answer: { text: 'Es un contrato.' } }]);
+    view.open({ force: true });
+    expect(box.classList.contains('has-thread')).toBe(true);
+    view.foldThread();
+    expect(box.classList.contains('has-thread')).toBe(false);
+    view.show([{ request: '¿De qué va?', steps: [], answer: { text: 'Es un contrato.' } }, { request: '¿Y la fianza?', steps: [], answer: { text: 'Dos meses.' } }]);
+    expect(box.classList.contains('has-thread')).toBe(true);
+  });
+});

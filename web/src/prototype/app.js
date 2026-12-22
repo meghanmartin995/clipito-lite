@@ -1,7 +1,7 @@
 import { register, run } from '../actions.js';
 import { captureError } from '../sentry.js';
 import { track } from '../pending.js';
-import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, chatNote, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN, chatLanguage } from '../ask/index.js';
+import { startAsk, pageLines, documentText, translateDocument, forgetOwnKey, forgetConversations, showConversation, openChat, foldChat, foldThread, chatNote, hasOwnKey, quoteList, askNow, showNext, chatQuestion, isChatAsking, NEXT_EN, chatLanguage } from '../ask/index.js';
 import { startFill, applyEdits as editedItems, FILL_EN, FILL_PATTERNS, AUTOFILL } from '../fill/index.js';
 import { startDownload, DOWNLOAD_EN, DOWNLOAD_PATTERNS } from '../download/index.js';
 import '../download/download.css';
@@ -873,7 +873,7 @@ register('redo',()=>{ redo(); return done(); });
 setupSigning({ // sign/ registers sign, add_item and ask_user; this is what it needs from the prototype
   state:()=>S, docId:()=>curDoc, side:()=>S.side||'', setSide:r=>{ S.side=r; saveReal(); }, isReal, details:()=>({name:ME.name||S.fields?.name||'',dni:ME.dni||S.fields?.dni||''}),
   hasSignature:()=>sigSaved, canSign:()=>mainMode==='sign'||mainMode==='missing', signatureHtml:()=>sigInner('ghost',false), fillDate:p=>fx?fx.putDate(p):false,
-  openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false), chatQuestion,
+  openSignature:then=>openSigPad(then?{then}:{}), signProto:()=>signMine(false), chatQuestion, foldThread,
   placeSignature:({page,x,y,align})=>putSignature(page,x,y,align), startPlace,
   currentPage:()=>Math.max(0,curPage()-1), putItem, addKind, initialsEverywhere:addInitialsEverywhere,
   showPage:i=>document.querySelectorAll('#pages .sheet')[i]?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),
