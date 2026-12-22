@@ -135,7 +135,7 @@ const ROLE_EN = {
 };
 const roleEn = role => ROLE_EN[role.toLowerCase()] ?? role;
 const theRole = text => text.replace(/^(?:el |la |l )/i, '');
-const FIELD_EN = { nombre: 'name', dni: 'DNI', domicilio: 'address', correo: 'email', teléfono: 'phone', iban: 'IBAN' };
+const FIELD_EN = { nombre: 'name', dni: 'DNI', nif: 'NIF', domicilio: 'address', correo: 'email', teléfono: 'phone', iban: 'IBAN' };
 const listEn = text => text.split(/, | y /).map(w => FIELD_EN[w.toLowerCase()] ?? w).join(', ').replace(/, ([^,]+)$/, ' and $1');
 const SAID_EN = { 'el nombre': 'the name', 'el DNI': 'the DNI', 'la dirección': 'the address', 'el correo': 'the email', 'el teléfono': 'the phone', 'el IBAN': 'the IBAN', 'la fecha': 'the date' };
 const YOUR_EN = { 'tu nombre completo': 'your full name', 'tu DNI o NIE': 'your DNI or NIE', 'tu dirección': 'your address', 'tu correo': 'your email', 'tu teléfono': 'your phone', 'tu IBAN': 'your IBAN' };
@@ -145,7 +145,7 @@ const QUESTION_EN = {
   '¿Nombre y apellidos?': 'Full name?', '¿DNI, NIE o pasaporte?': 'DNI, NIE or passport?', '¿Domicilio?': 'Address?', '¿Correo electrónico?': 'Email?',
   '¿Teléfono?': 'Phone?', '¿IBAN?': 'IBAN?', '¿Qué fecha?': 'Which date?', '¿Qué fecha y hora?': 'Which date and time?', '¿Fecha de entrada?': 'Check-in date?',
   '¿Fecha de salida?': 'Check-out date?', '¿Fechas de entrada y salida?': 'Check-in and check-out dates?', '¿Cuántas noches?': 'How many nights?',
-  '¿Precio por noche?': 'Price per night?', '¿Suplementos?': 'Extras?', '¿Importe total?': 'Total amount?', '¿Depósito?': 'Deposit?',
+  '¿Precio por noche?': 'Price per night?', '¿Precio?': 'Price?', '¿Suplementos?': 'Extras?', '¿Importe total?': 'Total amount?', '¿Depósito?': 'Deposit?',
   '¿Cuántas personas? (adultos y menores)': 'How many people? (adults and children)', '¿Qué pongo aquí?': 'What goes here?',
 };
 /* A question of the guided fill in English, or null when it is not one of the known shapes. */
@@ -157,7 +157,9 @@ export function questionEn(text) {
   m = /^¿Quién es la otra parte\?$/.exec(t);
   if (m) return 'Who is the other party?';
   m = /^¿(.+?) de(?:l| la) (.+)\?$/.exec(t);
-  if (m && (FIELD_EN[m[1].split(/, | y /)[0].toLowerCase()] || m[1] === 'DNI')) return `The ${roleEn(theRole(m[2]))}'s ${listEn(m[1])}?`;
+  if (m && (FIELD_EN[m[1].split(/, | y /)[0].toLowerCase()] || m[1] === 'DNI' || m[1] === 'NIF')) return `The ${roleEn(theRole(m[2]))}'s ${listEn(m[1])}?`;
+  m = /^¿Qué va en «(.+)»\?$/.exec(t);
+  if (m) return `What goes in “${m[1]}”?`;
   m = /^¿Eres (.+)\?$/.exec(t);
   if (m) return `Are you the ${m[1].split(/, | o /).map(r => roleEn(theRole(r))).join(', ').replace(/, ([^,]+)$/, ' or the $1')}?`;
   return null;

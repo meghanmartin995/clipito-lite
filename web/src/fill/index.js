@@ -9,7 +9,7 @@ import { createMeClient } from './me-client.js';
 import { DETAILS_CHANGE, DETAILS_KEEP, DETAILS_LEAVE, DETAILS_OK, DETAILS_ONE, DETAILS_PASTE, DETAILS_PASTE_HINT, DETAILS_USE, DETAILS_WILL_USE, EMAIL_WRONG, ID_WRONG, SAVE_ASK, SAVE_NO, SAVE_YES, CHANGED_ALSO, DATE_PUT, GUIDE_DONE, GUIDE_FILLED, GUIDE_SKIP, GUIDE_STOPPED, leftBlank, DATE_ASK, DATE_WHICH, DATE_YES, DATE_OTHER, DATE_BAD, DATE_PROMPT, FORGOTTEN, GO_TO_CUT, NOT_DELETED, NOT_FOUND, NOT_REPLACED, NOT_SAVED, NOTHING_TO_FILL, SAVED, filledTooLong, tooLongText } from './strings.js';
 import {
   BLANK_KINDS, DATE_KEY, DETAIL_KEYS, TEXT_KEY, applyEdits, blankSpots, cleanDetail, coverBox, dateValue, readDate, longDate, detailKey, findMatches, fitFill, findSpots, firstCut, fillSpots, shifted, matchBox, missingKeys, neededKeys,
-  realignFills, replaceMatches, toMarks, underEdit, updateFills,
+  lineLayouts, realignFills, replaceMatches, toMarks, underEdit, updateFills,
 } from './service.js';
 import { DETAIL_LABELS, createFillView } from './view.js';
 import { createContactsStore } from './contacts-store.js';
@@ -20,7 +20,7 @@ import { commandKind, plain, replyKind } from '../replies.js';
 import { chatLanguage } from '../chat-lang.js';
 import { extractLocal } from './extract.js';
 import {
-  fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
+  fold, DETAIL_FIELDS, LOW_CONFIDENCE, MAP_VERSION, contactIn, fieldOfLabel, fitForMap, hidesData, fillFromContact, mapPages, mapSpots, maskText, mergeMap, needsSide, openParties,
   rulesMap, textHash, withSide,
 } from './fieldmap.js';
 
@@ -242,10 +242,12 @@ export function startFill(host) {
       const saved = details();
       const mask = text => maskText(text, saved);
       host.reading?.(true);
+      // a long document goes cut to what the map reads: the lines nearest its spots, and its first 150 spots
+      const fitted = fitForMap(mapPages(read, mask), spots.map(s => ({ ...s, label: mask(s.label).slice(0, 200), heading: mask(s.heading).slice(0, 120) })));
       const result = await fields.map({
         pageCount: doc.pages.length,
-        pages: mapPages(read, mask),
-        spots: spots.map(s => ({ ...s, label: mask(s.label).slice(0, 200), heading: mask(s.heading).slice(0, 120) })),
+        pages: fitted.pages,
+        spots: fitted.spots,
         images: await pageImages(pages, read, spots, saved),
         ...(english ? { lang: 'en' } : {}),
       }).finally(() => host.reading?.(false));
@@ -283,7 +285,7 @@ export function startFill(host) {
   }
 
   /* The map's entries for a side, each with its label and kind. */
-  const entriesFor = (info, side) => withSide(info.map, side).spots.map(s => {
+  const entriesFor = (info, side) => withSide(info.map, side, info.spots).spots.map(s => {
     const at = info.lookup[s.id];
     // a part of a date («a __ de ____ de 20__»): the parts on one line are asked as one date
     const part = at?.spot?.part ? { part: at.spot.part, sep: at.spot.sep, century: at.spot.century, run: `${at.pageIndex}:${Math.round(at.spot.y)}` } : {};
@@ -299,7 +301,7 @@ export function startFill(host) {
   /* Which spots are the person's by the map: keep(page, spot) for the spots of findSpots, extra(next) for the blanks the map gives to
      the person without a key, and keys, the details those need. A value never goes where the label names another detail. */
   function mineIn(info, side) {
-    const byId = new Map(withSide(info.map, side).spots.map(s => [s.id, s]));
+    const byId = new Map(withSide(info.map, side, info.spots).spots.map(s => [s.id, s]));
     const keep = (page, spot) => {
       if (spot.key === 'check') return true;
       const entry = byId.get(mapIdOf(info, page, spot));
@@ -380,7 +382,7 @@ export function startFill(host) {
     if (!info || !isReal()) return false;
     const doc = host.doc();
     const side = doc.fieldSide || '';
-    const map = withSide(info.map, side);
+    const map = withSide(info.map, side, info.spots);
     const roles = needsSide(map) && !side ? (map.parties.filter(p => p.role !== 'otra parte').length >= 2 ? map.parties.map(p => p.role).filter(r => r !== 'otra parte') : openParties(map)) : [];
     guided = info;
     guidedDoc = doc;
@@ -1023,8 +1025,10 @@ export function startFill(host) {
       const fills = doc.fills?.[page.id] ?? [];
       const edits = doc.pdfEdits?.[page.id] ?? [];
       if (!page.src || (!fills.length && !edits.length)) return;
+      const live = fills.filter(f => !underEdit(f, edits));
       view.decorate(sheet, pageGeometry(page), {
-        fills: fills.filter(f => !underEdit(f, edits)).map(f => fitFill(shifted(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f), textWidth)), edits, refit: f => fitFill(f, textWidth),
+        fills: live.map(f => fitFill(shifted(doc.skipped?.includes(f.key) && isBlank(f.value) ? { ...f, skipped: true } : f), textWidth)), edits, refit: f => fitFill(f, textWidth),
+        lines: lineLayouts(live, textWidth),
         hooks: {
           input(spot, value) {
             const mine = host.doc().fills?.[page.id]?.find(f => f.id === spot.id);

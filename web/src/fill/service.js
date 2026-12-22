@@ -151,6 +151,7 @@ export function fitFill(fill, measure) {
   if (isBlank(fill.value) || fill.key === CHECK_KEY || (fill.kind !== 'gap' && fill.kind !== 'field' && !BLANK_KINDS.includes(fill.kind))) return fill;
   const full = fill.full ?? fill.size;
   if (BLANK_KINDS.includes(fill.kind)) return { ...fill, ...fitInBlank(fill, full, measure), full };
+  if (fill.line) return { ...fill, size: full, lines: [fill.value], lift: 0, cut: false, full };
   if (fill.kind === 'field') {
     const width = fill.w - 4;
     const fits = Math.min(full, oneLineSize(fill.value, full, width, measure));
@@ -177,8 +178,9 @@ const MAX_GAP = 250;
 const MARGIN = 36;
 const ASCENT = 1;
 const DESCENT = 0.2;
-const FILLER = /^[\s_.…-]{2,}$/;
-const LABEL_LINE = /^(.*?)\s*:?\s*([_.…-]{2,})?\s*$/;
+/* A blank written with characters: two underscores, three dots or dashes, an ellipsis. «PRIMERO.-» and «1.-» end in punctuation, no blank. */
+const FILLER = /^(?=.*(?:_{2}|\.{3}|…|-{3}))[\s_.…-]{2,}$/;
+const LABEL_LINE = /^(.*?)\s*:?\s*((?:_{2}|\.{3}|…|-{3})[_.…-]*)?\s*$/;
 
 export const normalize = text => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[\s/_.-]+/g, ' ').trim();
 const isBlank = value => typeof value !== 'string' || !value.trim();
@@ -241,8 +243,9 @@ function lineSegments(items) {
       const last = segs.at(-1);
       if (last && it.x - last.x2 < 0.3 * it.size) {
         const space = last.str.endsWith(' ') || it.str.startsWith(' ') || it.x - last.x2 < 0.1 * it.size ? '' : ' ';
+        last.parts.push({ at: last.str.length + space.length, str: it.str, x: it.x, w: it.w });
         Object.assign(last, { str: last.str + space + it.str, x2: it.x + it.w, w: it.x + it.w - last.x });
-      } else segs.push({ str: it.str, x: it.x, x2: it.x + it.w, w: it.w, y: it.y, size: it.size });
+      } else segs.push({ str: it.str, x: it.x, x2: it.x + it.w, w: it.w, y: it.y, size: it.size, font: it.font, parts: [{ at: 0, str: it.str, x: it.x, w: it.w }] });
     }
     return segs;
   });
@@ -271,16 +274,204 @@ function roomOf(rect, base, size, items, page) {
   return { top: Math.max(top, base + ASCENT * size), bottom: Math.min(bottom, base - DESCENT * size) };
 }
 
-/* Gaps next to a known label. blanksOnly: only the ones drawn with underscores or dots (a page with form fields). skip: segments that are a date already. */
-function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } = {}) {
+/* Blanks inside a line of a contract («D./D.ª ______, con DNI/NIE ______, y domicilio en ______,», «ARRENDATARIO/A: ______
+   (DNI/NIE ____)»): a run of underscores, of six dots or more, or of two ellipses or more. */
+const RUN = /_{3,}|\.{6,}|…{2,}[.…]*/g;
+/* Titles that stand for a person's name before its blank: «D.», «Dña.», «D./D.ª», «D. / Dña», «Don/Doña», «Sr./Sra.», «Mr./Ms.». */
+const NAME_TITLES = new Set(['d', 'da', 'dna', 'dd', 'dda', 'ddna', 'ddona', 'don', 'dona', 'dondona', 'sr', 'sra', 'srsra', 'srta', 'mr', 'mrs', 'ms', 'mrms', 'mrmrs', 'mrmrsms']);
+const ROLE = '(?:arrendador|arrendadora|arrendatario|arrendataria|vendedor|vendedora|comprador|compradora|propietario|propietaria|inquilino|inquilina|trabajador|trabajadora|cliente|clienta|profesional|prestador|prestadora|avalista|fiador|fiadora|cedente|cesionario|cesionaria|otorgante|representante|autorizante|solicitante|landlord|tenant|buyer|seller|owner|employer|employee|contractor|client|consultant|guarantor)';
+/* A party with a colon before a blank names that party: «ARRENDATARIO/A:», «AVALISTA/FIADOR/A (opcional):», «Landlord:». */
+const PARTY_LABEL = new RegExp(`^(?:(?:el|la|the) )?${ROLE}(?: (?:a|o|es|as|s))?(?: (?:(?:y|o|and|or) )?${ROLE}(?: (?:a|o))?)*$`);
+const CONNECTOR = /^(?:y|e|con|en|de|del|el|la|su|provisto de|provista de|provisto|provista|titular del?|portador del?|and|with|of|the|at|in)\s+/;
+const DNI_TAIL = /\b(?:dni|nie|nif|pasaporte|passport)(?: (?:nie|nif|pasaporte))*(?: (?:n|no|num|numero|number))?$/;
+const ADDRESS_LABEL = /^(?:domicilio|direccion)(?: (?:habitual|actual|postal|completo|completa|a efectos de notificaciones?|para notificaciones|de notificaciones))?(?: en)?$|^(?:domiciliad[oa]|vecin[oa]|residente) (?:en|de)$|^(?:residing at|address)$/;
+
+/* The detail the words right before a blank inside a line name, or TEXT_KEY: a title («D./D.ª», «Don», «Sr.») is a name, and so
+   is a party with a colon («ARRENDATARIO/A:»); «con DNI/NIE», «y domicilio a efectos de notificaciones en» and «correo electrónico»
+   name the DNI, the address and the email, whoever's they are (the field map says whose). null when the words are no label. */
+export function inlineKey(label, colon = false) {
+  let n = normalize(label).replace(/[ºª°]/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  while (CONNECTOR.test(n)) n = n.replace(CONNECTOR, '');
+  if (!/\p{L}/u.test(n)) return null;
+  if (NAME_TITLES.has(n.replace(/ /g, ''))) return 'name';
+  if (colon && PARTY_LABEL.test(n)) return 'name';
+  const key = classify(n);
+  if (isKey(key)) return key;
+  if (DNI_TAIL.test(n)) return 'dni';
+  if (ADDRESS_LABEL.test(n)) return 'address';
+  return TEXT_KEY;
+}
+
+/* The label of a blank inside a line, from the text before it: the clause after the last comma, semicolon or open bracket (a note
+   in brackets is left out), its last words. colon: the clause ends in «:». A note in brackets right after the blank names it when the
+   words before do not («between ______ (name of tenant)»). */
+function clauseBefore(before, after = '') {
+  const clause = before.replace(/\([^()]*\)/g, ' ').split(/[(,;]|\.\s+(?=\p{Lu}\p{Ll}{2,})/u).at(-1) ?? '';
+  const colon = /:\s*$/.test(clause);
+  const label = clause.replace(/[:\s]+$/, '').replace(/^[\s.)\]]+/, '').split(/\s+/).slice(-7).join(' ');
+  const note = after.match(/^\s*\(([^()]{3,60})\)/)?.[1]?.trim();
+  return { label: note && inlineKey(label, colon) === TEXT_KEY ? note : label, colon };
+}
+
+/* The spots of a line's segment with blanks inside it (not only one at its end): one per run, labelled by the words before it. */
+function inlineSpots(seg, prevTail, measure) {
+  const runs = [...seg.str.matchAll(RUN)];
+  if (!runs.length) return null;
+  const last = runs.at(-1);
+  if (runs.length === 1 && !seg.str.slice(last.index + last[0].length).trim()) return null; // «Nombre: ____»: a gap of gapSpots
+  return runs.map((run, r) => {
+    const from = r ? runs[r - 1].index + runs[r - 1][0].length : 0;
+    let before = seg.str.slice(from, run.index);
+    // a blank that opens a line takes the end of the line above as its label («… domicilio ______, contacto» / «______.»)
+    if (!r && !before.trim() && prevTail) before = prevTail;
+    const after = seg.str.slice(run.index + run[0].length, runs[r + 1]?.index ?? seg.str.length);
+    const { label: words, colon } = clauseBefore(before, after);
+    const label = /^en$/i.test(words.trim()) ? 'Lugar' : words; // «En ______, a …»: the place where it is signed
+    const key = (label.match(/\p{L}/gu) ?? []).length >= 2 && !SIGN_LABEL.test(label) ? inlineKey(label, colon) : null; // «D./D.ª» has no two letters in a row
+    const x0 = seg.x + offsetIn(seg, run.index, measure) + 1;
+    const x1 = seg.x + offsetIn(seg, run.index + run[0].length, measure) - 1;
+    return key && x1 - x0 >= 8 ? { key, label, x0, x1 } : null;
+  }).filter(Boolean);
+}
+
+/* Placeholders of a template, written where the value goes: «D/Dña [Nombre y apellidos del vendedor]», «con DNI [DNI]», «En [ciudad]
+   a [día/mes/año]», «<Nombre del acreedor>», «[insert name of tenant]». A spot over the placeholder, with cover: the value hides it.
+   The key comes from the placeholder's words, else from the words before it («D/Dña [..]» is a name, «domicilio en [..]» an address). */
+const PLACEHOLDER = /\[([^[\]]{2,80})\]|<([^<>]{2,60})>/g;
+const DATE_PLACEHOLDER = /\b(?:fecha|d[ií]a\s*\/\s*mes|dd\s*\/\s*mm|date)\b/i;
+function placeholderSpots(lines, items, page, { skip = new Set(), measure } = {}) {
   const out = [];
   for (const segs of lines) {
+    for (const seg of segs) {
+      if (skip.has(seg)) continue;
+      const found = [];
+      let from = 0;
+      for (const m of seg.str.matchAll(PLACEHOLDER)) {
+        const before = seg.str.slice(from, m.index);
+        from = m.index + m[0].length;
+        const words = (m[1] ?? m[2]).trim().replace(/^(?:insert|insertar|introducir|indicar|escribir|poner|enter)\s+/i, '');
+        if ((words.match(/\p{L}/gu) ?? []).length < 2) continue; // «[ ]», «[x]», «[1]»
+        let key = DATE_PLACEHOLDER.test(words) ? DATE_KEY : inlineKey(words);
+        if (!isKey(key)) {
+          const { label, colon } = clauseBefore(before);
+          const byWords = (label.match(/\p{L}/gu) ?? []).length >= 2 ? inlineKey(label, colon) : null;
+          if (isKey(byWords) && byWords !== DATE_KEY) key = byWords;
+        }
+        const x0 = seg.x + offsetIn(seg, m.index, measure);
+        const x1 = seg.x + offsetIn(seg, m.index + m[0].length, measure);
+        if (x1 - x0 >= 6) found.push({ m, words, key: key || TEXT_KEY, x0, x1 });
+      }
+      if (!found.length) continue;
+      // the rest of the line from the first placeholder: the text between them is drawn again after the values (layLine)
+      const at = i => seg.x + offsetIn(seg, i, measure);
+      const pieces = [];
+      let i = found[0].m.index;
+      found.forEach((f, slot) => {
+        if (f.m.index > i) pieces.push({ text: seg.str.slice(i, f.m.index), w: at(f.m.index) - at(i) });
+        pieces.push({ slot, text: f.m[0], w: f.x1 - f.x0 });
+        i = f.m.index + f.m[0].length;
+      });
+      if (i < seg.str.length) pieces.push({ text: seg.str.slice(i), w: seg.x2 - at(i) });
+      const line = { id: `line:${Math.round(found[0].x0)}:${Math.round(seg.y)}`, x: found[0].x0, x2: seg.x2, base: seg.y, size: seg.size, right: Math.max(seg.x2, page.w - MARGIN), pieces, ...(seg.font ? { font: seg.font } : {}) };
+      found.forEach((f, slot) => {
+        const rect = { x: f.x0, y: seg.y - DESCENT * seg.size, w: f.x1 - f.x0, h: (ASCENT + DESCENT) * seg.size };
+        out.push({ ...spot('gap', f.key, rect, seg.size, seg.y), room: roomOf(rect, seg.y, seg.size, items, page), label: f.key === TEXT_KEY ? f.words : normalize(f.words), line, slot, ...(f.key === DATE_KEY ? { lang: dateLang(f.words) } : {}) });
+      });
+    }
+  }
+  return out;
+}
+
+/* The smallest a line with placeholders is drawn, in parts of its size, when its values make it longer than the room to the margin. */
+const MIN_LINE_SCALE = 0.7;
+
+/* A line of a template with its placeholders filled («con DNI [DNI] y con domicilio en [Calle y número].»): the printed rest of the
+   line is covered and drawn again after each value, so a value longer than its placeholder keeps its size. values: the value of
+   each placeholder, by slot (blank: its placeholder stays). { size, cover, pieces: [{ text, x, w, slot?, filled }] }, or null when
+   no placeholder of the line has a value. A line longer than the room to the margin is drawn smaller, down to MIN_LINE_SCALE. */
+export function layLine(line, values, measure = (t, size) => String(t).length * size * 0.5) {
+  const filled = slot => slot !== undefined && !isBlank(values[slot]);
+  if (!line.pieces.some(p => filled(p.slot))) return null;
+  const width = p => (filled(p.slot) ? measure(values[p.slot].trim(), line.size) + 2 : p.w);
+  const total = line.pieces.reduce((n, p) => n + width(p), 0);
+  const room = line.right - line.x;
+  const k = total > room ? Math.max(MIN_LINE_SCALE, room / total) : 1;
+  let x = line.x;
+  const pieces = line.pieces.map(p => {
+    const out = { ...p, text: filled(p.slot) ? values[p.slot].trim() : p.text, x, w: width(p) * k, filled: filled(p.slot) };
+    x += out.w;
+    return out;
+  });
+  return { size: line.size * k, cover: coverBox({ x: line.x, y: line.base, w: line.x2 - line.x, size: line.size }), pieces };
+}
+
+/* The lines with placeholders of a page's fills, laid out: { marks: covers and the printed text drawn again, at: { fill id:
+   { x, w, size, base } } where each placeholder's value goes }. */
+export function lineLayouts(fills, measure) {
+  const byLine = new Map();
+  for (const f of fills) if (f.line) (byLine.has(f.line.id) ? byLine.get(f.line.id) : byLine.set(f.line.id, { line: f.line, fills: [] }).get(f.line.id)).fills.push(f);
+  const marks = [];
+  const at = {};
+  for (const { line, fills: mine } of byLine.values()) {
+    const values = [];
+    for (const f of mine) values[f.slot] = f.value;
+    const laid = layLine(line, values, measure);
+    if (!laid) continue;
+    marks.push({ kind: 'cover', ...laid.cover });
+    for (const p of laid.pieces) {
+      if (p.slot !== undefined) {
+        const f = mine.find(x => x.slot === p.slot);
+        if (f) at[f.id] = { x: p.x, w: p.w, size: laid.size, base: line.base };
+        if (f && !isBlank(f.value)) continue;
+      }
+      if (p.text.trim()) marks.push({ kind: 'text', x: p.x, y: line.base, w: p.w, size: laid.size, text: p.text, ...(line.font ? { font: line.font } : {}) });
+    }
+  }
+  return { marks, at };
+}
+
+/* The line of underscores or dots right above a label that starts under it, alone on its row or with other lines only
+   («_______    _______» over «Tenant's Signature    Date»). null when there is none. */
+function lineOver(lines, seg) {
+  for (const row of lines) {
+    const dy = row[0].y - seg.y;
+    if (dy < 0.5 * seg.size || dy > 2.2 * seg.size) continue;
+    const line = row.find(s => FILLER.test(s.str) && s.x <= seg.x + 6 && s.x2 >= seg.x + Math.min(seg.w, 20));
+    if (line && row.every(s => FILLER.test(s.str))) return line;
+  }
+  return null;
+}
+
+/* Gaps next to a known label. blanksOnly: only the ones drawn with underscores or dots (a page with form fields). skip: segments that are a date already. */
+function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set(), measure } = {}) {
+  const out = [];
+  let prevTail = '';
+  for (const segs of lines) {
+    const tail = prevTail;
+    prevTail = /[.:;]\s*$|[_.…]{3,}\s*[,.;]?\s*$/.test(segs.at(-1)?.str ?? '') ? '' : (segs.at(-1)?.str ?? '');
     segs.forEach((seg, i) => {
       if (skip.has(seg)) return;
+      const inline = inlineSpots(seg, i ? '' : tail, measure);
+      if (inline) {
+        for (const s of inline) {
+          const rect = { x: s.x0, y: seg.y - DESCENT * seg.size, w: s.x1 - s.x0, h: (ASCENT + DESCENT) * seg.size };
+          out.push({ ...spot('gap', s.key, rect, seg.size, seg.y), room: roomOf(rect, seg.y, seg.size, items, page), label: s.key === TEXT_KEY ? s.label : normalize(s.label), ...(s.key === DATE_KEY ? { lang: dateLang(s.label) } : {}) });
+        }
+        return;
+      }
       const m = seg.str.match(LABEL_LINE);
       let key = m && classify(m[1]);
+      const blankAfter = m && (m[2] || (segs[i + 1] && FILLER.test(segs[i + 1].str)));
+      // a title or a party before its blank («D./D.ª ______», «ARRENDATARIO/A: ______», «con DNI ______»), or before the room
+      // a drawn line leaves on the line («D./D.ª [line], con DNI/NIE [line], y»)
+      let byWords = false;
+      if (!isKey(key) && m) {
+        const { label, colon } = clauseBefore(`${m[1]}${/:\s*(?:[_.…-]{2,})?\s*$/.test(seg.str) ? ':' : ''}`);
+        const words = inlineKey(label, colon);
+        if (isKey(words) && (blankAfter || (!blanksOnly && segs[i + 1] && segs[i + 1].x - seg.x2 - 8 >= MIN_GAP))) { key = words; byWords = label; }
+      }
       // a labelled blank of something else («Matrícula: ____», «Concepto: ____»): a spot of free text, asked by its label in the chat
-      const other = !isKey(key) && m && (m[2] || (segs[i + 1] && FILLER.test(segs[i + 1].str))) && /\p{L}{2,}/u.test(m[1]) && !SIGN_LABEL.test(m[1]);
+      const other = !isKey(key) && blankAfter && /\p{L}{2,}/u.test(m[1]) && !SIGN_LABEL.test(m[1]);
       if (other) key = TEXT_KEY;
       else if (!isKey(key)) return;
       const next = segs[i + 1];
@@ -289,7 +480,7 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
       const extra = key === DATE_KEY ? { lang: dateLang(m[1]) } : {};
       const at = (x0, x1, base) => {
         const rect = { x: x0, y: base - DESCENT * size, w: x1 - x0, h: (ASCENT + DESCENT) * size };
-        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: other ? m[1].trim() : normalize(m[1]), ...extra });
+        out.push({ ...spot('gap', key, rect, size, base), room: roomOf(rect, base, size, items, page), label: other ? m[1].trim() : normalize(byWords || m[1]), ...extra });
       };
       if (m[2]) {
         const trimmed = seg.str.replace(/\s+$/, '').length;
@@ -297,10 +488,14 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set() } =
         return at(seg.x + (trimmed - m[2].length) * charW + 2, seg.x + trimmed * charW, seg.y);
       }
       if (next && FILLER.test(next.str)) return at(next.x, next.x2, seg.y);
+      // a label under its line («_______ / Date», the foot of a signature block): the value goes on the line above
+      const over = !other && lineOver(lines, seg);
+      if (over) return at(over.x + 2, over.x2, over.y);
       if (blanksOnly || other) return;
       const x0 = seg.x2 + 4;
       const limit = next ? next.x - 4 : page.w - MARGIN;
       if (limit - x0 >= MIN_GAP) return at(x0, Math.min(limit, x0 + MAX_GAP), seg.y);
+      if (byWords) return; // a title or a party is a label only with its blank on its line
       // no room on the line: the gap goes below the label, if nothing is there
       const base = seg.y - 1.6 * size;
       const rect = { x: seg.x, y: base - DESCENT * size, w: Math.min(MAX_GAP, page.w - MARGIN - seg.x), h: (ASCENT + DESCENT) * size };
@@ -365,7 +560,9 @@ function fieldSpots(fields, lines) {
     const byName = classify(f.name);
     const byLabel = label ? classify(label.str.match(LABEL_LINE)?.[1] ?? '') : null;
     if (byName === OTHER || byLabel === OTHER) continue;
-    const key = isKey(byName) ? byName : isKey(byLabel) ? byLabel : null;
+    // a title or the end of a sentence as the label («D./Dª. [field] , DNI/NIE/Pasaporte [field]»)
+    const byWords = label && !isKey(byLabel) ? inlineKey(clauseBefore(label.str).label, /:\s*$/.test(label.str)) : null;
+    const key = isKey(byName) ? byName : isKey(byLabel) ? byLabel : isKey(byWords) && byWords !== DATE_KEY ? byWords : null;
     if (!key) continue;
     const size = Math.min(11, Math.max(7, f.h * 0.55));
     const s = spot('field', key, { x: f.x, y: f.y, w: f.w, h: f.h }, size, f.y + (f.h - size) / 2 + 0.22 * size, f.name);
@@ -408,10 +605,13 @@ const OTHER_DATE = /\b(nacimiento|caducidad|expedicion|vencimiento|validez|inici
 const PARTS = ['day', 'month', 'year'];
 const plain = text => { const p = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return p.length === text.length ? p : text.toLowerCase(); };
 
-/* Where character i of a segment starts, in points from its left: by the font's widths when measure is given, else by its share of the characters. */
+/* Where the character i of a segment starts, in points from its left: in the text item it falls in (a placeholder in red is an item
+   of its own), by the widths of the characters before it in that item. */
 const offsetIn = (seg, i, measure) => {
-  const whole = measure?.(seg.str, seg.size);
-  return whole ? seg.w * measure(seg.str.slice(0, i), seg.size) / whole : seg.w * i / seg.str.length;
+  const part = seg.parts?.findLast(p => p.at <= i) ?? { at: 0, str: seg.str, x: seg.x, w: seg.w };
+  const local = Math.min(i - part.at, part.str.length);
+  const whole = measure?.(part.str, seg.size);
+  return part.x - seg.x + (whole ? part.w * measure(part.str.slice(0, local), seg.size) / whole : part.w * local / part.str.length);
 };
 
 /* The blanks of a date in the text, one spot per part: «a __ de ____ de ____», «Fecha: __ / __ / 2026», «this __ day of ____», or «__ / __ / ____» at the start of a line.
@@ -420,27 +620,51 @@ function dateSpots(lines, measure) {
   const out = [];
   const used = new Set();
   for (const segs of lines) {
-    segs.forEach((seg, i) => {
-      const text = plain(seg.str);
-      const before = plain(segs.slice(0, i).map(s => s.str).join(' '));
-      for (const g of text.matchAll(DATE_GROUP)) {
-        const lead = `${before} ${text.slice(0, g.index)}`;
-        const sep = /[/-]/.test(g[0].replace(new RegExp(BLANK, 'g'), ' ')) ? 'num' : /\bof\b/.test(g[0]) ? 'of' : 'de';
-        if (OTHER_DATE.test(lead) || !(DATE_INTRO.test(lead) || (sep === 'num' && !lead.trim()))) continue;
-        const tokens = [...g[0].matchAll(DATE_TOKEN)].slice(0, PARTS.length);
-        tokens.forEach((t, k) => {
-          const century = /^\d{2}\D/.test(t[0]) ? 2 : 0; // «20___»: only the blank after the «20» is filled, with the last two digits
-          if (!century && /\d/.test(t[0])) return;
-          const x0 = seg.x + offsetIn(seg, g.index + t.index + century, measure);
-          const w = seg.x + offsetIn(seg, g.index + t.index + t[0].length, measure) - x0;
-          const size = seg.size;
-          out.push({ ...spot('gap', DATE_KEY, { x: x0, y: seg.y - DESCENT * size, w, h: (ASCENT + DESCENT) * size }, size, seg.y), part: PARTS[k], sep, ...(century ? { century: true } : {}) });
-        });
-        used.add(seg);
-      }
-    });
+    const { seg, spans } = joinLine(segs);
+    const text = plain(seg.str);
+    for (const g of text.matchAll(DATE_GROUP)) {
+      const lead = text.slice(0, g.index);
+      const sep = /[/-]/.test(g[0].replace(new RegExp(BLANK, 'g'), ' ')) ? 'num' : /\bof\b/.test(g[0]) ? 'of' : 'de';
+      if (OTHER_DATE.test(lead) || !(DATE_INTRO.test(lead) || (sep === 'num' && !lead.trim()))) continue;
+      const tokens = [...g[0].matchAll(DATE_TOKEN)].slice(0, PARTS.length);
+      tokens.forEach((t, k) => {
+        const century = /^\d{2}\D/.test(t[0]) ? 2 : 0; // «20___»: only the blank after the «20» is filled, with the last two digits
+        if (!century && /\d/.test(t[0])) return;
+        const x0 = seg.x + offsetIn(seg, g.index + t.index + century, measure);
+        const w = seg.x + offsetIn(seg, g.index + t.index + t[0].length, measure) - x0;
+        const size = seg.size;
+        out.push({ ...spot('gap', DATE_KEY, { x: x0, y: seg.y - DESCENT * size, w, h: (ASCENT + DESCENT) * size }, size, seg.y), part: PARTS[k], sep, ...(century ? { century: true } : {}) });
+      });
+      for (const [a, b, s] of spans) if (a < g.index + g[0].length && b > g.index) used.add(s);
+    }
   }
   return { spots: out, used };
+}
+
+/* A line as one segment, for the dates: its segments joined with a space, and a gap between two of them wider than a word's space
+   written as a blank, where the blank is only room («En ____, a [room] de [room] de 20__», a form whose day and month are left as
+   space). spans: [start, end, segment] of each segment in the joined text. */
+const GAP_BLANK = '______';
+function joinLine(segs) {
+  if (segs.length === 1) return { seg: segs[0], spans: [[0, segs[0].str.length, segs[0]]] };
+  let str = '';
+  const parts = [];
+  const spans = [];
+  segs.forEach((s, k) => {
+    if (k) {
+      const gap = s.x - segs[k - 1].x2;
+      str += ' ';
+      if (gap >= Math.max(12, 1.2 * s.size)) {
+        parts.push({ at: str.length, str: GAP_BLANK, x: segs[k - 1].x2 + 2, w: gap - 4 });
+        str += `${GAP_BLANK} `;
+      }
+    }
+    const start = str.length;
+    for (const p of s.parts ?? [{ at: 0, str: s.str, x: s.x, w: s.w }]) parts.push({ ...p, at: start + p.at });
+    str += s.str;
+    spans.push([start, str.length, s]);
+  });
+  return { seg: { str, x: segs[0].x, x2: segs.at(-1).x2, w: segs.at(-1).x2 - segs[0].x, y: segs[0].y, size: segs[0].size, parts }, spans };
 }
 
 const BOX = /\[\s?\]|☐|□/g;
@@ -481,7 +705,7 @@ export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, m
   const drawn = blankSpots({ blanks }).filter(s => isKey(s.key));
   const free = s => !fields.some(f => overlaps(s, f));
   const clear = s => !crossesCell(s, cells) && !drawn.some(d => overlaps(s, d));
-  const gaps = opts => gapSpots(lines, text, size, { ...opts, skip }).filter(clear);
+  const gaps = opts => [...gapSpots(lines, text, size, { ...opts, skip, measure }), ...placeholderSpots(lines, text, size, { skip, measure })].filter(clear);
   if (!fields.some(f => f.kind === 'text')) return [...[...gaps({}), ...dates.spots, ...checks, ...drawn].filter(free), ...boxes.spots];
   return [...fieldSpots(fields, lines), ...[...gaps({ blanksOnly: true }), ...dates.spots, ...checks, ...drawn].filter(free), ...boxes.spots];
 }
@@ -656,8 +880,16 @@ export function toMarks(doc, measure) {
   for (const page of doc.pages ?? []) {
     if (!page.src) continue;
     const edits = doc.pdfEdits?.[page.id] ?? [];
-    for (const placed of doc.fills?.[page.id] ?? []) {
-      if (isBlank(placed.value) || underEdit(placed, edits)) continue;
+    const live = (doc.fills?.[page.id] ?? []).filter(f => !underEdit(f, edits));
+    const laid = lineLayouts(live, measure ?? ((t, size) => String(t).length * size * 0.5));
+    laid.marks.forEach(m => add(page.id, m));
+    for (const placed of live) {
+      if (isBlank(placed.value)) continue;
+      if (placed.line) {
+        const at = laid.at[placed.id];
+        if (at) add(page.id, { kind: 'text', x: at.x + 1, y: at.base, size: at.size, text: placed.value.trim() });
+        continue;
+      }
       const fill = placed.kind === 'field' ? placed : shifted(placed);
       if (fill.kind === 'field') (marks.fields[page.src] ||= {})[fill.name] = fill.value;
       else {

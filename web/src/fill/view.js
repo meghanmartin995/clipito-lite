@@ -306,8 +306,25 @@ export function createFillView(host, root = document) {
   }
 
   /* Draws the fills and the edits of one page over its sheet. geo: { w, h, rot }. hooks.input(fill, value) tells a typed value. */
-  function decorate(sheet, geo, { fills, edits, hooks, refit }) {
+  function decorate(sheet, geo, { fills, edits, hooks, refit, lines = { marks: [], at: {} } }) {
     const layer = layerOf(sheet);
+    // the lines of a template with placeholders filled: the printed rest of the line covered and drawn again after each value
+    for (const mark of lines.marks) {
+      if (mark.kind === 'cover') {
+        const cover = root.createElement('div');
+        cover.className = 'cover';
+        Object.assign(cover.style, boxStyle(mark, geo));
+        layer.append(cover);
+        continue;
+      }
+      const family = EDIT_FONTS[mark.font] ?? EDIT_FONTS['sans-serif'];
+      const text = root.createElement('span');
+      text.className = 'edited relaid';
+      text.textContent = mark.text;
+      text.style.fontFamily = family;
+      Object.assign(text.style, boxStyle({ x: mark.x, y: mark.y - (1 - baselineIn(family)) * mark.size, w: mark.w ?? mark.text.length * mark.size * 0.5, h: mark.size }, geo, mark.size));
+      layer.append(text);
+    }
     for (const edit of edits) {
       const family = EDIT_FONTS[edit.font] ?? EDIT_FONTS['sans-serif'];
       // a box one size tall (line-height 1) placed so the font's baseline is the original's
@@ -326,7 +343,9 @@ export function createFillView(host, root = document) {
       layer.append(cover, text);
     }
     for (const placed of fills) {
-      let fill = placed;
+      const laid = lines.at[placed.id];
+      // a placeholder's value goes where its line was laid out again
+      let fill = laid ? { ...placed, x: laid.x, w: laid.w + 2, size: laid.size, full: laid.size, base: laid.base, y: laid.base - 0.2 * laid.size, h: 1.2 * laid.size } : placed;
       const span = root.createElement('span');
       span.className = `blank fillspot${fill.value || fill.theirs || fill.skipped ? '' : ' missing'}`;
       span.dataset.k = fill.key;
@@ -441,7 +460,7 @@ export function createFillView(host, root = document) {
      api: { idle(), begin(sheetIndex, item) -> { text } | null, commit(sheetIndex, item, text) } */
   function bindTextEditing(api) {
     root.addEventListener('click', e => {
-      const span = e.target.closest?.('#pages .pdftext span[data-item], #pages .filllayer .edited');
+      const span = e.target.closest?.('#pages .pdftext span[data-item], #pages .filllayer .edited:not(.relaid)');
       if (!span || e.detail > 1 || span.hasAttribute('contenteditable') || String(root.getSelection?.() ?? '') || !api.idle()) return;
       const sheetIndex = [...root.querySelectorAll('#pages .sheet')].indexOf(span.closest('.sheet'));
       const item = Number(span.dataset.item);

@@ -112,6 +112,32 @@ export const mapPages = (pages, masked = t => t) => pages.map(({ n, items }) => 
   page: n, lines: textLines(items).slice(0, 200).map(l => ({ y: Math.round(l.y), text: masked(l.text).slice(0, 300) })),
 }));
 
+/* The most the map reads: the API takes 150 spots and a document of 24.000 characters (MAX_SPOTS, MAX_FIELD_DOCUMENT_CHARS), with
+   the text it writes around each line and each spot. */
+export const MAX_MAP_SPOTS = 150;
+const MAX_MAP_CHARS = 21000;
+const LINE_COST = 10;
+const SPOT_COST = 200;
+
+/* The pages and spots of a long document cut to what the map reads (a W-9 or a 20-page contract was refused whole): the first 150
+   spots, their labels and titles shorter when they alone are too long, and of the lines, the ones nearest a spot first, in their
+   order on the page. A document that fits goes as it is. */
+export function fitForMap(pages, spots) {
+  let sent = spots.slice(0, MAX_MAP_SPOTS);
+  const spotChars = list => list.reduce((n, s) => n + SPOT_COST + (s.label?.length ?? 0) + (s.heading?.length ?? 0), 0);
+  if (spotChars(sent) > MAX_MAP_CHARS / 2) sent = sent.map(s => ({ ...s, label: (s.label ?? '').slice(0, 60), heading: (s.heading ?? '').slice(0, 40) }));
+  let room = MAX_MAP_CHARS - spotChars(sent);
+  const all = pages.flatMap((p, pi) => p.lines.map((l, li) => ({ pi, li, cost: l.text.length + LINE_COST, far: Math.min(...sent.filter(s => s.page === p.page).map(s => Math.abs(l.y - (s.y + s.h / 2))), 1e6 + pi) })));
+  if (all.reduce((n, l) => n + l.cost, 0) <= room) return { pages, spots: sent };
+  const keep = new Set();
+  for (const l of [...all].sort((a, b) => a.far - b.far)) {
+    if (l.cost > room) continue;
+    room -= l.cost;
+    keep.add(`${l.pi}:${l.li}`);
+  }
+  return { pages: pages.map((p, pi) => ({ ...p, lines: p.lines.filter((_, li) => keep.has(`${pi}:${li}`)) })), spots: sent };
+}
+
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* The text with each of the person's saved details as its {{key}} marker, longest first, case and spacing aside: the map reads
@@ -246,15 +272,36 @@ export const openParties = map => [...new Set(map.spots.filter(s => s.owner === 
 
 /* Owners once the person's side is known (side: a role of the map, or ''): spots of that party are the person's, the others are
    the other party's. Without a side, the map's own `me`. */
-export function withSide(map, side) {
+export function withSide(map, side, places = null) {
   const me = side ? spanishRole(side) : map.me; // a side kept before roles lost their article («la clienta») still matches
   if (!me) return map;
-  return {
-    ...map,
-    me,
-    spots: map.spots.map(s => (s.owner === 'me' || s.owner === 'other_party') && s.party
-      ? { ...s, owner: s.party === me ? 'me' : 'other_party' } : s),
-  };
+  const spots = map.spots.map(s => (s.owner === 'me' || s.owner === 'other_party') && s.party
+    ? { ...s, owner: s.party === me ? 'me' : 'other_party' } : s);
+  return { ...map, me, spots: places ? firstOfTwins(spots, places) : spots };
+}
+
+/* A party written twice in a row (two buyers: «D./D.ª ___, con DNI ___» twice under «PARTE COMPRADORA»): the person's details go in
+   the first set only; the next set close below it is the other buyer's, left blank (skip). A set far from the last (a signature
+   block, another page) is the person's again. places: { id: { page, y } } of the map's spots. */
+const TWIN_GAP = 120;
+export function firstOfTwins(entries, places) {
+  const at = e => places[e.id];
+  const mine = entries.filter(e => e.owner === 'me' && DETAIL_FIELDS.includes(e.field) && at(e))
+    .sort((a, b) => at(a).page - at(b).page || at(b).y - at(a).y);
+  const starts = mine.filter((e, i) => e.field === 'name' && mine.slice(i + 1, i + 3).some(x => x.field === 'dni' && at(x).page === at(e).page && at(e).y - at(x).y <= 40));
+  const skip = new Set();
+  starts.forEach((start, k) => {
+    const prev = starts[k - 1];
+    if (!prev || at(prev).page !== at(start).page || at(prev).y - at(start).y > TWIN_GAP) return;
+    const next = starts[k + 1];
+    for (const e of mine) {
+      const p = at(e);
+      if (p.page !== at(start).page || p.y > at(start).y + 2 || at(start).y - p.y > TWIN_GAP / 2) continue;
+      if (next && p.page === at(next).page && p.y <= at(next).y + 2) continue;
+      skip.add(e.id);
+    }
+  });
+  return skip.size ? entries.map(e => (skip.has(e.id) ? { ...e, owner: 'skip' } : e)) : entries;
 }
 
 /* True when the map names two or more parties, some with empty spots, and does not know which one the person is. */
@@ -559,17 +606,26 @@ export function nextQuestion(entries, values, skipped = new Set()) {
   const the = members[0].party ? `${article(role)} ${role}` : role;
   const ofThe = the.replace(/^el /, 'l ');
   let text;
+  // a company has a NIF, not a DNI: «¿NIF de la empresa?»
+  const short = e => (e.field === 'dni' && COMPANY.test(fold(role)) ? 'NIF' : SHORT[e.field]);
   // the blanks of someone who signs for a company or a studio («Actúa en su nombre D./Dña. ___, con DNI ___»): the question is about that person
   const signer = members.some(e => SIGNS_FOR.test(fold(`${e.label ?? ''} ${e.question ?? ''}`)));
   if (group.startsWith('who:') && signer) text = members.length > 1 ? `¿Quién firma por ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién firma por ${the}?` : `¿DNI de quien firma por ${the}?`;
-  else if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(e => SHORT[e.field]))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿DNI de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
-  else if (group.startsWith('contact:')) text = `¿${listOf(members.map(e => SHORT[e.field])).replace(/^./, c => c.toUpperCase())} de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
-  else if (group.startsWith('when:')) text = String(members.find(e => e.question)?.question ?? '').replace(/^¿\s*(d[ií]a|mes|a[nñ]o)\b/i, '¿Fecha').replace(/^(?!¿Fecha).*$/s, '¿Fecha?');
+  else if (group.startsWith('who:')) text = members.length > 1 ? `¿Quién es ${the}? (${listOf(members.map(short))})` : members[0].field === 'name' ? `¿Quién es ${the}?` : `¿${short(members[0])} de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
+  else if (group.startsWith('contact:')) text = `¿${listOf(members.map(short)).replace(/^./, c => c.toUpperCase())} de${ofThe.startsWith('l ') ? ofThe : ` ${ofThe}`}?`;
+  else if (group.startsWith('when:')) text = String(members.find(e => e.question)?.question ?? '').replace(/^¿\s*(d[ií]a|mes|a[nñ]o)\b/i, '¿Fecha').replace(/^¿Fecha (?:de la |del |de )fecha\b/i, '¿Fecha').replace(/^(?!¿Fecha).*$/s, '¿Fecha?');
   else if (group === 'dates') text = members.length > 1 ? '¿Fechas de entrada y salida?' : members[0].field === 'checkout' ? '¿Fecha de salida?' : '¿Fecha de entrada?';
+  // a price that is not a night's (the rent of a lease, the price of a sale) is asked with the map's words
+  else if (members[0].field === 'price' && !/noche|night/i.test(`${members[0].label ?? ''} ${members[0].question ?? ''}`)) text = members[0].question || '¿Precio?';
+  // an amount the document asks more than once (deposits A and B, the price and the rest) is asked with the map's words, never «¿Depósito?» three times
+  else if (['total', 'deposit', 'count', 'nights'].includes(members[0].field) && members[0].question && entries.filter(e => e.field === members[0].field).length > 1) text = members[0].question;
+  // a detail that is nobody's (the address of the flat being sold) is asked with the map's words, not as someone's «¿Domicilio?»
+  else if (members[0].owner === 'booking' && DETAIL_FIELDS.includes(members[0].field) && members[0].question) text = members[0].question;
   else text = OWN_QUESTION.includes(members[0].field) ? members[0].question || defaultQuestion(members[0]) : defaultQuestion(members[0]);
   return { text, ids: members.map(e => e.id), group };
 }
 
+const COMPANY = /\b(empresa|sociedad|entidad|compania|company|employer|empleador|empleadora|asociacion|fundacion|ayuntamiento)\b/;
 const SIGNS_FOR = /\b(en (su )?nombre|en representacion|representad|representante|actua|apoderad|on behalf|represent)/;
 
 /* The fields whose question comes from the map: for the others the type says what to ask, the same words on every run. */
@@ -584,8 +640,12 @@ const DEFAULT_QUESTIONS = {
 export function defaultQuestion(entry) {
   if (entry.field !== 'text') return DEFAULT_QUESTIONS[entry.field];
   const label = String(entry.label ?? '').replace(/[:.\s]+$/, '').trim();
-  return label ? `¿${label.charAt(0).toUpperCase()}${label.slice(1, 90)}?` : '¿Qué pongo aquí?';
+  if (!label) return '¿Qué pongo aquí?';
+  // words of a sentence before its blank («distribuidos en», «de la tesis doctoral titulada»): asked with the blank after them
+  if (FRAGMENT.test(label)) return `¿Qué va en «${label.slice(-80)} …»?`;
+  return `¿${label.charAt(0).toUpperCase()}${label.slice(1, 90)}?`;
 }
+const FRAGMENT = /^\p{Ll}|\s(?:en|de|del|la|el|los|las|a|al|con|por|para|que|y|o|su|sus|titulad[oa]|denominad[oa]|of|in|at|by|for|the|and|to|as|on)$/u;
 
 /* The values one answer gives every entry of the question asked: an answer to «¿Domicilio, correo y teléfono?» that names one address
    fills every address the question asked for, so none of them is asked again. { id: value } for the empty ones. */

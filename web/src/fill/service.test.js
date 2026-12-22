@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readDate, longDate,
   LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills, shifted,
-  replaceMatches, toMarks, underEdit, updateFills, validId,
+  layLine, replaceMatches, toMarks, underEdit, updateFills, validId,
 } from './service.js';
 
 const item = (str, x, y, w = str.length * 5, size = 10) => ({ str, x, y, w, h: size, size });
@@ -75,6 +75,163 @@ describe('gaps next to a label', () => {
 
   test('empty texts are ignored', () => {
     expect(findSpots({ text: [{ str: '', x: 60, y: 600, w: 0, h: 0, size: 11 }, item(' ', 10, 10, 0)] })).toEqual([]);
+  });
+});
+
+/* The party lines of real contracts found online (22 Dec): their blanks sit inside the sentence, not at the end of a line. */
+describe('blanks inside a line', () => {
+  const labelled = spots => spots.map(s => [s.key, s.label]);
+
+  test('«ARRENDATARIO/A: ____ (DNI/NIE ____),»: the party with a colon is a name, the bracket a DNI', () => {
+    const spots = findSpots({ text: [item('ARRENDATARIO/A: __________________ (DNI/NIE ____________),', 60, 600, 380)] });
+    expect(labelled(spots)).toEqual([['name', 'arrendatario a'], ['dni', 'dni nie']]);
+    const [name, dni] = spots;
+    expect(name.x).toBeGreaterThan(60 + 'ARRENDATARIO/A: '.length * 5 - 5);
+    expect(name.x + name.w).toBeLessThan(dni.x);
+    expect(spots.every(s => s.base === 600)).toBe(true);
+  });
+
+  test('«D./D.ª ......, con DNI/NIE ......, y» and «domicilio a efectos de notificaciones en ......,»: name, DNI and address', () => {
+    const text = [
+      item('D./D.ª ................................, con DNI/NIE ..................., y', 60, 600, 460),
+      item('domicilio a efectos de notificaciones en .................................,', 60, 586, 460),
+      item('correo electrónico ......................', 60, 572, 200),
+    ];
+    expect(findSpots({ text }).map(s => s.key)).toEqual(['name', 'dni', 'address', 'email']);
+  });
+
+  test('blanks drawn as lines leave room between the words: «D./D.ª [line], con DNI/NIE [line], y»', () => {
+    const text = [item('D./D.ª', 60, 600, 30), item(', con DNI/NIE', 330, 600, 60), item(', y', 500, 600, 10)];
+    const spots = findSpots({ text });
+    expect(spots.map(s => s.key)).toEqual(['name', 'dni']);
+    expect(spots[0].x).toBeGreaterThan(90);
+    expect(spots[0].x + spots[0].w).toBeLessThan(330);
+    expect(spots[1].x).toBeGreaterThan(390);
+  });
+
+  test('titles in their other spellings are a name: «D. / Dña», «D/Dña», «Don/Doña», «Sr./Sra.»', () => {
+    for (const title of ['D. / Dña', 'D/Dña', 'Don/Doña', 'Sr./Sra.', 'Dña.']) {
+      expect(findSpots({ text: [item(`${title} ____________________, mayor de edad`, 60, 600, 300)] }).map(s => s.key)).toEqual(['name']);
+    }
+  });
+
+  test('a blank of something else inside a line is free text with its words as the label', () => {
+    const spots = findSpots({ text: [item('una superficie de ________ m², distribuidos en ______________.', 60, 600, 400)] });
+    expect(labelled(spots)).toEqual([['text', 'una superficie de'], ['text', 'distribuidos en']]);
+  });
+
+  test('a note in brackets after the blank names it: «between ______ (name of tenant)»', () => {
+    const [spot] = findSpots({ text: [item('and ____________________ (name of tenant), hereinafter', 60, 600, 380)] });
+    expect([spot.key, spot.label]).toEqual(['text', 'name of tenant']);
+  });
+
+  test('a blank that opens a line takes the end of the line above: «… contacto» / «______.»', () => {
+    const text = [item('domicilio ______________________, contacto', 60, 600, 300), item('____________________.', 60, 586, 150)];
+    expect(labelled(findSpots({ text }))).toEqual([['address', 'domicilio'], ['text', 'contacto']]);
+  });
+
+  test('a sentence with no blank and a value after a label stay as they were', () => {
+    const text = [item('De una parte, D. Juan Pérez, con DNI 12345678Z, y domicilio en Calle Mayor 1.', 60, 700, 420)];
+    expect(findSpots({ text })).toEqual([]);
+  });
+});
+
+/* Templates found online write placeholders where the value goes (Mapfre arras, a Harvard NDA, a UK tenancy, an ING mandate). */
+describe('placeholders of a template', () => {
+  test('«D/Dña [..], con DNI [DNI] y con domicilio en [Calle y número]»: name, DNI and address over the placeholders', () => {
+    const str = 'De una parte, D/Dña [Nombre y apellidos del vendedor], mayor de edad, con DNI [DNI] y con domicilio en [Calle y número].';
+    const spots = findSpots({ text: [item(str, 60, 600, str.length * 4)] });
+    expect(spots.map(s => [s.key, Boolean(s.line)])).toEqual([['name', true], ['dni', true], ['address', true]]);
+    const at = text => 60 + str.indexOf(text) * 4;
+    expect(spots[0].x).toBeCloseTo(at('[Nombre'), 0);
+    expect(spots[0].w).toBeCloseTo('[Nombre y apellidos del vendedor]'.length * 4, 0);
+    expect(spots[0].label).toBe('nombre y apellidos del vendedor');
+  });
+
+  test('«En [ciudad] a [día/mes/año]»: a place asked by its words and a date', () => {
+    const spots = findSpots({ text: [item('En [ciudad] a [día/mes/año]', 300, 700, 120)] });
+    expect(spots.map(s => [s.key, s.label])).toEqual([['text', 'ciudad'], ['date', 'dia mes ano']]);
+  });
+
+  test('«<Nombre del acreedor>» and «[insert name of tenant]» are spots; «[ ]», «[x]» and «[1]» are not', () => {
+    const text = [item('Acreedor: <Nombre del acreedor>', 60, 700, 160), item('Tenant: [insert name of tenant]', 60, 680, 160), item('[ ] Sí  [x] No  [1]', 60, 660, 90)];
+    expect(findSpots({ text }).map(s => s.label)).toEqual(['Nombre del acreedor', 'name of tenant']);
+  });
+
+  test('a value longer than its placeholder keeps its size: the rest of the line is covered and drawn again after it', () => {
+    const str = 'con DNI [DNI] y con domicilio en [Calle y número]. En adelante, VENDEDORA.';
+    const width = (t, size) => t.length * size * 0.5;
+    const [, dni, address] = [null, ...findSpots({ text: [{ ...item(str, 60, 600, width(str, 10)), font: 'serif' }], measure: width })];
+    expect([dni.key, address.key]).toEqual(['dni', 'address']);
+    const page = { id: 'p1', src: 'a' };
+    const fills = [{ ...dni, value: '48392716A' }, { ...address, value: 'Calle Mayor 3, 2ºB, 28013 Madrid' }];
+    const marks = toMarks({ pages: [page], fills: { p1: fills } }, width).pages.p1;
+    const [cover, ...texts] = marks;
+    expect(cover.kind).toBe('cover');
+    expect(cover.x).toBeLessThanOrEqual(dni.x);
+    expect(cover.x + cover.w).toBeGreaterThanOrEqual(60 + width(str, 10));
+    const drawn = texts.sort((a, b) => a.x - b.x).map(t => t.text.trim());
+    expect(drawn).toEqual(['48392716A', 'y con domicilio en', 'Calle Mayor 3, 2ºB, 28013 Madrid', '. En adelante, VENDEDORA.']);
+    expect(texts.map(t => [t.size, t.y])).toEqual(texts.map(() => [10, 600]));
+    expect(texts.find(t => t.text.includes('y con')).font).toBe('serif');
+    const value = texts.find(t => t.text === '48392716A');
+    expect(texts.find(t => t.text.includes('y con')).x).toBeGreaterThanOrEqual(value.x + width('48392716A', 10));
+  });
+
+  test('a line with no value is left as printed, and a value never counts as cut', () => {
+    const [spot] = findSpots({ text: [item('con DNI [DNI] y con', 60, 600, 80)] });
+    expect(toMarks({ pages: [{ id: 'p1', src: 'a' }], fills: { p1: [{ ...spot, value: '' }] } }).pages.p1).toBeUndefined();
+    expect(fitFill({ ...spot, value: 'Un valor mucho más largo que el hueco' }, (t, size) => t.length * size * 0.5).cut).toBe(false);
+  });
+
+  test('a line that would pass the margin is drawn smaller, never below 70 %', () => {
+    const line = { id: 'l', x: 60, x2: 80, base: 600, size: 10, right: 80, pieces: [{ slot: 0, text: '[DNI]', w: 25 }, { text: ' y', w: 15 }] };
+    const laid = layLine(line, ['48392716A'], (t, size) => t.length * size * 0.5);
+    expect(laid.size).toBeCloseTo(7, 5);
+    expect(layLine(line, [''], () => 1)).toBeNull();
+  });
+});
+
+/* An Onlygal lease asked «¿PRIMERO?», «¿SEGUNDO?»… for its clause headings (22 Dec). */
+test('a clause heading ending in «.-» is no blank', () => {
+  const text = [item('PRIMERO.-', 60, 700, 45), item('Objeto del contrato', 120, 700, 90), item('2.-', 60, 680, 12), item('Nombre: __', 60, 660, 50)];
+  expect(findSpots({ text }).map(s => s.key)).toEqual(['name']);
+});
+
+/* The Social Security representation form (22 Dec): its fields are labelled «D./Dª.» and «, DNI/NIE/Pasaporte». */
+test('a form field labelled by a title or the end of a sentence', () => {
+  const fields = [{ name: '1.1 Nom_ape', kind: 'text', x: 69, y: 644, w: 300, h: 14, value: '' }, { name: '1.1 Dni_pas', kind: 'text', x: 469, y: 644, w: 78, h: 14, value: '' }];
+  const text = [item('D./Dª.', 40, 647, 27), item(', DNI/NIE/Pasaporte', 375, 647, 92)];
+  expect(findSpots({ fields, text }).filter(s => s.kind === 'field').map(s => [s.name, s.key])).toEqual([['1.1 Nom_ape', 'name'], ['1.1 Dni_pas', 'dni']]);
+});
+
+/* The Alicante representation form (22 Dec): «En ____, a [room] de [room] de 20__», its day and month left as space. */
+test('a date whose day and month are left as room between the words, and the place before it', () => {
+  const text = [item('En ____________, a', 54, 242, 90), item('de', 161, 242, 10), item('de 20__', 260, 242, 34)];
+  const spots = findSpots({ text });
+  expect(spots.filter(s => s.key === 'date').map(s => s.part)).toEqual(['day', 'month', 'year']);
+  const [day, month] = spots.filter(s => s.key === 'date');
+  expect(day.x).toBeGreaterThanOrEqual(144);
+  expect(day.x + day.w).toBeLessThanOrEqual(161);
+  expect(month.x).toBeGreaterThanOrEqual(171);
+  expect(month.x + month.w).toBeLessThanOrEqual(260);
+  expect(spots.filter(s => s.key === 'text').map(s => s.label)).toEqual(['Lugar']);
+});
+
+/* The Florida Bar lease (22 Dec): its dates went beside «Date», a line below the line they belong on. */
+describe('a label under its line', () => {
+  test('«______ / Date»: the date goes on the line above the label', () => {
+    const text = [item('_____________________________________', 95, 699, 185), item('__________________________________', 329, 699, 170),
+      item("Landlord's Signature", 95, 688, 83), item('Date', 329, 688, 19)];
+    const spots = findSpots({ text }).filter(s => s.key === 'date');
+    expect(spots).toHaveLength(1);
+    expect(spots[0].base).toBe(699);
+    expect(spots[0].x).toBeGreaterThan(329);
+  });
+
+  test('a label with text above it keeps its gap beside it', () => {
+    const text = [item('The parties sign below.', 95, 699, 120), item('Date', 329, 688, 19)];
+    expect(findSpots({ text }).filter(s => s.key === 'date').map(s => s.base)).toEqual([688]);
   });
 });
 
