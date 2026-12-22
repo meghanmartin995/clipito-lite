@@ -42,6 +42,8 @@ const SITES = [
   ['El cliente: ______________', [['El cliente: ______________', 60, 300]]],
   ['The Tenant', [[RULE, 60, 300], ['The Tenant', 60, 285]]],
   ['Padre, madre o tutor', [[RULE, 60, 300], ['Padre, madre o tutor', 60, 285]]],
+  ["Tenant's Signature", [[RULE, 60, 300], ["Tenant's Signature", 60, 285]]],
+  ['Landlord Signature', [[RULE, 60, 300], ['Landlord Signature', 60, 285]]],
 ];
 
 describe('the new signature labels', () => {
@@ -67,6 +69,20 @@ describe('the new signature labels', () => {
         expect(hit, `${label} at ${w}% over ${hit?.text}`).toBeUndefined();
       }
     }
+  });
+
+  /* The Florida Bar lease (22 Dec): «Landlord's Signature» and «Tenant’s Signature» under their lines, a Date line beside each and a
+     «Real Estate Licensee» line on the page before; Firmar found no site and the signature went where the person clicked. */
+  test("«Landlord's Signature» and «Tenant’s Signature» are the parties' sites, and a licensee's line is none", async () => {
+    const f = await found([
+      ['____________________', 60, 640], ['Real Estate Licensee', 60, 628],
+      [RULE, 60, 420], ['____________', 330, 420], ["Landlord's Signature", 60, 408], ['Date', 330, 408],
+      [RULE, 60, 360], ['____________', 330, 360], ['Tenant’s Signature', 60, 348], ['Date', 330, 348],
+    ]);
+    const all = spots.allSpots(f);
+    expect(all.map(s => s.label)).toEqual(["Landlord's Signature", 'Tenant’s Signature']);
+    const choice = spots.chooseSpot({ spots: all, lines: f.lines }, {});
+    expect(choice.roles.map(r => r.role)).toEqual(['landlord', 'tenant']);
   });
 
   test('a role named under its line signs on that line, above it', async () => {

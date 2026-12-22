@@ -7,7 +7,9 @@ const LABEL = /^\s*(fdo\b\.?|firma\b)/i;
 const BELOW = 9; // % of the page height under a label that still counts as its column
 const BESIDE = 30; // % of the page width to the right of a label on its line
 
-const roleOf = label => norm(label).replace(/^(fdo\.?|firmado|firma|conforme|signature|signed)\s*,?\s*(por|de la|del|de|by|of the|of)?\s*:?\s*/, '').replace(/[:._\s]+$/, '');
+const roleOf = label => norm(label).replace(/^(fdo\.?|firmado|firma|conforme|signature|signed)\s*,?\s*(por|de la|del|de|by|of the|of)?\s*:?\s*/, '').replace(/[:._\s]+$/, '').replace(OWN_SIGNATURE, '');
+/* «Tenant's Signature», «Landlord Signature»: the role before the word, with or without its «'s». */
+const OWN_SIGNATURE = /(?:['’]s|s['’])?\s+(?:signature|firma)$/;
 
 /* Role words as data: the roots of the parties a label can name. Add words here, the logic does not change. */
 const ROLES = ['arrendatario', 'inquilino', 'cliente', 'comprador', 'alumno', 'titular', 'solicitante', 'deudor', 'consumidor', 'usuario', 'padre', 'madre', 'tutor',
@@ -33,7 +35,7 @@ const SIGN_WORD = /^(fdo\b\.?|firmado\b|firma\b|conforme\b|signature\b|signed\b)
    «sellerSignature» is «seller». '' when it names no role («Firma:», «Fdo.: Juan Pérez»). */
 export function roleName(label) {
   const text = String(label || '').replace(/[_.…]{3,}/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
-  const rest = text.replace(SIGN_WORD, '').replace(/\s+(firma|signature)$/, '').replace(/[\s:.,;]+$/, '').replace(/^(el|la|los|las|lo|the)\s+/, '').trim();
+  const rest = text.replace(SIGN_WORD, '').replace(OWN_SIGNATURE, '').replace(/[\s:.,;]+$/, '').replace(/^(el|la|los|las|lo|the)\s+/, '').trim();
   return isRoleLine(rest) ? rest : '';
 }
 
@@ -199,6 +201,12 @@ const NEW_LABEL = /^(firmado|conforme|signature|signed)(?:\s*,)?(?:\s+(?:por|by|
 const BLANK_ONLY = /^(?:_{3,}|\.{6,})[\s_.]*$/;
 const NOT_A_NAME = /\d|\b(fecha|date|lugar|place|day|dia)\b/;
 
+/* «Tenant's Signature», «Landlord Signature», «Buyer's signature:»: a role and the word signature after it, as a role alone is. */
+export function isRoleSignature(text) {
+  const n = norm(String(text || '').replace(/[_.]{3,}/g, ' ')).replace(/[:\s]+$/, '');
+  return n.length <= MAX_LABEL && OWN_SIGNATURE.test(n) && isRoleLine(n.replace(OWN_SIGNATURE, ''));
+}
+
 /* «Firmado:», «Conforme:», «Signature:», «Signed:» (alone, before a line or a name) and «Firmado por…», «Signed by…», «Signature of…» before a role.
    A sentence that starts with those words («Conforme a lo dispuesto…», «Signed this ___ day of…») is no label. */
 export function isNewLabel(text) {
@@ -223,7 +231,7 @@ export function findMoreSpots(lines, spots = []) {
     const pg = lines.filter(m => m.page === l.page && !m.added);
     let above = false;
     if (!isNewLabel(l.text)) {
-      if (!isRoleLine(l.text)) continue;
+      if (!isRoleLine(l.text) && !isRoleSignature(l.text)) continue;
       // the line on the role's own row, else the nearer of the one right under it and the one right above it
       const under = ruleUnder(box, pg);
       const over = ruleAbove(box, pg);
