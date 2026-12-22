@@ -73,9 +73,10 @@ describe('the new signature labels', () => {
 
   /* The Florida Bar lease (22 Dec): «Landlord's Signature» and «Tenant’s Signature» under their lines, a Date line beside each and a
      «Real Estate Licensee» line on the page before; Firmar found no site and the signature went where the person clicked. */
-  test("«Landlord's Signature» and «Tenant’s Signature» are the parties' sites, and a licensee's line is none", async () => {
+  test("«Landlord's Signature» and «Tenant’s Signature» are the parties' sites; a licensee's line and a role inside a sentence are none", async () => {
     const f = await found([
-      ['____________________', 60, 640], ['Real Estate Licensee', 60, 628],
+      ['below will be paid the commission set forth in this paragraph by', 60, 664], ['Landlord', 395, 664], ['Tenant for procuring a', 450, 664],
+      ['____________________', 60, 640], ['Real Estate Licensee', 60, 628], ['____________________', 330, 640], ['Real Estate Licensee', 330, 628],
       [RULE, 60, 420], ['____________', 330, 420], ["Landlord's Signature", 60, 408], ['Date', 330, 408],
       [RULE, 60, 360], ['____________', 330, 360], ['Tenant’s Signature', 60, 348], ['Date', 330, 348],
     ]);

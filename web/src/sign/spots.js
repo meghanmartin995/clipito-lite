@@ -173,6 +173,7 @@ const withFloor = (list, floor) => { const f = Math.ceil(floor * 100 - 1e-9) / 1
 const grow = (b, gap) => (gap ? { x0: b.x0 - gap, x1: b.x1 + gap, y0: b.y0 - gap, y1: b.y1 + gap } : b);
 
 const ABOVE = 4; // % of the page height between a line of underscores and the role named under it
+const CROWDED = 6; // % of the page width: a text this near a role on its row makes the role a word of a sentence
 const NEXT = 9; // % of the page height between a role and the line of underscores under it, the room to sign between them
 const MAX_LABEL = 80;
 const NOMINAL = { w: 20, h: 6.4 }; // a site's signature at scale 1 in % of an A4 page, as pdf/ sizes the sites it finds
@@ -232,6 +233,8 @@ export function findMoreSpots(lines, spots = []) {
     let above = false;
     if (!isNewLabel(l.text)) {
       if (!isRoleLine(l.text) && !isRoleSignature(l.text)) continue;
+      // a role between other words of its row is one of them («by ☐ Landlord ☐ Tenant for procuring»), not a label of its own
+      if (pg.some(m => m !== l && m.text?.trim() && !ALONE.test(m.text) && m.y0 < l.y1 && m.y1 > l.y0 && (Math.abs(m.x - l.x1) < CROWDED || Math.abs(l.x - m.x1) < CROWDED))) continue;
       // the line on the role's own row, else the nearer of the one right under it and the one right above it
       const under = ruleUnder(box, pg);
       const over = ruleAbove(box, pg);
