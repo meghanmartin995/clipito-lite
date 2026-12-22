@@ -9,9 +9,12 @@ export const PENDING_KEY = 'clipito.forget-pending';
 const PENDING_SAVE_KEY = 'clipito.details-check';
 
 const empty = () => Object.fromEntries(DETAIL_KEYS.map(key => [key, '']));
+/* A detail as plain text: the bold marks and backticks of a chat answer (a «** Calle…» saved from one, 22 Dec) and a list dash
+   at its start go, so they are never written into a document. */
+export const plainDetail = text => text.replace(/[*`]+/g, '').replace(/^\s*[-•]\s+/, '').replace(/\s+/g, ' ').trim();
 const clean = value => {
   const details = empty();
-  for (const key of DETAIL_KEYS) if (typeof value?.[key] === 'string') details[key] = value[key];
+  for (const key of DETAIL_KEYS) if (typeof value?.[key] === 'string') details[key] = plainDetail(value[key]);
   return details;
 };
 

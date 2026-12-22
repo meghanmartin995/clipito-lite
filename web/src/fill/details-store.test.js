@@ -137,3 +137,13 @@ describe('details store, encrypted', () => {
     expect(next.find().name).toBe('Bea');
   });
 });
+
+describe('a detail saved with the marks of a chat answer', () => {
+  test('is kept and read as plain text', async () => {
+    const { plainDetail } = await import('./details-store.js');
+    expect(plainDetail('** Calle de los Almendros, 24, 3º B, 28015')).toBe('Calle de los Almendros, 24, 3º B, 28015');
+    expect(plainDetail('**Lucía Gómez**')).toBe('Lucía Gómez');
+    expect(plainDetail('- lucia_gomez@ejemplo.es')).toBe('lucia_gomez@ejemplo.es');
+    expect(plainDetail('Calle Mayor 3, 2ºB')).toBe('Calle Mayor 3, 2ºB');
+  });
+});

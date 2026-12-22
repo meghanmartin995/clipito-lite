@@ -113,7 +113,14 @@ svg{flex:none}
 .addpdf{width:84px;aspect-ratio:1/1.3;border:1.5px dashed #4a4853;border-radius:4px;color:var(--muted);display:grid;place-items:center;padding:0}
 .addpdf:hover,.addpdf.over{border-color:var(--accent);color:var(--accent)}
 .center{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
-.pages{flex:1;overflow-y:auto;padding:12px max(16px,env(safe-area-inset-right,0px)) 150px 16px;display:flex;flex-direction:column;align-items:center;gap:20px}
+/* block flow, not a flex column: with page zoom on (85 %, 22 Dec), Safari 27 gave a sheet in a flex column a height that did not
+   match its width and aspect-ratio, so the fills over it stretched and fell up to a line below their blanks. A grid fixed Safari
+   but gave Chrome rows shorter than the sheets. In block flow each sheet's height comes straight from its width; auto margins
+   centre it and, like safe center, keep a zoomed page's left edge in reach. */
+.pages{flex:1;overflow-y:auto;padding:12px max(16px,env(safe-area-inset-right,0px)) 150px 16px;display:block}
+.pages>.sheet{margin:0 auto 20px}
+.pages>.pnum{width:fit-content;margin:-12px auto 20px}
+.pages>:last-child{margin-bottom:0}
 .sheet{flex:none;width:calc(min(600px,100%) * var(--z,1));aspect-ratio:1/1.3;background:var(--paper);color:var(--ink);box-shadow:var(--page-shadow);border-radius:2px;overflow:hidden;position:relative;container-type:inline-size}
 .sheet>.content{position:absolute;inset:0;container-type:inline-size}
 .sheet.r90,.sheet.r270{aspect-ratio:1.3/1}
@@ -530,7 +537,6 @@ kbd{font:500 11.5px var(--ui);padding:3px 7px;border-radius:6px;background:var(-
 .frm{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:15px;line-height:1;background:rgba(15,15,18,.7);color:#ecebf0;opacity:0;transition:opacity .15s}
 .fcard:hover .frm,.frm:focus-visible{opacity:1}
 @media (hover:none){.frm{opacity:.85}}
-.pages{align-items:safe center}
 @media (max-width:600px){
   .scrim{place-items:end center;padding:0}
   .scrim .modal{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));animation:sheetUp .32s var(--ease-out)}

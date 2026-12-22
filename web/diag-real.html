@@ -24,14 +24,15 @@ import { createFillView } from '/src/fill/view.js';
 import { findSpots, fitFill } from '/src/fill/service.js';
 
 const VALUES = { name: 'Lucía Gómez Pardo', dni: '48392716A', email: 'lucia.gomez@ejemplo.es' };
-const bytes = await (await fetch('/diag-contrato.pdf')).arrayBuffer();
+const bytes = await (await fetch('/' + (new URLSearchParams(location.search).get('pdf') || 'diag-contrato.pdf'))).arrayBuffer();
 const doc = await openPdf(new File([bytes], 'diag.pdf', { type: 'application/pdf' }));
 const page = doc.pages[0];
 const geo = pageGeometry(page);
 const items = await findPageText(page);
 const [blanks, cells] = await Promise.all([findPageBlanks(page), findPageCells(page)]);
 const spots = findSpots({ text: items, size: { w: geo.w, h: geo.h }, measure: textWidth, blanks, cells });
-const gaps = spots.filter(s => s.kind === 'gap' && s.base);
+const gaps = spots.filter(s => s.base && s.kind !== 'field');
+console.log('spots', JSON.stringify(spots.map(s => ({ k: s.key, kind: s.kind, x: Math.round(s.x), y: Math.round(s.y), h: Math.round(s.h), base: Math.round(s.base) }))));
 const view = createFillView({ close() {} }, document);
 
 const sheets = [];

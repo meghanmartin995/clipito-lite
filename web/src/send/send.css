@@ -20,6 +20,11 @@
 .sg-head small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .sg-body .sheet { flex: none; width: min(640px, 100%); }
+/* the pages in block flow, not a flex column: with page zoom on, Safari gives a sheet in a flex column a height that does
+   not match its aspect-ratio, so the marks over it drift (22 Dec); a grid gives Chrome rows shorter than the sheets */
+#sgScroll, #svScroll { display: block; }
+#sgScroll > .sheet, #svScroll > .sheet { margin: 0 auto 12px; }
+#svScroll > .sv-priv { display: block; width: fit-content; margin: 0 auto; }
 .sg-center { justify-content: center; }
 .sg-foot { flex: none; margin: 0 10px calc(10px + env(safe-area-inset-bottom, 0px)); border-radius: 22px; padding: 12px; display: grid; gap: 10px; }
 .sg-foot .btn { height: 42px; justify-content: center; }
