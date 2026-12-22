@@ -195,3 +195,20 @@ test('on a computer a link that does not work says so on /firmar/', async ({ bro
   await expect(laura.getByText('Este enlace no existe o ha caducado.')).toBeVisible();
   expect(new URL(laura.url()).pathname).toBe('/firmar/');
 });
+
+/* The Certicalia lease signed from its link (22 Dec): the signer's app started the questions of the blanks by itself («¿28014 Madrid?»)
+   over Firmar y devolver. Who opens a document to sign it is asked nothing unasked; Rellenar por mí is there for her blanks. */
+test('on a computer the questions of the blanks do not start by themselves for who signs', async ({ page, browser, api }) => {
+  const link = await sendToLaura(page);
+  const maps = api.callsTo('POST', '/api/fields/map').length;
+  api.replyFieldMap(body => ({
+    parties: [{ role: 'arrendador', printed: 'EL ARRENDADOR' }, { role: 'arrendatario', printed: 'EL ARRENDATARIO' }],
+    me: 'arrendatario',
+    spots: body.spots.map(s => ({ id: s.id, owner: 'other_party', party: 'arrendador', field: 'text', question: '¿Qué va aquí?', formula: null, confidence: 0.95 })),
+  }));
+  const laura = await openAsSigner(browser, api, link);
+  await expect(laura.locator('#main')).toHaveText('Firmar y devolver');
+  await laura.waitForTimeout(2500);
+  await expect(laura.locator('#askOut .guide .anstext')).toHaveCount(0);
+  expect(api.callsTo('POST', '/api/fields/map').length).toBe(maps);
+});

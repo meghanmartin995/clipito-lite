@@ -274,33 +274,43 @@ export const openParties = map => [...new Set(map.spots.filter(s => s.owner === 
    the other party's. Without a side, the map's own `me`. */
 export function withSide(map, side, places = null) {
   const me = side ? spanishRole(side) : map.me; // a side kept before roles lost their article («la clienta») still matches
-  if (!me) return map;
+  if (!me) return places ? { ...map, spots: firstOfTwins(map.spots, places) } : map;
   const spots = map.spots.map(s => (s.owner === 'me' || s.owner === 'other_party') && s.party
     ? { ...s, owner: s.party === me ? 'me' : 'other_party' } : s);
   return { ...map, me, spots: places ? firstOfTwins(spots, places) : spots };
 }
 
-/* A party written twice in a row (two buyers: «D./D.ª ___, con DNI ___» twice under «PARTE COMPRADORA»): the person's details go in
-   the first set only; the next set close below it is the other buyer's, left blank (skip). A set far from the last (a signature
-   block, another page) is the person's again. places: { id: { page, y } } of the map's spots. */
+/* A party written twice in a row (two buyers: «D./D.ª ___, con DNI ___» twice under «PARTE COMPRADORA»; the rows «(1) [name] [e-mail]»
+   to «(8)» of the tenants of a UK tenancy): the details go in the first
+   set only; the next set close below it is another buyer's, left blank (skip). The same for each other party: two sellers are two people,
+   and the second is not the first again. A set far from the last (a signature block, another page) is that party's again.
+   places: { id: { page, y } } of the map's spots. */
 const TWIN_GAP = 120;
 export function firstOfTwins(entries, places) {
   const at = e => places[e.id];
-  const mine = entries.filter(e => e.owner === 'me' && DETAIL_FIELDS.includes(e.field) && at(e))
-    .sort((a, b) => at(a).page - at(b).page || at(b).y - at(a).y);
-  const starts = mine.filter((e, i) => e.field === 'name' && mine.slice(i + 1, i + 3).some(x => x.field === 'dni' && at(x).page === at(e).page && at(e).y - at(x).y <= 40));
+  const groups = new Map();
+  for (const e of entries) {
+    const key = e.owner === 'me' ? 'me' : e.owner === 'other_party' ? `other:${e.party || ''}` : null;
+    if (!key || !DETAIL_FIELDS.includes(e.field) || !at(e)) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
   const skip = new Set();
-  starts.forEach((start, k) => {
-    const prev = starts[k - 1];
-    if (!prev || at(prev).page !== at(start).page || at(prev).y - at(start).y > TWIN_GAP) return;
-    const next = starts[k + 1];
-    for (const e of mine) {
-      const p = at(e);
-      if (p.page !== at(start).page || p.y > at(start).y + 2 || at(start).y - p.y > TWIN_GAP / 2) continue;
-      if (next && p.page === at(next).page && p.y <= at(next).y + 2) continue;
-      skip.add(e.id);
-    }
-  });
+  for (const group of groups.values()) {
+    const sets = group.sort((a, b) => at(a).page - at(b).page || at(b).y - at(a).y);
+    const starts = sets.filter((e, i) => e.field === 'name' && sets.slice(i + 1, i + 3).some(x => (x.field === 'dni' || x.field === 'email') && at(x).page === at(e).page && at(e).y - at(x).y <= 40));
+    starts.forEach((start, k) => {
+      const prev = starts[k - 1];
+      if (!prev || at(prev).page !== at(start).page || at(prev).y - at(start).y > TWIN_GAP) return;
+      const next = starts[k + 1];
+      for (const e of sets) {
+        const p = at(e);
+        if (p.page !== at(start).page || p.y > at(start).y + 2 || at(start).y - p.y > TWIN_GAP / 2) continue;
+        if (next && p.page === at(next).page && p.y <= at(next).y + 2) continue;
+        skip.add(e.id);
+      }
+    });
+  }
   return skip.size ? entries.map(e => (skip.has(e.id) ? { ...e, owner: 'skip' } : e)) : entries;
 }
 

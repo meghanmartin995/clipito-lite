@@ -239,17 +239,32 @@ function lineSegments(items) {
   }
   return lines.map(line => {
     const segs = [];
+    const over = [];
     for (const it of line.items.sort((a, b) => a.x - b.x)) {
       const last = segs.at(-1);
+      // text written over the line's own text (a value typed on its blank, by this app or another; a signed copy): no part of the line,
+      // and the blank under it is taken. The same text drawn again (a bold made of two copies) is only left out.
+      if (last && it.x < last.x2 - 0.3 * it.size) {
+        if (/[\p{L}\p{N}]/u.test(it.str) && !last.str.includes(it.str.trim())) over.push({ x: it.x, x2: it.x + it.w, y: it.y, size: it.size });
+        continue;
+      }
       if (last && it.x - last.x2 < 0.3 * it.size) {
         const space = last.str.endsWith(' ') || it.str.startsWith(' ') || it.x - last.x2 < 0.1 * it.size ? '' : ' ';
         last.parts.push({ at: last.str.length + space.length, str: it.str, x: it.x, w: it.w });
         Object.assign(last, { str: last.str + space + it.str, x2: it.x + it.w, w: it.x + it.w - last.x });
       } else segs.push({ str: it.str, x: it.x, x2: it.x + it.w, w: it.w, y: it.y, size: it.size, font: it.font, parts: [{ at: 0, str: it.str, x: it.x, w: it.w }] });
     }
+    segs.over = over;
     return segs;
   });
 }
+
+/* False for a blank with text written over it (see lineSegments): it is filled already. */
+const unwritten = lines => {
+  const written = lines.flatMap(segs => segs.over ?? []);
+  return s => s.base === undefined || !written.some(o => Math.abs(o.y - s.base) <= 0.6 * Math.max(o.size, s.size ?? o.size)
+    && Math.min(o.x2, s.x + s.w) - Math.max(o.x, s.x) > 0.3 * Math.min(s.w, o.x2 - o.x));
+};
 
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const spotId = s => `${s.kind}:${s.name ?? ''}:${Math.round(s.x)}:${Math.round(s.base)}`;
@@ -290,7 +305,7 @@ const ADDRESS_LABEL = /^(?:domicilio|direccion)(?: (?:habitual|actual|postal|com
    is a party with a colon («ARRENDATARIO/A:»); «con DNI/NIE», «y domicilio a efectos de notificaciones en» and «correo electrónico»
    name the DNI, the address and the email, whoever's they are (the field map says whose). null when the words are no label. */
 export function inlineKey(label, colon = false) {
-  let n = normalize(label).replace(/[ºª°]/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  let n = normalize(String(label).replace(/\be-mail\b/gi, 'email')).replace(/[ºª°]/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
   while (CONNECTOR.test(n)) n = n.replace(CONNECTOR, '');
   if (!/\p{L}/u.test(n)) return null;
   if (NAME_TITLES.has(n.replace(/ /g, ''))) return 'name';
@@ -416,13 +431,13 @@ export function lineLayouts(fills, measure) {
   const at = {};
   for (const { line, fills: mine } of byLine.values()) {
     const values = [];
-    for (const f of mine) values[f.slot] = f.value;
+    for (const f of mine) if (isBlank(values[f.slot])) values[f.slot] = f.value;
     const laid = layLine(line, values, measure);
     if (!laid) continue;
     marks.push({ kind: 'cover', ...laid.cover });
     for (const p of laid.pieces) {
       if (p.slot !== undefined) {
-        const f = mine.find(x => x.slot === p.slot);
+        const f = mine.find(x => x.slot === p.slot && !isBlank(x.value)) ?? mine.find(x => x.slot === p.slot);
         if (f) at[f.id] = { x: p.x, w: p.w, size: laid.size, base: line.base };
         if (f && !isBlank(f.value)) continue;
       }
@@ -461,6 +476,9 @@ function gapSpots(lines, items, page, { blanksOnly = false, skip = new Set(), me
         }
         return;
       }
+      // a line that ends in a placeholder («(1) [name]   [e-mail address]»): the placeholder is the blank (placeholderSpots), not the room after it
+      const last = [...seg.str.matchAll(PLACEHOLDER)].at(-1);
+      if (last && !seg.str.slice(last.index + last[0].length).trim() && ((last[1] ?? last[2]).match(/\p{L}/gu) ?? []).length >= 2) return;
       const m = seg.str.match(LABEL_LINE);
       let key = m && classify(m[1]);
       const blankAfter = m && (m[2] || (segs[i + 1] && FILLER.test(segs[i + 1].str)));
@@ -705,7 +723,8 @@ export function findSpots({ fields = [], text = [], size = { w: 612, h: 792 }, m
   const boxes = checkFieldSpots(fields, lines);
   const skip = new Set([...dates.used, ...boxes.labels]);
   const drawn = blankSpots({ blanks }).filter(s => isKey(s.key));
-  const free = s => !fields.some(f => overlaps(s, f));
+  const open = unwritten(lines);
+  const free = s => !fields.some(f => overlaps(s, f)) && open(s);
   const clear = s => !crossesCell(s, cells) && !drawn.some(d => overlaps(s, d));
   const gaps = opts => [...gapSpots(lines, text, size, { ...opts, skip, measure }), ...placeholderSpots(lines, text, size, { skip, measure })].filter(clear);
   if (!fields.some(f => f.kind === 'text')) return [...[...gaps({}), ...dates.spots, ...checks, ...drawn].filter(free), ...boxes.spots];

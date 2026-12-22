@@ -181,7 +181,9 @@ export function startFill(host) {
       const more = extra[page.id] ?? [];
       if (!spots.length && !more.length) continue;
       const before = doc.fills?.[page.id] ?? [];
-      const theirs = spots.filter(spot => !keep(page, spot)).map(spot => before.find(f => f.id === spot.id && f.theirs) ?? { ...spot, value: '', theirs: true });
+      // a blank the map gives to the person without its key (extra) is hers, not theirs: one fill for it, not an empty one under hers
+      const hers = new Set(more.map(spot => spot.id));
+      const theirs = spots.filter(spot => !keep(page, spot) && !hers.has(spot.id)).map(spot => before.find(f => f.id === spot.id && f.theirs) ?? { ...spot, value: '', theirs: true });
       const ids = new Set([...spots, ...more].map(spot => spot.id));
       // The guided fill's values in other blanks stay; the person's details go in the blanks of the map that are theirs (extra).
       const others = before.filter(f => !ids.has(f.id));
@@ -237,8 +239,9 @@ export function startFill(host) {
     const english = chatLanguage.current() === 'en';
     const mapKey = english ? `${hash}:en` : hash;
     let ai = await contacts.map(mapKey, MAP_VERSION);
-    // The API reads documents with drawn blanks or more than one party; a plain form with known labels is left to the rules.
-    if (!ai && (spots.some(s => BLANK_KINDS.includes(s.kind)) || rules.parties.length)) {
+    // The API reads documents with drawn blanks, blanks of free text (asked by the words around them) or more than one party; a
+    // plain form with known labels is left to the rules.
+    if (!ai && (spots.some(s => BLANK_KINDS.includes(s.kind) || lookup[s.id].spot.key === TEXT_KEY) || rules.parties.length)) {
       const saved = details();
       const mask = text => maskText(text, saved);
       host.reading?.(true);

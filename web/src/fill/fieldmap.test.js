@@ -365,6 +365,20 @@ describe('a party written twice in a row', () => {
     expect(firstOfTwins(entries, places).every(e => e.owner === 'me')).toBe(true);
   });
 
+  test('two sellers in a row: the second is not the first again, and a buyer below is not a twin of a seller', () => {
+    const as = (pairs, party) => pairs.map(([e, p]) => [{ ...e, id: `${party[0]}${e.id}`, owner: 'other_party', party }, p]);
+    const { entries, places } = build(as(set(1, 700), 'vendedora'), as(set(2, 647), 'vendedora'), as(set(3, 594), 'compradora'));
+    const owners = firstOfTwins(entries, places).map(e => e.owner);
+    expect(owners).toEqual([...Array(4).fill('other_party'), ...Array(4).fill('skip'), ...Array(4).fill('other_party')]);
+  });
+
+  /* The UK tenancy (22 Dec): the person's name went in all eight rows of tenants. */
+  test('rows of a name and an email, one under another: the person in the first only', () => {
+    const rows = [1, 2, 3].flatMap(n => [[E(`n${n}`, 'name', 'me', '[name]'), { page: 2, y: 467 - 31 * n }], [E(`m${n}`, 'email', 'me', '[e-mail address]'), { page: 2, y: 467 - 31 * n }]]);
+    const { entries, places } = build(rows);
+    expect(firstOfTwins(entries, places).map(e => e.owner)).toEqual(['me', 'me', 'skip', 'skip', 'skip', 'skip']);
+  });
+
   test('withSide applies it when it has the places', () => {
     const map = { me: null, parties: [{ role: 'parte compradora' }, { role: 'parte vendedora' }], spots: build(set(1, 524), set(2, 471)).entries.map(e => ({ ...e, owner: 'other_party', party: 'parte compradora' })) };
     const { places } = build(set(1, 524), set(2, 471));

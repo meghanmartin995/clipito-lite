@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readDate, longDate,
   LINE_GAP, MIN_FIELD_SIZE, MIN_FILL_SIZE, ONE_LINE_SIZE, applyEdits, blankSpots, classifyBlank, cleanDetail, detailKey, fillSpots, findMatches, fitFill, fitLines, fitSize, findSpots, linesBox, matchBox, missingKeys, neededKeys, placeOnSheet, realignFills, shifted,
-  layLine, replaceMatches, toMarks, underEdit, updateFills, validId,
+  layLine, lineLayouts, replaceMatches, toMarks, underEdit, updateFills, validId,
 } from './service.js';
 
 const item = (str, x, y, w = str.length * 5, size = 10) => ({ str, x, y, w, h: size, size });
@@ -148,6 +148,23 @@ describe('blanks inside a line', () => {
 
 /* Templates found online write placeholders where the value goes (Mapfre arras, a Harvard NDA, a UK tenancy, an ING mandate). */
 describe('placeholders of a template', () => {
+  /* The UK tenancy agreement (22 Dec): «(1) [name]   [e-mail address]» eight times; each name had two spots (the placeholder and the
+     room after it), and «e-mail address» was asked as free text. */
+  test('a placeholder at the end of a segment is one blank, and «[e-mail address]» is the email', () => {
+    const spots = findSpots({ text: [item('(1)', 90, 436, 13), item('[name]', 126, 436, 33), item('[e-mail address]', 234, 436, 74)] });
+    expect(spots.map(s => [s.key, s.x])).toEqual([['name', 126], ['email', 234]]);
+  });
+
+  /* The Billeo contract (22 Dec): the client's name was drawn twice, once as its value and once inside the line drawn again, because an
+     empty fill of the same placeholder came first. */
+  test('a placeholder with an empty fill and a filled one is drawn once, as the filled one', () => {
+    const spots = findSpots({ text: [item('[nombre o razón social del cliente], NIF [ ], domicilio [ ]. Ambas partes', 54, 601, 360)] });
+    const [s] = spots.filter(x => x.line);
+    const { marks, at } = lineLayouts([{ ...s, id: 'a', value: '' }, { ...s, id: 'a', key: 'name', value: 'Lucía Gómez Pardo' }], (t, size) => t.length * size * 0.5);
+    expect(marks.filter(m => m.kind === 'text').map(m => m.text)).toEqual([', NIF [ ], domicilio [ ]. Ambas partes']);
+    expect(at.a.x).toBe(54);
+  });
+
   test('«D/Dña [..], con DNI [DNI] y con domicilio en [Calle y número]»: name, DNI and address over the placeholders', () => {
     const str = 'De una parte, D/Dña [Nombre y apellidos del vendedor], mayor de edad, con DNI [DNI] y con domicilio en [Calle y número].';
     const spots = findSpots({ text: [item(str, 60, 600, str.length * 4)] });
@@ -213,6 +230,26 @@ test('a form field labelled by a title or the end of a sentence', () => {
   const fields = [{ name: '1.1 Nom_ape', kind: 'text', x: 69, y: 644, w: 300, h: 14, value: '' }, { name: '1.1 Dni_pas', kind: 'text', x: 469, y: 644, w: 78, h: 14, value: '' }];
   const text = [item('D./Dª.', 40, 647, 27), item(', DNI/NIE/Pasaporte', 375, 647, 92)];
   expect(findSpots({ fields, text }).filter(s => s.kind === 'field').map(s => [s.name, s.key])).toEqual([['1.1 Nom_ape', 'name'], ['1.1 Dni_pas', 'dni']]);
+});
+
+/* The signed copy of the Certicalia lease (22 Dec): the values sit on their blanks as text of their own; the signer's app took the line
+   with them for one blank of negative width (the map answered 422) and asked «¿28014 Madrid?». */
+describe('a blank with text written over it', () => {
+  test('is filled already: no spot, and the value is no label', () => {
+    const text = [
+      item('Fecha: ____ / ____ / ________', 54, 700, 160), item('15', 92, 700, 10), item('01', 134, 700, 10), item('2027', 175, 700, 20),
+      item('domicilio ______________________, contacto ______________', 54, 680, 300), item('Calle Alcalá 20, 28014 Madrid', 106, 680, 140),
+    ];
+    const spots = findSpots({ text });
+    expect(spots.filter(s => s.key === 'date')).toEqual([]);
+    expect(spots.map(s => s.label)).toEqual(['contacto']);
+    expect(spots.every(s => s.w > 0)).toBe(true);
+  });
+
+  test('the same text drawn twice (a bold) leaves its blank open', () => {
+    const spots = findSpots({ text: [item('Nombre: ______________', 54, 700, 120), item('Nombre: ______________', 54.4, 700, 120)] });
+    expect(spots.map(s => s.key)).toEqual(['name']);
+  });
 });
 
 /* The Alicante representation form (22 Dec): «En ____, a [room] de [room] de 20__», its day and month left as space. */
