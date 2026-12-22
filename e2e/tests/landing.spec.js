@@ -445,7 +445,8 @@ test.describe('un texto nunca se ve sin su fondo mientras entra', () => {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForTimeout(4200);
-      expect(await page.evaluate(() => window.__frames)).toBeGreaterThan(60);
+      // a slow CI runner draws fewer frames in the same time: it keeps sampling until 60 frames were seen
+      await expect.poll(() => page.evaluate(() => window.__frames), { timeout: 20000 }).toBeGreaterThan(60);
       expect(await page.evaluate(() => [...window.__loose].slice(0, 10))).toEqual([]);
     });
   }
