@@ -22,14 +22,22 @@ const ME = {
 const HIM = { name: 'Andrés Soto Vidal', dni: '11111111H', address: 'Calle Alcalá 20, 28014 Madrid', email: 'andres.soto@ejemplo.es', phone: '600 111 222', iban: 'ES60 0049 1500 0512 3456 7892' };
 
 function answerFor(question) {
-  const q = question.toLowerCase();
-  const other = /^¿qu[ií]én es|\bdel? (la )?(parte )?(vendedor|comprador|arrendador|arrendatari|propietari|inquilin|avalista|fiador|empresa|empleador|acreedor|deudor|landlord|tenant|seller|buyer|cliente|profesional|otra parte)|^(the )?(landlord|tenant|seller|buyer)'s/.test(q);
+  const q = question.toLowerCase().replace(/^no lo he entendido\.\s*/, '');
+  const other = /^¿qu[ií]én es|\bdel? (la )?(parte )?(vendedor|comprador|arrendador|arrendatari|propietari|inquilin|avalista|fiador|empresa|empleador|acreedor|deudor|landlord|tenant|seller|buyer|cliente|profesional|otra parte|progenitor 1|otro progenitor)|^(the )?(landlord|tenant|seller|buyer)'s/.test(q);
   const who = other ? HIM : ME;
+  // «¿Quién es la parte vendedora? (nombre y DNI)»: everything the brackets ask, in one answer
+  const asks = /\(([^)]+)\)\s*$/.exec(q)?.[1];
+  if (asks && /^¿qui[eé]n (es|firma)/.test(q)) {
+    const parts = asks.split(/,\s*|\s+y\s+/).map(w => (/nombre/.test(w) ? who.name : /dni|nie|nif/.test(w) ? who.dni : /domicilio|direcci/.test(w) ? who.address : /correo/.test(w) ? who.email : /tel/.test(w) ? who.phone : /iban/.test(w) ? who.iban : null)).filter(Boolean);
+    if (parts.length) return parts.join(', ');
+  }
   const rules = [
     [/^¿qui[eé]n (es|firma)|^who is/, who.name],
     [/cu[aá]ntas personas|how many people/, '2'],
+    [/\b(cif|nif)\b/, 'B12345674'],
     [/empresa|razón social|sociedad|company|entidad/, 'Estudio Pardo SL'],
-    [/\b(cif|nif de la)\b/, 'B12345674'],
+    [/parentesco|relaci[oó]n con/, 'madre'],
+    [/\bcurso\b(?! escolar)|grade|class\b/, '3º de Primaria'],
     [/menor|hij[oa]|alumn[oa]|child|student/, 'Pablo Gómez Ruiz'],
     [/nombre|name/, who.name],
     [/dni|nie|pasaporte|passport|identidad|\bid\b/, who.dni],
@@ -538,8 +546,16 @@ for (const doc of DOCS) {
           await other.close();
           lap('signer');
           await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-          await expect(page.getByText(/Andrés Soto (lo )?ha firmado/).first()).toBeVisible({ timeout: 40_000 })
-            .catch(() => report.notes.push('the sender never saw «Andrés Soto lo ha firmado»'));
+          await expect(page.getByText(/Andrés Soto (lo )?(ha firmado|has signed)/).first()).toBeVisible({ timeout: 40_000 })
+            .catch(async () => {
+              report.notes.push('the sender never saw «Andrés Soto lo ha firmado»');
+              report.noReturn = await page.evaluate(() => ({
+                modal: document.querySelector('#layer .modal')?.innerText?.slice(0, 300) ?? null,
+                doc: document.querySelector('#doc')?.classList.contains('on') ?? null,
+                status: document.querySelector('#docName, .docname, header')?.innerText?.slice(0, 200) ?? null,
+              })).catch(e => String(e));
+              await page.screenshot({ path: join(dir, '6-no-return.png') }).catch(() => {});
+            });
           await waitQuiet(page, 10_000);
           report.afterReturn = (await chatText(page)).slice(-500);
           const back = await measure(page);
