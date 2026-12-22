@@ -64,6 +64,8 @@ npx playwright install --with-deps
 npx playwright test
 ```
 
+La corrida con contratos reales (`e2e/real/`) se lanza a mano y nunca en el CI: abre cada PDF de un manifiesto (`QA_DOCS`) en una build servida contra una API local con el modelo real (`APP_ORIGIN`), lo rellena respondiendo como una persona, lo firma, hace una pregunta, lo descarga y lo envía a una segunda persona que firma desde su enlace, y deja capturas e informe por documento en `QA_OUT`. La cabecera de `e2e/real/real.config.js` dice cómo lanzarla. Los documentos son de terceros y no van al repositorio.
+
 El corpus de PDF difíciles (AcroForm, XFA, escaneado, foto, con contraseña, dañado, PDF/A, largo, girado, no latino, firmado y con actualizaciones incrementales) está en `docs/samples/corpus/`; lo genera `docs/samples/corpus/make_corpus.py`, que dice en su cabecera cómo lanzarlo. Lo prueban `web/src/corpus.test.js`, un test por tipo, y `e2e/tests/corpus.spec.js`, solo en Chromium.
 
 Los documentos ficticios de anfitrión con huecos en celdas de tabla, en un cuadro con etiquetas y bajo títulos en negrita (`docs/samples/reserva-corta-ficticia` y `docs/samples/alquiler-temporada-ficticio`, en `.docx` y `.pdf`) los genera `docs/samples/make_tablas.py` con python-docx y los convierte Gotenberg; su cabecera dice cómo lanzarlo. Los prueban `web/src/pdf/blanks.test.js` y `e2e/tests/fill-table.spec.js`.
