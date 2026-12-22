@@ -42,3 +42,18 @@ describe('the last answer, shown in the thread', () => {
     expect(out.querySelector('.answer').classList.contains('convo-meta')).toBe(false);
   });
 });
+
+describe('a request typed while the guide asks', () => {
+  test('the line of the next step, hidden under the guide\'s question, does not go into the thread before her answer', () => {
+    document.body.innerHTML = '<div class="ask"><div class="askthread"><div id="askOut"></div></div><div id="nextStep" class="nextstep"><span class="nsline">¿Lo firmas tú o se lo envías a alguien?</span></div><form id="askForm"><input></form></div>';
+    const out = document.querySelector('#askOut');
+    const view = createConversationView(document);
+    const guide = card('¿Fecha de la firma?', false);
+    guide.classList.add('guide');
+    out.append(guide);
+    view.begin('hoy');
+    const thread = [...document.querySelectorAll('#convoList .convo-turn')].map(el => el.textContent);
+    expect(thread.join(' | ')).not.toContain('¿Lo firmas tú');
+    expect(thread.at(-1)).toBe('hoy');
+  });
+});

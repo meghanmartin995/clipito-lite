@@ -16,7 +16,7 @@ const { startSharePage, detectLang } = await import('./share-page.js');
 let root;
 const $ = sel => root.querySelector(sel);
 
-const info = (extra = {}) => ({ ok: true, documentName: 'Contrato del trastero.pdf', senderName: 'Ana Pérez', expiresAt: '2027-01-14T00:00:00Z', ...extra });
+const info = (extra = {}) => ({ ok: true, documentName: 'Contrato del trastero.pdf', senderName: 'Ana Pérez', expiresAt: '2027-01-14T12:00:00Z', ...extra });
 
 async function makeClient(results = {}) {
   const bytes = await makePdf({ pages: 2 });

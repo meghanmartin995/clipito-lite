@@ -385,6 +385,8 @@ export function createConversationView(root = document, { lang = 'es', stepNames
   /* The last message of the app (#askOut) and the line of the next step go into the thread as notes before a new request:
      the thread keeps its order and the box below shows only what comes next. */
   function keepOut() {
+    // the line of the next step counts only when she saw it: the css hides it while a question of the guide or the app is open
+    const nextSeen = Boolean(nextRow && !nextRow.hidden && !out?.querySelector(':scope > .guide') && !nextRow.closest('.ask')?.classList.contains('asking'));
     markShown();
     for (const card of [...(out?.querySelectorAll(':scope > .answer') ?? [])]) {
       if (card.classList.contains('convo-dup') || card.classList.contains('waiting') || card.classList.contains('waking')) continue;
@@ -392,7 +394,7 @@ export function createConversationView(root = document, { lang = 'es', stepNames
       // a question of the app stays as its first line; its hint is for the moment it is asked
       note('app', card.classList.contains('guide') ? String(el?.dataset.text ?? el?.textContent ?? '').split('\n')[0] : el?.textContent ?? '');
     }
-    const line = nextRow && !nextRow.hidden ? nextRow.querySelector('.nsline')?.textContent ?? '' : '';
+    const line = nextSeen ? nextRow.querySelector('.nsline')?.textContent ?? '' : '';
     // the next step was already posted as a question of the chat: it is not kept a second time («Rellenado. ¿Lo firmas…?»)
     const bare = line.replace(/^Rellenado\. /, '');
     const said = t => t === line || t === bare;
