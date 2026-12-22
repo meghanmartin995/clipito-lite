@@ -330,7 +330,7 @@ function openDoc(key){
   { let mine=true; const stop=()=>{ mine=false; }; ['wheel','touchstart','keydown','pointerdown'].forEach(e=>addEventListener(e,stop,{once:true,capture:true}));
     const top=()=>{ if(!mine) return; const ps=$('#pages'); if(ps) ps.scrollTop=0; window.scrollTo?.(0,0); };
     top(); requestAnimationFrame?.(top); [300,800,1500,2500,4000].forEach(t=>setTimeout(top,t)); } /* a document always opens on its first page, even when reading it later moves the view; her own scroll or click wins */
-  if(isReal()) fx?.scan(S.pages).then(moved=>{ if(typeof document==='undefined') return; /* the page went away while it scanned */ if(isReal()){ if(moved) render(); setMain(); if(!signingHere()) fx.prepare(); } }); // who opens a document to sign it is not asked about its blanks unasked: Rellenar por mí is there
+  if(isReal()) fx?.scan(S.pages).then(moved=>{ if(typeof document==='undefined') return; /* the page went away while it scanned */ if(isReal()){ if(moved) render(); setMain(); if(!signingHere()&&S.xfa!=='dynamic') fx.prepare(); } }); // who opens a document to sign it is not asked about its blanks unasked, nor about a dynamic XFA form's (it is not filled here): Rellenar por mí is there
 }
 let fillOnce=false;
 function validId(v){ v=v.toUpperCase().replace(/[\s-]/g,''); const m=v.match(/^([XYZ]?)(\d{7,8})([A-Z])$/); if(!m) return false; const n=+(({X:'0',Y:'1',Z:'2'}[m[1]]||'')+m[2]); return 'TRWAGMYFPDXBNJZSQVHLCKE'[n%23]===m[3]; }
@@ -465,7 +465,7 @@ async function noticeReading(page){
 function pdfFail(e,adding){ const c=e?.code; if(c===PASSWORD_CANCELLED) return; if(c===HEIC_UNSUPPORTED) return toast(adding?'Este navegador no abre fotos .heic. Añádela como JPG o PNG.':'Este navegador no abre fotos .heic. Ábrela como JPG o PNG.'); if(c===BAD_IMAGE) return toast(adding?'Esta foto no se puede añadir':'Esta foto no se puede abrir'); if(c===DAMAGED) return toast(adding?DAMAGED_ADD:DAMAGED_OPEN); if(c===NOT_PDF) return toast(adding?'No se puede añadir este archivo':'No se puede abrir este PDF'); captureError(e); toast('Algo ha fallado. Inténtalo de nuevo.'); }
 async function openReal(f){
   let r; try{ r=await opening(f,()=>openPdf(f,{askPassword})); }catch(e){ return pdfFail(e); }
-  const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages}; if(r.saved) FILES[key]=r.srcId; addCard(key); openDoc(key);
+  const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages,...(r.xfa==='dynamic'&&{xfa:'dynamic'})}; if(r.saved) FILES[key]=r.srcId; addCard(key); openDoc(key);
   if(r.signed) toast(SIGNED_PDF);
   if(!r.saved) setTimeout(()=>noSaveToast(),r.signed?3000:0);
   if(r.scanned) noticeReading(r.pages[0]);
