@@ -307,7 +307,7 @@ async function tenantSite(page) {
 async function sitesRead(page) {
   const sheet = page.locator('#pages .sheet').nth(1);
   await sheet.scrollIntoViewIfNeeded();
-  await expect(sheet.locator('.pdftext span').filter({ hasText: /^Fdo\. El arrendatario$/ })).toHaveCount(1);
+  await expect(sheet.locator('.pdftext span').filter({ hasText: /^Fdo\. El arrendatario$/ })).toHaveCount(1, { timeout: 15_000 });
 }
 
 test('a click under «Fdo. El arrendatario» puts the saved signature on its line, in one undo step; a click elsewhere adds nothing', async ({ page }) => {
@@ -315,8 +315,9 @@ test('a click under «Fdo. El arrendatario» puts the saved signature on its lin
   await openApp(page);
   await openPdf(page, LEASE);
   await sitesRead(page);
-  const { at, rule } = await tenantSite(page);
+  let { at, rule } = await tenantSite(page);
   await expect(async () => {
+    ({ at, rule } = await tenantSite(page)); // measured on each try: WebKit can still be moving the page
     await page.mouse.click(at.x, at.y);
     await expect(page.locator('#pages .pl-sig')).toHaveCount(1, { timeout: 1000 });
   }).toPass({ timeout: 10_000 });
@@ -344,9 +345,10 @@ test('without a saved signature, a click on the site opens the signature window 
   await openApp(page);
   await openPdf(page, LEASE);
   await sitesRead(page);
-  const { at, rule } = await tenantSite(page);
+  let { at, rule } = await tenantSite(page);
   const dialog = page.getByRole('dialog');
   await expect(async () => {
+    ({ at, rule } = await tenantSite(page)); // measured on each try: WebKit can still be moving the page
     await page.mouse.click(at.x, at.y);
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10_000 });
