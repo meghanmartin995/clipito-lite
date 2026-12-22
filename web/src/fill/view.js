@@ -174,22 +174,25 @@ export function createFillView(host, root = document) {
   const settle = span => {
     if (!span.isConnected || span.dataset.kind !== 'gap' || span.classList.contains('multi') || span.classList.contains('cut') || span.style.transform) return;
     if (root.activeElement === span) return;
-    const value = span.textContent;
-    if (!value.trim()) { span.style.translate = ''; return; }
-    // the value itself is measured, not a copy (a copy laid out apart read .035 em off in Safari, 22 Dec): its text goes into
-    // a span that ends in a zero-size mark, whose bottom edge is the baseline the browser drew, and comes back as it was
+    if (!span.textContent.trim()) { span.style.translate = ''; return; }
     span.style.translate = '';
+    const copy = span.cloneNode(false);
+    copy.removeAttribute('contenteditable');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.style.visibility = 'hidden';
+    copy.style.pointerEvents = 'none';
     const text = root.createElement('span');
     text.style.font = 'inherit';
-    text.textContent = value;
+    text.textContent = span.textContent;
     const mark = root.createElement('i');
     mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
     text.append(mark);
-    span.replaceChildren(text);
+    copy.append(text);
+    span.after(copy);
     const base = mark.getBoundingClientRect().bottom;
-    const box = span.getBoundingClientRect();
-    const em = parseFloat(root.defaultView?.getComputedStyle(span).fontSize) || 0;
-    span.textContent = value;
+    const box = copy.getBoundingClientRect();
+    const em = parseFloat(root.defaultView?.getComputedStyle(copy).fontSize) || 0;
+    copy.remove();
     if (!box.height || !em || !Number.isFinite(base)) return;
     const off = base - (box.bottom - 0.2 * em);
     if (Math.abs(off) > 0.05) span.style.translate = `0 ${(-off / em).toFixed(3)}em`;
