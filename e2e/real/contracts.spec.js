@@ -66,6 +66,8 @@ function answerFor(question) {
 }
 
 const SIDE = /¿(Firmas|Rellenas) como/;
+// the side Lucía takes when she is asked; Andrés, who signs after her, takes another
+const LUCIA_SIDE = /arrendatari|inquilin|trabajador|comprador|cliente|clienta|tenant|employee|recipient|receiving|contractor|autorizante|solicitante|interesad|deudor|padre|madre|tutor|buyer/i;
 
 function watch(page) {
   const problems = [];
@@ -356,8 +358,7 @@ for (const doc of DOCS) {
           const side = page.locator('.convo-ask').filter({ hasText: /¿Firmas como/ }).last();
           if (await side.isVisible().catch(() => false) && await side.getByRole('button').count()) {
             const names = await side.getByRole('button').allInnerTexts();
-            const prefer = /arrendatari|inquilin|trabajador|comprador|cliente|clienta|tenant|employee|recipient|receiving|contractor|autorizante|solicitante|interesad|deudor|padre|madre|tutor|buyer/i;
-            const pick = names.find(n2 => prefer.test(n2)) ?? names[names.length - 1];
+            const pick = names.find(n2 => LUCIA_SIDE.test(n2)) ?? names[names.length - 1];
             report.asked.push({ q: (await side.innerText()).replace(/\s+/g, ' ').trim(), a: `[${pick}] of ${JSON.stringify(names)}` });
             await side.getByRole('button').nth(names.indexOf(pick)).click();
             await page.waitForTimeout(500);
@@ -474,6 +475,17 @@ for (const doc of DOCS) {
             const until = Date.now() + 45_000;
             while (Date.now() < until) {
               if (await andres.getByText('¡Firmado!').isVisible().catch(() => false)) break;
+              // «¿Firmas como landlord o como tenant?»: Andrés is the party Lucía does not take (she takes the tenant, the buyer, the client…)
+              const side = andres.locator('.convo-ask').filter({ hasText: SIDE }).last();
+              if (await side.isVisible().catch(() => false) && await side.getByRole('button').count()) {
+                const chips = side.getByRole('button');
+                const names = (await chips.allInnerTexts()).map(t => t.trim());
+                const pick = names.find(n => !LUCIA_SIDE.test(n)) ?? names[0];
+                await chips.filter({ hasText: new RegExp(`^${pick}$`) }).first().click();
+                report.signerSteps.push(`side: ${pick}`);
+                await andres.waitForTimeout(800);
+                continue;
+              }
               if (await andres.getByText('Elige dónde firmar').isVisible().catch(() => false)) {
                 report.signerSteps.push(`flag: ${await pickFlag(andres, null)}`);
                 await andres.waitForTimeout(800);
