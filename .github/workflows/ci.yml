@@ -174,3 +174,56 @@ jobs:
         run: |
           echo "e2e-shard result: ${{ needs.e2e-shard.result }}"
           test "${{ needs.e2e-shard.result }}" = success
+
+  # Publishes the site from main, only when every job above passed. scripts/publish.py skips it when nothing the site is built
+  # from changed, and refuses when filling, signing or sending changed and the real contracts have not passed with that code.
+  # The Netlify key lives in the `production` environment, which only main can use.
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [web, api, docker, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://lite.clipito.app
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install scripts
+        run: pip install -r scripts/requirements.txt
+      - name: Decide
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/publish.py plan
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          node-version: 24
+      - name: Build
+        if: steps.plan.outputs.publish == 'true'
+        working-directory: web
+        env:
+          VITE_API_URL: https://clipito-lite-api.onrender.com
+          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+        run: |
+          npm ci
+          npm run build
+          grep -q 'ingest.de.sentry.io' dist/assets/app-*.js || { echo '::error::VITE_SENTRY_DSN is missing from the build'; exit 1; }
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/version.json
+      - name: Publish
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: |
+          test -n "$NETLIFY_AUTH_TOKEN" || { echo '::error::NETLIFY_AUTH_TOKEN is missing from the production environment'; exit 1; }
+          npx -y netlify-cli@27.33.0 deploy --prod --no-build --dir web/dist --site clipito-lite-demo --message "$GITHUB_SHA"
+      - name: Check what is live
+        run: python scripts/publish.py check ${{ steps.plan.outputs.publish == 'true' && '--site' || '' }}

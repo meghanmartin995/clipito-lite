@@ -64,13 +64,13 @@ npx playwright install --with-deps
 npx playwright test
 ```
 
-La corrida con contratos reales (`e2e/real/`) se lanza a mano y nunca en el CI: abre cada PDF de un manifiesto (`QA_DOCS`) en una build servida contra una API local con el modelo real (`APP_ORIGIN`), lo rellena respondiendo como una persona, lo firma, hace una pregunta, lo descarga y lo envía a una segunda persona que firma desde su enlace, y deja capturas e informe por documento en `QA_OUT`. La cabecera de `e2e/real/real.config.js` dice cómo lanzarla. Los documentos son de terceros y no van al repositorio.
+La corrida con contratos reales (`e2e/real/`) no va en el CI: se lanza con `python scripts/real_contracts.py --docs ../clipito-contracts`, que construye la web, arranca una API local con el modelo real y pasa cada PDF del manifiesto por los cinco navegadores. Cada uno se abre, se rellena respondiendo como una persona, se firma, se pregunta por él, se descarga y se envía a una segunda persona que firma desde su enlace. Deja capturas e informe por documento en `runs/`, junto al manifiesto, y el estado `real-contracts` en el commit. Sin él, `ci.yml` no publica un cambio en rellenar, firmar o enviar. Los documentos son de terceros y no van al repositorio.
 
 El corpus de PDF difíciles (AcroForm, XFA, escaneado, foto, con contraseña, dañado, PDF/A, largo, girado, no latino, firmado y con actualizaciones incrementales) está en `docs/samples/corpus/`; lo genera `docs/samples/corpus/make_corpus.py`, que dice en su cabecera cómo lanzarlo. Lo prueban `web/src/corpus.test.js`, un test por tipo, y `e2e/tests/corpus.spec.js`, solo en Chromium.
 
 Los documentos ficticios de anfitrión con huecos en celdas de tabla, en un cuadro con etiquetas y bajo títulos en negrita (`docs/samples/reserva-corta-ficticia` y `docs/samples/alquiler-temporada-ficticio`, en `.docx` y `.pdf`) los genera `docs/samples/make_tablas.py` con python-docx y los convierte Gotenberg; su cabecera dice cómo lanzarlo. Los prueban `web/src/pdf/blanks.test.js` y `e2e/tests/fill-table.spec.js`.
 
-El CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada pull request y en cada push a `staging` y `main`, con cuatro jobs: `web` (`npm test`, `npm run deps` y el build), `api` (`ruff check api evals scripts loadtest`, `lint-imports`, `python -m pytest api`, `python -m pytest evals`, `python -m pytest scripts` y `python -m pytest loadtest`), `e2e` (las pruebas de punta a punta; si fallan, sube el informe) y `docker` (`docker compose build web api`, sin publicar las imágenes; no es obligatorio para fusionar). El job `e2e` guarda los navegadores en la caché de GitHub según `e2e/package-lock.json`; solo los descarga cuando cambia la versión de Playwright. Una pull request pasa el CI antes de fusionarse. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) abre cada semana pull requests de actualización contra `staging` para npm, pip y GitHub Actions.
+El CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre en cada pull request y en cada push a `staging` y `main`, con estos jobs: `web` (`npm test`, `npm run deps` y el build), `api` (`ruff check api evals scripts loadtest`, `lint-imports`, `python -m pytest api`, `python -m pytest evals`, `python -m pytest scripts` y `python -m pytest loadtest`), `e2e` (las pruebas de punta a punta; si fallan, sube el informe) y `docker` (`docker compose build web api`, sin publicar las imágenes; no es obligatorio para fusionar). El job `e2e` guarda los navegadores en la caché de GitHub según `e2e/package-lock.json`; solo los descarga cuando cambia la versión de Playwright. Una pull request pasa el CI antes de fusionarse. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) abre cada semana pull requests de actualización contra `staging` para npm, pip y GitHub Actions.
 
 El informe de uso de IA (`docs/ai-usage.md`), desde la raíz y en el mismo entorno; lee las claves de Langfuse del `.env`:
 
@@ -93,6 +93,10 @@ Plan de construcción: [docs/build-plan.md](docs/build-plan.md).
 ## Cómo se trabaja
 
 Team mode. Rama base `staging`. Una rama y una pull request por issue contra `staging`; las issues de una tanda de [docs/build-plan.md](docs/build-plan.md) se hacen a la vez, cada una en su worktree. Claude fusiona en `staging` con merge commit cuando pasan los tests; la persona fusiona `staging` en `main`. Commits en inglés, conventional commits. Spec, issue y PR en español.
+
+Un job rojo del CI no se vuelve a lanzar sin saber por qué falló. Primero se abre la traza del informe `playwright-report-*` del job; si el fallo es de la app, se arregla con un test, y si es del test o de la máquina, se dice en el commit. Un test que pasa al segundo intento también se mira.
+
+Cada push a `main` publica la web si el CI pasa (`docs/operations.md`, «Desplegar»).
 
 ## Reglas de producto
 

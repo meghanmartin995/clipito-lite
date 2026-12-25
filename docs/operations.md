@@ -119,6 +119,7 @@ Cada ejecución despierta el conversor (unos 16 minutos de horas gratis), cuenta
 | Campo | Valores |
 |---|---|
 | `status` | `ok`, o `degraded` si la base no responde |
+| `commit` | El commit desplegado en Render, o `unknown` fuera de Render |
 | `database` | `ok`, `unavailable` o `not_configured` (sin `DATABASE_URL` o sin `SIGN_STORE_KEY`) |
 | `counters` | `postgres` o `memory` |
 | `converter` | `configured` si la API tiene `GOTENBERG_URL`; no llama al conversor, para no despertarlo |
@@ -247,13 +248,30 @@ Observaciones:
 
 **Blueprint de Render.** [`render.yaml`](../render.yaml) declara todo lo que corre en Render, en un solo workspace y en Fráncfort: dos servicios web gratis, la API `clipito-lite-api` y el conversor `clipito-lite-gotenberg`, y la base `clipito-lite-db`. Los dos servicios comparten las 750 horas gratis al mes del workspace: con el monitor 22 horas al día, la API gasta como mucho unas 687 en un mes de 31 días y deja unas 63 al conversor (ver «Horas gratis de Render»). La Postgres gratis tiene 1 GB, es la única gratis del workspace y caduca 30 días después de crearse, con 14 días de gracia antes de que Render la borre (ver «Base de los envíos»). Render genera tres valores con `generateValue`: en la API, `SIGN_STORE_KEY`, de la que la API deriva con HKDF la clave que cifra los envíos, y `METRICS_TOKEN`, y en el conversor, `GOTENBERG_API_BASIC_AUTH_PASSWORD`. Y da a la API otros dos: `DATABASE_URL`, tomada de la base, y `GOTENBERG_PASSWORD`, copiada del conversor. Nadie escribe ninguno de los cinco.
 
-**API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para eso, la app de GitHub de Render tiene que estar instalada con acceso a este repositorio (GitHub, **Settings > Applications**); sin ella, el servicio funciona, pero los pushes no lo despliegan. Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`. Esa respuesta no dice qué versión corre: el commit en marcha está en **Events** del servicio.
+**API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para eso, la app de GitHub de Render tiene que estar instalada con acceso a este repositorio (GitHub, **Settings > Applications**); sin ella, el servicio funciona, pero los pushes no lo despliegan. Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`. El commit en marcha está en `commit` de `/healthz/details` y en **Events** del servicio.
 
 **Métricas y documentación de la API.** El Blueprint genera `METRICS_TOKEN` (`generateValue: true`) al sincronizarlo. Con ese token definido, `/metrics` pide la cabecera `Authorization: Bearer <METRICS_TOKEN>`; sin esa cabecera o con otro token responde 401. Sin `METRICS_TOKEN` (local, Docker Compose y tests), `/metrics` queda abierta. Para leerla, se copia el valor de **clipito-lite-api > Environment** y se llama `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://clipito-lite-api.onrender.com/metrics`. En producción nadie llama a `/metrics`: el monitor usa `/healthz`. `/docs`, `/redoc` y `/openapi.json` no existen en Render, porque `render.yaml` no declara `API_DOCS`; solo se activan en local, con `API_DOCS=true` de `.env.example`.
 
 **Base de los envíos.** [`render.yaml`](../render.yaml) declara la base `clipito-lite-db` (Postgres gratis de Render, Fráncfort) y da a la API `DATABASE_URL`, tomada de la base con `fromDatabase`, y `SIGN_STORE_KEY`, que Render genera (`generateValue: true`). Las crea el Blueprint al sincronizarlo: **Blueprints > clipito-lite > Manual sync**, o su despliegue automático cuando cambia `render.yaml` en la rama enlazada. Ninguna de las dos se escribe a mano. Las tablas `sign_requests` y `usage_counters` se crean solas con la primera petición que las usa.
 
-**Web en Netlify.** Con la [Netlify CLI](https://docs.netlify.com/cli/get-started/), desde la raíz del repositorio:
+**Web en Netlify.** La publica el job `publish` de [`ci.yml`](../.github/workflows/ci.yml) con cada push a `main`, cuando han pasado todos los demás jobs. Los pasos los decide [`scripts/publish.py`](../scripts/publish.py):
+
+1. Lee el commit publicado en `https://lite.clipito.app/version.json` y lo compara con el nuevo. Si no ha cambiado nada de lo que construye la web, no publica: cada publicación gasta créditos de Netlify.
+2. Si ha cambiado el código de rellenar, firmar o enviar, exige que ese código haya pasado la corrida con contratos reales. Si no, el job falla y la web publicada se queda como está.
+3. Construye, publica y espera a que la web diga el commit nuevo y llegue con las cabeceras de `netlify.toml`.
+4. Comprueba siempre, también cuando no publica, que la API de Render sirve el mismo código de `api/` que `main`.
+
+La clave de Netlify es el secreto `NETLIFY_AUTH_TOKEN` del entorno `production` de GitHub, que solo puede usar `main`. Se crea en Netlify (**User settings > Applications > Personal access tokens**) y se pega en GitHub (**Settings > Environments > production**). Si caduca, el job falla en «Publish».
+
+**Contratos reales.** Con el commit ya en `staging`:
+
+```sh
+python scripts/real_contracts.py --docs ../clipito-contracts
+```
+
+Pasa cada documento de `manifest.json` por los cinco navegadores, con la IA real, y deja en el commit el estado `real-contracts`. Las respuestas de la IA sobre los huecos se guardan en `answers/`, junto al manifiesto, y se reutilizan mientras no cambien `api/ask` ni `api/guards`, así que la primera corrida cuesta alrededor de 1 $ y las siguientes, céntimos (`--fresh` las pide de nuevo). Una petición de IA rechazada, una firma que no aparece o un error en la consola cuentan como fallo. Los documentos son de terceros y viven fuera del repositorio. Con `--only` y `--project` es una corrida parcial, que no apunta nada.
+
+**Publicar la web a mano**, si GitHub no responde, con la [Netlify CLI](https://docs.netlify.com/cli/get-started/) y desde la raíz del repositorio:
 
 ```sh
 cd web
@@ -261,6 +279,7 @@ VITE_API_URL=https://clipito-lite-api.onrender.com \
 VITE_SENTRY_DSN="$(grep '^VITE_SENTRY_DSN=' ../.env | cut -d= -f2-)" \
 npm run build
 grep -q 'ingest.de.sentry.io' dist/assets/app-*.js && echo "Sentry en el build" || echo "FALTA VITE_SENTRY_DSN"
+printf '{"commit":"%s"}\n' "$(git rev-parse HEAD)" > dist/version.json
 cd ..
 netlify deploy --prod --no-build --dir web/dist --site clipito-lite-demo
 ```
@@ -302,7 +321,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 
 **API en Render.** En **Deploys**, elegir el último deploy bueno y pulsar **Rollback**. Desde el panel, el rollback desactiva los deploys automáticos, para que el siguiente push no vuelva a meter el fallo. Con el fallo corregido, se reactivan en **Settings** del servicio. Otra vía: **Manual Deploy > Deploy a specific commit**, que también los desactiva. El conversor se vuelve atrás igual, en **Deploys** de `clipito-lite-gotenberg`.
 
-**Web en Netlify.** En **Deploys** del sitio `clipito-lite-demo`, abrir el último deploy bueno y pulsar **Publish deploy**. Netlify lo sirve al momento, sin construir. Otra vía: construir y desplegar con la CLI desde el commit bueno, como en «Desplegar».
+**Web en Netlify.** En **Deploys** del sitio `clipito-lite-demo`, abrir el último deploy bueno y pulsar **Publish deploy**. Netlify lo sirve al momento, sin construir. El siguiente push a `main` vuelve a publicar lo que haya en `main`: antes hay que revertir allí el fallo.
 
 ## Copias y recuperación
 
@@ -324,8 +343,9 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Render y secretos de Actions (`ai-usage.yml`, `langfuse-export.yml`) | Crear un par nuevo en los ajustes del proyecto de Langfuse, borrar el anterior y pegarlo en los dos sitios |
 | `LANGFUSE_HOST` | Render y secretos de Actions | Es la dirección de Langfuse Cloud en la UE, la misma de `.env.example` |
 | `SENTRY_DSN` | Render | El DSN del proyecto `api` en los ajustes de Sentry |
-| `VITE_SENTRY_DSN` | Netlify | El DSN del proyecto `web` en los ajustes de Sentry |
-| `VITE_API_URL` | Netlify | La URL del servicio en Render |
+| `NETLIFY_AUTH_TOKEN` | GitHub, entorno `production` | Netlify, **User settings > Applications > Personal access tokens** |
+| `VITE_SENTRY_DSN` | GitHub, entorno `production` | El DSN del proyecto `web` en los ajustes de Sentry |
+| `VITE_API_URL` | `ci.yml` | La URL del servicio en Render |
 | `ALLOWED_ORIGINS` | Render | `https://lite.clipito.app` y la URL `*.netlify.app` del sitio, separadas por comas |
 | `GOTENBERG_API_BASIC_AUTH_USERNAME` y `GOTENBERG_USERNAME` | `render.yaml`, en el conversor y en la API | Están en el repositorio; si cambia el usuario, se cambia en los dos a la vez |
 | `GOTENBERG_API_BASIC_AUTH_PASSWORD` | Render, servicio `clipito-lite-gotenberg` (secreto que genera Render con `generateValue`) | No se recupera: Render genera otra al volver a crear el servicio. Para cambiarla, se borra en **Environment** del conversor y se sincroniza el Blueprint (push a `staging` o **Manual Sync** del Blueprint): Render genera una nueva |
@@ -359,7 +379,7 @@ Si se pierde un servicio de Render o el sitio de Netlify, se vuelven a crear des
 1. **API, conversor y base:** crear el Blueprint en Render desde `render.yaml`, que crea los dos servicios, la base `clipito-lite-db`, `DATABASE_URL` y `SIGN_STORE_KEY`, y rellenar los secretos de la API marcados `sync: false`, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
 2. **Conversor:** lo crea el mismo Blueprint, con una contraseña nueva que Render genera y copia en la API; no se escribe ningún valor. Se comprueba como en «Conversor en Render».
 3. **Web:** crear el sitio en Netlify desde el repositorio, definir `VITE_API_URL` (y `VITE_SENTRY_DSN`, si se usa) y apuntar el dominio `lite.clipito.app`, como en «Deploy» del README. Otra vía: construir y publicar con la CLI, como en «Desplegar».
-4. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de Netlify y volver a construir la web, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
+4. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de `.github/workflows/ci.yml` y en `API` de `scripts/publish.py`, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.
 5. **Si cambia la URL de la web:** ponerla en `ALLOWED_ORIGINS` de Render y en las dos URL de la web de `.github/workflows/monitor.yml`.
 6. **Actions:** comprobar que están los secretos `LANGFUSE_*` y que el monitor y la exportación están activos (ver «Reactivarlo»). Lanzar el monitor una vez a mano y comprobar que termina en verde.
 

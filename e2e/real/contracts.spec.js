@@ -1,16 +1,38 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { PDFDocument } from '@cantoo/pdf-lib';
 
 /* Real documents found online, against the real API and model (see real.config.js). Not part of the suite: the documents are not ours to
    commit and every run spends AI requests. For each document: open, Rellenar por mí answering what it asks, Firmar por mí, one question in
    the box and Descargar; the report lists what it asked, where each value landed, values over printed text or over each other, errors
    in the console and the time of each step. */
-const MANIFEST = JSON.parse(readFileSync(process.env.QA_DOCS, 'utf8'));
+const MANIFEST = JSON.parse(readFileSync(process.env.QA_DOCS, 'utf8'))
+  .map(doc => ({ ...doc, file: resolve(dirname(process.env.QA_DOCS), doc.file) })); // the paths are relative to the manifest
 const ONLY = process.env.QA_ONLY ? process.env.QA_ONLY.split(',') : null;
 const DOCS = MANIFEST.filter(doc => !ONLY || ONLY.includes(doc.name));
 const OUT = process.env.QA_OUT || 'qa-out';
+
+/* What the model said about the blanks of a document is kept in QA_ANSWERS and given again to the same question, so the five browsers
+   (which draw the same page a little differently) cost one. The key has the code of the API that asks (QA_ASKER), so a change there asks anew. */
+const ANSWERS = process.env.QA_ANSWERS;
+async function keepAnswers(page) {
+  if (!ANSWERS) return;
+  mkdirSync(ANSWERS, { recursive: true });
+  await page.route(/\/api\/fields\//, async route => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.continue();
+    const { images, ...asked } = request.postDataJSON();
+    const key = createHash('sha256').update(JSON.stringify([process.env.QA_ASKER, new URL(request.url()).pathname, asked, images?.map(i => i.page)])).digest('hex').slice(0, 24);
+    const file = join(ANSWERS, `${key}.json`);
+    if (existsSync(file)) return route.fulfill(JSON.parse(readFileSync(file, 'utf8')));
+    const response = await route.fetch({ timeout: 90_000 });
+    const answer = { status: response.status(), headers: response.headers(), body: await response.text() };
+    if (answer.status === 200) writeFileSync(file, JSON.stringify(answer));
+    return route.fulfill(answer);
+  });
+}
 
 const ME = {
   name: 'Lucía Gómez Pardo', dni: '48392716A', address: 'Calle Mayor 3, 2ºB, 28013 Madrid',
@@ -34,6 +56,7 @@ function answerFor(question) {
   const rules = [
     [/^¿qui[eé]n (es|firma)|^who is/, who.name],
     [/cu[aá]ntas personas|how many people/, '2'],
+    [/cu[aá]nt[oa]s (d[ií]as|meses|semanas|años|horas)|how many (days|months|weeks|years|hours)/, '30'],
     [/\b(cif|nif)\b/, 'B12345674'],
     [/empresa|razón social|sociedad|company|entidad/, 'Estudio Pardo SL'],
     [/parentesco|relaci[oó]n con/, 'madre'],
@@ -64,6 +87,9 @@ function answerFor(question) {
   for (const [pattern, value] of rules) if (pattern.test(q)) return value;
   return null;
 }
+
+/* The notes that mean a step did not work; the others only describe the document (no blanks, no signature line). */
+const WRONG = /^(no Firmar button|no signature on the page|no Descargar button|download has|Copiar enlace disabled|the sender never saw)/;
 
 const SIDE = /¿(Firmas|Rellenas) como/;
 // the side Lucía takes when she is asked; Andrés, who signs after her, takes another
@@ -289,6 +315,7 @@ for (const doc of DOCS) {
     mkdirSync(dir, { recursive: true });
     const report = { doc: doc.name, project: info.project.name, lang: doc.lang, kind: doc.kind, steps: {}, asked: [], notes: [] };
     const problems = watch(page);
+    await keepAnswers(page);
     report.api = [];
     page.on('requestfinished', async req => {
       if (!/\/api\/(fields|ask)/.test(req.url())) return;
@@ -584,5 +611,9 @@ for (const doc of DOCS) {
       save();
     }
     expect(report.error ?? null).toBeNull();
+    // a run that only looks fine is not one that passed: the model answered, the signature is on the page, the copy came back
+    expect.soft(report.api.filter(a => a.status !== 200).map(a => `${a.url} ${a.status} ${a.resp?.error ?? ''}`), 'AI requests refused').toEqual([]);
+    expect.soft(report.notes.filter(n => WRONG.test(n)), 'steps that did not work').toEqual([]);
+    expect.soft([...report.problems, ...(report.signerProblems ?? [])], 'errors in the console').toEqual([]);
   });
 }

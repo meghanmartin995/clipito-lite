@@ -25,7 +25,7 @@ ALLOWED = {
 
 @pytest.fixture
 def client(monkeypatch):
-    for name in ("DATABASE_URL", "ANTHROPIC_API_KEY", "GOTENBERG_URL", "RENDER", "APP_ENV"):
+    for name in ("DATABASE_URL", "ANTHROPIC_API_KEY", "GOTENBERG_URL", "RENDER", "APP_ENV", "RENDER_GIT_COMMIT"):
         monkeypatch.delenv(name, raising=False)
     ask_wiring._spend.cache_clear()
     ask_wiring._topic_counters.cache_clear()
@@ -38,12 +38,18 @@ def test_without_database_key_or_converter(client):
     body = client.get("/healthz/details").json()
     assert body == {
         "status": "ok",
+        "commit": "unknown",
         "database": "not_configured",
         "counters": "memory",
         "converter": "not_configured",
         "ai": "not_configured",
         "topic_doubtful_month": 0,
     }
+
+
+def test_says_the_commit_render_deployed(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    assert client.get("/healthz/details").json()["commit"] == "a" * 40
 
 
 def test_values_are_fixed_words_without_secrets(client, monkeypatch):

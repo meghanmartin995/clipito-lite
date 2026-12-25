@@ -21,6 +21,8 @@ def details() -> dict[str, object]:
     database = database_status(os.environ)
     return {
         "status": "degraded" if database == "unavailable" else "ok",
+        # El commit desplegado, que pone Render; lo mira scripts/publish.py.
+        "commit": os.environ.get("RENDER_GIT_COMMIT") or "unknown",
         # ok, unavailable o not_configured (sin DATABASE_URL o sin SIGN_STORE_KEY).
         "database": database,
         "counters": "postgres" if database == "ok" else "memory",
