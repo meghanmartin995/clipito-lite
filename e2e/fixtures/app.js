@@ -29,12 +29,14 @@ export async function askWhenFree(page, api, request) {
 }
 export const thumbnails = page => page.locator('#rail').getByLabel(/^Página \d+$/);
 
-/* Opens a PDF from the home screen of the app and waits until the document view shows its pages. */
+/* Opens a PDF from the home screen of the app and waits until the document view shows its pages. The app keeps a document on its first
+   page for 4 s unless the person scrolls, and a scroll made by the test is not a person's: a turn of the wheel says the view is theirs. */
 export async function openPdf(page, path) {
   const { pageCount } = await readPdf(path);
   await page.locator('#fileIn').setInputFiles(path);
   await expect(thumbnails(page)).toHaveCount(pageCount);
   await expect(page.locator('#pages .sheet')).toHaveCount(pageCount);
+  await page.evaluate(() => { window.dispatchEvent(new Event('wheel')); });
 }
 
 export async function openApp(page) {
