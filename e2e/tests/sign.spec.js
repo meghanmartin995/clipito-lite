@@ -1,4 +1,5 @@
-import { PDFArray, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
+import { writeFileSync } from 'node:fs';
+import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
 import { CONTRACT, DEMO, FUNNY } from '../fixtures/samples.js';
 import { DETAILS, askBox, askWhenFree, detailAsk, downloadPdf, answerInChat, fillFirstTime, openApp, openPdf, pressMain, sideQuestion, drawSignature } from '../fixtures/app.js';
@@ -474,4 +475,35 @@ test('every signature preview carries the «Firma aquí» flag, pressing it sign
   await page.keyboard.press('Enter');
   await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
   await expect(page.locator('.signtab')).toHaveCount(0);
+});
+
+/* A letter with blanks and no place to sign: Firmar por mí asks to tap where the signature goes. */
+async function letterWithoutSite(path) {
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([595, 842]);
+  ['CARTA DE PRUEBA', 'Nombre: ______________________________', 'DNI: ____________________', 'Domicilio: ______________________________________', 'Texto de la carta, sin sitio para firmar.']
+    .forEach((line, i) => sheet.drawText(line, { x: 60, y: 760 - i * 34, size: 12 }));
+  writeFileSync(path, await pdf.save());
+  return path;
+}
+
+test('asked to tap where the signature goes, the chat leaves the page in view and a tap in its middle signs', async ({ page, isMobile }, testInfo) => {
+  await openApp(page);
+  await openPdf(page, await letterWithoutSite(testInfo.outputPath('carta.pdf')));
+  await fillFirstTime(page);
+  await page.getByRole('button', { name: /^Firmar( por mí)?$/ }).first().click();
+  await drawSignature(page, { press: true });
+  await expect(page.locator('.toast').filter({ hasText: /donde va tu firma/ })).toBeVisible();
+  if (isMobile) {
+    // of the part of the page inside the window, how much can be tapped
+    await expect.poll(() => page.locator('#pages .sheet').first().evaluate(el => {
+      const r = el.getBoundingClientRect(), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+      let free = 0, all = 0;
+      for (let y = top + 5; y < bottom; y += 12) for (let x = r.left + 5; x < Math.min(r.right, innerWidth); x += 12) { all += 1; if (document.elementFromPoint(x, y)?.closest('#pages')) free += 1; }
+      return free / all;
+    })).toBeGreaterThan(0.6);
+  }
+  const { width, height } = page.viewportSize();
+  await page.mouse.click(width / 2, height / 2);
+  await expect(page.locator('#pages .pl-sig')).toHaveCount(1);
 });
