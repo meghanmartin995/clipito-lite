@@ -177,7 +177,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     cwd=ROOT / "e2e", check=False, env={
                         **os.environ, "QA_DOCS": str(manifest), "QA_OUT": str(out), "QA_WORKERS": str(args.workers),
                         "QA_ANSWERS": str(answers), "QA_ASKER": asker(), "QA_REPORT": str(report),
-                        "APP_ORIGIN": web, **({"QA_ONLY": args.only} if args.only else {}),
+                        "APP_ORIGIN": web, "QA_TURN": str(turn), **({"QA_ONLY": args.only} if args.only else {}),
                     },
                 )
                 reports.append(json.loads(report.read_text(encoding="utf-8")) if report.exists() else {})

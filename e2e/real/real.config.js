@@ -7,7 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: '.',
   testMatch: /contracts\.spec\.js$/,
-  outputDir: process.env.QA_OUT ? `${process.env.QA_OUT}/failed` : 'test-results',
+  outputDir: process.env.QA_OUT ? `${process.env.QA_OUT}/failed/${process.env.QA_TURN || 0}` : 'test-results',
   timeout: 300_000,
   expect: { timeout: 10_000 },
   retries: 0,

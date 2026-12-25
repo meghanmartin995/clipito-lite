@@ -108,16 +108,21 @@ function watch(page) {
 
 const chatText = page => page.evaluate(() => ['#convoList', '#askOut'].map(id => document.querySelector(id)?.innerText || '').join('\n')).catch(() => '');
 
+/* A long document takes the model a while to read; past this the question is not coming. */
+const READING = 120_000;
+
 /* Waits until the box shows something to answer or has finished: a side question, a detail question, or Rellenado / the next button. */
 async function nextQuestion(page, timeout = 25_000) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
+  let end = Date.now() + timeout;
+  const longest = Date.now() + READING;
+  while (Date.now() < Math.min(end, longest)) {
     const side = page.locator('.convo-ask').filter({ hasText: SIDE }).last();
     if (await side.isVisible().catch(() => false) && await side.getByRole('button').count()) return { kind: 'side', el: side, text: (await side.innerText()).trim() };
     const guide = page.locator('#askOut .guide').last();
     if (await guide.isVisible().catch(() => false)) {
       const text = (await guide.locator('.anstext').innerText({ timeout: 1000 }).catch(() => '')).trim();
-      if (text && !/^(Leyendo el documento|Reading the document)/.test(text)) return { kind: 'guide', el: guide, text };
+      if (/^(Leyendo el documento|Reading the document)/.test(text)) end = Date.now() + timeout; // still reading: a person waits for it
+      else if (text) return { kind: 'guide', el: guide, text };
     }
     const dialog = page.getByRole('dialog');
     if (await dialog.isVisible().catch(() => false)) return { kind: 'dialog', el: dialog, text: (await dialog.innerText().catch(() => '')).slice(0, 300) };
@@ -325,7 +330,8 @@ for (const doc of DOCS) {
       const text = res ? await res.text().catch(() => '') : '';
       let resp = text;
       try { resp = JSON.parse(text); } catch { resp = text.slice(0, 4000); }
-      report.api.push({ url: new URL(req.url()).pathname, status: res?.status(), body, resp });
+      const { responseEnd } = req.timing();
+      report.api.push({ url: new URL(req.url()).pathname, status: res?.status(), seconds: +(responseEnd / 1000).toFixed(1), body, resp });
     });
     const t0 = Date.now();
     const lap = name => { report.steps[name] = Date.now() - t0; };

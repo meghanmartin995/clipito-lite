@@ -342,11 +342,11 @@ Both parts run on free plans. No key lives in the repository: secrets go into ea
 
 **Web app on Netlify:**
 
-1. In Netlify, choose **Add new site > Import an existing project** and pick this repository. Netlify reads [`netlify.toml`](netlify.toml): it builds `web/` with Vite and publishes `web/dist`.
-2. In **Site configuration > Environment variables**, set `VITE_API_URL` to the Render URL (and `VITE_SENTRY_DSN` if used). Vite bakes them in at build time, so redeploy after changing them.
+1. In Netlify, create a site named `clipito-lite-demo` without connecting it to this repository: CI publishes it, and a connected site would build twice.
+2. In GitHub, add `NETLIFY_AUTH_TOKEN` (and `VITE_SENTRY_DSN` if used) to the `production` environment. The Render URL is `VITE_API_URL` in `ci.yml`; Vite bakes both in at build time.
 3. In **Domain management**, add `lite.clipito.app` and point a `CNAME` record at the Netlify site. Until then, the `*.netlify.app` URL works.
 
-Every push to `main` publishes the site once CI passes: the `publish` job in [`ci.yml`](.github/workflows/ci.yml) builds it, uploads it and checks that the live site and API run that code. It needs `NETLIFY_AUTH_TOKEN` and `VITE_SENTRY_DSN` in the repository's `production` environment.
+Every push to `main` publishes the site once CI passes: the `publish` job in [`ci.yml`](.github/workflows/ci.yml) builds it, uploads it and checks that the live site and API run that code.
 
 A manual preview from the terminal, with the [Netlify CLI](https://docs.netlify.com/cli/get-started/):
 
