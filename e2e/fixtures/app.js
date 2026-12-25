@@ -50,10 +50,11 @@ export async function readPdf(path) {
 }
 
 /* The app ignores a second press of its main button within 450 ms, so a press made right after another one
-   is repeated until the state the person expects shows up. */
+   is repeated until the state the person expects shows up. The click gives up soon: right after signing, the small
+   Enviar hides as the main button takes its name, and a click that had found the small one waits for it in vain. */
 export async function pressMain(page, name, reached) {
   await expect(async () => {
-    await page.getByRole('button', { name, exact: true }).first().click(); // the page button comes before the chat's own
+    await page.getByRole('button', { name, exact: true }).first().click({ timeout: 3000 }); // the page button comes before the chat's own
     await reached();
   }).toPass({ timeout: 15_000 });
 }
