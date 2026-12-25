@@ -54,7 +54,7 @@ jobs:
           echo "since=$since" >> "$GITHUB_OUTPUT"
           echo "until=$until" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@v7
         if: steps.secrets.outputs.ready == 'true'
         with:
           name: langfuse-export-${{ steps.export.outputs.since }}_${{ steps.export.outputs.until }}
