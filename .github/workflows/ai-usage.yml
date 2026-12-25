@@ -35,7 +35,7 @@ jobs:
         with:
           ref: staging
 
-      - uses: actions/setup-python@v7.1.0
+      - uses: actions/setup-python@v7
         if: steps.secrets.outputs.ready == 'true'
         with:
           python-version: "3.12"
