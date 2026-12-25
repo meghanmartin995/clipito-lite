@@ -1,20 +1,21 @@
 import AxeBuilder from '@axe-core/playwright';
 import { PDFDocument, PDFDict, PDFName } from '@cantoo/pdf-lib';
 import { test, expect } from '../fixtures/fake-api.js';
-import { FUNNY } from '../fixtures/samples.js';
+import { DEMO, FUNNY } from '../fixtures/samples.js';
 import { CONSENT, agreeAndReturn, askBox, drawSignature, fillFirstTime, openApp, openPdf, pressMain, signBackInApp, thumbnails } from '../fixtures/app.js';
 
 /* A signing link opened on a computer: the whole app with the document, Firmar y devolver as the main button and No firmar beside it. */
 const STORAGE = FUNNY.find(path => path.endsWith('alquiler-trastero-gnomos.pdf'));
+const LEASE = DEMO.find(path => path.endsWith('01-contrato-alquiler-habitacion.pdf')); // two pages, signed on the second
 
 test.beforeEach(({}, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'The link on a computer is tried in Chromium, with the size and mouse of a desktop');
 });
 
-/* The storage contract signed by the sender and sent to Laura; returns the link of who signs. */
-async function sendToLaura(page) {
+/* A contract (the storage one if none is given) signed by the sender and sent to Laura; returns the link of who signs. */
+async function sendToLaura(page, contract = STORAGE) {
   await openApp(page);
-  await openPdf(page, STORAGE);
+  await openPdf(page, contract);
   await fillFirstTime(page);
   const dialog = page.getByRole('dialog');
   await pressMain(page, 'Firmar por mí', () => expect(dialog).toBeVisible({ timeout: 2000 }));
@@ -116,6 +117,16 @@ test('on a computer her site is a «Firma aquí» button: from the keyboard it o
   await site.focus();
   await laura.keyboard.press('Enter');
   await expect(laura.getByRole('dialog').getByRole('heading', { name: 'Tu firma' })).toBeVisible();
+});
+
+test('on a computer the link takes her to where she signs, on the second page, and the view stays there', async ({ page, browser, api }) => {
+  const link = await sendToLaura(page, LEASE);
+  const laura = await openAsSigner(browser, api, link);
+  const site = laura.getByRole('button', { name: 'Firma aquí', exact: true });
+  await expect(site).toBeInViewport({ timeout: 10_000 });
+  // a document opened to read goes back to its first page for 4 s; here nothing moves the view away from her site
+  await laura.waitForTimeout(4500);
+  await expect(site).toBeInViewport({ timeout: 1 });
 });
 
 test('on a computer she can type her name instead', async ({ page, browser, api }) => {

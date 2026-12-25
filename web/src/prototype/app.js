@@ -318,8 +318,9 @@ const openDownload=f=>dl.openDownload(f);
 
 /* ---------- documents and details ---------- */
 let curDoc='contrato'; const DOCS={}; const NAMES={contrato:'Contrato prestación servicios',nda:'NDA Estudio Pérez'}; const OPENED={}; let openSeq=0; const REMOVED=new Set(), RECENT=[];
+let releaseTop=()=>{}; /* ends the hold on the first page of the document just opened */
 function openDoc(key){
-  endTool();
+  endTool(); releaseTop();
   if(key!==curDoc){ DOCS[curDoc]=snap(); 
     const next=DOCS[key]||(key==='nda'?{pages:[{id:'nda',rot:0}],fields:{name:'',dni:'',address:'',email:'',date:''},stage:'done',mine:'sig',theirs:'signed',who:'Juan',signedAt:Date.now()-864e5*12,theirAt:Date.now()-864e5*12,theirSig:null,annex:true,noSuggest:true,noChip:true}:null);
     if(next){ Object.keys(S).forEach(k=>delete S[k]); Object.assign(S,JSON.parse(JSON.stringify(next))); }
@@ -327,9 +328,9 @@ function openDoc(key){
   WHO=S.who||'Juan';
   OPENED[key]=++openSeq; S.openedAt||=Date.now(); $('#fname').textContent=NAMES[key];
   go('doc'); showConversation(); /* the list above the box shows this document's conversation (#211) */
-  { let mine=true; const stop=()=>{ mine=false; }; ['wheel','touchstart','keydown','pointerdown'].forEach(e=>addEventListener(e,stop,{once:true,capture:true}));
+  { let mine=true; const stop=releaseTop=()=>{ mine=false; }; ['wheel','touchstart','keydown','pointerdown'].forEach(e=>addEventListener(e,stop,{once:true,capture:true}));
     const top=()=>{ if(!mine) return; const ps=$('#pages'); if(ps) ps.scrollTop=0; window.scrollTo?.(0,0); };
-    top(); requestAnimationFrame?.(top); [300,800,1500,2500,4000].forEach(t=>setTimeout(top,t)); } /* a document always opens on its first page, even when reading it later moves the view; her own scroll or click wins */
+    top(); requestAnimationFrame?.(top); [300,800,1500,2500,4000].forEach(t=>setTimeout(top,t)); } /* a document always opens on its first page, even when reading it later moves the view; her own scroll or click wins, and so does releaseTop */
   if(isReal()) fx?.scan(S.pages).then(moved=>{ if(typeof document==='undefined') return; /* the page went away while it scanned */ if(isReal()){ if(moved) render(); setMain(); if(!signingHere()&&S.xfa!=='dynamic') fx.prepare(); } }); // who opens a document to sign it is not asked about its blanks unasked, nor about a dynamic XFA form's (it is not filled here): Rellenar por mí is there
 }
 let fillOnce=false;
@@ -1043,7 +1044,7 @@ async function openToSign(token){
   const key='d'+(++docSeq); NAMES[key]=r.name; DOCS[key]={...freshDoc(),pages:r.pages};
   SIGNER={key,signing,info:got.info,done:false,busy:false,src:r.srcId,consent:false};
   openDoc(key);
-  setTimeout(()=>document.querySelector('#pages .signersite')?.scrollIntoView({behavior:scrollBehavior(),block:'center'}),600);
+  setTimeout(()=>{ const site=document.querySelector('#pages .signersite'); if(!site) return; releaseTop(); site.scrollIntoView({behavior:scrollBehavior(),block:'center'}); },600); // the view stays at her site, not on the first page
   toast(`${senderOf()==='Quien te lo envió'?'Te piden que firmes':`${senderOf()} te pide que firmes`}`);
 }
 /* Her site on the page while she signs: a dashed box with a «Firma aquí» button in it (.signpill); pressing either is Firmar y devolver.
