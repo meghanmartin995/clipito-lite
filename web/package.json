@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
-    "@fontsource/allura": "5.3.1",
+    "@fontsource/allura": "6.0.0",
     "@fontsource/caveat": "5.3.1",
     "@fontsource/inter": "5.3.2",
     "@liquid-js/qrcode-generator": "1.1.9",
