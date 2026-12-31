@@ -168,20 +168,6 @@ def test_monitor_budget_fits_in_the_free_hours():
     assert 750 - month > 60
 
 
-def test_db_expiry_warns_seven_days_before_the_free_database_expires():
-    text = (ROOT / ".github" / "workflows" / "db-expiry.yml").read_text()
-    assert _crons("db-expiry.yml") == ["15 7 * * *"]
-    assert 'DB_CREATED_ON: "2026-12-15"' in text
-    assert 'EXPIRES_AFTER_DAYS: "30"' in text
-    assert 'GRACE_DAYS: "14"' in text
-    assert 'WARN_DAYS: "7"' in text
-    assert '--title "Caduca la base de datos"' in text
-    assert 'select(.title == "Caduca la base de datos")' in text
-    perms = re.search(r"^permissions:\n((?:[ \t]+\S.*\n)+)", text, re.MULTILINE).group(1)
-    assert [line.strip() for line in perms.splitlines()] == ["issues: write"]
-    assert "secrets." not in text
-
-
 def test_prod_check_runs_weekly_and_by_hand_without_secrets():
     text = (ROOT / ".github" / "workflows" / "prod-check.yml").read_text()
     assert _crons("prod-check.yml") == ["30 7 * * 1"]

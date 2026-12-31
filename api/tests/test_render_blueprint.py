@@ -15,13 +15,9 @@ def _env_var(key: str) -> str:
     return match.group(1)
 
 
-def test_blueprint_creates_the_free_database_in_frankfurt():
-    match = re.search(r"^databases:\n((?:  .*\n)+)", _text(), flags=re.MULTILINE)
-    assert match
-    block = match.group(1)
-    assert "name: clipito-lite-db" in block
-    assert "plan: free" in block
-    assert "region: frankfurt" in block
+def test_the_database_is_not_created_in_render():
+    assert "databases:" not in _text()
+    assert "fromDatabase" not in _text()
 
 
 def test_database_url_is_typed_in_the_panel_and_never_written_here():
@@ -29,14 +25,6 @@ def test_database_url_is_typed_in_the_panel_and_never_written_here():
     assert "sync: false" in block
     assert "value:" not in block
     assert "postgres" not in _text().replace("Postgres", "")
-
-
-def test_old_database_url_comes_from_the_render_database():
-    block = _env_var("OLD_DATABASE_URL")
-    assert "fromDatabase:" in block
-    assert "name: clipito-lite-db" in block
-    assert "property: connectionString" in block
-    assert "sync: false" not in block
 
 
 def test_store_key_is_generated_by_render_and_never_typed_in_the_panel():

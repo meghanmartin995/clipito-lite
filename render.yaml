@@ -1,7 +1,7 @@
 # API de Clipito Lite en Render (plan gratis, Fráncfort). Se duerme tras 15 minutos sin tráfico; el monitor
 # (.github/workflows/monitor.yml) la mantiene despierta 22 horas al día. Cuentas de horas en docs/operations.md.
 # Las claves de terceros se escriben en el panel de Render; aquí solo van sus nombres (sync: false).
-# La base de los envíos y su clave de cifrado las crea el Blueprint: basta sincronizarlo.
+# La base de los envíos está en Netlify; su clave de cifrado la genera Render.
 # Sin OLLAMA_URL: en producción el filtro de temas usa solo reglas.
 # Gotenberg convierte a PDF los documentos que no lo son. Está en este mismo Blueprint:
 # la contraseña la genera Render y la API la copia, así que nadie la escribe. Comparte con
@@ -62,12 +62,6 @@ services:
       # La cadena de conexión se copia en Netlify y se pega en el panel. Al sincronizar, Render no toca su valor.
       - key: DATABASE_URL
         sync: false
-      # La base anterior (clipito-lite-db, abajo): al arrancar, la API pasa una vez sus filas a la de
-      # DATABASE_URL (api/database_move.py). Se quita, con esa base, cuando el traslado esté comprobado.
-      - key: OLD_DATABASE_URL
-        fromDatabase:
-          name: clipito-lite-db
-          property: connectionString
       # Clave que cifra lo enviado en la base y de la que sale la clave HMAC de los contadores: la genera
       # Render la primera vez y no se escribe en ninguna parte.
       # Si cambia o se borra, lo guardado deja de poder abrirse (los envíos caducan en unos 37 días como mucho)
@@ -131,11 +125,3 @@ services:
       # Render la crea si no existe y la conserva al sincronizar.
       - key: GOTENBERG_API_BASIC_AUTH_PASSWORD
         generateValue: true
-# Postgres gratis de Render, en Fráncfort: 1 GB, una por workspace y caduca a los 30 días. Guarda los envíos
-# y los contadores de límites y gasto. La de ahora se creó el 2026-12-15 y caduca el 2027-01-14;
-# .github/workflows/db-expiry.yml abre una issue 7 días antes.
-# docs/operations.md dice cómo recrearla sincronizando de nuevo el Blueprint.
-databases:
-  - name: clipito-lite-db
-    plan: free
-    region: frankfurt

@@ -1,6 +1,6 @@
 # Operación
 
-Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg (`clipito-lite-gotenberg`) y la base de los envíos (`clipito-lite-db`) en el mismo Blueprint y el mismo workspace de Render (ver «Desplegar»).
+Cómo se vigila Clipito Lite en producción, cómo se conservan sus registros, qué alertas hay que crear y cómo se despliega, se vuelve atrás, se recupera desde cero y se atiende una caída. La web está en Netlify (sitio `clipito-lite-demo`, dominio `lite.clipito.app`) y la API en Render (`https://clipito-lite-api.onrender.com`), con el conversor Gotenberg (`clipito-lite-gotenberg`) en el mismo Blueprint y el mismo workspace de Render. La base de los envíos es la Postgres del sitio de Netlify (ver «Desplegar»).
 
 ## Monitor
 
@@ -22,7 +22,7 @@ El día 1 de cada mes, a las 06:30 UTC, el monitor escribe en el resumen de la e
 
 ### Horas gratis de Render
 
-Render da 750 horas gratis al mes por workspace. Las gastan los servicios web gratis mientras están despiertos, la API y el conversor; la Postgres no cuenta. Si se acaban, Render suspende todos los servicios gratis del workspace hasta el mes siguiente y el monitor lo ve como una caída. El 15 de diciembre de 2026 el panel de Render daba 3,72 horas gastadas en el mes.
+Render da 750 horas gratis al mes por workspace. Las gastan los servicios web gratis mientras están despiertos, la API y el conversor. Si se acaban, Render suspende todos los servicios gratis del workspace hasta el mes siguiente y el monitor lo ve como una caída. El 15 de diciembre de 2026 el panel de Render daba 3,72 horas gastadas en el mes.
 
 | Concepto | Mes de 31 días |
 |---|---|
@@ -56,7 +56,7 @@ Desde el terminal: `gh workflow run monitor.yml -f api_url=https://clipito-lite-
 
 ### Reactivarlo
 
-GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad en el repositorio. Para reactivarlo: **Actions > Monitor > Enable workflow**, o `gh workflow enable monitor.yml`. Después, lanzarlo una vez a mano para comprobar que corre. Lo mismo vale para `db-expiry.yml` y `prod-check.yml`.
+GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad en el repositorio. Para reactivarlo: **Actions > Monitor > Enable workflow**, o `gh workflow enable monitor.yml`. Después, lanzarlo una vez a mano para comprobar que corre. Lo mismo vale para `prod-check.yml`.
 
 ## Arranque en frío
 
@@ -77,7 +77,7 @@ La web llama a `/healthz` en segundo plano al abrir la landing, las páginas leg
 
 ## Contadores y límites
 
-Los límites diarios (peticiones por persona, por IP y de la app, las preguntas de después, la clave propia, las conversiones, los sellos y los envíos a firmar) y el gasto del mes de la IA viven en la Postgres `clipito-lite-db`, en la tabla `usage_counters`, y siguen tras reiniciar o desplegar la API. Lo hace [`api/counters/`](../api/counters/):
+Los límites diarios (peticiones por persona, por IP y de la app, las preguntas de después, la clave propia, las conversiones, los sellos y los envíos a firmar) y el gasto del mes de la IA viven en la Postgres de Netlify, en la tabla `usage_counters`, y siguen tras reiniciar o desplegar la API. Lo hace [`api/counters/`](../api/counters/):
 
 - **Qué guarda:** números por ámbito, periodo (`AAAA-MM-DD` o `AAAA-MM`) y clave. La clave, el id anónimo o la IP, se guarda como HMAC-SHA256 con una clave que la API deriva de `SIGN_STORE_KEY` con HKDF, distinta de la que cifra los envíos; la base no tiene el id ni la IP en claro. El gasto del mes y si se agotó, el número de peticiones de la app y el de peticiones dudosas del filtro de tema se guardan con la clave `app`.
 - **Cuánto tiempo:** los recuentos de un día se borran al empezar el siguiente (UTC), con el primer recuento del día nuevo o con la limpieza que `/healthz` lanza en segundo plano como mucho una vez cada seis horas, lo que llegue antes. Las filas del mes, sin datos personales, se quedan.
@@ -246,13 +246,13 @@ Observaciones:
 
 ## Desplegar
 
-**Blueprint de Render.** [`render.yaml`](../render.yaml) declara todo lo que corre en Render, en un solo workspace y en Fráncfort: dos servicios web gratis, la API `clipito-lite-api` y el conversor `clipito-lite-gotenberg`, y la base `clipito-lite-db`. Los dos servicios comparten las 750 horas gratis al mes del workspace: con el monitor 22 horas al día, la API gasta como mucho unas 687 en un mes de 31 días y deja unas 63 al conversor (ver «Horas gratis de Render»). La Postgres gratis tiene 1 GB, es la única gratis del workspace y caduca 30 días después de crearse, con 14 días de gracia antes de que Render la borre (ver «Base de los envíos»). Render genera tres valores con `generateValue`: en la API, `SIGN_STORE_KEY`, de la que la API deriva con HKDF la clave que cifra los envíos, y `METRICS_TOKEN`, y en el conversor, `GOTENBERG_API_BASIC_AUTH_PASSWORD`. Y da a la API otros dos: `DATABASE_URL`, tomada de la base, y `GOTENBERG_PASSWORD`, copiada del conversor. Nadie escribe ninguno de los cinco.
+**Blueprint de Render.** [`render.yaml`](../render.yaml) declara todo lo que corre en Render, en un solo workspace y en Fráncfort: dos servicios web gratis, la API `clipito-lite-api` y el conversor `clipito-lite-gotenberg`. La base está en Netlify (ver «Base de los envíos»). Los dos servicios comparten las 750 horas gratis al mes del workspace: con el monitor 22 horas al día, la API gasta como mucho unas 687 en un mes de 31 días y deja unas 63 al conversor (ver «Horas gratis de Render»). Render genera tres valores con `generateValue`: en la API, `SIGN_STORE_KEY`, de la que la API deriva con HKDF la clave que cifra los envíos, y `METRICS_TOKEN`, y en el conversor, `GOTENBERG_API_BASIC_AUTH_PASSWORD`. Y da a la API otro, `GOTENBERG_PASSWORD`, copiada del conversor. Nadie escribe ninguno de los cuatro.
 
 **API en Render.** Render despliega solo cada push a la rama enlazada (`staging`). Para eso, la app de GitHub de Render tiene que estar instalada con acceso a este repositorio (GitHub, **Settings > Applications**); sin ella, el servicio funciona, pero los pushes no lo despliegan. Para desplegar a mano, en el servicio, **Manual Deploy > Deploy latest commit**. Al terminar, `https://clipito-lite-api.onrender.com/healthz` devuelve `{"status":"ok"}`. El commit en marcha está en `commit` de `/healthz/details` y en **Events** del servicio.
 
 **Métricas y documentación de la API.** El Blueprint genera `METRICS_TOKEN` (`generateValue: true`) al sincronizarlo. Con ese token definido, `/metrics` pide la cabecera `Authorization: Bearer <METRICS_TOKEN>`; sin esa cabecera o con otro token responde 401. Sin `METRICS_TOKEN` (local, Docker Compose y tests), `/metrics` queda abierta. Para leerla, se copia el valor de **clipito-lite-api > Environment** y se llama `curl -H "Authorization: Bearer <METRICS_TOKEN>" https://clipito-lite-api.onrender.com/metrics`. En producción nadie llama a `/metrics`: el monitor usa `/healthz`. `/docs`, `/redoc` y `/openapi.json` no existen en Render, porque `render.yaml` no declara `API_DOCS`; solo se activan en local, con `API_DOCS=true` de `.env.example`.
 
-**Base de los envíos.** [`render.yaml`](../render.yaml) declara la base `clipito-lite-db` (Postgres gratis de Render, Fráncfort) y da a la API `DATABASE_URL`, tomada de la base con `fromDatabase`, y `SIGN_STORE_KEY`, que Render genera (`generateValue: true`). Las crea el Blueprint al sincronizarlo: **Blueprints > clipito-lite > Manual sync**, o su despliegue automático cuando cambia `render.yaml` en la rama enlazada. Ninguna de las dos se escribe a mano. Las tablas `sign_requests` y `usage_counters` se crean solas con la primera petición que las usa.
+**Base de los envíos.** Es la Postgres del sitio `clipito-lite-demo` de Netlify (Fráncfort). Su cadena **Read and write** se pega a mano en `DATABASE_URL`, en el panel de Render; la de solo lectura no sirve. `SIGN_STORE_KEY` la genera Render (`generateValue: true`). Las tablas `sign_requests` y `usage_counters` se crean solas con la primera petición que las usa.
 
 **Web en Netlify.** La publica el job `publish` de [`ci.yml`](../.github/workflows/ci.yml) con cada push a `main`, cuando han pasado todos los demás jobs. Los pasos los decide [`scripts/publish.py`](../scripts/publish.py):
 
@@ -327,9 +327,9 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 
 ### Qué hay que respaldar
 
-- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones, de envíos, de conversiones y de sellos y el gasto del mes viven en `clipito-lite-db`, con el id y la IP en HMAC (ver «Contadores y límites»); se pierden con la base y no se respaldan. Los documentos que se convierten no se guardan.
-- **Envíos a firmar:** viven cifrados en `clipito-lite-db` y se borran a los 30 días del envío si nadie responde, o 7 días después de la respuesta: como mucho, unos 37 días. No se respaldan (ver «Base de los envíos»).
-- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml) (la API, el conversor y la base), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
+- **Datos de usuarios:** no hay base de datos de usuarios. Los archivos y *Tus datos* viven en el navegador de cada persona. Los recuentos diarios de peticiones, de envíos, de conversiones y de sellos y el gasto del mes viven en la Postgres de Netlify, con el id y la IP en HMAC (ver «Contadores y límites»). Los documentos que se convierten no se guardan.
+- **Envíos a firmar:** viven cifrados en la Postgres de Netlify y se borran a los 30 días del envío si nadie responde, o 7 días después de la respuesta: como mucho, unos 37 días. Netlify los respalda (ver «Base de los envíos»).
+- **Código y configuración:** todo está en GitHub: la API, la web, [`render.yaml`](../render.yaml) (la API y el conversor), [`netlify.toml`](../netlify.toml) y los workflows de [`.github/workflows/`](../.github/workflows/). No hace falta otra copia.
 - **Variables y secretos:** viven en Render, Netlify y los secretos de Actions, no en el repositorio. Se apuntan dónde está cada uno (tabla de abajo) y se regeneran si se pierden; no se copian a ningún sitio.
 - **Langfuse:** las trazas se borran a los 30 días; la exportación semanal guarda una copia de los metadatos durante 23 días (ver «Exportación semanal de Langfuse»).
 - **Errores:** Sentry los guarda 30 días y no se respaldan.
@@ -353,7 +353,7 @@ La API llama a `GOTENBERG_URL` = `https://clipito-lite-gotenberg.onrender.com`, 
 | `GOTENBERG_URL` | `render.yaml`, en la API | Está en el repositorio; si Render añade un sufijo al nombre del conversor, ver «Conversor en Render» |
 | `TIMESTAMP_URL` | Opcional; no está en `render.yaml` ni en Render | Sin valor, la API usa la autoridad pública y gratuita de DigiCert, `http://timestamp.digicert.com`, como en `.env.example`. Se define en Render solo para cambiar de autoridad RFC 3161 |
 | `GITHUB_TOKEN` | Actions | Lo crea GitHub en cada ejecución |
-| `DATABASE_URL` | Render, desde `render.yaml` (`fromDatabase` de `clipito-lite-db`) | La pone el Blueprint al sincronizarlo |
+| `DATABASE_URL` | Panel de Render | Se copia en Netlify: **Database > production > Connect > Read and write** |
 | `SIGN_STORE_KEY` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio. Si se borra o cambia, los envíos guardados dejan de poder leerse (ver «Base de los envíos») y los contadores del día y el gasto del mes empiezan de cero (ver «Contadores y límites») |
 | `METRICS_TOKEN` | Render, generada por el Blueprint (`generateValue: true`) | No se copia a ningún sitio; se lee en el panel de Render para llamar a `/metrics` (ver «Métricas y documentación de la API») |
 | `APP_ENV` | Opcional; no está en `render.yaml` ni en Render | En Render no hace falta: la API sabe que está en producción porque Render pone `RENDER`. Fuera de Render, `APP_ENV=production` hace lo mismo (ver «Base de los envíos») |
@@ -362,21 +362,20 @@ El resto de variables de `.env.example` no se definen en Render. `ASK_MODEL` tam
 
 ### Base de los envíos
 
-- **Caducidad:** según la [documentación de Render](https://render.com/docs/free), «Free Render Postgres databases expire 30 days after creation»: la base caducada no se puede usar salvo que pase a un plan de pago, hay 14 días de gracia para hacerlo y después Render la borra con todos sus datos. Render avisa por correo antes de la caducidad y antes del fin de la gracia. Solo puede haber una Postgres gratis activa por workspace.
-- **Fechas de `clipito-lite-db`:** creada el 15 de diciembre de 2026, caduca el 14 de enero de 2027 y Render la borra el 28 de enero de 2027. [`.github/workflows/db-expiry.yml`](../.github/workflows/db-expiry.yml) corre cada día a las 07:15 UTC y abre la issue `Caduca la base de datos` desde 7 días antes, el 7 de enero de 2027, si no hay una abierta. Como el monitor, solo corre desde `main`.
-- **Qué pasa al caducar:** `/api/sign-requests` responde 502 hasta que haya base, así que no se pueden crear envíos ni abrir los que esperaban firma. Los contadores vuelven a memoria (ver «Contadores y límites»). Al borrarla se pierden los envíos que estaban esperando firma y quien esperaba una firma tiene que enviar de nuevo.
-- **Qué hacer:** lo decide la autora. Para seguir gratis, borrar la base en Render y sincronizar el Blueprint: crea otra y vuelve a dar `DATABASE_URL` al servicio; después, cambiar `DB_CREATED_ON` en `db-expiry.yml` por la fecha nueva. Para conservar los datos, pasarla a un plan de pago antes del 28 de enero de 2027: la más barata de render.com/pricing cuesta 6 $ al mes, con 256 MB y el almacenamiento a 0,30 $ por GB (consultado el 15 de diciembre de 2026).
-- **Límites del plan free:** 1 GB fijo, una sola Postgres gratis activa por workspace y sin copias de seguridad. Render puede reiniciarla o pararla por mantenimiento en cualquier momento.
+- **Dónde está:** en Netlify, en **Database** del sitio `clipito-lite-demo`, desde el 30 de diciembre de 2026. No caduca. Antes era la Postgres gratis de Render `clipito-lite-db`; sus 41 envíos se copiaron ese día.
+- **Coste:** 10 créditos de Netlify por hora de unidad de cómputo, de 0,25 a 1 unidad. Se duerme a los 5 minutos sin uso, y por eso la limpieza de lo vencido va cada seis horas. Los créditos son los del equipo: si se acaban, puede pararse junto con la web.
+- **Copias de seguridad:** Netlify hace una al día, que guarda 30 días, y una en cada publicación de la web, de las que guarda las 10 últimas. Lo que se borra de la base puede seguir en ellas, cifrado, durante ese tiempo.
+- **Si cambia la cadena de conexión:** al rotarla en Netlify, la de Render deja de valer y `/api/sign-requests` responde 502 hasta pegar la nueva en `DATABASE_URL`.
 - **Si cambia `SIGN_STORE_KEY`:** lo guardado con la clave anterior deja de poder abrirse. Las rutas de esos envíos responden 502 hasta que caducan, en unos 37 días como mucho; los nuevos funcionan con la clave nueva.
 - **Borrado de lo vencido:** la API borra los envíos y las firmas por móvil vencidos al arrancar, en cada creación y lectura de `/api/sign-requests` y, como mucho una vez cada seis horas, en segundo plano tras una llamada a `/healthz`. El monitor llama a `/healthz` cada 5 minutos salvo de 03:00 a 04:59 UTC (ver «Monitor»), así que en esa ventana lo vencido puede esperar a la primera petición. La limpieza no retrasa la respuesta, y un fallo del almacén se registra en el log sin cambiar el 200 de `/healthz`.
-- **Si falta `DATABASE_URL` en producción:** la API está en producción si existe `RENDER` o si `APP_ENV=production`. Sin `DATABASE_URL`, arranca igual (la caja de peticiones, la conversión y el sello siguen), registra el error en el log, manda un evento a Sentry y `/api/sign-requests` responde 503 `not_configured` sin guardar nada en memoria. Se arregla sincronizando el Blueprint, que vuelve a dar `DATABASE_URL` al servicio.
+- **Si falta `DATABASE_URL` en producción:** la API está en producción si existe `RENDER` o si `APP_ENV=production`. Sin `DATABASE_URL`, arranca igual (la caja de peticiones, la conversión y el sello siguen), registra el error en el log, manda un evento a Sentry y `/api/sign-requests` responde 503 `not_configured` sin guardar nada en memoria. Se arregla pegando otra vez la cadena de Netlify en `DATABASE_URL`.
 - **Si falta `SIGN_STORE_KEY`:** con `DATABASE_URL` y sin clave, `/api/sign-requests` y `DELETE /api/me` responden 502 sin guardar ni borrar nada, y el log de Render dice que falta la clave, sin su valor. Se arregla sincronizando el Blueprint.
 
 ### Volver a desplegar desde cero
 
 Si se pierde un servicio de Render o el sitio de Netlify, se vuelven a crear desde el repositorio. Tiempo: a medir. Se cronometra el primer redespliegue desde cero, con los pasos de abajo en su orden, y el resultado se anota en este párrafo con su fecha.
 
-1. **API, conversor y base:** crear el Blueprint en Render desde `render.yaml`, que crea los dos servicios, la base `clipito-lite-db`, `DATABASE_URL` y `SIGN_STORE_KEY`, y rellenar los secretos de la API marcados `sync: false`, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
+1. **API, conversor y base:** crear el Blueprint en Render desde `render.yaml`, que crea los dos servicios y `SIGN_STORE_KEY`, pegar en `DATABASE_URL` la cadena de la base de Netlify y rellenar los secretos de la API marcados `sync: false`, como en «Deploy» del [README](../README.md#deploy). Comprobar que `/healthz` devuelve `{"status":"ok"}`.
 2. **Conversor:** lo crea el mismo Blueprint, con una contraseña nueva que Render genera y copia en la API; no se escribe ningún valor. Se comprueba como en «Conversor en Render».
 3. **Web:** crear en Netlify un sitio `clipito-lite-demo` sin conectarlo al repositorio (lo publica el CI, y conectado se construiría dos veces), apuntarle el dominio `lite.clipito.app` y guardar `NETLIFY_AUTH_TOKEN` y `VITE_SENTRY_DSN` en el entorno `production` de GitHub. El siguiente push a `main` lo publica; también se puede publicar a mano, como en «Desplegar».
 4. **Si cambia la URL de la API:** ponerla en `VITE_API_URL` de `.github/workflows/ci.yml` y en `API` de `scripts/publish.py`, en `connect-src` de `netlify.toml` (ver «Ajustar la CSP») y en la URL de la API de `.github/workflows/monitor.yml`.

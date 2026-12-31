@@ -33,12 +33,12 @@ Rellenar, firmar, editar páginas y descargar pasan en el navegador. La caja de 
 | Filtro de tema e inyección | Reglas; las dudosas van a Ollama en `docker compose` (`ollama`), y si no responde en 2 segundos, siguen | Solo reglas: el plan gratis no tiene memoria para Ollama, así que las dudosas siguen a Haiku y a la validación de la salida |
 | Planificador | Ollama si `.env` no trae `ANTHROPIC_API_KEY`; Claude con ella o con la clave propia de la petición | Claude, con `ANTHROPIC_API_KEY` en Render o con la clave propia de la petición |
 | Conversor | `docker compose` (`gotenberg`) | Gotenberg en Render (`clipito-lite-gotenberg`), en el mismo Blueprint y workspace que la API, plan gratis, Fráncfort, con autenticación básica; se duerme sin uso y el monitor no lo despierta |
-| Envíos a firmar | En memoria de la API (sin `DATABASE_URL`) | Postgres gratis de Render (`clipito-lite-db`, Fráncfort), cifrado |
+| Envíos a firmar | En memoria de la API (sin `DATABASE_URL`) | Postgres de Netlify (sitio `clipito-lite-demo`, Fráncfort), cifrado |
 | Trazas | Langfuse Cloud UE | Langfuse Cloud UE |
 
 Salud: `/healthz`. Métricas: `/metrics` (peticiones, bloqueos por guardrail, latencia, tokens y coste).
 
-Un monitor en GitHub Actions comprueba cada 5 minutos, salvo de 03:00 a 04:59 UTC, `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta 22 horas al día la API del plan gratis de Render. De 03:10 a 04:59 UTC la API se duerme, la web la despierta al abrir una página y no hay avisos de caída. Los límites diarios y el gasto del mes viven en la Postgres de Render y siguen tras reiniciar la API. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
+Un monitor en GitHub Actions comprueba cada 5 minutos, salvo de 03:00 a 04:59 UTC, `/healthz` de la API, la landing y la app. Si una URL falla dos intentos seguidos, abre una issue `Caída` y la cierra cuando vuelve; la llamada mantiene despierta 22 horas al día la API del plan gratis de Render. De 03:10 a 04:59 UTC la API se duerme, la web la despierta al abrir una página y no hay avisos de caída. Los límites diarios y el gasto del mes viven en la Postgres de Netlify y siguen tras reiniciar la API. Alertas, despliegue y vuelta atrás: [operations.md](operations.md).
 
 ## Medidas de seguridad
 
