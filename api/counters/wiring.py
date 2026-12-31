@@ -17,7 +17,7 @@ from api.counters.postgres import PostgresCounters
 logger = logging.getLogger(__name__)
 
 DATABASE_CHECK_SECONDS = 30.0
-FORGET_EVERY_SECONDS = 3600.0
+FORGET_EVERY_SECONDS = 6 * 3600.0
 
 _lock = threading.Lock()
 _shared: dict[str, FallbackCounters] = {}
@@ -79,7 +79,7 @@ def forget_old_days_if_due(
     today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
     clock: Callable[[], float] = time.monotonic,
 ) -> bool:
-    """Borra de la base los recuentos de días anteriores, como mucho una vez por hora.
+    """Borra de la base los recuentos de días anteriores, como mucho una vez cada seis horas.
 
     Lo llama `/healthz` en segundo plano, así que los de un día se borran al empezar el siguiente
     aunque nadie cuente nada. Sin base no hace nada. Devuelve si lo intentó.

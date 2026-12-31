@@ -246,12 +246,12 @@ def test_forget_expired_removes_only_what_is_gone(cases):
     assert cases.use_cases.forget.forget_expired() == 0
 
 
-def test_purge_runs_at_most_once_an_hour(cases):
+def test_purge_runs_at_most_once_every_six_hours(cases):
     calls = []
     cleanup = ExpiredCleanup(lambda: calls.append(1) or 3, cases.clock.now)
     assert cleanup.run_if_due() == 3
     assert cleanup.run_if_due() is None
-    cases.clock.advance(timedelta(minutes=59, seconds=59))
+    cases.clock.advance(timedelta(hours=5, minutes=59, seconds=59))
     assert cleanup.run_if_due() is None
     assert len(calls) == 1
     cases.clock.advance(timedelta(seconds=1))

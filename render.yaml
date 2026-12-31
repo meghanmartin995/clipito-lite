@@ -58,8 +58,13 @@ services:
       # la URL *.netlify.app y https://lite.clipito.app.
       - key: ALLOWED_ORIGINS
         sync: false
-      # Base de datos de los envíos a firmar: la toma del Blueprint (la base clipito-lite-db, abajo).
+      # Base de datos de los envíos a firmar: la Postgres de Netlify (sitio clipito-lite-demo, Fráncfort).
+      # La cadena de conexión se copia en Netlify y se pega en el panel. Al sincronizar, Render no toca su valor.
       - key: DATABASE_URL
+        sync: false
+      # La base anterior (clipito-lite-db, abajo): al arrancar, la API pasa una vez sus filas a la de
+      # DATABASE_URL (api/database_move.py). Se quita, con esa base, cuando el traslado esté comprobado.
+      - key: OLD_DATABASE_URL
         fromDatabase:
           name: clipito-lite-db
           property: connectionString

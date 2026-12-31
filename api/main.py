@@ -23,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import api
 from api.counters import forget_old_days_if_due
+from api.database_move import move_database_if_needed
 from api.metrics import install_metrics, render_metrics
 from api.sentry import init_sentry
 from api.sign_requests import purge_expired, purge_expired_if_due
@@ -80,10 +81,16 @@ def allowed_origins() -> list[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
+def prepare_database() -> None:
+    """Traslada la base antigua si toca (api/database_move.py) y borra lo vencido."""
+    move_database_if_needed(os.environ)
+    purge_expired()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # En segundo plano: el arranque no espera al almacén. `purge_expired` registra sus fallos.
-    task = asyncio.get_running_loop().run_in_executor(None, purge_expired)
+    task = asyncio.get_running_loop().run_in_executor(None, prepare_database)
     if is_production(os.environ):
         # La API responde a `/healthz` sin esperar a Presidio, spaCy ni al SDK de Anthropic;
         # se cargan aquí, en un hilo, y la primera petición a la caja espera a esta carga.
@@ -115,9 +122,9 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz")
     def healthz(background: BackgroundTasks) -> dict[str, str]:
-        # Tras enviar la respuesta; `purge_expired_if_due` no repite antes de una hora.
+        # Tras enviar la respuesta; `purge_expired_if_due` no repite antes de seis horas.
         background.add_task(purge_expired_if_due)
-        # Como mucho una vez por hora: borra los recuentos de días anteriores (api/counters).
+        # Como mucho una vez cada seis horas: borra los recuentos de días anteriores (api/counters).
         background.add_task(forget_old_days_if_due, os.environ)
         return {"status": "ok"}
 

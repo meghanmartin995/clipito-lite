@@ -24,8 +24,15 @@ def test_blueprint_creates_the_free_database_in_frankfurt():
     assert "region: frankfurt" in block
 
 
-def test_database_url_comes_from_the_database():
+def test_database_url_is_typed_in_the_panel_and_never_written_here():
     block = _env_var("DATABASE_URL")
+    assert "sync: false" in block
+    assert "value:" not in block
+    assert "postgres" not in _text().replace("Postgres", "")
+
+
+def test_old_database_url_comes_from_the_render_database():
+    block = _env_var("OLD_DATABASE_URL")
     assert "fromDatabase:" in block
     assert "name: clipito-lite-db" in block
     assert "property: connectionString" in block

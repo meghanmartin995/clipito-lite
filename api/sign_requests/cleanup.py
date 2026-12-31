@@ -1,4 +1,4 @@
-"""Borrado de lo vencido: al arrancar y, como mucho cada hora, tras `/healthz`."""
+"""Borrado de lo vencido: al arrancar y, como mucho cada seis horas, tras `/healthz`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from api.sign_requests.application import SignNotConfigured
 
 logger = logging.getLogger(__name__)
 
-CLEANUP_INTERVAL = timedelta(hours=1)
+# Cada limpieza despierta la base de Netlify, que cobra por el tiempo despierta: por eso no es cada hora.
+CLEANUP_INTERVAL = timedelta(hours=6)
 
 
 class ExpiredCleanup:
